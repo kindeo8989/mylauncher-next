@@ -1,0 +1,152 @@
+// 게임 폴더 용량 보기와 로그·충돌 보고서 정리.
+// 용량은 폴더 안을 한 번 훑어서 센다 (바로가기·링크는 따라가지 않는다). 정리는 로그와 충돌 보고서 파일만 지우고, 월드·모드·백업은 건드리지 않는다.
+use crate::game::library;
+use serde_json::{json, Value};
+use std::path::Path;
+use tauri::AppHandle;
+
+// 폴더 안 일반 파일의 크기를 모두 더한다. 심볼릭 링크·정션은 따라가지 않고 세지 않는다. 읽을 수 없는 곳은 건너뛴다.
+pub fn dir_size(dir: &Path) -> u64 {
+    let mut total = 0u64;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
+                stack.push(e.path());
+            } else if let Ok(m) = e.metadata() {
+                total += m.len();
+            }
+        }
+    }
+    total
+}
+
+// 게임 폴더를 항목별로 센다. 항목: (키, 이름, 폴더들). 어느 항목에도 안 든 것은 "게임 본체·라이브러리"로 묶는다.
+pub fn usage_of(game: &Path, runtime: &Path, meta: &Path) -> Value {
+    let groups: [(&str, &str, Vec<std::path::PathBuf>); 6] = [
+        ("saves", "월드 세이브", vec![game.join("saves")]),
+        ("mods", "모드·셰이더·리소스팩", vec![game.join("mods"), game.join("mods-disabled"), game.join("shaderpacks"), game.join("resourcepacks")]),
+        ("backups", "월드 백업", vec![game.join(crate::game::backup::BACKUP_DIR)]),
+        ("screenshots", "스크린샷", vec![game.join("screenshots")]),
+        ("logs", "로그·충돌 보고서", vec![game.join("logs"), game.join("crash-reports")]),
+        ("java", "런처 전용 Java", vec![runtime.to_path_buf()]),
+    ];
+    let mut items = vec![];
+    let (mut in_game, mut java) = (0u64, 0u64);
+    for (key, label, dirs) in groups {
+        let bytes: u64 = dirs.iter().map(|d| dir_size(d)).sum();
+        // 런처 전용 Java(runtime)는 게임 폴더 밖(옆 폴더)에 있어서 게임 폴더 합계와 따로 센다.
+        if key == "java" {
+            java = bytes;
+        } else {
+            in_game += bytes;
+        }
+        items.push(json!({ "key": key, "label": label, "bytes": bytes }));
+    }
+    // 게임 폴더 전체에서 위 항목을 뺀 나머지 (게임 본체, Forge, 라이브러리, 에셋 등)
+    // (게임 본체·라이브러리·에셋은 모든 인스턴스가 같이 쓰는 공용 폴더 meta에 있다)
+    let game_total = dir_size(game);
+    let shared = dir_size(meta);
+    items.push(json!({ "key": "game", "label": "게임 본체·라이브러리", "bytes": game_total.saturating_sub(in_game) + shared }));
+    json!({ "total": game_total + shared + java, "items": items })
+}
+
+#[tauri::command]
+pub async fn library_usage() -> Value {
+    let root = library::root();
+    let (game, runtime, meta) = (library::game_dir(), root.join("runtime"), library::meta_dir());
+    let all: Vec<(String, String, std::path::PathBuf)> = crate::game::instance::list().into_iter().map(|i| (i.id.clone(), i.name.clone(), crate::game::instance::dir_of(&i.id))).collect();
+    let active = crate::game::instance::active().name;
+    match tauri::async_runtime::spawn_blocking(move || {
+        let mut v = usage_of(&game, &runtime, &meta);
+        // 전체 = 모든 인스턴스 + 공용 게임 파일 + 런처 전용 Java (usage_of의 항목은 고른 인스턴스 것)
+        let per: Vec<Value> = all.iter().map(|(id, name, dir)| json!({ "id": id, "name": name, "bytes": dir_size(dir) })).collect();
+        let shared = dir_size(&meta) + dir_size(&runtime);
+        v["total"] = (per.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>() + shared).into();
+        v["instances"] = per.into();
+        v["shared"] = shared.into();
+        v["activeName"] = active.into();
+        v
+    })
+    .await
+    {
+        Ok(v) => json!({ "ok": true, "usage": v }),
+        Err(_) => json!({ "ok": false, "error": "용량을 계산하지 못했어요." }),
+    }
+}
+
+// 로그(logs)와 충돌 보고서(crash-reports), JVM 오류 파일(hs_err_pid*.log)만 지운다. 게임이 켜져 있으면 하지 않는다.
+// 지운 바이트 수를 센다. 링크는 따라가지 않고, 폴더는 비우되 폴더 자체는 남긴다.
+pub fn clean_logs(game: &Path) -> (u64, usize) {
+    let (mut freed, mut count) = (0u64, 0usize);
+    let mut remove_files = |dir: &Path, only: &dyn Fn(&str) -> bool| {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            if !ft.is_file() || !only(&e.file_name().to_string_lossy()) {
+                continue;
+            }
+            let len = e.metadata().map(|m| m.len()).unwrap_or(0);
+            if std::fs::remove_file(e.path()).is_ok() {
+                freed += len;
+                count += 1;
+            }
+        }
+    };
+    remove_files(&game.join("logs"), &|_| true);
+    remove_files(&game.join("crash-reports"), &|_| true);
+    remove_files(game, &|n| crate::re!(r"(?i)^hs_err_pid\d+\.log$").is_match(n));
+    (freed, count)
+}
+
+#[tauri::command]
+pub async fn library_clean_logs(_app: AppHandle) -> Value {
+    if crate::game::is_running() {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 정리할 수 없어요." });
+    }
+    let game = library::game_dir();
+    match tauri::async_runtime::spawn_blocking(move || clean_logs(&game)).await {
+        Ok((freed, count)) => json!({ "ok": true, "freed": freed, "count": count }),
+        Err(_) => json!({ "ok": false, "error": "정리하지 못했어요." }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn write(p: &Path, n: usize) {
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, vec![b'x'; n]).unwrap();
+    }
+
+    #[test]
+    fn counts_by_group_and_cleans_only_logs() {
+        let root = std::env::temp_dir().join(format!("ml-usage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (game, runtime) = (root.join("game"), root.join("runtime"));
+        write(&game.join("saves/W1/level.dat"), 100);
+        write(&game.join("mods/a.jar"), 200);
+        write(&game.join("mylauncher-backups/b/x"), 50);
+        write(&game.join("logs/latest.log"), 10);
+        write(&game.join("crash-reports/c.txt"), 20);
+        write(&game.join("hs_err_pid12.log"), 5);
+        write(&game.join("libraries/l.jar"), 400);
+        write(&runtime.join("jre/bin/java.exe"), 1000);
+        let u = usage_of(&game, &runtime, &root.join("meta"));
+        let get = |k: &str| u["items"].as_array().unwrap().iter().find(|i| i["key"] == k).unwrap()["bytes"].as_u64().unwrap();
+        assert_eq!((get("saves"), get("mods"), get("backups"), get("logs"), get("java"), get("game")), (100, 200, 50, 30, 1000, 400 + 5));
+        assert_eq!(u["total"].as_u64().unwrap(), 100 + 200 + 50 + 30 + 5 + 400 + 1000);
+
+        let (freed, count) = clean_logs(&game);
+        assert_eq!((freed, count), (35, 3));
+        assert!(!game.join("logs/latest.log").exists() && !game.join("hs_err_pid12.log").exists());
+        assert!(game.join("saves/W1/level.dat").exists() && game.join("mods/a.jar").exists() && game.join("mylauncher-backups/b/x").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

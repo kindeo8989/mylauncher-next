@@ -1,0 +1,205 @@
+// 런처 화면 전체: 제목 줄 + 사이드바 + 페이지들 + 창(dialog)들.
+// 화면 이동 규칙은 기존 런처(js/nav.js)와 같다: 뒤로/앞으로(Alt+←/→, 마우스 옆 버튼), F5 새로고침, 열린 창은 뒤로 가기로 먼저 닫는다.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppContext, type AppApi } from './app/AppContext';
+import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
+import { loadLegacyScripts } from './bridge/loadLegacy';
+import { emit } from '@tauri-apps/api/event';
+import { inTauri } from './lib/tauri';
+import { closeDialog, sleep, startSpin, stopSpin, topDialog } from './lib/ui';
+import TitleBar from './layout/TitleBar';
+import Sidebar from './layout/Sidebar';
+import HomePage from './pages/HomePage';
+import ModsPage from './pages/ModsPage';
+import InstancesPage from './pages/InstancesPage';
+import ScreenshotsPage from './pages/ScreenshotsPage';
+import PatchnotesPage from './pages/PatchnotesPage';
+import LogPage from './pages/LogPage';
+import SettingsPage from './pages/SettingsPage';
+import NoticeDialog from './dialogs/NoticeDialog';
+import NewsAllDialog from './dialogs/NewsAllDialog';
+import WhatsnewDialog from './dialogs/WhatsnewDialog';
+import LogoutDialog from './dialogs/LogoutDialog';
+import LibraryDialog from './dialogs/LibraryDialog';
+import RestoreDialog from './dialogs/RestoreDialog';
+import MemoryDialog from './dialogs/MemoryDialog';
+import BackupDialog from './dialogs/BackupDialog';
+import PreviewDialog from './dialogs/PreviewDialog';
+import VersionDialog from './dialogs/VersionDialog';
+import CrashDialog from './dialogs/CrashDialog';
+
+export default function App() {
+  const [history, setHistory] = useState<PageHistory>({ list: ['home'], index: 0 });
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const page = history.list[history.index];
+  const pageRef = useRef(page);
+  pageRef.current = page;
+  const refreshers = useRef(new Map<PageName, () => Promise<unknown> | void>());
+  const refreshRef = useRef<HTMLButtonElement>(null);
+
+  const showPage = useCallback((name: PageName) => {
+    // 화면을 옮길 때 눌렀던 버튼의 포커스를 풀어, 돌아왔을 때 금색 포커스 테두리가 남지 않게 한다
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    if (pageRef.current === name) return;
+    setHistory((h) => pushPage(h, name));
+  }, []);
+
+  const registerRefresh = useCallback<AppApi['registerRefresh']>((name, fn) => {
+    refreshers.current.set(name, fn);
+    return () => {
+      if (refreshers.current.get(name) === fn) refreshers.current.delete(name);
+    };
+  }, []);
+
+  // 기존 화면 코드가 부르는 showPage를 React 화면 이동으로 잇고, 화면 모양이 다 그려진 뒤 기존 화면 코드를 불러온다.
+  useEffect(() => {
+    window.__reactNav = { showPage: (name) => (PAGES as readonly string[]).includes(name) && showPage(name as PageName) };
+    loadLegacyScripts()
+      .catch((e) => console.error(e))
+      .finally(() => {
+        // 화면이 다 그려졌다: 켤 때 업데이트 시작 창이 떠 있으면 닫게 한다
+        if (inTauri) emit('main-ready').catch(() => {});
+      });
+  }, [showPage]);
+
+  // 홈 등장 연출은 앱을 켤 때 한 번만: 다른 화면에 한 번 가면 표시를 붙여 둔다 (tauri.css "움직임 조정")
+  useEffect(() => {
+    if (page !== 'home') document.documentElement.classList.add('home-intro-done');
+  }, [page]);
+
+  // 화면이 바뀐 뒤 그 화면이 할 일(목록 다시 읽기 등)을 기존 화면 코드에 알린다.
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    window.__legacyPageShown?.(page);
+  }, [page]);
+
+  // 창(dialog)이 열리고 닫힐 때 뒤로/앞으로 버튼 상태를 다시 계산한다.
+  useEffect(() => {
+    const update = () => setDialogOpen(Boolean(topDialog()));
+    const observer = new MutationObserver(update);
+    document.querySelectorAll('dialog').forEach((d) => observer.observe(d, { attributes: true, attributeFilter: ['open'] }));
+    return () => observer.disconnect();
+  }, []);
+
+  // 뒤로: 열린 작은 메뉴나 창이 있으면 그것부터 닫고(Esc와 같다), 없으면 이전 화면으로.
+  const goBack = useCallback(() => {
+    if (window.__legacyClosePopup?.()) return;
+    const dialog = topDialog();
+    if (dialog) {
+      (window.__legacyCloseDialog ?? closeDialog)(dialog);
+      return;
+    }
+    setHistory((h) => (h.index > 0 ? { ...h, index: h.index - 1 } : h));
+  }, []);
+
+  const goForward = useCallback(() => {
+    if (topDialog()) return;
+    setHistory((h) => (h.index < h.list.length - 1 ? { ...h, index: h.index + 1 } : h));
+  }, []);
+
+  // 새로고침: 창을 통째로 다시 열지 않고(게임 받는 중인 진행과 로그가 사라지므로), 지금 보는 화면의 정보를 다시 불러온다.
+  const refreshCurrentPage = useCallback(async () => {
+    const button = refreshRef.current;
+    if (!button || button.classList.contains('spinning')) return; // 이미 하는 중
+    startSpin(button);
+    const startedAt = Date.now();
+    try {
+      await refreshers.current.get(pageRef.current)?.();
+      await window.__legacyRefresh?.(pageRef.current);
+      // 다시 불러올 것이 없는 화면도 눌렀다는 느낌은 주려고 아이콘을 잠깐 돌린다
+      const rest = 500 - (Date.now() - startedAt);
+      if (rest > 0) await sleep(rest);
+    } catch {
+      // 각 화면이 오류를 직접 보여 준다
+    } finally {
+      stopSpin(button);
+    }
+  }, []);
+
+  // 키보드(Alt+←/→, F5)와 마우스 옆 버튼(3번 뒤로, 4번 앞으로)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.altKey && !event.ctrlKey && !event.shiftKey && !event.metaKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        event.preventDefault();
+        if (event.key === 'ArrowLeft') goBack();
+        else goForward();
+      } else if (event.key === 'F5') {
+        event.preventDefault();
+        refreshCurrentPage();
+      } else if (import.meta.env.DEV && event.key === 'F6') {
+        // 개발할 때만(배포판에는 없음): 홈 등장 연출 다시 보기. 앱을 다시 켜지 않고 애니메이션을 확인하려고 둔다.
+        event.preventDefault();
+        showPage('home');
+        document.documentElement.classList.remove('home-intro-done');
+        requestAnimationFrame(() => {
+          const home = document.querySelector<HTMLElement>('.page.home');
+          if (!home) return;
+          home.hidden = true; // 숨겼다 다시 보이면 CSS 애니메이션이 처음부터 다시 돈다
+          void home.offsetWidth;
+          home.hidden = false;
+        });
+      }
+    };
+    const onMouse = (event: MouseEvent) => {
+      if (event.button !== 3 && event.button !== 4) return;
+      event.preventDefault();
+      if (event.button === 3) goBack();
+      else goForward();
+    };
+    // 웹뷰 기본 동작(오른쪽 클릭 메뉴, Ctrl+R 새로고침 등)은 앱에서 쓰지 않는다
+    const onContext = (event: MouseEvent) => {
+      const t = event.target as HTMLElement;
+      if (!t.closest('input, textarea, .log')) event.preventDefault();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mouseup', onMouse);
+    document.addEventListener('contextmenu', onContext);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mouseup', onMouse);
+      document.removeEventListener('contextmenu', onContext);
+    };
+  }, [goBack, goForward, refreshCurrentPage, showPage]);
+
+  const api = useMemo<AppApi>(() => ({ page, showPage, registerRefresh }), [page, showPage, registerRefresh]);
+
+  return (
+    <AppContext.Provider value={api}>
+      <TitleBar
+        canBack={history.index > 0 || dialogOpen}
+        canForward={!dialogOpen && history.index < history.list.length - 1}
+        onBack={goBack}
+        onForward={goForward}
+        onRefresh={refreshCurrentPage}
+        refreshRef={refreshRef}
+      />
+      <div className="app" id="app">
+        <Sidebar page={page} onNav={showPage} />
+        <main className="content">
+          <HomePage active={page === 'home'} />
+          <InstancesPage active={page === 'instances'} />
+          <ScreenshotsPage active={page === 'screenshots'} />
+          <PatchnotesPage active={page === 'patchnotes'} />
+          <LogPage active={page === 'log'} />
+          <ModsPage active={page === 'mods'} />
+          <SettingsPage active={page === 'settings'} />
+        </main>
+      </div>
+      <NoticeDialog />
+      <NewsAllDialog />
+      <WhatsnewDialog />
+      <LogoutDialog />
+      <LibraryDialog />
+      <RestoreDialog />
+      <MemoryDialog />
+      <BackupDialog />
+      <PreviewDialog />
+      <VersionDialog />
+      <CrashDialog />
+    </AppContext.Provider>
+  );
+}

@@ -1,0 +1,813 @@
+/* ---- 설정 화면: 왼쪽 탭 + 오른쪽 내용 ---- */
+/* 설정 오른쪽 위 닫기(X) 버튼 */
+.settings-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  color: var(--text);
+}
+
+.settings-close:hover {
+  border-color: var(--accent);
+}
+
+/* 설정 화면은 창 높이에 딱 맞추고, 제목·왼쪽 메뉴는 그대로 둔 채 오른쪽 내용(.settings-body)만 스크롤한다 */
+.page[data-page='settings'] {
+  height: 100%;
+  min-height: 0;
+}
+
+.settings-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+.settings-tabs {
+  width: 170px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto; /* 창이 아주 낮을 때만 메뉴도 따로 스크롤된다 */
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.settings-tab:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+
+.settings-tab.active {
+  background: var(--nav-active);
+  color: var(--text);
+}
+
+.settings-tab.active .icon {
+  color: var(--accent-ink);
+}
+
+/* 메뉴 묶음 제목("게임", "런처"): 작은 회색 글자 */
+.settings-group {
+  margin: var(--space-4) 0 var(--space-1);
+  padding: 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  font-weight: 600;
+}
+
+/* 맨 아래 정보 메뉴 위의 구분선 */
+.settings-divider {
+  width: 100%;
+  margin: var(--space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+/* 메뉴 맨 위 계정 미니 카드 */
+.settings-account-chip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  color: var(--text);
+  text-align: left;
+}
+
+.settings-account-chip:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+
+.settings-account-chip.active {
+  border-color: var(--select-border);
+}
+
+.settings-account-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 18px;
+}
+
+.settings-account-icon .icon {
+  width: auto;
+}
+
+.settings-account-chip.signed-in .settings-account-icon {
+  color: var(--ok);
+}
+
+/* 스킨 얼굴: 8x8 도트를 크게 키우되 흐려지지 않게 (홈 계정 칩과 같은 방식) */
+#settings-face {
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+}
+
+.settings-account-icon:has(#settings-face:not([hidden])) {
+  background: var(--skin-bg-top);
+}
+
+.settings-account-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-account-text strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-account-text span {
+  color: var(--text-muted);
+  font-size: var(--font-small);
+}
+
+.settings-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable; /* 스크롤바 자리를 늘 비워 둬서, 고급 설정을 펼칠 때 카드 폭이 줄었다 늘었다 하지 않게 한다 */
+  padding-right: var(--space-2); /* 스크롤바가 카드 테두리에 붙지 않게 */
+  /* 카드 그림자가 스크롤 칸 가장자리에서 딱 잘리지 않게 사방에 여백을 주고(밖으로는 음수 여백으로 상쇄해 위치는 그대로),
+     위·아래 끝은 서서히 사라지게 한다 (마스크는 투명도만 쓰므로 색 값이 아니다) */
+  padding-top: 10px;
+  padding-bottom: 32px;
+  padding-left: 20px;
+  margin-top: -10px;
+  margin-bottom: -4px;
+  margin-left: -20px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.tab-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text-title);
+}
+
+.settings-panel .card {
+  max-width: 680px;
+}
+
+.account-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.account-big {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.skin-box {
+  flex-shrink: 0;
+  width: 120px;
+  height: 176px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(to bottom, var(--skin-bg-top), var(--skin-bg-bottom));
+}
+
+#skin-canvas {
+  width: 80px; /* 16x32 도트 그림을 5배로 키운다 */
+  height: 160px;
+  image-rendering: pixelated; /* 도트가 흐려지지 않게 가장 가까운 점으로 키운다 */
+}
+
+.theme-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.theme-tile {
+  position: relative;
+  flex: 1 1 140px;
+  height: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-card);
+  cursor: pointer;
+}
+
+.theme-tile .icon {
+  font-size: 26px;
+  width: auto;
+}
+
+/* 진짜 라디오 버튼은 숨기고(키보드 조작은 그대로 유지), 타일 전체가 버튼처럼 보이게 한다 */
+.theme-tile input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.theme-tile:hover {
+  background: var(--nav-hover);
+}
+
+/* 선택된 항목: 금색 테두리와 옅은 배경 (번지는 빛 없음) */
+.theme-tile:has(input:checked) {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+}
+
+.theme-tile:has(input:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.info-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  row-gap: var(--space-3);
+  column-gap: var(--space-5);
+}
+
+.info-list dt {
+  color: var(--text-muted);
+}
+
+.info-list dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* ---- 설정 화면 (시안 3단계) ---- */
+.settings-tabs {
+  width: 240px;
+}
+
+.settings-tab {
+  height: 48px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-card);
+  font-size: 16px;
+}
+
+.settings-body {
+  max-width: 960px;
+}
+
+.settings-panel .card {
+  max-width: none;
+}
+
+.sub-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 창 크기 칩 */
+.size-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-2) 0;
+}
+
+.size-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 12px 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.size-chip:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+
+.size-chip.active {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+}
+
+.chip-tag {
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  font-weight: 500;
+}
+
+/* 메모리: 큰 숫자 + 슬라이더(권장 구간이 뒤에 깔림) + 눈금 */
+.ram-value {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.ram-value strong {
+  font-size: 36px;
+  font-weight: 800;
+}
+
+.ram-value span {
+  color: var(--text-muted);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ram-slider {
+  position: relative;
+  margin-top: var(--space-2);
+  padding-top: 26px;
+}
+
+.ram-recommend {
+  position: absolute;
+  top: 0;
+  left: var(--band-center, 50%);
+  transform: translateX(-50%);
+  color: var(--ok);
+  font-size: var(--font-small);
+  font-weight: 700;
+}
+
+.ram-track {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+}
+
+.ram-band {
+  position: absolute;
+  left: var(--band-start, 0%);
+  width: var(--band-width, 0%);
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--ok) 20%, transparent);
+  pointer-events: none;
+}
+
+.ram-range {
+  position: relative;
+  width: 100%;
+  height: 6px;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  cursor: pointer;
+  /* 왼쪽(고른 만큼)은 금색, 나머지는 회색 */
+  background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--switch-off) var(--fill, 0%));
+}
+
+.ram-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--card-bg);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.ram-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+
+.ram-ticks {
+  position: relative;
+  height: 22px;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.ram-ticks span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.ram-ticks span.edge-first {
+  transform: none;
+}
+
+.ram-ticks span.edge-last {
+  transform: translateX(-100%);
+}
+
+/* 고급 설정: 접었다 펴는 카드 */
+.advanced-card {
+  gap: 0;
+  padding: 0;
+}
+
+.advanced-head {
+  width: 100%;
+  padding: var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  border-radius: var(--radius-panel);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.advanced-head:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+
+.advanced-head .versions {
+  font-weight: 400;
+}
+
+.advanced-title {
+  font-size: var(--font-heading);
+  font-weight: 700;
+}
+
+.advanced-head .chev {
+  width: auto;
+  font-size: 16px;
+  transition: transform 0.15s;
+}
+
+.advanced-head[aria-expanded='true'] .chev {
+  transform: rotate(180deg);
+}
+
+.advanced-body {
+  padding: 0 var(--space-5) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.advanced-body > .sub-title {
+  margin-top: var(--space-5);
+}
+
+.advanced-gap {
+  margin-top: var(--space-4);
+}
+
+.java-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-3) var(--space-3) 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+
+.java-status {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.java-status.ok::before {
+  content: '\E73E';
+  color: var(--ok);
+  font: 16px / 1 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+}
+
+.java-status.error {
+  color: var(--danger);
+}
+
+.jvm-box {
+  width: 100%;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.select-box {
+  min-width: 120px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--log-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+/* 좁은 창에서는 탭을 위로 올려 가로로 늘어놓는다 */
+@media (max-width: 1100px) {
+  .settings-layout {
+    flex-direction: column;
+  }
+
+  .settings-tabs {
+    width: 100%;
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+    overflow-y: visible;
+  }
+
+  /* 가로로 늘어놓을 때는 묶음 제목·선이 어색해서 숨기고, 계정 카드는 한 줄을 다 쓴다 */
+  .settings-group,
+  .settings-divider {
+    display: none;
+  }
+
+  .settings-account-chip {
+    width: 100%;
+  }
+}
+
+
+/* 게임 폴더를 찾을 수 없을 때의 경고 */
+.library-missing {
+  color: var(--danger);
+}
+
+/* 폴더 옮기기 확인 창: 본문 줄바꿈과 긴 경로 줄바꿈 */
+#library-dialog-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 월드 복원 창: 백업·월드 고르는 칸을 위아래로 쌓는다 */
+.restore-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-weight: 600;
+}
+
+.restore-field .select-box {
+  width: 100%;
+}
+
+#restore-fields > p {
+  margin-top: 12px;
+}
+
+/* ---- 테마 탭: 홈 화면 꾸미기 (한 카드 안에 줄마다 목록 하나) ---- */
+.look-rows > .row {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.look-rows > .row .sub-title {
+  margin: 0;
+}
+
+
+/* 테마 탭의 선택 메뉴 (js/dropdown.js): 둥근 글래스 목록이 버튼 아래에서 부드럽게 펼쳐지고, 닫을 때는 반대로 접힌다 */
+.dd {
+  position: relative;
+  min-width: 190px;
+}
+
+.dd-button {
+  width: 100%;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-card);
+  background: var(--glass-chip);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+
+.dd-button:hover,
+.dd-button[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+
+/* 오른쪽 화살표: 펼쳐지면 뒤집힌다 */
+.dd-button::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-top: -3px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(45deg);
+  transition: transform var(--motion-fast), margin var(--motion-fast);
+}
+
+.dd-button[aria-expanded='true']::after {
+  margin-top: 3px;
+  transform: rotate(225deg);
+}
+
+.dd-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-card);
+  background: var(--glass-dialog);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px var(--glass-shadow);
+  transform-origin: top center;
+}
+
+.dd-up .dd-list {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom center;
+}
+
+.dd-list:not([hidden]) {
+  animation: dd-in var(--motion-fast) var(--motion-ease);
+}
+
+.dd-list.closing {
+  animation: dd-out 0.15s ease-in forwards;
+}
+
+.dd-item {
+  padding: 9px 12px 9px 14px;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dd-item:hover {
+  background: var(--hover-strong);
+}
+
+/* 지금 고른 항목: 옅은 보라 바탕에 굵은 글자, 오른쪽에 금색 체크 표시 */
+.dd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.dd-item[aria-selected='true'] {
+  background: var(--glass-active);
+  font-weight: 700;
+}
+
+.dd-item[aria-selected='true']::after {
+  content: '';
+  width: 5px;
+  height: 10px;
+  margin-top: -3px;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+
+@keyframes dd-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes dd-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.dd-up .dd-list:not([hidden]) {
+  animation-name: dd-in-up;
+}
+
+.dd-up .dd-list.closing {
+  animation-name: dd-out-up;
+}
+
+@keyframes dd-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes dd-out-up {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+
+/* 업데이트 탭의 "버전 골라서 설치" 목록 (js/version-install.js) */
+.version-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.version-row {
+  padding: var(--space-2) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.version-row .version-date {
+  margin: 0;
+  flex: 1;
+}
+
+.version-row .outline-button {
+  min-width: 110px;
+  padding: 8px 14px;
+  justify-content: center;
+}
+
+#versions-load {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 버전이 많아도 카드가 끝없이 길어지지 않게 목록만 스크롤하고, 이름·종류 칸 폭을 맞춰 날짜 줄이 가지런하게 한다 */
+.version-list {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.version-row strong {
+  min-width: 140px;
+}
+
+.version-row .chip {
+  min-width: 56px;
+  text-align: center;
+}

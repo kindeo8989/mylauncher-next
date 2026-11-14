@@ -1,0 +1,32 @@
+{
+  "name": "mylauncher-next",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p . && vite build",
+    "preview": "vite preview",
+    "tauri": "tauri",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p tsconfig.legacy.json",
+    "sign-update": "node scripts/sign-update.mjs",
+    "release": "node scripts/release.mjs",
+    "version:set": "node scripts/set-version.mjs",
+    "version:check": "node scripts/check-version.mjs",
+    "test": "node scripts/check-version.mjs && npm run test:ui && cd src-tauri && cargo test",
+    "test:ui": "node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.4",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.2.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.6"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.12.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

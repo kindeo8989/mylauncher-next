@@ -1,0 +1,40 @@
+[package]
+name = "mylauncher-next"
+version = "0.1.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+aes-gcm = "0.11.1"
+base64 = "0.23.1"
+chrono = "0.4.45"
+ed25519-dalek = "2"
+futures-util = "0.3.34"
+hex = "0.4.3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+rand = "0.8"
+regex = "1.13.1"
+reqwest = { version = "0.12", default-features = false, features = ["gzip", "json", "rustls-tls-native-roots", "stream"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+tauri = { version = "2", features = ["image-png", "tray-icon"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs"] }
+tokio-util = "0.7.20"
+url = "2.5.8"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

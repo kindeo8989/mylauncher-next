@@ -1,0 +1,218 @@
+/* 모든 색상은 이 파일의 변수에서만 정한다. 다른 파일에는 색 코드를 쓰지 않는다. */
+/* 디자인 시안 1번: 거의 검은 남색 바탕 + 금색 포인트. 청록은 "정상" 표시에만, 빨강은 "새 버전·오류" 표시에만 쓴다. */
+
+/* 어두운 테마 (기본값) */
+:root {
+  color-scheme: dark; /* 스크롤바 같은 기본 부품도 어둡게 */
+
+  /* 바탕과 카드 */
+  --bg: #0b0a10;
+  --sidebar-bg: #0f0e15; /* 바탕 --bg(#0b0a10)보다 아주 조금만 밝아서, 선 없이도 구분되지만 색 차이가 크지 않다 */
+  --card-bg: #14121b;
+  --card-bg-soft: #100f17; /* 카드 안쪽 줄·접힌 영역 */
+  --border: #25222f;
+  --log-bg: #0b0a10; /* 입력 칸·로그 창 */
+  --playbar-bg: #0d0c13;
+  --play-hover-bg: #edc470; /* 플레이 버튼(두 칸 모두)에 마우스를 올릴 때의 금색 */
+  --play-glow: rgba(255, 255, 255, 0.4); /* 플레이 버튼에 마우스를 올릴 때 오른쪽에서 번지는 빛 */
+  --tooltip-bg: #000000; /* 사이드바 아이콘 말풍선 (디스코드처럼 어떤 테마에서도 짙은 바탕에 흰 글자) */
+  --tooltip-text: #f2f0f7;
+  --tooltip-shadow: rgba(0, 0, 0, 0.55);
+  --titlebar-height: 31px; /* 창 맨 위 제목 줄 높이 (main.js의 TITLEBAR_HEIGHT와 같아야 한다) */
+  --titlebar-bg: #0b0a10; /* 제목 줄 배경. 화면 바탕 --bg와 같은 색이라 경계가 안 보인다 */
+  --titlebar-overlay: #00000000; /* 윈도우 기본 버튼 바탕: 투명이라 제목 줄(홈에서는 글래스)이 그대로 비친다 (#rrggbbaa 모양) */
+  --titlebar-text: #efeae0; /* 윈도우 기본 버튼의 기호 색 */
+  --scrollbar-track: transparent; /* 스크롤바 배경 (카드 색이 그대로 보인다) */
+  --scrollbar-thumb: #3a3647; /* 스크롤바 막대 */
+  --thumb-from: #2a2540; /* 사진 없는 소식 카드의 빈 칸: 그라데이션 */
+  --thumb-to: #1d3036;
+  --thumb-stripe-a: #181622; /* 사진 없는 소식 카드의 빈 칸: 줄무늬 */
+  --thumb-stripe-b: #22202f;
+
+  /* 글자 */
+  --text: #efeae0;
+  --text-muted: #8f8a9c;
+  --text-title: #f2e9d3; /* 큰 제목 */
+
+  /* 금색 포인트 */
+  --accent: #e3b258;
+  --accent-ink: #e3b258; /* 글자·아이콘으로 쓸 때 */
+  --accent-hover: #edc470;
+  --accent-soft: rgba(227, 178, 88, 0.14);
+  --on-accent: #1a1407; /* 금색 바탕 위의 글자 */
+  --highlight-bg: rgba(227, 178, 88, 0.32); /* 검색어 형광펜 (글자색은 그대로) */
+
+  /* 버튼 */
+  --button-bg: #e3b258;
+  --button-bg-hover: #edc470;
+  --button-bg-disabled: #26232f;
+  --button-text: #1a1407;
+  --secondary-bg: #1a1823;
+  --nav-hover: #181622;
+  --clear-hover: rgba(255, 255, 255, 0.13); /* "배경 없음"일 때 마우스를 올린 곳: 사진이 비치는 옅은 유리 */
+  --nav-active: #1e1c2a;
+  --hover-strong: #232030;
+
+  /* 상태 */
+  --ok: #4fd1b4;
+  --danger: #ff6b6b;
+  --warn: #f0b95f;
+
+  /* 켜기/끄기 스위치 */
+  --switch-off: #302d3c;
+  --switch-knob: #d9d5e4;
+  --switch-knob-on: #1a1407;
+
+  /* 선택 모드 아이콘 칸(보라 계열) */
+  --violet: #9d8df2;
+  --violet-soft: rgba(157, 141, 242, 0.16);
+
+  /* 선택된 항목 */
+  --select-border: #e3b258;
+  --select-bg: rgba(227, 178, 88, 0.12);
+
+  /* 공지 사진 위의 글자와 어두운 막: 사진은 테마와 상관없이 같아서 밝은 테마에서도 이 값을 쓴다 */
+  --photo-text: #ffffff;
+  --photo-text-muted: rgba(255, 255, 255, 0.8);
+  --photo-fade-strong: rgba(0, 0, 0, 0.9); /* 사진 위에 올리는 글 뒤의 어두운 그라데이션 (아래쪽) */
+  --photo-fade-mid: rgba(0, 0, 0, 0.6);
+  --photo-scrim-strong: rgba(8, 8, 14, 0.88);
+  --photo-scrim-clear: rgba(8, 8, 14, 0.18);
+  --scrim: rgba(5, 4, 8, 0.7); /* 크게보기 창 뒤를 덮는 막 */
+  --shadow: rgba(0, 0, 0, 0.45);
+
+  /* 계정 캐릭터 받침 */
+  --skin-bg-top: #231f33;
+  --skin-bg-bottom: #14121b;
+
+  /* 홈 배경 일러스트(밤하늘, 달, 성) */
+  --hero-sky-top: var(--titlebar-bg); /* 하늘 맨 위는 제목 줄과 같은 색이라 경계 없이 이어진다 */
+  --hero-sky-bottom: #1a1427;
+  --hero-scrim: rgba(10, 8, 16, 0.72); /* 사진 위 글자가 잘 읽히게 하는 어두운 막 */
+  --hero-title-text: #f2e9d3; /* 사진 위 큰 제목과 부제 (사진이 어두워서 두 테마 모두 밝은 글자) */
+  --hero-title-sub: #d6d0e0;
+  --hero-link: #f0b35a;
+  --hero-scrim-low: rgba(10, 8, 16, 0.3); /* 사진 맨 아래: 하단 패널 뒤로 사진이 보이도록 약하게 */
+  --glass-title: rgba(22, 19, 34, 0.3); /* 홈에서 제목 줄 */
+  --glass-edge: rgba(255, 255, 255, 0.08); /* 글래스 가장자리의 아주 얇은 선 */
+  --glass-active: rgba(139, 111, 214, 0.24); /* 선택된 메뉴 바탕(보라) */
+  --glass-panel-top: rgba(30, 27, 44, 0.32); /* 하단 패널과 소식 카드 */
+  --glass-panel-bottom: rgba(14, 13, 21, 0.52);
+  --glass-hi: rgba(255, 255, 255, 0.07); /* 패널 윗면의 은은한 빛 */
+  --glass-shadow: rgba(0, 0, 0, 0.45);
+  --glass-card: rgba(18, 16, 27, 0.72);
+  --glass-dialog: rgba(18, 16, 27, 0.56); /* 공지·업데이트 안내 창 */
+  --nav-glass-icon: #ece7f5; /* 홈에서 사이드바 아이콘: 밝은 사진 위에서도 보이게 또렷하게 */
+  --nav-glass-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+  --glass-pill: rgba(14, 12, 22, 0.66); /* 서버·연결 상태 알약: 작은 글자라 칩보다 짙게 */
+  --pill-muted: #cfc9dc; /* 알약 안의 흐린 글자(주소, 화살표) */
+  --glass-chip: rgba(20, 18, 30, 0.4);
+  --glass-input: rgba(6, 5, 10, 0.4); /* 검색칸처럼 안쪽으로 파인 칸 */
+  --ambient-purple: rgba(139, 111, 214, 0.16); /* 사진 없는 화면의 뒷배경 빛 */
+  --ambient-gold: rgba(227, 178, 88, 0.08); /* 서버 상태 알약과 소식 줄: 사진이 비치는 옅은 글래스 */
+  --hero-text-shadow: 0 2px 28px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.55);
+  --hero-vignette: rgba(4, 3, 8, 0.18);
+}
+
+/* 밝은 테마: <html data-theme="light">일 때 위 색을 덮어쓴다. 같은 레이아웃에 회색 바탕, 흰 카드, 진한 금색 포인트 */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #d8d4ca;
+  --sidebar-bg: #e2ded5;
+  --card-bg: #f3f0e9;
+  --card-bg-soft: #e8e4db;
+  --border: #bdb8aa;
+  --log-bg: #f3f0e9;
+  --playbar-bg: #e2ded5;
+  --play-hover-bg: #ecba55; /* 밝은 테마에서도 올리면 더 밝아진다 (일반 버튼 올림 색은 어두워서 따로 둔다) */
+  --tooltip-bg: #1f1b14;
+  --tooltip-text: #ffffff;
+  --tooltip-shadow: rgba(31, 27, 20, 0.35);
+  --titlebar-bg: #d8d4ca;
+  --titlebar-text: #1f1b14;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #c8c4b8;
+  --thumb-from: #ece6f4;
+  --thumb-to: #dcebe8;
+  --thumb-stripe-a: #efede7;
+  --thumb-stripe-b: #e4e1d8;
+
+  --text: #1f1b14;
+  --text-muted: #666157;
+  --text-title: #2a2438;
+
+  --accent: #e0a232;
+  --accent-ink: #94650f; /* 흰 바탕 위 글자·아이콘용 진한 금색 */
+  --accent-hover: #d09220;
+  --accent-soft: rgba(224, 162, 50, 0.16);
+  --on-accent: #2a1d05;
+  --highlight-bg: rgba(240, 185, 60, 0.38);
+
+  --button-bg: #e0a232;
+  --button-bg-hover: #d09220;
+  --button-bg-disabled: #dedbd2;
+  --button-text: #2a1d05;
+  --secondary-bg: #dedad0;
+  --nav-hover: #d5d1c6;
+  --clear-hover: rgba(255, 255, 255, 0.2);
+  --nav-active: #f3e6c8;
+  --hover-strong: #cdc9bd;
+
+  --ok: #12866d;
+  --danger: #d63a4a;
+  --warn: #a8670a;
+
+  --switch-off: #cfcbc0;
+  --switch-knob: #ffffff;
+  --switch-knob-on: #2a1d05;
+
+  --violet: #6b57d6;
+  --violet-soft: rgba(107, 87, 214, 0.12);
+
+  --select-border: #c4861c;
+  --select-bg: rgba(224, 162, 50, 0.16);
+
+  --scrim: rgba(31, 27, 20, 0.45);
+  --shadow: rgba(60, 50, 30, 0.16);
+
+  --skin-bg-top: #ece5d3;
+  --skin-bg-bottom: #d8d2e4;
+
+  --hero-sky-top: var(--titlebar-bg);
+  --hero-sky-bottom: #ddd5e6;
+  --hero-scrim: rgba(10, 8, 16, 0.72);
+  --hero-title-text: #f2e9d3;
+  --hero-title-sub: #d6d0e0;
+  --hero-link: #f0b35a;
+  --hero-scrim-low: rgba(10, 8, 16, 0.3); /* 사진 맨 아래: 하단 패널 뒤로 사진이 보이도록 약하게 */
+  --glass-title: rgba(251, 250, 248, 0.6);
+  --glass-edge: rgba(40, 34, 56, 0.12);
+  --glass-active: rgba(139, 111, 214, 0.18);
+  --glass-panel-top: rgba(238, 234, 225, 0.55);
+  --glass-panel-bottom: rgba(230, 226, 234, 0.74);
+  --glass-hi: rgba(255, 255, 255, 0.5);
+  --glass-shadow: rgba(70, 58, 36, 0.13); /* 밝은 배경에서 카드 그림자가 따로 놀지 않게 옅고 따뜻하게 */
+  --glass-card: rgba(238, 234, 225, 0.9);
+  --glass-dialog: rgba(238, 234, 225, 0.76);
+  --nav-glass-icon: #2c2838;
+  --nav-glass-shadow: 0 1px 4px rgba(255, 255, 255, 0.5);
+  --glass-pill: rgba(238, 234, 225, 0.76);
+  --pill-muted: #4f4a42;
+  --glass-chip: rgba(238, 234, 225, 0.62);
+  --glass-input: rgba(246, 243, 236, 0.6);
+  --ambient-purple: rgba(139, 111, 214, 0.14);
+  --ambient-gold: rgba(224, 162, 50, 0.1);
+  --hero-text-shadow: 0 2px 28px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.55);
+  --hero-vignette: rgba(4, 3, 8, 0.18);
+}
+
+/* 사진 위에 올라가는 글(홈의 큰 소식 카드)은 사진 아래의 어두운 그라데이션 위에 있다.
+   그래서 밝은 테마에서도 라벨 알약이 잘 보이도록 어두운 테마의 밝은 색을 쓴다. */
+.news-feature.has-photo {
+  --ok: #4fd1b4;
+  --warn: #f0b95f;
+  --danger: #ff6b6b;
+  --accent-ink: #e3b258;
+  --text-muted: var(--photo-text-muted);
+}

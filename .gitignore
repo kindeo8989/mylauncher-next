@@ -1,0 +1,21 @@
+# 빌드·설치 결과물
+node_modules/
+dist/
+dist-release/
+src-tauri/target/
+src-tauri/gen/
+
+# 서명 비밀 열쇠와 계정·환경 정보는 절대 올리지 않는다
+*.pem
+*.key
+.env
+.env.*
+account*.bin
+auth-config.json
+
+# 기록·임시 파일
+*.log
+.claude/
+
+# CurseForge API 열쇠
+curseforge-api-key.txt

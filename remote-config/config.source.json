@@ -1,0 +1,11 @@
+{
+  "server": { "host": "kindeo.kro.kr", "port": 25565 },
+  "mods": [
+    { "id": "rpgcore", "name": "RPG Core", "desc": "서버의 RPG 핵심 모드예요.", "own": true, "author": "kindeo" },
+    { "id": "geckolib", "name": "GeckoLib", "desc": "다른 모드의 애니메이션을 돕는 라이브러리예요." },
+    { "id": "epic-fight", "name": "Epic Fight", "desc": "전투 동작을 바꾸는 모드예요." },
+    { "id": "shouldersurfing", "name": "Shoulder Surfing", "desc": "어깨 너머 시점의 3인칭 카메라 모드예요." },
+    { "id": "embeddium", "name": "Embeddium", "desc": "화면 그리는 속도를 높여 주는 성능 모드예요." },
+    { "id": "oculus", "name": "Oculus", "desc": "셰이더(화려한 빛 효과)를 쓰게 해 주는 모드예요. 보통 Embeddium과 함께 켜야 해요." }
+  ]
+}

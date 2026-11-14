@@ -1,0 +1,77 @@
+/* ---- 홈 말고 다른 화면들의 글래스 분위기 (스크린샷·패치노트·로그·설정) ----
+   사진은 없으니 뒷배경에 보라·금빛을 아주 옅게 번지게 하고, 패널은 글래스, 고른 항목은 보라 바탕 + 금 막대로 홈 사이드바와 맞춘다.
+   글자와 입력칸의 읽기 쉬움은 그대로 두려고 투명도는 높이지 않았다. 모드 화면은 mods.css 맨 아래에 같은 규칙이 따로 있다. */
+/* 뒷배경 빛은 화면(.page)이 아니라 창 전체(body)에 깐다. 화면에 깔면 둥근 사이드바 옆 여백과 오른쪽 스크롤바 자리에는 안 깔려서 배경이 잘려 보인다 */
+body {
+  background:
+    radial-gradient(ellipse 60% 50% at 12% 0%, var(--ambient-purple), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 95% 100%, var(--ambient-gold), transparent 70%),
+    var(--bg);
+}
+
+/* 큰 패널 */
+.patch-side,
+.patch-view,
+#log {
+  border: 1px solid var(--glass-edge);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--glass-panel-top), var(--glass-panel-bottom));
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 14px 36px var(--glass-shadow);
+}
+
+/* 카드: 설정 카드와 스크린샷 카드 */
+.card,
+.shot-card {
+  border: 1px solid var(--glass-edge);
+  background: linear-gradient(180deg, var(--glass-panel-top), var(--glass-panel-bottom));
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 8px 24px var(--glass-shadow);
+}
+
+/* 작은 알약·버튼 */
+.patch-tabs,
+.settings-account-chip,
+.settings-close {
+  border-color: var(--glass-edge);
+  background: var(--glass-chip);
+}
+
+/* 고른 항목: 왼쪽 금 막대 + 보라 빛 (홈 사이드바와 같은 모양) */
+.patch-item.active,
+.patch-item.active:hover {
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 50% / 3px 56% no-repeat,
+    linear-gradient(90deg, var(--glass-active), transparent);
+}
+
+/* 설정 메뉴의 고른 항목: 모드 목록처럼 둥근 칸 안쪽에 금 막대가 살짝 떨어져 들어가고, 바탕은 칸 모양을 따라 은은하게 깔린다 */
+.settings-tab {
+  position: relative;
+  transition: background var(--motion-fast), color var(--motion-fast);
+}
+
+.settings-tab.active {
+  background: linear-gradient(90deg, var(--glass-active), color-mix(in srgb, var(--glass-active) 35%, transparent));
+}
+
+.settings-tab::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 25%;
+  bottom: 25%;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleY(0.4);
+  transition: opacity var(--motion-fast), transform var(--motion-fast);
+}
+
+.settings-tab.active::before {
+  opacity: 1;
+  transform: scaleY(1);
+}

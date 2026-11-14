@@ -1,0 +1,144 @@
+// 로그인·스킨 창구 (기존 ipc/account.js). 화면에는 이름과 UUID만 돌려주고 토큰은 보내지 않는다.
+pub mod auth;
+pub mod skin;
+
+use crate::core::{logbus, paths};
+use serde_json::{json, Value};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+// 로그인 창 전용 저장소 폴더 (꺼도 남음). 한 번 로그인한 계정이 다음부터 "계정 선택" 목록에 뜬다. 런처 화면과는 섞이지 않는다.
+fn login_browser_dir() -> std::path::PathBuf {
+    paths::user_data().join("ms-login-webview")
+}
+
+fn skin_cache() -> std::path::PathBuf {
+    paths::user_data().join("skin-cache")
+}
+
+#[tauri::command]
+pub async fn auth_status() -> Value {
+    let saved = auth::load_for(&auth::get_provider());
+    json!({ "name": saved.as_ref().and_then(|s| s.name.clone()), "id": saved.and_then(|s| s.id) })
+}
+
+#[tauri::command]
+pub async fn auth_skin() -> Value {
+    let id = auth::load_for(&auth::get_provider()).and_then(|s| s.id).unwrap_or_default();
+    skin::load_skin(&id, skin_cache()).await
+}
+
+#[tauri::command]
+pub async fn players_skin(uuid: String) -> Value {
+    skin::load_skin(&uuid, skin_cache()).await
+}
+
+static LOGIN_RUNNING: Mutex<bool> = Mutex::new(false);
+
+// 로그인 창을 띄워 코드를 받는다. 창이 마이크로소프트가 아닌 사이트로 가려 하면 막는다.
+async fn ask_login_window(app: &AppHandle, auth_url: &str, state: String, redirect_uri: &'static str) -> Result<String, String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<String, String>>();
+    let tx = Arc::new(Mutex::new(Some(tx)));
+    let send = {
+        let tx = tx.clone();
+        move |r: Result<String, String>| {
+            if let Some(s) = tx.lock().unwrap().take() {
+                let _ = s.send(r);
+            }
+        }
+    };
+    let send_nav = send.clone();
+    let mut builder = WebviewWindowBuilder::new(app, "ms-login", WebviewUrl::External(auth_url.parse().map_err(|e| format!("{e}"))?))
+        .title("마이크로소프트 로그인")
+        .inner_size(520.0, 700.0)
+        .center()
+        .data_directory(login_browser_dir())
+        .on_navigation(move |url| match auth::parse_redirect(url.as_str(), &state, redirect_uri) {
+            Ok(Some(code)) => {
+                send_nav(Ok(code));
+                false // 의미 없는 마무리 페이지를 실제로 열지 않는다
+            }
+            Ok(None) => auth::is_allowed_login_url(url.as_str()), // 마이크로소프트가 아닌 사이트로는 이동하지 않는다
+            Err(e) => {
+                send_nav(Err(e));
+                false
+            }
+        });
+    if let Some(main) = app.get_webview_window("main") {
+        builder = builder.parent(&main).map_err(|e| e.to_string())?;
+    }
+    let win = builder.build().map_err(|e| e.to_string())?;
+    let send_close = send.clone();
+    win.on_window_event(move |ev| {
+        if let WindowEvent::Destroyed = ev {
+            send_close(Err("로그인 창이 닫혔습니다.".into()));
+        }
+    });
+    let result = rx.await.unwrap_or_else(|_| Err("로그인 창이 닫혔습니다.".into()));
+    let _ = win.close();
+    result
+}
+
+#[tauri::command]
+pub async fn auth_login(app: AppHandle) -> Value {
+    {
+        let mut running = LOGIN_RUNNING.lock().unwrap();
+        if *running {
+            return json!({ "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) });
+        }
+        *running = true;
+    }
+    let log = |t: &str| logbus::log(&app, t);
+    let result = do_login(&app, &log).await;
+    *LOGIN_RUNNING.lock().unwrap() = false;
+    match result {
+        Ok(name) => json!({ "name": name }),
+        Err(text) => {
+            log(&text); // 앱 ID가 막혔으면 쉬운 안내, 아니면 긴 글자를 가린 오류 내용
+            json!({ "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) })
+        }
+    }
+}
+
+async fn do_login(app: &AppHandle, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
+    let p = auth::get_provider();
+    let pkce = auth::create_pkce();
+    log(&format!("마이크로소프트 로그인 창을 엽니다... ({})", if p.id == "official" { "공식 런처 앱 ID 방식" } else { "내 앱 ID 방식" }));
+    let code = ask_login_window(app, &auth::build_auth_url(&p, &pkce), pkce.state.clone(), p.redirect_uri).await.map_err(|e| format!("로그인 오류: {}", auth::mask_secrets(&e)))?;
+    log("로그인 확인 중... (Xbox → 마인크래프트)");
+    let client = crate::core::http::client();
+    let mut params = vec![("grant_type", "authorization_code"), ("code", code.as_str()), ("redirect_uri", p.redirect_uri)];
+    if p.pkce {
+        params.push(("code_verifier", &pkce.verifier));
+    }
+    let ms = auth::token_request(&client, &p, &params).await.map_err(|e| auth::login_error_text(&e))?;
+    let session = auth::login_minecraft(&client, &p, ms["access_token"].as_str().unwrap_or(""), log, true).await.map_err(|e| auth::login_error_text(&e))?;
+    auth::save(&auth::Saved { provider: p.id.into(), refresh_token: ms["refresh_token"].as_str().unwrap_or("").into(), name: Some(session.name.clone()), id: Some(session.id.clone()) })
+        .map_err(|e| format!("로그인 오류: {e}"))?;
+    log(&format!("로그인 성공: {}", session.name));
+    Ok(session.name)
+}
+
+// 로그아웃: 저장한 열쇠를 지운다. clear_browser가 true일 때만(사용자가 "계정 기록도 지우기"를 체크했을 때만) 로그인 창 기록도 지운다.
+#[tauri::command]
+pub async fn auth_logout(app: AppHandle, clear_browser: bool) -> Value {
+    auth::clear();
+    if clear_browser {
+        if let Err(e) = clear_login_browser(&app).await {
+            eprintln!("로그아웃 중 오류: {e}");
+        }
+    }
+    json!({ "name": null })
+}
+
+// 로그인 창 저장소의 쿠키·저장 데이터를 모두 지운다. 그 저장소를 쓰는 보이지 않는 창을 잠깐 만들어 지우게 한다.
+async fn clear_login_browser(app: &AppHandle) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window("ms-login") {
+        let _ = w.close();
+    }
+    let win =
+        WebviewWindowBuilder::new(app, "ms-login-clear", WebviewUrl::External("about:blank".parse().unwrap())).visible(false).data_directory(login_browser_dir()).build().map_err(|e| e.to_string())?;
+    let r = win.clear_all_browsing_data().map_err(|e| e.to_string());
+    let _ = win.close();
+    r
+}

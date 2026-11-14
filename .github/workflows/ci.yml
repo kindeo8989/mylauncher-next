@@ -1,0 +1,59 @@
+# 자동 시험: 코드를 올릴 때마다 타입 검사·화면 시험·Rust 시험·형식 검사를 돌린다.
+# 설치 파일을 만들거나 서명하지 않는다. 비밀키는 이 파일과 GitHub에 절대 넣지 않는다 (서명은 이 PC에서만 한다).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 버전 숫자가 모두 같은지
+        run: node scripts/check-version.mjs
+
+      - name: 타입 검사
+        run: npm run typecheck
+
+      - name: 화면 시험
+        run: npm run test:ui
+
+      - name: 화면 빌드 (Rust 빌드가 이 결과물을 쓴다)
+        run: npm run build
+
+      - name: Rust 형식 검사
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Rust 시험
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Rust 점검 (경고는 알려 주기만 하고 실패시키지 않는다)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets

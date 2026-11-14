@@ -1,0 +1,11 @@
+{
+  "identifier": "splash",
+  "description": "시작 창: 상태 알림만 받는다",
+  "windows": [
+    "splash"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-start-dragging"
+  ]
+}

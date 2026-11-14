@@ -1,0 +1,242 @@
+// CurseForge: 모드팩 검색·파일 목록·모드팩 zip(manifest.json) 읽기. API 열쇠가 필요하다.
+// 열쇠는 빌드할 때 환경 변수 CURSEFORGE_API_KEY로 넣거나, 데이터 폴더의 curseforge-api-key.txt에 적어 둔다. 로그에는 찍지 않는다.
+// 만든 사람이 외부 받기를 막아 둔 파일(downloadUrl 없음)은 우회하지 않고 "직접 받을 파일"로 알려 준다.
+use super::{https_host_in, is_sha1, safe_rel, Archive, PackFile, Plan, MAX_API_BYTES};
+use crate::core::{http, paths};
+use crate::game::download::DlFile;
+use crate::game::instance::{safe_version, PackSource};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::path::Path;
+use std::time::Duration;
+
+const API: &str = "https://api.curseforge.com/v1";
+pub const KEY_FILE: &str = "curseforge-api-key.txt";
+const GAME_MINECRAFT: &str = "432";
+const CLASS_MODPACK: &str = "4471";
+pub const DOWNLOAD_HOSTS: [&str; 2] = ["edge.forgecdn.net", "mediafilez.forgecdn.net"];
+const NO_KEY: &str = "CurseForge API 열쇠가 없어요. 설정 폴더의 curseforge-api-key.txt 파일에 열쇠를 넣어 주세요.";
+
+fn clean_key(k: &str) -> Option<String> {
+    let k = k.trim().trim_start_matches('\u{feff}').trim();
+    (k.len() >= 20 && k.len() <= 200 && k.chars().all(|c| c.is_ascii_graphic())).then(|| k.to_string())
+}
+
+pub fn key() -> Option<String> {
+    option_env!("CURSEFORGE_API_KEY").and_then(clean_key).or_else(|| std::fs::read_to_string(paths::user_data().join(KEY_FILE)).ok().and_then(|t| clean_key(&t)))
+}
+
+async fn request(url: &str, body: Option<&Value>) -> Result<Value, String> {
+    let key = key().ok_or(NO_KEY)?;
+    let fut = async {
+        let client = http::client();
+        let req = match body {
+            Some(b) => client.post(url).json(b),
+            None => client.get(url),
+        };
+        let res = req.header("x-api-key", key).header("Accept", "application/json").send().await.map_err(|e| http::short_error(&e))?;
+        let status = res.status().as_u16();
+        if status == 403 {
+            return Err("CurseForge API 열쇠가 맞지 않아요. (403)".to_string());
+        }
+        if !res.status().is_success() {
+            return Err(format!("HTTP {status}"));
+        }
+        let bytes = res.bytes().await.map_err(|e| http::short_error(&e))?;
+        if bytes.len() > MAX_API_BYTES {
+            return Err("응답이 너무 커요.".into());
+        }
+        serde_json::from_slice::<Value>(&bytes).map_err(|e| format!("JSON 오류: {e}"))
+    };
+    match tokio::time::timeout(Duration::from_secs(25), fut).await {
+        Ok(r) => r.map_err(|e| format!("CurseForge에서 받지 못했어요. ({e})")),
+        Err(_) => Err("CurseForge가 응답하지 않았어요. (시간 초과)".into()),
+    }
+}
+
+pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
+    let url = url::Url::parse_with_params(
+        &format!("{API}/mods/search"),
+        &[("gameId", GAME_MINECRAFT), ("classId", CLASS_MODPACK), ("searchFilter", query), ("sortField", "2"), ("sortOrder", "desc"), ("pageSize", "20"), ("index", &offset.to_string())],
+    )
+    .map_err(|e| e.to_string())?;
+    let v = request(url.as_str(), None).await?;
+    let hits: Vec<Value> = v["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|h| json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "loaders": [] }))
+        .collect();
+    Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
+}
+
+fn file_view(f: &Value) -> Value {
+    // gameVersions에는 마인크래프트 버전과 로더 이름이 섞여 있다
+    let all: Vec<&str> = f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+    let (mc, loaders): (Vec<&str>, Vec<&str>) = all.iter().partition(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    json!({ "id": f["id"].as_u64().map(|i| i.to_string()), "name": f["displayName"], "number": f["displayName"], "mc": mc, "loaders": loaders.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>(), "date": f["fileDate"], "type": "release" })
+}
+
+pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
+    let v = request(&format!("{API}/mods/{project_id}/files?pageSize=50"), None).await?;
+    let mut list: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
+    list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
+    Ok(list.into_iter().map(file_view).collect())
+}
+
+// 최근 파일 12개의 변경 내역 (파일마다 따로 받는다. HTML로 온다)
+pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> {
+    let v = request(&format!("{API}/mods/{project_id}/files?pageSize=50"), None).await?;
+    let mut list: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
+    list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
+    list.truncate(12);
+    let texts = futures_util::future::join_all(list.iter().map(|f| async move {
+        let id = f["id"].as_u64()?;
+        let c = request(&format!("{API}/mods/{project_id}/files/{id}/changelog"), None).await.ok()?;
+        c["data"].as_str().map(String::from)
+    }))
+    .await;
+    Ok(list
+        .iter()
+        .zip(texts)
+        .map(|(f, text)| super::RawLog {
+            version: f["displayName"].as_str().unwrap_or("").into(),
+            date: f["fileDate"].as_str().unwrap_or("").chars().take(10).collect(),
+            text: text.unwrap_or_default(),
+        })
+        .collect())
+}
+
+fn hash_of(f: &Value) -> Option<String> {
+    f["hashes"].as_array()?.iter().find(|h| h["algo"] == 1).and_then(|h| h["value"].as_str()).filter(|s| is_sha1(s)).map(|s| s.to_lowercase())
+}
+
+pub async fn archive(project_id: &str, file_id: &str, cache: &Path) -> Result<Archive, String> {
+    let v = request(&format!("{API}/mods/{project_id}/files/{file_id}"), None).await?;
+    let f = &v["data"];
+    let url = f["downloadUrl"]
+        .as_str()
+        .filter(|u| https_host_in(u, &DOWNLOAD_HOSTS))
+        .ok_or("이 모드팩은 만든 사람이 런처에서 받는 것을 막아 두었어요. CurseForge 사이트에서 zip을 받은 뒤 '파일 불러오기'를 써 주세요.")?;
+    Ok(Archive {
+        file: DlFile { url: url.into(), path: cache.join(format!("curseforge-{file_id}.zip")), sha1: hash_of(f), size: f["fileLength"].as_u64() },
+        source: PackSource {
+            provider: "curseforge".into(),
+            project_id: project_id.into(),
+            version_id: file_id.into(),
+            version_name: f["displayName"].as_str().unwrap_or("").chars().take(60).collect(),
+            title: String::new(),
+        },
+        keep: false,
+    })
+}
+
+// manifest.json의 앞부분: (이름, 마인크래프트 버전, 로더, 로더 버전, 풀 폴더 이름)
+pub fn parse_manifest(m: &Value) -> Result<(String, String, String, String, String), String> {
+    if m["manifestType"] != "minecraftModpack" {
+        return Err("CurseForge 모드팩 파일이 아니에요.".into());
+    }
+    let mc = m["minecraft"]["version"].as_str().filter(|v| safe_version(v)).ok_or("모드팩에 마인크래프트 버전이 없어요.")?.to_string();
+    let loaders = m["minecraft"]["modLoaders"].as_array();
+    let primary = loaders.and_then(|l| l.iter().find(|x| x["primary"] == true).or(l.first())).and_then(|x| x["id"].as_str());
+    let (loader, lv) = match primary.and_then(|id| id.split_once('-')) {
+        Some((name, v)) if ["forge", "neoforge", "fabric", "quilt"].contains(&name) && safe_version(v) => (name.to_string(), v.to_string()),
+        Some(_) => return Err("모드팩의 모드 로더를 알 수 없어요.".into()),
+        None => ("vanilla".into(), String::new()),
+    };
+    let overrides = m["overrides"].as_str().unwrap_or("overrides");
+    if overrides.is_empty() || overrides.contains(['/', '\\', ':']) || overrides.starts_with('.') {
+        return Err("모드팩의 설정 폴더 이름이 올바르지 않아요.".into());
+    }
+    let name = match (m["name"].as_str(), m["version"].as_str()) {
+        (Some(n), _) => n.chars().take(60).collect(),
+        _ => "모드팩".to_string(),
+    };
+    Ok((name, mc, loader, lv, overrides.to_string()))
+}
+
+// 종류(classId)별로 넣을 폴더
+fn folder_of(class_id: Option<u64>) -> &'static str {
+    match class_id {
+        Some(12) => "resourcepacks",
+        Some(6552) => "shaderpacks",
+        _ => "mods",
+    }
+}
+
+// manifest.json → 받을 것 목록. 파일마다 받는 주소·지문은 API에 물어본다.
+pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String> {
+    let (name, mc, loader, lv, overrides) = parse_manifest(m)?;
+    let wanted: Vec<(u64, u64)> = m["files"].as_array().into_iter().flatten().filter_map(|f| Some((f["projectID"].as_u64()?, f["fileID"].as_u64()?))).collect();
+    if wanted.len() > super::MAX_FILES {
+        return Err("모드팩의 파일이 너무 많아요.".into());
+    }
+    let mut plan = Plan { name, mc, loader, loader_version: lv, overrides: vec![format!("{overrides}/")], ..Default::default() };
+    if wanted.is_empty() {
+        return Ok(plan);
+    }
+    log(&format!("CurseForge에서 모드 {}개의 정보를 받는 중...", wanted.len()));
+    let file_ids: Vec<u64> = wanted.iter().map(|w| w.1).collect();
+    let mod_ids: Vec<u64> = wanted.iter().map(|w| w.0).collect();
+    let files = request(&format!("{API}/mods/files"), Some(&json!({ "fileIds": file_ids }))).await?;
+    let mods = request(&format!("{API}/mods"), Some(&json!({ "modIds": mod_ids, "filterPcOnly": true }))).await?;
+    let info: HashMap<u64, &Value> = mods["data"].as_array().into_iter().flatten().filter_map(|x| Some((x["id"].as_u64()?, x))).collect();
+    let by_id: HashMap<u64, &Value> = files["data"].as_array().into_iter().flatten().filter_map(|f| Some((f["id"].as_u64()?, f))).collect();
+    for (mod_id, file_id) in wanted {
+        let Some(f) = by_id.get(&file_id) else { return Err(format!("모드 파일 정보를 받지 못했어요. (파일 번호 {file_id})")) };
+        let folder = folder_of(info.get(&mod_id).and_then(|x| x["classId"].as_u64()));
+        let file_name = f["fileName"].as_str().unwrap_or("");
+        let rel = format!("{folder}/{file_name}");
+        if file_name.contains(['/', '\\']) || safe_rel(&rel).is_none() {
+            return Err(format!("모드팩에 안전하지 않은 파일 이름이 있어요: {file_name}"));
+        }
+        match f["downloadUrl"].as_str().filter(|u| https_host_in(u, &DOWNLOAD_HOSTS)) {
+            Some(url) => plan.files.push(PackFile { rel, url: url.into(), sha1: hash_of(f), size: f["fileLength"].as_u64() }),
+            None => {
+                let page = info.get(&mod_id).and_then(|x| x["links"]["websiteUrl"].as_str()).filter(|u| https_host_in(u, &["www.curseforge.com"]));
+                plan.manual.push(
+                    json!({ "name": file_name, "folder": folder, "url": page.map(|p| format!("{}/download/{file_id}", p.trim_end_matches('/'))), "sha1": hash_of(f), "size": f["fileLength"].as_u64() }),
+                );
+            }
+        }
+    }
+    Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifest_and_key() {
+        let m = json!({ "manifestType": "minecraftModpack", "name": "Pack", "version": "1", "overrides": "overrides", "minecraft": { "version": "1.20.1", "modLoaders": [{ "id": "fabric-0.1" }, { "id": "forge-47.2.0", "primary": true }] } });
+        assert_eq!(parse_manifest(&m).unwrap(), ("Pack".into(), "1.20.1".into(), "forge".into(), "47.2.0".into(), "overrides".into()));
+        let mut bad = m.clone();
+        bad["overrides"] = "../x".into();
+        assert!(parse_manifest(&bad).is_err());
+        bad = m.clone();
+        bad["minecraft"]["modLoaders"] = json!([{ "id": "weird-1.0", "primary": true }]);
+        assert!(parse_manifest(&bad).is_err());
+        assert!(parse_manifest(&json!({ "manifestType": "other" })).is_err());
+        assert_eq!(folder_of(Some(12)), "resourcepacks");
+        assert_eq!(folder_of(Some(6)), "mods");
+        assert!(clean_key("  $2a$10$abcdefghijklmnopqrstuv \n").is_some() && clean_key("short").is_none() && clean_key("has space in the middle of key").is_none());
+        let f = json!({ "hashes": [{ "algo": 2, "value": "md5" }, { "algo": 1, "value": "A".repeat(40) }] });
+        assert_eq!(hash_of(&f).unwrap(), "a".repeat(40));
+    }
+
+    // 실제 서버 확인 (평소엔 건너뜀, 열쇠 필요): cargo test live_curseforge -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_curseforge() {
+        if key().is_none() {
+            println!("열쇠가 없어 건너뜀");
+            return;
+        }
+        let r = search("", 0).await.unwrap();
+        let first = &r["hits"][0];
+        println!("total {}, first {} ({})", r["total"], first["title"], first["id"]);
+        let vs = versions(first["id"].as_str().unwrap()).await.unwrap();
+        println!("files {}, newest {} mc {} loaders {}", vs.len(), vs[0]["name"], vs[0]["mc"], vs[0]["loaders"]);
+    }
+}

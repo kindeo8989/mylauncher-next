@@ -1,0 +1,643 @@
+// 모드팩 받기: Modrinth·CurseForge에서 찾아 설치하거나, 받아 둔 파일(.mrpack, CurseForge zip)을 불러온다.
+// 모드팩 하나가 인스턴스 하나가 된다. 어디서 받았는지(source)를 인스턴스에 적어 두고, 나중에 모드팩 업데이트를 따로 확인한다.
+// 모드는 내 컴퓨터에서 실행되는 프로그램이라 검사를 한다:
+//  - 받는 주소는 https의 정해진 서버만 (Modrinth 규격의 허용 목록, CurseForge CDN)
+//  - 파일 경로는 인스턴스 폴더 밖으로 나갈 수 없다 (.., 절대 경로, 드라이브 글자 거부)
+//  - 지문(sha1)이 있으면 받은 뒤 확인한다
+// CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 우회하지 않고 "직접 받을 파일"로 알려 준다.
+mod curseforge;
+mod ftb;
+pub mod manual;
+mod modrinth;
+
+use crate::core::{jsonfile, logbus, paths, system};
+use crate::game::control::RunControl;
+use crate::game::download::{self, DlFile};
+use crate::game::instance::{self, PackSource};
+use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, Manager};
+
+pub const STAGE: &str = "모드팩 받는 중";
+const TRACK_FILE: &str = ".mylauncher-pack.json";
+pub const MAX_API_BYTES: usize = 32 * 1024 * 1024;
+const MAX_FILES: usize = 5000;
+const MAX_OVERRIDE_BYTES: u64 = 8 * system::GB;
+const MAX_OVERRIDE_ENTRIES: usize = 100_000;
+const SPACE_MARGIN: u64 = system::GB / 2;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackFile {
+    pub rel: String, // 인스턴스 폴더 기준 경로 ('/' 구분)
+    pub url: String,
+    pub sha1: Option<String>,
+    pub size: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    pub name: String,
+    pub mc: String,
+    pub loader: String,
+    pub loader_version: String,
+    pub files: Vec<PackFile>,
+    pub overrides: Vec<String>,       // 압축 파일 안에서 인스턴스 폴더로 풀 폴더들 (끝에 '/')
+    pub manual: Vec<Value>,           // 직접 받아야 하는 파일 { name, url, folder }
+    pub recommended_ram: Option<i64>, // 모드팩이 알려 준 권장 메모리(MB)
+}
+
+pub fn is_sha1(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+// 인스턴스 폴더 안의 안전한 상대 경로인지 검사해서 경로로 바꾼다.
+pub fn safe_rel(p: &str) -> Option<PathBuf> {
+    if p.is_empty() || p.len() > 300 || p.contains(':') || p.starts_with('/') || p.starts_with('\\') {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for part in p.split(['/', '\\']) {
+        let bad_char = part.chars().any(|c| c.is_control() || "<>\"|?*".contains(c));
+        let stem = part.split('.').next().unwrap_or("").to_uppercase();
+        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
+        if part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') {
+            return None;
+        }
+        out.push(part);
+    }
+    // 런처가 쓰는 파일은 모드팩이 덮어쓰지 못한다
+    let first = p.split(['/', '\\']).next()?.to_lowercase();
+    if first == "instance.json" || first.starts_with(".mylauncher") {
+        return None;
+    }
+    Some(out)
+}
+
+pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {
+    url::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
+}
+
+fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>, String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    let Ok(entry) = zip.by_name(name) else { return Ok(None) };
+    serde_json::from_reader(std::io::Read::take(entry, MAX_API_BYTES as u64)).map(Some).map_err(|e| format!("모드팩 정보({name})를 읽지 못했어요. ({e})"))
+}
+
+// 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
+pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    if zip.len() > MAX_OVERRIDE_ENTRIES {
+        return Err("모드팩 파일 안에 파일이 너무 많아요.".into());
+    }
+    let (mut count, mut total) = (0usize, 0u64);
+    for prefix in prefixes {
+        for i in 0..zip.len() {
+            let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+            let name = entry.name().replace('\\', "/");
+            let Some(rest) = name.strip_prefix(prefix.as_str()) else { continue };
+            if entry.is_dir() || rest.is_empty() {
+                continue;
+            }
+            let Some(rel) = safe_rel(rest) else { continue }; // 이상한 경로는 풀지 않는다
+            total += entry.size();
+            if total > MAX_OVERRIDE_BYTES {
+                return Err("모드팩에 든 파일이 너무 커요.".into());
+            }
+            let target = dest.join(rel);
+            if let Some(dir) = target.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            }
+            let mut out = std::fs::File::create(&target).map_err(|e| format!("{rest}: {e}"))?;
+            std::io::copy(&mut std::io::Read::take(&mut entry, MAX_OVERRIDE_BYTES), &mut out).map_err(|e| format!("{rest}: {e}"))?;
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn read_tracked(dir: &Path) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
+}
+
+// 모드팩 변경 내역 한 줄: 버전 이름, 날짜(YYYY-MM-DD, 모르면 빈 글자), 적힌 글(마크다운·HTML일 수 있다)
+pub struct RawLog {
+    pub version: String,
+    pub date: String,
+    pub text: String,
+}
+
+// 모드팩 출처별 최신 변경 내역 (최신 순). 인스턴스의 모드팩 패치노트 탭이 쓴다.
+pub async fn changelog_entries(provider: &str, project_id: &str) -> Result<Vec<RawLog>, String> {
+    if !safe_api_id(project_id) {
+        return Err("모드팩 정보가 올바르지 않아요.".into());
+    }
+    match provider {
+        "modrinth" => modrinth::changelogs(project_id).await,
+        "curseforge" => curseforge::changelogs(project_id).await,
+        "ftb" => ftb::changelogs(project_id).await,
+        _ => Err("변경 내역을 가져올 수 없는 곳이에요.".into()),
+    }
+}
+
+// 어떤 요청으로 설치하는지
+pub enum Source {
+    Modrinth { version_id: String },
+    CurseForge { project_id: String, file_id: String },
+    Ftb { pack_id: String, version_id: String },
+    File(PathBuf),
+}
+
+pub struct Request {
+    pub source: Source,
+    pub title: Option<String>,
+    pub icon: Option<String>,
+    pub target: Option<String>, // 이미 있는 인스턴스를 이 모드팩 버전으로 맞출 때 (모드팩 업데이트)
+}
+
+// 받을 압축 파일 정보
+pub struct Archive {
+    pub file: DlFile,
+    pub source: PackSource,
+    pub keep: bool, // 사용자가 고른 파일이면 끝난 뒤 지우지 않는다
+}
+
+// 프리즘 런처·MultiMC가 내보낸 인스턴스 zip: mmc-pack.json(버전·로더)과 .minecraft 폴더가 들어 있다.
+// root는 zip 안에서 그 파일들이 놓인 폴더("" 또는 "이름/").
+pub fn parse_mmc(pack: &Value, root: &str, cfg: Option<&str>) -> Result<Plan, String> {
+    let find = |uid: &str| pack["components"].as_array().into_iter().flatten().find(|c| c["uid"] == uid).and_then(|c| c["version"].as_str()).filter(|v| instance::safe_version(v)).map(String::from);
+    let mc = find("net.minecraft").ok_or("이 파일에서 마인크래프트 버전을 찾지 못했어요.")?;
+    let (loader, lv) = [("net.minecraftforge", "forge"), ("net.neoforged", "neoforge"), ("net.fabricmc.fabric-loader", "fabric"), ("org.quiltmc.quilt-loader", "quilt")]
+        .iter()
+        .find_map(|(uid, name)| find(uid).map(|v| (name.to_string(), v)))
+        .unwrap_or(("vanilla".into(), String::new()));
+    let name = cfg.and_then(|t| t.lines().find_map(|l| l.strip_prefix("name="))).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "불러온 인스턴스".into());
+    Ok(Plan { name: name.chars().take(60).collect(), mc, loader, loader_version: lv, overrides: vec![format!("{root}.minecraft/"), format!("{root}minecraft/")], ..Default::default() })
+}
+
+fn read_mmc(zip_path: &Path) -> Result<Option<Plan>, String> {
+    use std::io::Read;
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    // 맨 위나 폴더 한 단계 안에 있는 mmc-pack.json
+    let Some(entry_name) = zip.file_names().map(|n| n.replace('\\', "/")).find(|n| n == "mmc-pack.json" || (n.ends_with("/mmc-pack.json") && n.matches('/').count() == 1)) else { return Ok(None) };
+    let root = entry_name.trim_end_matches("mmc-pack.json").to_string();
+    if !root.is_empty() && safe_rel(root.trim_end_matches('/')).is_none() {
+        return Ok(None);
+    }
+    let pack: Value = serde_json::from_reader(zip.by_name(&entry_name).map_err(|e| e.to_string())?.take(MAX_API_BYTES as u64)).map_err(|e| format!("인스턴스 정보를 읽지 못했어요. ({e})"))?;
+    let mut cfg = String::new();
+    if let Ok(e) = zip.by_name(&format!("{root}instance.cfg")) {
+        let _ = e.take(256 * 1024).read_to_string(&mut cfg);
+    }
+    parse_mmc(&pack, &root, Some(&cfg)).map(Some)
+}
+
+// announce(id, 이름): 어느 인스턴스에 설치하는 중인지 화면에 알린다 (인스턴스 카드에 진행 막대를 그리려고).
+async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync)) -> Result<Value, String> {
+    let cache = paths::user_data().join("pack-cache");
+    log("모드팩 정보를 확인하는 중...");
+    // FTB는 파일 목록을 바로 주고, 나머지는 압축 파일 하나를 받아서(또는 골라서) 그 안을 읽는다.
+    let (archive, direct) = match &req.source {
+        Source::Modrinth { version_id } => (Some(modrinth::archive(version_id, &cache).await?), None),
+        Source::CurseForge { project_id, file_id } => (Some(curseforge::archive(project_id, file_id, &cache).await?), None),
+        Source::Ftb { pack_id, version_id } => (None, Some(ftb::plan(pack_id, version_id).await?)),
+        Source::File(p) => (
+            Some(Archive {
+                file: DlFile { url: String::new(), path: p.clone(), sha1: None, size: None },
+                source: PackSource { provider: "file".into(), title: p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() },
+                keep: true,
+            }),
+            None,
+        ),
+    };
+    control.check()?;
+    // zip: (압축 파일 경로, 끝난 뒤 남겨 둘지)
+    let (plan, source, zip): (Plan, PackSource, Option<(PathBuf, bool)>) = match (archive, direct) {
+        (_, Some((plan, source))) => (plan, source, None),
+        (Some(archive), None) => {
+            if !archive.keep {
+                log(&format!("단계: {STAGE}"));
+                download::download_all(vec![archive.file.clone()], STAGE, true, control.token(), log).await?;
+            }
+            let zip_path = archive.file.path.clone();
+            // 모드팩 종류를 알아내고 무엇을 받을지 정한다
+            let zp = zip_path.clone();
+            let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<(Option<Value>, Option<Value>, Option<Plan>), String> {
+                Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?))
+            })
+            .await
+            .map_err(|e| e.to_string())?;
+            let plan = match parsed {
+                Ok((Some(index), _, _)) => modrinth::parse_index(&index),
+                Ok((None, Some(manifest), _)) if manifest["manifestType"] == "minecraftModpack" => curseforge::plan(&manifest, log).await,
+                Ok((None, _, Some(mmc))) => Ok(mmc),
+                Ok(_) => Err("모드팩 파일이 아니에요. (.mrpack, CurseForge 모드팩 zip, 프리즘 런처에서 내보낸 zip을 불러올 수 있어요)".into()),
+                Err(e) => Err(e),
+            };
+            match plan {
+                Ok(p) => (p, archive.source.clone(), Some((zip_path, archive.keep))),
+                Err(e) => {
+                    if !archive.keep {
+                        let _ = std::fs::remove_file(&zip_path);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        (None, None) => return Err("모드팩을 다시 골라 주세요.".into()),
+    };
+    let cleanup = || {
+        if let Some((p, false)) = &zip {
+            let _ = std::fs::remove_file(p);
+        }
+    };
+    control.check()?;
+    log(&format!("모드팩: {} · 마인크래프트 {} · {} {} · 파일 {}개", plan.name, plan.mc, plan.loader, plan.loader_version, plan.files.len()));
+
+    // 인스턴스를 만들거나(새로 설치) 고친다(업데이트)
+    let mut source = source;
+    if source.title.is_empty() {
+        source.title = plan.name.clone();
+    }
+    let (mut inst, created) = match &req.target {
+        Some(id) => {
+            let mut i = instance::read(id).filter(|i| i.managed.is_none()).ok_or("업데이트할 인스턴스를 찾지 못했어요.")?;
+            if i.mc_version != plan.mc || i.loader != plan.loader || i.loader_version != plan.loader_version {
+                i.mc_version = plan.mc.clone();
+                i.loader = plan.loader.clone();
+                i.loader_version = plan.loader_version.clone();
+                i.version_id = None; // 다음 실행 때 새 로더를 설치한다
+            }
+            (i, false)
+        }
+        None => {
+            let name = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| plan.name.clone());
+            (instance::create(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone())?, true)
+        }
+    };
+    let dir = instance::dir_of(&inst.id);
+    announce(&inst.id, &inst.name);
+    // 이미 있는 모드팩을 새 버전으로 올릴 때: 설정에서 월드 백업을 켰으면 모드를 바꾸기 전에 월드를 백업한다
+    if !created && crate::game::settings::load()["backupWorlds"] == true {
+        let from = inst.source.as_ref().map(|s| s.version_name.clone()).filter(|v| !v.is_empty()).unwrap_or_else(|| "이전".into());
+        let to = if source.version_name.is_empty() { "새버전".to_string() } else { source.version_name.clone() };
+        let token = control.token();
+        let backup_dir = dir.clone();
+        let r = crate::core::system::blocking(|| crate::game::backup::backup_before_update(&backup_dir, &from, &to, &token, log));
+        if let Err(e) = r {
+            return Err(e);
+        }
+    }
+    let result: Result<usize, String> = async {
+        let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
+        system::ensure_free_space(&dir, need)?;
+        let old = read_tracked(&dir);
+        let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
+        log(&format!("단계: {STAGE}"));
+        download::download_all(files, STAGE, true, control.token(), log).await?;
+        control.check()?;
+        let extracted = match &zip {
+            Some((zip_path, _)) => {
+                log("모드팩 설정 파일을 푸는 중...");
+                let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
+                tauri::async_runtime::spawn_blocking(move || extract_overrides(&zp, &pre, &d)).await.map_err(|e| e.to_string())??
+            }
+            None => 0,
+        };
+        // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
+        let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).collect();
+        for gone in old.iter().filter(|o| !now.contains(o.as_str())) {
+            if let Some(rel) = safe_rel(gone) {
+                let _ = std::fs::remove_file(dir.join(rel));
+            }
+        }
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": plan.files.iter().map(|f| &f.rel).collect::<Vec<_>>() }), false)?;
+        Ok(extracted)
+    }
+    .await;
+    cleanup();
+    let extracted = match result {
+        Ok(n) => n,
+        Err(e) => {
+            if created {
+                let _ = std::fs::remove_dir_all(&dir); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
+            }
+            return Err(e);
+        }
+    };
+    manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
+    inst.recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
+    inst.source = Some(source);
+    instance::write(&inst)?;
+    log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
+    // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
+    let java_path = crate::game::instance::effective_settings(&crate::game::settings::load(), &inst.settings)["javaPath"].as_str().map(String::from);
+    let game_note = match crate::game::install_game(&mut inst, false, java_path.as_deref(), control, log).await {
+        Ok(_) => {
+            log("게임도 받았어요. 바로 플레이할 수 있어요.");
+            None
+        }
+        Err(e) => {
+            let msg = if control.cancelled() {
+                "게임 받기를 취소했어요. 모드팩은 받아 두었고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+            } else {
+                format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+            };
+            log(&format!("경고: {msg}"));
+            Some(msg)
+        }
+    };
+    if !plan.manual.is_empty() {
+        log(&format!("직접 받아야 하는 파일이 {}개 있어요. (만든 사람이 런처에서 받는 것을 막아 둔 파일)", plan.manual.len()));
+        for m in &plan.manual {
+            log(&format!(" - {} → {} 폴더에 넣어 주세요: {}", m["name"].as_str().unwrap_or(""), m["folder"].as_str().unwrap_or("mods"), m["url"].as_str().unwrap_or("")));
+        }
+    }
+    Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note }))
+}
+
+// 화면에서 요청하면 바로 돌려주고, 뒤에서 설치한다. 진행 상황은 로그(game:log)와 packs:state 알림으로 보낸다.
+fn start(app: AppHandle, req: Request) -> Value {
+    let Some(control) = crate::game::begin_task(&app) else {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요." });
+    };
+    // 화면에 보낼 진행 상태: 어느 인스턴스인지(아직 없으면 null), 이름, 지금 하는 일, 퍼센트(모르면 null)
+    let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "모드팩".into());
+    let who: Arc<std::sync::Mutex<(Option<String>, String)>> = Arc::new(std::sync::Mutex::new((None, title)));
+    let progress = {
+        let (app, who) = (app.clone(), who.clone());
+        move |text: &str, percent: Option<u8>, detail: &str| {
+            let (id, name) = who.lock().unwrap().clone();
+            let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": text, "percent": percent, "detail": detail }));
+        }
+    };
+    progress("준비하는 중", None, "");
+    let app2 = app.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        let log = {
+            let app = app.clone();
+            let progress = progress.clone();
+            move |t: &str| {
+                logbus::log(&app, t);
+                // 진행률 줄("모드팩 받는 중... 42% · 3.4MB/s · 약 2분 남음")과 단계 줄을 화면용 진행 상태로도 보낸다
+                if let Some(c) = crate::re!(r"^(.+?)\.\.\. (\d{1,3})%(?: · (.+))?$").captures(t) {
+                    progress(&c[1], c[2].parse::<u8>().ok().map(|p| p.min(100)), c.get(3).map(|m| m.as_str()).unwrap_or(""));
+                } else if let Some(stage) = t.strip_prefix("단계: ") {
+                    progress(stage, None, ""); // "게임 파일 받는 중", "모드 로더 설치 중" 등 퍼센트가 없는 단계
+                } else if t.ends_with("...") && !t.starts_with(' ') {
+                    progress(t.trim_end_matches('.'), None, "");
+                }
+            }
+        };
+        let announce = {
+            let (who, progress) = (who.clone(), progress.clone());
+            move |id: &str, name: &str| {
+                *who.lock().unwrap() = (Some(id.to_string()), name.to_string());
+                progress("받는 중", None, "");
+            }
+        };
+        let r = run(req, &control, &log, &announce).await;
+        crate::game::end_task(&app);
+        match r {
+            Ok(v) => {
+                let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
+            }
+            Err(e) => {
+                let msg = if control.cancelled() { "받기를 취소했어요.".to_string() } else { e };
+                log(&format!("모드팩 오류: {msg}"));
+                let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
+            }
+        }
+    });
+    // 작업이 비정상 종료(panic)해도 '받는 중' 상태가 남지 않게 한다
+    tauri::async_runtime::spawn(async move {
+        if task.await.is_err() {
+            crate::game::end_task(&app2);
+            let _ = app2.emit("packs:state", json!({ "state": "error", "error": "모드팩 설치가 예상치 못하게 멈췄어요." }));
+        }
+    });
+    json!({ "ok": true })
+}
+
+fn fail(e: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": e.into() })
+}
+
+fn safe_api_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+#[tauri::command]
+pub fn packs_providers() -> Value {
+    json!({ "modrinth": true, "curseforge": curseforge::key().is_some(), "curseforgeKeyFile": paths::user_data().join(curseforge::KEY_FILE).to_string_lossy() })
+}
+
+#[tauri::command]
+pub async fn packs_search(provider: String, query: String, offset: u32) -> Value {
+    let q: String = query.chars().filter(|c| !c.is_control()).take(100).collect();
+    let r = match provider.as_str() {
+        "modrinth" => modrinth::search(&q, offset.min(10_000)).await,
+        "curseforge" => curseforge::search(&q, offset.min(10_000)).await,
+        "ftb" => ftb::search(&q, offset.min(10_000)).await,
+        _ => Err("모르는 곳이에요.".into()),
+    };
+    match r {
+        Ok(mut v) => {
+            v["ok"] = true.into();
+            v
+        }
+        Err(e) => fail(e),
+    }
+}
+
+#[tauri::command]
+pub async fn packs_versions(provider: String, project_id: String) -> Value {
+    if !safe_api_id(&project_id) {
+        return fail("모드팩을 다시 골라 주세요.");
+    }
+    let r = match provider.as_str() {
+        "modrinth" => modrinth::versions(&project_id).await,
+        "curseforge" => curseforge::versions(&project_id).await,
+        "ftb" => ftb::versions(&project_id).await,
+        _ => Err("모르는 곳이에요.".into()),
+    };
+    match r {
+        Ok(v) => json!({ "ok": true, "versions": v }),
+        Err(e) => fail(e),
+    }
+}
+
+fn source_of(provider: &str, project_id: &str, version_id: &str) -> Result<Source, String> {
+    if !safe_api_id(project_id) || !safe_api_id(version_id) {
+        return Err("모드팩 버전을 다시 골라 주세요.".into());
+    }
+    match provider {
+        "modrinth" => Ok(Source::Modrinth { version_id: version_id.into() }),
+        "curseforge" => Ok(Source::CurseForge { project_id: project_id.into(), file_id: version_id.into() }),
+        "ftb" => Ok(Source::Ftb { pack_id: project_id.into(), version_id: version_id.into() }),
+        _ => Err("모르는 곳이에요.".into()),
+    }
+}
+
+#[tauri::command]
+pub fn packs_install(app: AppHandle, provider: String, project_id: String, version_id: String, title: String, icon: Option<String>) -> Value {
+    match source_of(&provider, &project_id, &version_id) {
+        Ok(source) => start(app, Request { source, title: Some(title), icon, target: None }),
+        Err(e) => fail(e),
+    }
+}
+
+// 받아 둔 모드팩 파일(.mrpack, CurseForge zip)을 골라서 설치한다.
+#[tauri::command]
+pub async fn packs_import_file(app: AppHandle) -> Value {
+    use tauri_plugin_dialog::DialogExt;
+    // 개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_IMPORT=파일 이면 파일 고르기 창 없이 그 파일을 불러온다 (자동 시험용). 배포판에는 이 코드가 없다.
+    #[cfg(debug_assertions)]
+    if let Some(p) = std::env::var_os("MYLAUNCHER_TEST_IMPORT").map(PathBuf::from).filter(|p| p.is_file()) {
+        return start(app, Request { source: Source::File(p), title: None, icon: None, target: None });
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dlg = app.dialog().file().set_title("모드팩 파일 선택").add_filter("모드팩·인스턴스 (.mrpack, .zip)", &["mrpack", "zip"]);
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.pick_file(move |f| {
+        let _ = tx.send(f);
+    });
+    let Some(path) = rx.await.ok().flatten().and_then(|f| f.into_path().ok()) else { return json!({ "ok": false, "canceled": true }) };
+    start(app, Request { source: Source::File(path), title: None, icon: None, target: None })
+}
+
+// 인스턴스의 모드팩에 새 버전이 있는지 확인한다 (런처 업데이트와는 별개).
+#[tauri::command]
+pub async fn packs_check_update(id: String) -> Value {
+    let Some(inst) = instance::read(&id) else { return json!({ "ok": true, "hasUpdate": false, "tracked": false }) };
+    let Some(src) = inst.source.clone() else { return json!({ "ok": true, "hasUpdate": false, "tracked": false }) };
+    let list = match src.provider.as_str() {
+        "modrinth" => modrinth::versions(&src.project_id).await,
+        "curseforge" => curseforge::versions(&src.project_id).await,
+        "ftb" => ftb::versions(&src.project_id).await,
+        _ => return json!({ "ok": true, "hasUpdate": false, "tracked": false }),
+    };
+    match list {
+        Ok(l) => match pick_update(&l, &inst.mc_version, &inst.loader, &src.version_id) {
+            Some(latest) => json!({ "ok": true, "tracked": true, "hasUpdate": true, "latest": latest, "current": src.version_name }),
+            None => json!({ "ok": true, "tracked": true, "hasUpdate": false, "current": src.version_name }),
+        },
+        Err(e) => fail(e),
+    }
+}
+
+// 최신 순 버전 목록에서 "업데이트할 버전"을 고른다. 같은 마인크래프트 버전(과 모드 로더)용만 본다:
+// 모드팩이 새 마인크래프트 버전으로 넘어간 것은 월드가 깨질 수 있어서 자동으로 권하지 않는다.
+// 지금 버전이 그중 가장 새것이면(또는 맞는 버전이 없으면) None.
+pub fn pick_update(list: &[Value], mc: &str, loader: &str, current_id: &str) -> Option<Value> {
+    let fits = |v: &&Value| {
+        let has = |key: &str, want: &str| v[key].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| s.eq_ignore_ascii_case(want))));
+        let loaders_known = v["loaders"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| !s.is_empty())));
+        has("mc", mc) && (loader == "vanilla" || !loaders_known || has("loaders", loader))
+    };
+    let newest = list.iter().find(fits)?;
+    (newest["id"].as_str() != Some(current_id)).then(|| newest.clone())
+}
+
+#[tauri::command]
+pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
+    let Some(src) = instance::read(&id).filter(|i| i.managed.is_none()).and_then(|i| i.source) else { return fail("모드팩으로 만든 인스턴스가 아니에요.") };
+    match source_of(&src.provider, &src.project_id, &version_id) {
+        Ok(source) => start(app, Request { source, title: None, icon: None, target: Some(id) }),
+        Err(e) => fail(e),
+    }
+}
+
+// 직접 받아야 하는 파일의 웹 페이지를 연다 (CurseForge·Modrinth 주소만).
+#[tauri::command]
+pub fn packs_open_link(app: AppHandle, url: String) -> String {
+    use tauri_plugin_opener::OpenerExt;
+    if !https_host_in(&url, &["www.curseforge.com", "modrinth.com"]) {
+        return "열 수 없는 주소예요.".into();
+    }
+    app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn relative_paths() {
+        assert_eq!(safe_rel("mods/a.jar").unwrap(), PathBuf::from("mods").join("a.jar"));
+        assert!(safe_rel("config\\x\\y.toml").is_some());
+        for bad in
+            ["../a", "mods/../../a", "/abs", "\\abs", "C:/x", "mods//a", "mods/.", "", "instance.json", ".mylauncher-pack.json", "mods/a?.jar", "mods/CON", "mods/nul.txt", "mods/a.", "mods/com1.jar"]
+        {
+            assert!(safe_rel(bad).is_none(), "{bad}");
+        }
+        assert!(safe_rel("mods/console.jar").is_some() && safe_rel("mods/company.jar").is_some());
+        assert!(https_host_in("https://cdn.modrinth.com/data/a.jar", &["cdn.modrinth.com"]));
+        assert!(!https_host_in("http://cdn.modrinth.com/a", &["cdn.modrinth.com"]) && !https_host_in("https://cdn.modrinth.com.evil.io/a", &["cdn.modrinth.com"]));
+        assert!(!https_host_in("https://user@cdn.modrinth.com/a", &["cdn.modrinth.com"]) && !https_host_in("https://cdn.modrinth.com:444/a", &["cdn.modrinth.com"]));
+    }
+
+    #[test]
+    fn update_stays_on_same_minecraft_version() {
+        let list = vec![
+            json!({ "id": "c", "number": "15.0", "mc": ["26.3"], "loaders": ["fabric"] }),
+            json!({ "id": "b", "number": "5.5", "mc": ["1.20.1"], "loaders": ["fabric"] }),
+            json!({ "id": "a", "number": "5.4", "mc": ["1.20.1"], "loaders": ["fabric"] }),
+            json!({ "id": "f", "number": "5.5-forge", "mc": ["1.20.1"], "loaders": ["forge"] }),
+        ];
+        assert_eq!(pick_update(&list, "1.20.1", "fabric", "a").unwrap()["id"], "b"); // 26.3용은 건너뛴다
+        assert!(pick_update(&list, "1.20.1", "fabric", "b").is_none()); // 이미 그 버전에서 가장 새것
+        assert_eq!(pick_update(&list, "1.20.1", "forge", "x").unwrap()["id"], "f");
+        assert!(pick_update(&list, "1.19.2", "fabric", "a").is_none()); // 맞는 버전이 없다
+                                                                        // 로더 정보가 없는 목록(FTB 등)은 마인크래프트 버전만 본다
+        assert_eq!(pick_update(&[json!({ "id": "n", "mc": ["1.20.1"], "loaders": [""] })], "1.20.1", "neoforge", "o").unwrap()["id"], "n");
+    }
+
+    #[test]
+    fn prism_export() {
+        let pack = json!({ "components": [{ "uid": "org.lwjgl3", "version": "3.3.1" }, { "uid": "net.minecraft", "version": "1.20.1" }, { "uid": "net.minecraftforge", "version": "47.4.20" }], "formatVersion": 1 });
+        let p = parse_mmc(&pack, "Soulrend/", Some("InstanceType=OneSix\nname=Soulrend RPG\niconKey=x")).unwrap();
+        assert_eq!((p.name.as_str(), p.mc.as_str(), p.loader.as_str(), p.loader_version.as_str()), ("Soulrend RPG", "1.20.1", "forge", "47.4.20"));
+        assert_eq!(p.overrides, vec!["Soulrend/.minecraft/", "Soulrend/minecraft/"]);
+        let v = parse_mmc(&json!({ "components": [{ "uid": "net.minecraft", "version": "1.21.1" }] }), "", None).unwrap();
+        assert_eq!((v.loader.as_str(), v.name.as_str(), v.overrides[0].as_str()), ("vanilla", "불러온 인스턴스", ".minecraft/"));
+        assert!(parse_mmc(&json!({ "components": [] }), "", None).is_err());
+    }
+
+    #[test]
+    fn overrides_stay_inside_instance() {
+        let d = std::env::temp_dir().join(format!("mln-pack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let zip_path = d.join("p.zip");
+        let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (name, body) in [
+            ("overrides/config/a.toml", "a"),
+            ("overrides/../evil.txt", "x"),
+            ("client-overrides/config/a.toml", "b"),
+            ("overrides/instance.json", "{}"),
+            ("other/skip.txt", "s"),
+            ("modrinth.index.json", "{\"k\":1}"),
+        ] {
+            w.start_file(name, opt).unwrap();
+            w.write_all(body.as_bytes()).unwrap();
+        }
+        w.finish().unwrap();
+        let dest = d.join("inst");
+        let n = extract_overrides(&zip_path, &["overrides/".into(), "client-overrides/".into()], &dest).unwrap();
+        assert_eq!(n, 2);
+        assert_eq!(std::fs::read_to_string(dest.join("config").join("a.toml")).unwrap(), "b"); // 뒤 폴더가 덮어쓴다
+        assert!(!d.join("evil.txt").exists() && !dest.join("instance.json").exists() && !dest.join("skip.txt").exists());
+        assert_eq!(read_zip_json(&zip_path, "modrinth.index.json").unwrap().unwrap()["k"], 1);
+        assert!(read_zip_json(&zip_path, "manifest.json").unwrap().is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

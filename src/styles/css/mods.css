@@ -1,0 +1,851 @@
+/* ---- 모드 화면 ---- */
+/* 모드 화면은 창 높이에 딱 맞추고, 제목·검색·상세 칸은 그대로 둔 채 왼쪽 목록(.mods-lists)만 스크롤한다 */
+.mods-page {
+  height: 100%;
+  min-height: 0;
+  gap: 20px;
+}
+
+/* 오른쪽 버튼(지금 확인, 모드 폴더 열기)을 아랫줄 말고 제목 줄(모드·탭·알약)의 가운데에 맞추려고
+   왼쪽 묶음을 풀어(display: contents) 제목 줄·아랫줄·버튼을 한 격자에 놓는다 */
+.mods-page .page-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.mods-page .page-head > div:first-child {
+  display: contents;
+}
+
+.mods-page .page-head .page-sub {
+  grid-column: 1;
+}
+
+.mods-page .page-head-actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* 제목 + 상태 알약 한 줄 */
+.mods-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 상태 알약: 홈의 런처 업데이트 알약(home.css .update-pill)과 같은 모양. 받을 게 있을 때만 금색, 평소엔 조용한 회색 */
+.mods-pill {
+  --kind: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px; /* 제목 글자 높이에 맞춰 작게 (홈 알약보다 작다) */
+  padding: 3px 13px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--card-bg) 85%, transparent);
+  font-size: var(--font-small);
+}
+
+.mods-pill-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--kind);
+}
+
+.mods-pill-icon {
+  width: auto;
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+
+.mods-pill-bar {
+  width: 72px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.mods-pill-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.mods-pill-button {
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-small);
+}
+
+/* 상태별로 보이는 부품: 점은 확인 중·최신·오류, 아이콘은 받을 것 있음·받는 중, 막대는 받는 중 */
+.mods-pill[data-kind='ok'] {
+  --kind: var(--ok);
+}
+
+.mods-pill[data-kind='error'] {
+  --kind: var(--danger);
+}
+
+.mods-pill[data-kind='new'],
+.mods-pill[data-kind='busy'] {
+  padding-left: 16px;
+}
+
+.mods-pill[data-kind='new'] .mods-pill-dot,
+.mods-pill[data-kind='busy'] .mods-pill-dot,
+.mods-pill:not([data-kind='new']):not([data-kind='busy']) .mods-pill-icon,
+.mods-pill:not([data-kind='busy']) .mods-pill-bar {
+  display: none;
+}
+
+/* 버튼이 있으면 오른쪽 여백을 줄여 버튼이 알약 끝에 붙게 한다 */
+.mods-pill:has(.mods-pill-button:not([hidden])) {
+  padding-right: 4px;
+}
+
+.mods-pill[data-kind='new'] {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.mods-pill[data-kind='error'] .mods-pill-button {
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+/* 왼쪽 목록 패널 + 오른쪽 작은 상세 칸 (패치노트 화면과 같은 배치) */
+.mods-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+/* 왼쪽 패널: 맨 위 검색칸, 아래 목록(패널 안에서만 스크롤) */
+.mods-side {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+/* 검색칸: 목록 칸 안의 맨 위에 붙어 있어서 스크롤해도 그대로 보이고, 아래 줄들과 같은 폭을 쓴다 */
+.mods-lists .mods-tools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  padding: var(--space-3) 0 var(--space-2);
+  background: var(--card-bg);
+}
+
+.mods-side .search-box {
+  height: 44px;
+  padding: 0 14px;
+  background: var(--log-bg);
+}
+
+.mods-lists {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable; /* 스크롤바 자리를 늘 비워 둬서, 목록 길이가 바뀔 때(검색·탭) 폭이 줄었다 늘었다 하지 않게 한다 */
+  margin: 0 5px 4px 0; /* 스크롤바 아래 화살표가 패널의 둥근 모서리에 겹쳐 잘리지 않게 (패치노트 목록과 같다) */
+  /* 오른쪽은 스크롤바 자리(약 15px)와 바깥 여백(5px)이 이미 있으니, 왼쪽을 그만큼 더 띄워 양쪽 여백을 같게 한다 */
+  padding: 0 4px var(--space-3) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* 오른쪽 상세 칸: 내용만큼만 높이를 차지하는 작은 패널. 아래 줄에 버튼 */
+.mod-detail {
+  align-self: start;
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 20px 22px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+
+.mod-detail[hidden] {
+  display: none;
+}
+
+.mod-detail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--accent);
+}
+
+.mod-detail-head .mod-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.mod-detail-head .mod-icon .icon {
+  font-size: 22px;
+}
+
+.mod-detail-name {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 28px; /* 한글·영문 글꼴이 달라도 줄 높이를 같게 (모드 칸과 셰이더 칸 크기가 똑같이) */
+  color: var(--text-title);
+  word-break: break-word;
+}
+
+.mod-detail-head .mod-desc {
+  line-height: 20px;
+}
+
+.mod-detail-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-line; /* 모드 설명의 줄바꿈을 살린다 */
+}
+
+.mod-detail-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+
+.mod-detail-info {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: var(--space-2);
+  column-gap: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  font-size: var(--font-small);
+}
+
+.mod-detail-info dt {
+  color: var(--text-muted);
+}
+
+.mod-detail-info dd {
+  margin: 0;
+  text-align: right;
+  word-break: break-all;
+}
+
+.mod-detail-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-1) -22px 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---- 셰이더 탭 ---- */
+/* 셰이더팩 제목 줄: 제목 글자는 아래 줄의 동그라미·아이콘과 같은 세로줄(왼쪽 10px)에, 버튼 오른쪽 끝은 아래 줄 칸의 오른쪽 끝에 맞춘다 */
+.mods-lists .section-head.shader-head {
+  align-items: center;
+  margin-top: var(--space-2);
+  padding: 4px 0 6px 10px;
+}
+
+.shader-actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.shader-actions .outline-button {
+  padding: 8px 14px;
+  font-size: var(--font-small);
+}
+
+.shader-message {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--accent-ink);
+  font-size: var(--font-small);
+}
+
+/* 셰이더팩 줄: 왼쪽 동그라미(고른 팩은 금색으로 채움) */
+.shader-row {
+  cursor: pointer;
+}
+
+.shader-row:hover {
+  background: var(--nav-hover);
+}
+
+.shader-row.selected {
+  background: var(--nav-active);
+}
+
+.shader-row:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
+.shader-radio {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border: 2px solid var(--text-muted);
+  border-radius: 50%;
+}
+
+.shader-row.selected .shader-radio {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--card-bg);
+}
+
+.shader-off .mod-name {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* 셰이더팩이 없을 때: 왼쪽에 붙은 한 줄 대신, 모드 화면의 "찾는 모드가 없어요"처럼 가운데 정렬된 점선 칸 */
+.mods-lists .mod-row.shader-empty {
+  display: block;
+  margin-top: var(--space-2);
+  padding: var(--space-5);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  text-align: center;
+}
+
+.danger-text {
+  color: var(--danger);
+}
+
+/* 고를 수 있는 줄: 마우스를 올리면 옅게, 고른 줄은 진하게 */
+.mod-row[data-mod] {
+  cursor: pointer;
+}
+
+.mod-row[data-mod]:hover {
+  background: var(--nav-hover);
+}
+
+.mod-row[data-mod].selected {
+  background: var(--nav-active);
+}
+
+.mod-row[data-mod]:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: -2px;
+}
+
+/* 좁은 창에서는 목록 패널이 화면을 다 쓴다. 상세 칸까지 두면 목록이 너무 낮아져서 상세 칸은 숨긴다 */
+@media (max-width: 1100px) {
+  .mods-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mod-detail {
+    display: none;
+  }
+}
+
+/* 위쪽 버튼 글자가 두 줄로 꺾이지 않게 */
+.mods-page .page-head-actions .outline-button {
+  white-space: nowrap;
+}
+
+/* 검색 칸과 종류 필터 */
+.mods-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.search-box {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  padding: 0 18px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  color: var(--text-muted);
+}
+
+.search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.search-box .icon {
+  width: auto;
+  font-size: 18px;
+}
+
+.search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.filter-chips {
+  display: flex;
+  gap: 10px;
+}
+
+.filter-chip,
+.tab-chip {
+  height: 52px;
+  padding: 0 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  font-size: 16px;
+}
+
+.filter-chip:hover:not(:disabled),
+.tab-chip:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+
+.filter-chip.active,
+.tab-chip.active {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+}
+
+/* 섹션: 제목 + 설명 + 개수, 아래에 목록 카드 */
+.mods-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.section-head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text-title);
+}
+
+.section-note {
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.section-count {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.mod-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  overflow: hidden;
+}
+
+.mod-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mod-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-row:first-child {
+  border-top: 0;
+}
+
+.mod-simple {
+  padding: var(--space-3) 24px;
+  word-break: break-all;
+}
+
+/* 줄 앞의 번호 / 아이콘 칸 */
+.mod-index,
+.mod-icon {
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+  color: var(--text-muted);
+}
+
+.mod-index {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.mod-icon .icon {
+  width: auto;
+  font-size: 22px;
+}
+
+/* jar에서 읽은 로고: 칸에 맞춰 그린다 */
+.mod-icon.has-img {
+  overflow: hidden;
+  background: var(--card-bg-soft);
+}
+
+.mod-icon.has-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.mod-icon.own {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.mod-icon.opt {
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+.mod-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mod-name {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.mod-desc {
+  color: var(--text-muted);
+}
+
+.mod-file {
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  word-break: break-all;
+}
+
+.mod-pending {
+  color: var(--warn);
+  font-size: var(--font-small);
+}
+
+/* 직접 넣은 모드 중 서버 모드와 같은 모드(중복): 경고 아이콘 + 파일 이름 + 경고 글 + 옮기기 버튼 */
+.mod-icon.dup {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+.mod-file-name {
+  font-weight: 700;
+  word-break: break-all;
+}
+
+.mod-dup-warn {
+  color: var(--danger);
+  font-size: var(--font-small);
+}
+
+.mod-dup .outline-button {
+  flex-shrink: 0;
+}
+
+#mods-sec-others-note.flash {
+  color: var(--accent-ink);
+}
+
+/* 줄 오른쪽: 상태(✓ 최신, 알약), 잠금 아이콘, 스위치 */
+.mod-status {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.status-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.status-ok .icon,
+.mod-lock {
+  width: auto;
+  font-size: 15px;
+}
+
+.mod-lock {
+  color: var(--text-muted);
+}
+
+/* ---- 패널 안의 목록: 한 줄에 이름만 (설명은 오른쪽 상세 칸). 패치노트 목록처럼 묶음 제목은 작은 회색 글자, 줄은 둥근 칸 ---- */
+.mods-lists {
+  gap: var(--space-2);
+}
+
+.mods-lists .mods-section {
+  gap: 2px;
+}
+
+.mods-lists .section-head {
+  gap: 10px;
+  padding: 10px 10px 4px; /* 줄 안쪽 여백(10px)과 같아서, 묶음 제목·개수가 아래 줄의 아이콘·글자와 같은 세로줄에 선다 */
+}
+
+.mods-lists .section-head h2 {
+  font-family: inherit;
+  font-size: var(--font-small);
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.mods-lists .section-note {
+  display: none; /* 패널이 좁아 설명은 숨긴다 (자세한 건 상세 칸) */
+}
+
+.mods-lists .section-count {
+  font-size: var(--font-small);
+}
+
+/* 패널 안에서는 카드 테두리를 없애고, 줄 하나하나를 둥근 칸으로 */
+.mods-lists .mod-card {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.mods-lists .mod-row {
+  gap: 14px;
+  padding: 9px 10px;
+  border-top: 0;
+  border-radius: var(--radius-control);
+}
+
+.mods-lists .mod-row .mod-index,
+.mods-lists .mod-row .mod-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.mods-lists .mod-row .mod-index {
+  font-size: var(--font-small);
+}
+
+.mods-lists .mod-row .mod-icon .icon {
+  font-size: 16px;
+}
+
+.mods-lists .mod-name {
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-lists .mod-status {
+  gap: var(--space-3);
+}
+
+.mod-size {
+  min-width: 52px;
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  text-align: right;
+}
+
+/* 필수 모드 제목 줄: 눌러서 접고 펼친다. 제목 앞 화살표가 펼치면 아래(⌄), 접으면 오른쪽(›)을 본다 */
+.section-head-toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.section-toggle:hover:not(:disabled) {
+  background: transparent;
+}
+
+.section-chev {
+  width: auto;
+  color: var(--text-muted);
+  font-size: 11px;
+  transition: transform 0.15s;
+}
+
+.section-toggle[aria-expanded='false'] .section-chev {
+  transform: rotate(-90deg);
+}
+
+.section-head-toggle:hover .section-chev {
+  color: var(--accent-ink);
+}
+
+/* 필수 탭·검색 중에는 늘 펼쳐 두므로 접기 화살표를 숨기고 누를 수 없는 제목처럼 보이게 한다 */
+.section-head-toggle.forced-open {
+  cursor: default;
+}
+
+.section-head-toggle.forced-open .section-chev {
+  display: none;
+}
+
+/* 고른 줄: 패치노트 목록처럼 옅은 금색 바탕 + 금색 이름 */
+.mods-lists .mod-row[data-mod].selected {
+  background: var(--select-bg);
+}
+
+.mods-lists .mod-row[data-mod].selected .mod-name {
+  color: var(--accent-ink);
+}
+
+/* 제목 옆 종류 탭: 테두리 안에 붙은 작은 알약 버튼들. 옆 상태 알약과 같은 높이(32px) */
+.mods-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--card-bg);
+}
+
+.mods-tabs .filter-chip {
+  height: 26px;
+  padding: 0 11px;
+  border-color: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-small);
+}
+
+.mods-tabs .filter-chip.active {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+  color: var(--text);
+}
+
+.mods-empty {
+  margin: 0;
+  padding: var(--space-5);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  text-align: center;
+}
+
+
+/* ---- 모드 화면 분위기 맞추기 (홈과 같은 글래스 느낌) ----
+   사진은 없으니 뒷배경(glass.css의 body)에 보라·금빛이 아주 옅게 번지게 하고, 패널은 글래스, 고른 줄은 보라 바탕 + 금 막대로 홈 사이드바와 맞춘다. */
+.mods-side,
+.mod-detail {
+  border: 1px solid var(--glass-edge);
+  border-radius: 20px;
+  background: linear-gradient(180deg, var(--glass-panel-top), var(--glass-panel-bottom));
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 14px 36px var(--glass-shadow);
+}
+
+/* 검색칸 줄은 스크롤하는 목록을 흐리게 덮으면 되므로 색을 따로 칠하지 않는다 (패널 색과 어긋나는 띠가 안 생긴다) */
+.mods-lists .mods-tools {
+  /* 목록의 안쪽 여백(왼쪽 24px, 오른쪽 4px)까지 흐림 칸을 넓혀서 양끝에도 흐림이 걸리게 한다. 검색칸 위치는 안쪽 여백으로 그대로 유지 */
+  margin: 0 -4px 0 -24px;
+  padding-left: 24px;
+  padding-right: 4px;
+  background: transparent;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.mods-side .search-box {
+  border-color: var(--glass-edge);
+  background: var(--glass-input);
+}
+
+.mods-side .search-box:focus-within {
+  border-color: var(--accent);
+}
+
+.mods-pill,
+.mods-tabs {
+  border-color: var(--glass-edge);
+  background: var(--glass-chip);
+}
+
+.mods-lists .mod-row[data-mod].selected {
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 50% / 3px 56% no-repeat,
+    linear-gradient(90deg, var(--glass-active), transparent);
+}

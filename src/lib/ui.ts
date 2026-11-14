@@ -1,0 +1,36 @@
+// 여러 화면이 같이 쓰는 작은 화면 도우미 (기존 런처 mods.js·news.js의 같은 이름 함수를 옮김)
+
+// 새로고침 아이콘 돌리기: 멈출 때는 한 바퀴를 마저 돌고 멈춘다.
+const spinTimers = new WeakMap<HTMLElement, number>();
+export function startSpin(button: HTMLElement) {
+  clearTimeout(spinTimers.get(button));
+  button.classList.add('spinning');
+}
+export function stopSpin(button: HTMLElement) {
+  const animation = button.querySelector('.icon')?.getAnimations()[0];
+  // 화면에 안 보이거나 움직임을 끈 설정이면 돌고 있지 않으니 바로 뗀다
+  if (!animation || !animation.effect) {
+    button.classList.remove('spinning');
+    return;
+  }
+  const lap = Number(animation.effect.getTiming().duration) || 0;
+  const now = Number(animation.currentTime) || 0;
+  const left = lap ? lap - (now % lap) : 0;
+  spinTimers.set(button, window.setTimeout(() => button.classList.remove('spinning'), left));
+}
+
+// 열려 있는 창(dialog) 중 맨 위. 공지 크게보기가 전체 소식 위에 겹쳐 뜨므로 그것이 가장 위다.
+export function topDialog(): HTMLDialogElement | null {
+  const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+  return open.find((d) => d.id === 'notice-dialog') || open[open.length - 1] || null;
+}
+
+// 창 닫기. 사라지는 움직임은 CSS가 맡는다 (tauri.css "움직임 조정": 닫힌 뒤에도 잠깐 그려 두며 흐려진다).
+export async function closeDialog(dialog: HTMLDialogElement) {
+  if (!dialog.open) return;
+  if (dialog.dataset.busy === 'true') return; // 복원처럼 끝나기 전에 닫으면 안 되는 작업 중에는 닫지 않는다
+  dialog.close();
+}
+
+// 잠깐 기다리기
+export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

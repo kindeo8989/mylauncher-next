@@ -1,0 +1,169 @@
+// Modrinth: 모드팩 검색·버전 목록·.mrpack 읽기. API 열쇠가 필요 없다.
+// .mrpack 규격: https://support.modrinth.com/en/articles/8802351-modrinth-modpack-format-mrpack
+use super::{https_host_in, is_sha1, safe_rel, Archive, PackFile, Plan, MAX_API_BYTES};
+use crate::core::http;
+use crate::game::download::DlFile;
+use crate::game::instance::{safe_version, PackSource};
+use serde_json::{json, Value};
+use std::path::Path;
+use std::time::Duration;
+
+const API: &str = "https://api.modrinth.com/v2";
+// 규격이 허용하는 받기 서버
+pub const DOWNLOAD_HOSTS: [&str; 4] = ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
+
+async fn get(url: &str) -> Result<Value, String> {
+    http::get_json_limited(&http::client(), url, MAX_API_BYTES, Duration::from_secs(20)).await.map_err(|e| format!("Modrinth에서 받지 못했어요. ({e})"))
+}
+
+pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
+    let index = if query.trim().is_empty() { "downloads" } else { "relevance" };
+    let url =
+        url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", r#"[["project_type:modpack"]]"#), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)])
+            .map_err(|e| e.to_string())?;
+    let v = get(url.as_str()).await?;
+    let hits: Vec<Value> = v["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"] }))
+        .collect();
+    Ok(json!({ "hits": hits, "total": v["total_hits"] }))
+}
+
+// 최신 순 버전 목록
+pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
+    let v = get(&format!("{API}/project/{project_id}/version")).await?;
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|x| json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "mc": x["game_versions"], "loaders": x["loaders"], "date": x["date_published"], "type": x["version_type"] }))
+        .collect())
+}
+
+// 최근 버전의 변경 내역 (버전 목록에 changelog가 같이 들어 있다)
+pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> {
+    let v = get(&format!("{API}/project/{project_id}/version")).await?;
+    Ok(v.as_array()
+        .into_iter()
+        .flatten()
+        .take(30)
+        .map(|x| super::RawLog {
+            version: x["version_number"].as_str().unwrap_or("").into(),
+            date: x["date_published"].as_str().unwrap_or("").chars().take(10).collect(),
+            text: x["changelog"].as_str().unwrap_or("").into(),
+        })
+        .collect())
+}
+
+// 이 버전의 .mrpack 파일 정보
+pub async fn archive(version_id: &str, cache: &Path) -> Result<Archive, String> {
+    let v = get(&format!("{API}/version/{version_id}")).await?;
+    let files = v["files"].as_array().ok_or("모드팩 파일 정보가 없어요.")?;
+    let f = files.iter().find(|f| f["primary"] == true).or(files.first()).ok_or("모드팩 파일 정보가 없어요.")?;
+    let url = f["url"].as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com"])).ok_or("모드팩 파일 주소가 올바르지 않아요.")?;
+    Ok(Archive {
+        file: DlFile {
+            url: url.into(),
+            path: cache.join(format!("modrinth-{version_id}.mrpack")),
+            sha1: f["hashes"]["sha1"].as_str().filter(|s| is_sha1(s)).map(String::from),
+            size: f["size"].as_u64(),
+        },
+        source: PackSource {
+            provider: "modrinth".into(),
+            project_id: v["project_id"].as_str().unwrap_or("").into(),
+            version_id: version_id.into(),
+            version_name: v["version_number"].as_str().unwrap_or("").chars().take(60).collect(),
+            title: String::new(),
+        },
+        keep: false,
+    })
+}
+
+// modrinth.index.json → 받을 것 목록
+pub fn parse_index(index: &Value) -> Result<Plan, String> {
+    if index["formatVersion"] != 1 || index["game"] != "minecraft" {
+        return Err("지원하지 않는 모드팩 형식이에요.".into());
+    }
+    let deps = &index["dependencies"];
+    let mc = deps["minecraft"].as_str().filter(|v| safe_version(v)).ok_or("모드팩에 마인크래프트 버전이 없어요.")?.to_string();
+    let (loader, lv) = [("forge", "forge"), ("neoforge", "neoforge"), ("fabric-loader", "fabric"), ("quilt-loader", "quilt")]
+        .iter()
+        .find_map(|(key, name)| deps[*key].as_str().map(|v| (name.to_string(), v.to_string())))
+        .unwrap_or(("vanilla".into(), String::new()));
+    if loader != "vanilla" && !safe_version(&lv) {
+        return Err("모드팩의 모드 로더 버전이 올바르지 않아요.".into());
+    }
+    let list = index["files"].as_array().ok_or("모드팩에 파일 목록이 없어요.")?;
+    if list.len() > super::MAX_FILES {
+        return Err("모드팩의 파일이 너무 많아요.".into());
+    }
+    let mut files = vec![];
+    for f in list {
+        if f["env"]["client"] == "unsupported" {
+            continue; // 서버 전용 파일
+        }
+        let rel = f["path"].as_str().unwrap_or("").replace('\\', "/");
+        if safe_rel(&rel).is_none() {
+            return Err(format!("모드팩에 안전하지 않은 파일 경로가 있어요: {rel}"));
+        }
+        let url =
+            f["downloads"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).find(|u| https_host_in(u, &DOWNLOAD_HOSTS)).ok_or(format!("받을 수 있는 주소가 없는 파일이 있어요: {rel}"))?;
+        let sha1 = f["hashes"]["sha1"].as_str().filter(|s| is_sha1(s)).ok_or(format!("지문(sha1)이 없는 파일이 있어요: {rel}"))?;
+        files.push(PackFile { rel, url: url.into(), sha1: Some(sha1.to_lowercase()), size: f["fileSize"].as_u64() });
+    }
+    Ok(Plan {
+        name: index["name"].as_str().unwrap_or("모드팩").chars().take(60).collect(),
+        mc,
+        loader,
+        loader_version: lv,
+        files,
+        overrides: vec!["overrides/".into(), "client-overrides/".into()],
+        manual: vec![],
+        recommended_ram: None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn index(files: Value) -> Value {
+        json!({ "formatVersion": 1, "game": "minecraft", "versionId": "1.0", "name": "Test Pack", "dependencies": { "minecraft": "1.20.1", "fabric-loader": "0.16.14" }, "files": files })
+    }
+
+    #[test]
+    fn parses_index() {
+        let sha = "a".repeat(40);
+        let p = parse_index(&index(json!([
+            { "path": "mods/a.jar", "hashes": { "sha1": sha }, "downloads": ["https://evil.example/a.jar", "https://cdn.modrinth.com/data/x/a.jar"], "fileSize": 10 },
+            { "path": "mods/server.jar", "hashes": { "sha1": sha }, "env": { "client": "unsupported" }, "downloads": ["https://cdn.modrinth.com/s.jar"] }
+        ])))
+        .unwrap();
+        assert_eq!((p.mc.as_str(), p.loader.as_str(), p.loader_version.as_str(), p.files.len()), ("1.20.1", "fabric", "0.16.14", 1));
+        assert_eq!(p.files[0].url, "https://cdn.modrinth.com/data/x/a.jar");
+    }
+
+    #[test]
+    fn rejects_bad_index() {
+        let sha = "a".repeat(40);
+        assert!(parse_index(&index(json!([{ "path": "../a.jar", "hashes": { "sha1": sha }, "downloads": ["https://cdn.modrinth.com/a.jar"] }]))).is_err());
+        assert!(parse_index(&index(json!([{ "path": "mods/a.jar", "hashes": { "sha1": sha }, "downloads": ["https://evil.example/a.jar"] }]))).is_err());
+        assert!(parse_index(&index(json!([{ "path": "mods/a.jar", "hashes": {}, "downloads": ["https://cdn.modrinth.com/a.jar"] }]))).is_err());
+        assert!(parse_index(&json!({ "formatVersion": 2, "game": "minecraft" })).is_err());
+    }
+
+    // 실제 서버 확인 (평소엔 건너뜀): cargo test live_modrinth -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_modrinth() {
+        let r = search("", 0).await.unwrap();
+        let first = &r["hits"][0];
+        println!("total {}, first {} ({})", r["total"], first["title"], first["id"]);
+        let vs = versions(first["id"].as_str().unwrap()).await.unwrap();
+        println!("versions {}, newest {} mc {} loaders {}", vs.len(), vs[0]["number"], vs[0]["mc"], vs[0]["loaders"]);
+        let a = archive(vs[0]["id"].as_str().unwrap(), Path::new("x")).await.unwrap();
+        println!("archive {} size {:?} sha1 {}", a.file.url, a.file.size, a.file.sha1.is_some());
+        assert!(a.file.sha1.is_some());
+    }
+}

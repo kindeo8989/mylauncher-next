@@ -1,0 +1,409 @@
+/* 인스턴스·모드팩 화면 (새로 만든 화면). 색은 theme.css의 변수만 쓴다. */
+.inst-page {
+  overflow-y: auto;
+}
+
+.inst-note {
+  min-height: 1.4em;
+  margin: 4px 0 12px;
+}
+/* 화면 알림 줄: 알림이 없으면 자리를 차지하지 않는다 */
+.inst-page-note[hidden] {
+  display: none;
+}
+.inst-page-note {
+  margin: 0;
+}
+
+.inst-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+  padding-bottom: 24px;
+}
+
+.inst-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border: 1px solid var(--border);
+}
+/* 고른 인스턴스: 바탕은 그대로 두고 금색 테두리로만 알린다 */
+.inst-card.selected {
+  border-color: var(--select-border);
+}
+
+.inst-card-head,
+.inst-pack-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.inst-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.inst-card-title strong {
+  font-size: 16px;
+  color: var(--text-title);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inst-icon {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--card-bg-soft);
+}
+/* 그림이 없으면 차분한 칸 안에 모드 로더 글자 (F, N, Fa, Q, V) */
+.inst-icon-empty {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.inst-card-title .versions,
+.inst-meta .versions {
+  font-variant-numeric: tabular-nums;
+}
+
+.inst-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inst-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+}
+/* 카드 안 버튼은 모두 높이 40, 모서리 10 */
+.inst-actions .outline-button {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-control);
+}
+.inst-tools {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.inst-tools .icon-button {
+  width: 40px;
+  height: 40px;
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+.inst-tools .icon-button:hover:not(:disabled),
+.inst-tools .icon-button:focus-visible {
+  background: var(--hover-strong);
+  color: var(--text);
+}
+
+.inst-primary:not(:disabled) {
+  background: var(--button-bg);
+  border-color: var(--button-bg);
+  color: var(--button-text);
+}
+.inst-primary:not(:disabled):hover {
+  background: var(--button-bg-hover);
+  border-color: var(--button-bg-hover);
+}
+
+/* 창(dialog) */
+.inst-dialog {
+  width: min(520px, 92vw);
+}
+.inst-dialog-wide {
+  width: min(760px, 94vw);
+}
+.inst-dialog .notice-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 82vh;
+}
+
+.inst-dialog .notice-dialog-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+/* 모드 로더 고르기: 창이 좁으면 다음 줄로 넘긴다 (글자는 한 줄로) */
+.inst-dialog .filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.inst-dialog .filter-chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.inst-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.inst-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.inst-select {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--log-bg);
+  color: var(--text);
+  font: inherit;
+}
+.inst-select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.inst-pack-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.inst-pack-tools .search-box {
+  flex: 1;
+  min-width: 200px;
+}
+
+.inst-pack-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  min-height: 240px;
+  max-height: 46vh;
+}
+.inst-pack-hit {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inst-pack-hit:hover {
+  background: var(--nav-hover);
+  border-color: var(--border);
+}
+.inst-pack-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.inst-pack-text .versions {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inst-pack-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 240px;
+}
+
+.inst-mono {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.inst-manual {
+  margin-bottom: 14px;
+}
+.inst-manual ul {
+  margin: 8px 0 12px;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.inst-manual li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 인스턴스 설정 창 */
+.inst-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.inst-group-head {
+  color: var(--text);
+  font-weight: 600;
+}
+.inst-group-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.inst-grow {
+  flex: 1;
+  min-width: 200px;
+}
+.inst-jvm {
+  width: 100%;
+  resize: vertical;
+}
+
+/* 모드팩 설치 진행 막대 (인스턴스 카드 안) */
+.inst-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: auto;
+}
+.inst-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text);
+}
+.inst-progress-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--switch-off);
+  overflow: hidden;
+}
+.inst-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.3s ease-out;
+}
+/* 퍼센트를 모를 때: 짧은 막대가 좌우로 흐른다 */
+.inst-progress-bar.unknown .inst-progress-fill {
+  width: 35%;
+  transform: none;
+  animation: inst-progress-slide 1.2s ease-in-out infinite alternate;
+}
+@keyframes inst-progress-slide {
+  from {
+    margin-left: 0;
+  }
+  to {
+    margin-left: 65%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inst-progress-bar.unknown .inst-progress-fill {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+.inst-progress .link-button {
+  align-self: flex-start;
+}
+.inst-actions[hidden] {
+  display: none;
+}
+
+/* 홈 화면의 인스턴스 알약과 목록 */
+#server-pill[hidden] {
+  display: none;
+}
+.home-inst-menu {
+  min-width: 260px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.home-inst-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.home-inst-item small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.home-inst-item.selected span {
+  color: var(--accent-ink);
+}
+.home-inst-error {
+  margin: 4px 8px;
+  font-size: 12px;
+  color: var(--danger);
+}
+.home-inst-menu {
+  overflow-x: hidden;
+}
+
+/* 모드 화면: 꺼 둔 모드는 흐리게, 줄 끝 지우기 버튼 */
+.mod-row.mod-off .mod-name,
+.mod-row.mod-off .mod-icon,
+.mod-row.mod-off .mod-size {
+  opacity: 0.5;
+}
+.mod-row .icon-button {
+  flex: none;
+  margin-left: 4px;
+}
+
+/* 설정 화면 위쪽의 인스턴스 안내 칸: 얇은 한 줄 */
+.settings-instance-note {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: none;
+  padding: 10px 16px;
+  margin: 0;
+  border-radius: var(--radius-card);
+}
+.settings-instance-note p {
+  margin: 0;
+  font-size: 13px;
+}
+.settings-instance-note strong {
+  font-size: 14px;
+}
+.settings-instance-note .outline-button {
+  flex: none;
+}

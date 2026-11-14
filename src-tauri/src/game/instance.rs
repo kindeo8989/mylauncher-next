@@ -1,0 +1,460 @@
+// 인스턴스: 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더(mods·config·saves) 한 묶음.
+// 프리즘 런처처럼 여러 개를 만들어 두고 골라서 실행한다. 정보는 instances/<id>/instance.json에 둔다.
+// 기본 인스턴스(rpg-server)는 서버 모드 목록(rpg-mod-core)으로 관리되고 지울 수 없다.
+use super::library;
+use crate::core::{jsonfile, paths, system};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::AppHandle;
+
+pub const SERVER_ID: &str = "rpg-server";
+pub const MANAGED_RPG: &str = "rpg-mod-core";
+pub const LOADERS: [&str; 5] = ["vanilla", "forge", "neoforge", "fabric", "quilt"];
+const INFO_FILE: &str = "instance.json";
+const ACTIVE_FILE: &str = "instances.json";
+const MAX_INSTANCES: usize = 200;
+
+// 모드팩에서 만든 인스턴스면 어디서 받았는지 (모드팩 업데이트 확인에 쓴다)
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackSource {
+    pub provider: String, // "modrinth" | "curseforge" | "file"
+    pub project_id: String,
+    pub version_id: String,
+    pub version_name: String,
+    pub title: String,
+}
+
+// 인스턴스만의 설정. 적어 둔 항목만 전체 설정을 덮어쓴다 (없는 항목은 전체 설정을 따른다).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Overrides {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_ram: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_ram: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_screen: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub java_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jvm_args: Option<String>,
+    // 게임을 켜면 바로 들어갈 서버 주소 ("주소" 또는 "주소:포트"). 마인크래프트 1.20 이상에서 동작한다.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_connect: Option<String>,
+}
+
+const OVERRIDE_KEYS: [&str; 8] = ["maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect"];
+
+// 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.
+pub fn clean_server_address(v: &str) -> Option<String> {
+    let t = v.trim();
+    let (host, port) = match t.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (t, None),
+    };
+    let host_ok = !host.is_empty() && host.len() <= 253 && crate::re!(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$").is_match(host) && !host.contains("..");
+    let port_ok = port.is_none_or(|p| p.len() <= 5 && p.parse::<u32>().is_ok_and(|n| (1..=65535).contains(&n)));
+    (host_ok && port_ok).then(|| t.to_string())
+}
+
+// 전체 설정에 인스턴스 설정을 덮어쓴 뒤, 전체 설정과 같은 규칙으로 검사한다 (메모리 상한, 막힌 JVM 인자 등).
+pub fn effective_settings(global: &Value, o: &Overrides) -> Value {
+    let mut merged = global.clone();
+    if let (Some(m), Ok(Value::Object(mut over))) = (merged.as_object_mut(), serde_json::to_value(o)) {
+        over.remove("autoConnect"); // 전체 설정의 autoConnect는 켜기/끄기(참·거짓)라서 서버 주소와 섞지 않는다
+        if over.contains_key("minRam") {
+            m.insert("minRamAuto".into(), false.into());
+        } else if over.contains_key("maxRam") {
+            m.insert("minRamAuto".into(), true.into()); // 최대만 따로 정했으면 최소는 최대를 따라간다
+        }
+        m.extend(over);
+    }
+    super::settings::normalize(&merged, super::settings::total_ram())
+}
+
+// 화면에서 받은 값을 검사해서 저장할 모양으로 만든다. 검사는 전체 설정의 규칙을 그대로 쓴다.
+pub fn clean_overrides(raw: &Value) -> Overrides {
+    let mut picked: serde_json::Map<String, Value> =
+        raw.as_object().map(|o| o.iter().filter(|(k, v)| OVERRIDE_KEYS.contains(&k.as_str()) && !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+    let auto_connect = picked.remove("autoConnect").and_then(|v| v.as_str().and_then(clean_server_address));
+    let wanted: Overrides = serde_json::from_value(Value::Object(picked.clone())).unwrap_or_default();
+    let checked = effective_settings(&super::settings::defaults(), &wanted);
+    let keep: serde_json::Map<String, Value> = picked.keys().filter(|k| !checked[k.as_str()].is_null()).map(|k| (k.clone(), checked[k.as_str()].clone())).collect();
+    let mut out: Overrides = serde_json::from_value(Value::Object(keep)).unwrap_or_default();
+    out.auto_connect = auto_connect;
+    out
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Instance {
+    pub id: String,
+    pub name: String,
+    pub mc_version: String,
+    pub loader: String,             // LOADERS 중 하나
+    pub loader_version: String,     // vanilla면 빈 글자
+    pub version_id: Option<String>, // 설치가 끝난 실행 버전 이름 (versions/<이름>)
+    pub managed: Option<String>,    // "rpg-mod-core"면 서버 모드 목록으로 관리
+    pub source: Option<PackSource>,
+    pub icon: Option<String>,
+    pub created: String,
+    pub last_played: Option<String>,
+    pub settings: Overrides,
+    // 모드팩이 알려 준 권장 메모리(MB). FTB 모드팩만 알려 준다.
+    pub recommended_ram: Option<i64>,
+}
+
+static ACTIVE: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn safe_id(id: &str) -> bool {
+    crate::re!(r"^[a-z0-9][a-z0-9-]{0,47}$").is_match(id)
+}
+
+// 버전 글자(마인크래프트·로더): 경로나 주소에 그대로 들어가므로 안전한 글자만 받는다.
+pub fn safe_version(v: &str) -> bool {
+    crate::re!(r"^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$").is_match(v) && !v.contains("..")
+}
+
+pub fn clean_name(name: &str) -> Option<String> {
+    let n: String = name.chars().filter(|c| !c.is_control()).collect::<String>().trim().chars().take(60).collect();
+    (!n.is_empty()).then_some(n)
+}
+
+pub fn dir_of(id: &str) -> PathBuf {
+    library::instances_dir().join(id)
+}
+
+pub fn read(id: &str) -> Option<Instance> {
+    if !safe_id(id) {
+        return None;
+    }
+    let mut i: Instance = jsonfile::read_json(&dir_of(id).join(INFO_FILE)).ok()?;
+    i.id = id.to_string(); // 폴더 이름이 기준이다
+    (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
+}
+
+pub fn write(i: &Instance) -> Result<(), String> {
+    if !safe_id(&i.id) {
+        return Err("인스턴스 이름표(id)가 올바르지 않아요.".into());
+    }
+    jsonfile::write_json(&dir_of(&i.id).join(INFO_FILE), i, true)
+}
+
+pub fn list() -> Vec<Instance> {
+    let mut out: Vec<Instance> = std::fs::read_dir(library::instances_dir())
+        .map(|d| d.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).filter_map(|e| read(&e.file_name().to_string_lossy())).collect())
+        .unwrap_or_default();
+    // 기본(서버) 인스턴스를 맨 앞에, 나머지는 최근에 한 순서
+    out.sort_by(|a, b| (b.id == SERVER_ID).cmp(&(a.id == SERVER_ID)).then(b.last_played.cmp(&a.last_played)).then(a.name.cmp(&b.name)));
+    out
+}
+
+fn server_default() -> Instance {
+    Instance {
+        id: SERVER_ID.into(),
+        name: "RPG 서버".into(),
+        mc_version: super::install::MC_VERSION.into(),
+        loader: "forge".into(),
+        loader_version: super::install::FORGE_VERSION.into(),
+        managed: Some(MANAGED_RPG.into()),
+        created: chrono::Utc::now().to_rfc3339(),
+        ..Default::default()
+    }
+}
+
+// 켤 때 한 번: 기본 인스턴스가 없으면 만들고, 고른 인스턴스를 읽는다.
+pub fn init() -> Result<(), String> {
+    match read(SERVER_ID) {
+        None => write(&server_default())?,
+        // 서버 버전이 올라가면(런처 업데이트) 기본 인스턴스도 따라간다
+        Some(mut cur) => {
+            let want = server_default();
+            if cur.mc_version != want.mc_version || cur.loader_version != want.loader_version || cur.loader != want.loader || cur.managed != want.managed {
+                cur.mc_version = want.mc_version;
+                cur.loader = want.loader;
+                cur.loader_version = want.loader_version;
+                cur.managed = want.managed;
+                cur.version_id = None;
+                write(&cur)?;
+            }
+        }
+    }
+    let saved = jsonfile::read_json_value(&paths::user_data().join(ACTIVE_FILE)).and_then(|v| v["active"].as_str().map(String::from));
+    let active = saved.filter(|id| read(id).is_some()).unwrap_or_else(|| SERVER_ID.into());
+    *ACTIVE.lock().unwrap() = Some(active);
+    Ok(())
+}
+
+pub fn active_id() -> String {
+    ACTIVE.lock().unwrap().clone().unwrap_or_else(|| SERVER_ID.into())
+}
+
+pub fn active_dir() -> PathBuf {
+    dir_of(&active_id())
+}
+
+pub fn active() -> Instance {
+    read(&active_id()).unwrap_or_else(server_default)
+}
+
+pub fn is_managed_active() -> bool {
+    active().managed.as_deref() == Some(MANAGED_RPG)
+}
+
+pub fn set_active(id: &str) -> Result<(), String> {
+    if read(id).is_none() {
+        return Err("인스턴스를 찾지 못했어요.".into());
+    }
+    jsonfile::write_json(&paths::user_data().join(ACTIVE_FILE), &json!({ "active": id }), true)?;
+    *ACTIVE.lock().unwrap() = Some(id.to_string());
+    Ok(())
+}
+
+// 이름에서 폴더 이름(id)을 만든다. 한글 이름처럼 쓸 글자가 없으면 "instance". 겹치면 -2, -3 …
+pub fn make_id(name: &str, exists: &dyn Fn(&str) -> bool) -> String {
+    let mut base: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    while base.contains("--") {
+        base = base.replace("--", "-");
+    }
+    let base: String = base.trim_matches('-').chars().take(32).collect();
+    let base = if base.is_empty() { "instance".to_string() } else { base };
+    if !exists(&base) {
+        return base;
+    }
+    (2..).map(|n| format!("{base}-{n}")).find(|c| !exists(c)).unwrap()
+}
+
+pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, source: Option<PackSource>, icon: Option<String>) -> Result<Instance, String> {
+    let name = clean_name(name).ok_or("이름을 입력해 주세요.")?;
+    if !LOADERS.contains(&loader) {
+        return Err("모드 로더를 다시 골라 주세요.".into());
+    }
+    if !safe_version(mc_version) {
+        return Err("마인크래프트 버전을 다시 골라 주세요.".into());
+    }
+    if loader != "vanilla" && !safe_version(loader_version) {
+        return Err("모드 로더 버전을 다시 골라 주세요.".into());
+    }
+    if list().len() >= MAX_INSTANCES {
+        return Err("인스턴스가 너무 많아요. 쓰지 않는 것을 지운 뒤 다시 해 주세요.".into());
+    }
+    let id = make_id(&name, &|c| dir_of(c).exists());
+    let inst = Instance {
+        id,
+        name,
+        mc_version: mc_version.into(),
+        loader: loader.into(),
+        loader_version: if loader == "vanilla" { String::new() } else { loader_version.into() },
+        source,
+        icon: icon.filter(|u| u.starts_with("https://") && u.len() < 500),
+        created: chrono::Utc::now().to_rfc3339(),
+        ..Default::default()
+    };
+    std::fs::create_dir_all(dir_of(&inst.id)).map_err(|e| e.to_string())?;
+    write(&inst)?;
+    Ok(inst)
+}
+
+pub fn mark_played(id: &str) {
+    if let Some(mut i) = read(id) {
+        i.last_played = Some(chrono::Utc::now().to_rfc3339());
+        let _ = write(&i);
+    }
+}
+
+fn to_view(i: &Instance) -> Value {
+    let mut v = serde_json::to_value(i).unwrap_or(Value::Null);
+    v["installed"] = super::install::is_installed(&library::meta_dir(), i).into();
+    v["locked"] = (i.id == SERVER_ID).into();
+    v["manualCount"] = crate::packs::manual::pending(&dir_of(&i.id)).len().into();
+    v
+}
+
+fn view_all() -> Value {
+    json!({ "ok": true, "active": active_id(), "instances": list().iter().map(to_view).collect::<Vec<_>>() })
+}
+
+fn fail(e: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": e.into() })
+}
+
+#[tauri::command]
+pub fn instances_list() -> Value {
+    view_all()
+}
+
+#[tauri::command]
+pub fn instance_create(name: String, mc_version: String, loader: String, loader_version: String) -> Value {
+    match create(&name, &mc_version, &loader, &loader_version, None, None) {
+        Ok(i) => {
+            let mut v = view_all();
+            v["created"] = i.id.into();
+            v
+        }
+        Err(e) => fail(e),
+    }
+}
+
+#[tauri::command]
+pub fn instance_select(id: String) -> Value {
+    if super::is_running() {
+        return fail("게임이 켜져 있거나 받는 중에는 인스턴스를 바꿀 수 없어요.");
+    }
+    match set_active(&id) {
+        Ok(()) => view_all(),
+        Err(e) => fail(e),
+    }
+}
+
+#[tauri::command]
+pub fn instance_rename(id: String, name: String) -> Value {
+    let (Some(mut i), Some(n)) = (read(&id), clean_name(&name)) else { return fail("이름을 바꾸지 못했어요.") };
+    i.name = n;
+    match write(&i) {
+        Ok(()) => view_all(),
+        Err(e) => fail(e),
+    }
+}
+
+// 인스턴스 지우기: 폴더를 휴지통으로 보낸다 (월드가 들어 있으므로 영구 삭제하지 않는다). 기본 인스턴스는 지울 수 없다.
+#[tauri::command]
+pub async fn instance_delete(id: String) -> Value {
+    if id == SERVER_ID {
+        return fail("기본 인스턴스는 지울 수 없어요.");
+    }
+    if super::is_running() {
+        return fail("게임이 켜져 있거나 받는 중에는 지울 수 없어요.");
+    }
+    if read(&id).is_none() {
+        return fail("인스턴스를 찾지 못했어요.");
+    }
+    let dir = dir_of(&id);
+    match tauri::async_runtime::spawn_blocking(move || system::move_to_trash(&dir)).await.unwrap_or_else(|e| Err(e.to_string())) {
+        Ok(()) => {
+            if active_id() == id {
+                let _ = set_active(SERVER_ID);
+            }
+            // 이 인스턴스만의 기억 파일(모드 정보)도 지운다
+            let _ = std::fs::remove_file(paths::user_data().join("mod-meta").join(format!("{id}.json")));
+            view_all()
+        }
+        Err(e) => fail(e),
+    }
+}
+
+// 인스턴스 설정 창: 인스턴스만의 값(overrides)과, 비교해 보여 줄 전체 설정 값.
+#[tauri::command]
+pub fn instance_settings_get(id: String) -> Value {
+    let Some(i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let g = super::settings::load();
+    let total = super::settings::total_ram();
+    let global: serde_json::Map<String, Value> = OVERRIDE_KEYS.iter().filter(|k| **k != "autoConnect").map(|k| (k.to_string(), g[*k].clone())).collect();
+    json!({ "ok": true, "name": i.name, "overrides": i.settings, "global": global, "ramStep": super::settings::RAM_STEP, "ramFloor": super::settings::MAX_RAM_FLOOR, "ramCeiling": super::settings::ram_ceiling(total) })
+}
+
+#[tauri::command]
+pub fn instance_settings_set(id: String, overrides: Value) -> Value {
+    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    i.settings = clean_overrides(&overrides);
+    match write(&i) {
+        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+        Err(e) => fail(e),
+    }
+}
+
+// 모드팩이 권장하는 메모리로 바꾸기 (메모리 안내 창의 "바꾸고 시작"): 이 인스턴스만 따로 정한다.
+#[tauri::command]
+pub fn instance_set_max_ram(id: String, max_ram: i64) -> Value {
+    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
+    cur["maxRam"] = max_ram.into();
+    i.settings = clean_overrides(&cur);
+    match write(&i) {
+        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+        Err(e) => fail(e),
+    }
+}
+
+// 인스턴스에 쓸 Java 고르기: 실제로 실행되는 Java인지 확인하고 경로와 버전을 돌려준다 (저장은 설정 창의 저장 버튼이 한다).
+#[tauri::command]
+pub async fn instance_pick_java(app: AppHandle) -> Value {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dlg = app.dialog().file().set_title("Java 실행 파일 선택 (javaw.exe)").add_filter("Java", &["exe"]);
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.pick_file(move |f| {
+        let _ = tx.send(f);
+    });
+    let Some(path) = rx.await.ok().flatten().and_then(|f| f.into_path().ok()) else { return json!({ "ok": false, "canceled": true }) };
+    let Some(norm) = super::settings::normalize_java_path(&Value::String(path.to_string_lossy().into())) else { return fail("java.exe 또는 javaw.exe 파일을 골라 주세요.") };
+    match super::java::detect_java(&super::java::resolve_java(&norm)).await {
+        Ok((major, _)) => json!({ "ok": true, "path": norm, "major": major }),
+        Err(_) => fail("이 파일은 Java로 실행되지 않아요."),
+    }
+}
+
+#[tauri::command]
+pub fn instance_open_folder(app: AppHandle, id: String) -> String {
+    if read(&id).is_none() {
+        return "인스턴스를 찾지 못했어요.".into();
+    }
+    system::open_path(&app, &dir_of(&id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn instance_overrides() {
+        let g = crate::game::settings::defaults();
+        // 아무것도 안 적으면 전체 설정 그대로
+        assert_eq!(effective_settings(&g, &Overrides::default())["width"], g["width"]);
+        let o = clean_overrides(&json!({ "width": 1920, "height": 99999, "fullScreen": true, "jvmArgs": "-Dx=1", "unknown": 1, "javaPath": null }));
+        assert_eq!((o.width, o.height, o.full_screen), (Some(1920), Some(4320), Some(true))); // 범위를 넘으면 잘린다
+        assert!(o.max_ram.is_none() && o.java_path.is_none());
+        let e = effective_settings(&g, &o);
+        assert_eq!((e["width"].as_i64(), e["fullScreen"].as_bool(), e["maxRam"].as_i64()), (Some(1920), Some(true), g["maxRam"].as_i64()));
+        // 최대 메모리만 따로 정하면 최소도 따라간다
+        let m = clean_overrides(&json!({ "maxRam": 2048 }));
+        let e = effective_settings(&g, &m);
+        assert_eq!((e["maxRam"].as_i64(), e["minRam"].as_i64()), (Some(2048), Some(2048)));
+        // 서버 주소는 따로 검사한다: 이상한 값은 버리고 나머지 설정은 지키며, 전체 설정의 참·거짓 autoConnect와 섞이지 않는다
+        let a = clean_overrides(&json!({ "autoConnect": " play.example.com:25565 ", "width": 1000 }));
+        assert_eq!((a.auto_connect.as_deref(), a.width), (Some("play.example.com:25565"), Some(1000)));
+        assert!(clean_overrides(&json!({ "autoConnect": "bad host!", "width": 1000 })).auto_connect.is_none());
+        let mut g2 = g.clone();
+        g2["autoConnect"] = true.into();
+        assert_eq!(effective_settings(&g2, &a)["autoConnect"], true);
+        for ok in ["a.b", "a.b:25565", "localhost", "1.2.3.4:1"] {
+            assert!(clean_server_address(ok).is_some(), "{ok}");
+        }
+        for bad in ["", "a b", "a..b", ".a", "a.", "a:0", "a:70000", "a:", "a:b", "a/b", "http://a"] {
+            assert!(clean_server_address(bad).is_none(), "{bad}");
+        }
+        // 저장한 모양에는 정한 항목만 남는다
+        assert_eq!(serde_json::to_value(&m).unwrap(), json!({ "maxRam": 2048 }));
+    }
+
+    #[test]
+    fn ids_and_versions() {
+        assert!(safe_id("rpg-server") && safe_id("a1") && !safe_id("-a") && !safe_id("A") && !safe_id("a/b") && !safe_id(""));
+        assert!(safe_version("1.20.1") && safe_version("47.4.26") && safe_version("0.16.14+build.1") && safe_version("24w14a"));
+        assert!(!safe_version("../x") && !safe_version("1..2") && !safe_version("") && !safe_version("a b") && !safe_version("a/b"));
+        assert_eq!(make_id("All the Mods 9!", &|_| false), "all-the-mods-9");
+        assert_eq!(make_id("내 인스턴스", &|_| false), "instance");
+        assert_eq!(make_id("Test", &|c| c == "test" || c == "test-2"), "test-3");
+        assert_eq!(clean_name("  a\tb  ").unwrap(), "ab");
+        assert!(clean_name("   ").is_none());
+    }
+}

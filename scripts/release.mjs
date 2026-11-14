@@ -1,0 +1,71 @@
+// 릴리스를 명령 하나로: 시험 → 설치 파일 빌드 → 서명 → 패치노트 → 업데이트 목록 → (원하면) GitHub에 올리기.
+// 실행: npm run release -- <비밀키.pem> [stable|test] [--publish] [--skip-tests]
+//  - --publish를 주지 않으면 파일만 만들고 올리지 않는다 (dist-release 폴더를 확인한 뒤 --publish로 다시 실행).
+//  - 비밀키는 이 PC에서만 쓴다. GitHub에는 올리지 않는다.
+//  - 올리는 순서: 버전 릴리스(설치 파일·서명·changelog.json) → 고정 릴리스 update-manifest(latest.json·서명·changelog.json).
+//    앱은 update-manifest의 목록을 보고 업데이트하므로, 버전 릴리스가 먼저 있어야 한다.
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const args = process.argv.slice(2);
+const flags = new Set(args.filter((a) => a.startsWith('--')));
+const [keyFile, channelArg] = args.filter((a) => !a.startsWith('--'));
+const channel = channelArg || 'test';
+const REPO = 'kindeo8989/mylauncher-next-releases';
+const INSTALLER = 'MyLauncher-Next-Tauri-Setup.exe';
+
+function fail(msg) {
+  console.error(`\n중단: ${msg}`);
+  process.exit(1);
+}
+if (!keyFile || !fs.existsSync(keyFile)) fail('사용법: npm run release -- <비밀키.pem> [stable|test] [--publish] [--skip-tests]');
+if (!['stable', 'test'].includes(channel)) fail(`채널은 stable 또는 test만 됩니다: ${channel}`);
+
+const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+const notes = path.join(root, 'docs', 'release-notes', `release-notes-${version}.md`);
+if (!fs.existsSync(notes)) fail(`패치노트 파일이 없어요. 먼저 써 주세요: ${notes}`);
+
+// 명령을 실행하고, 실패하면 멈춘다. npm은 윈도우에서 cmd를 거쳐야 실행된다 (사용자가 준 값은 npm 명령에 넣지 않는다).
+function run(title, cmd, cmdArgs, opts = {}) {
+  console.log(`\n=== ${title} ===`);
+  const r = cmd === 'npm' ? spawnSync('cmd', ['/c', 'npm', ...cmdArgs], { cwd: root, stdio: 'inherit' }) : spawnSync(cmd, cmdArgs, { cwd: root, stdio: 'inherit', ...opts });
+  if (r.status !== 0) fail(`${title} 단계가 실패했어요.`);
+}
+const node = process.execPath;
+const key = path.resolve(keyFile);
+
+console.log(`버전 ${version} · 채널 ${channel} · ${flags.has('--publish') ? 'GitHub에 올림' : '파일만 만듦 (올리지 않음)'}`);
+run('버전 숫자 확인', node, ['scripts/check-version.mjs']);
+if (!flags.has('--skip-tests')) run('시험', 'npm', ['test']);
+run('설치 파일 빌드', 'npm', ['run', 'tauri', 'build']);
+run('설치 파일 서명', node, ['scripts/sign-update.mjs', key, version]);
+run('패치노트 만들기', node, ['scripts/make-changelog.mjs']);
+run('업데이트 목록 만들기', node, ['scripts/make-manifest.mjs', key, version, channel]);
+
+const dist = path.join(root, 'dist-release');
+const need = [INSTALLER, `${INSTALLER}.sig`, 'changelog.json', 'release-notes.md', 'latest.json', 'latest.json.sig'];
+const missing = need.filter((f) => !fs.existsSync(path.join(dist, f)));
+if (missing.length) fail(`만들어지지 않은 파일이 있어요: ${missing.join(', ')}`);
+const at = (f) => path.join(dist, f);
+
+if (!flags.has('--publish')) {
+  console.log(`\n파일을 만들었어요: ${dist}`);
+  console.log('확인한 뒤 올리려면 같은 명령에 --publish를 붙여 다시 실행하세요. (--skip-tests를 같이 주면 시험을 건너뜁니다)');
+  process.exit(0);
+}
+
+const tag = `v${version}`;
+const title = channel === 'stable' ? `MyLauncher Next ${version}` : `MyLauncher Next ${version} (시험판)`;
+const create = ['release', 'create', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
+if (channel !== 'stable') create.push('--prerelease');
+run(`버전 릴리스 올리기 (${tag})`, 'gh', create);
+
+// 고정 릴리스 update-manifest가 없으면 한 번 만든다 (시험판 표시: 최신 릴리스로 잡히지 않게)
+const has = spawnSync('gh', ['release', 'view', 'update-manifest', '--repo', REPO], { cwd: root, stdio: 'ignore' });
+if (has.status !== 0) run('update-manifest 릴리스 만들기', 'gh', ['release', 'create', 'update-manifest', '--repo', REPO, '--title', '업데이트 목록 (앱이 읽는 파일)', '--notes', '앱이 업데이트를 확인할 때 읽는 서명된 목록입니다. 지우지 마세요.', '--prerelease']);
+run('업데이트 목록 올리기', 'gh', ['release', 'upload', 'update-manifest', at('latest.json'), at('latest.json.sig'), at('changelog.json'), '--repo', REPO, '--clobber']);
+
+console.log(`\n올리기 완료: https://github.com/${REPO}/releases/tag/${tag}`);
+console.log('올린 직후 몇 분은 목록 주소가 404일 수 있어요. 확인: cd src-tauri && cargo test live_manifest -- --ignored --nocapture');

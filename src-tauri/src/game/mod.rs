@@ -1,0 +1,520 @@
+// 게임 창구 (기존 game/game.js의 startGame + ipc/game.js): 게임 시작·취소, 비정상 종료 안내와 문제 보고, 로그 복사, 게임 폴더 열기.
+pub mod backup;
+pub mod control;
+pub mod download;
+pub mod install;
+pub mod instance;
+pub mod java;
+pub mod launch;
+pub mod library;
+pub mod move_library;
+pub mod report;
+pub mod screenshots;
+pub mod settings;
+pub mod settings_cmd;
+pub mod usage;
+pub mod versions;
+
+use crate::core::{crash_log, logbus, paths, system};
+use crate::Flags;
+use control::RunControl;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::io::AsyncBufReadExt;
+
+const GAME_INSTALL_BYTES: u64 = 2 * system::GB; // 처음 설치 전에 남아 있어야 하는 공간
+
+#[derive(Default)]
+struct GameState {
+    running: bool,
+    control: Option<Arc<RunControl>>,
+    last_crash: Option<(report::CrashFiles, PathBuf)>, // (오류 파일, 게임 로그)
+    last_exit: Option<(Option<i32>, String)>,
+    last_report: Option<PathBuf>,
+    last_instance: Option<String>, // 마지막으로 게임을 시작한 인스턴스 (충돌 안내·문제 보고는 이 인스턴스 기준)
+}
+
+static STATE: Mutex<Option<GameState>> = Mutex::new(None);
+
+fn with_state<T>(f: impl FnOnce(&mut GameState) -> T) -> T {
+    let mut g = STATE.lock().unwrap();
+    f(g.get_or_insert_with(GameState::default))
+}
+
+pub fn is_running() -> bool {
+    with_state(|s| s.running)
+}
+
+fn set_state(app: &AppHandle, running: bool) {
+    with_state(|s| s.running = running);
+    app.state::<Flags>().busy.store(running, Ordering::SeqCst);
+    let _ = app.emit("game:state", if running { "running" } else { "idle" });
+}
+
+// 게임 말고 다른 긴 작업(모드팩 받기)을 시작한다. 게임이 켜져 있거나 다른 작업 중이면 None.
+// 작업 중에는 게임 시작·런처 종료가 막히고, 화면의 취소 버튼(game_cancel)으로 멈출 수 있다.
+pub fn begin_task(app: &AppHandle) -> Option<Arc<RunControl>> {
+    let control = with_state(|s| {
+        if s.running {
+            return None;
+        }
+        s.running = true;
+        let c = Arc::new(RunControl::default());
+        s.control = Some(c.clone());
+        Some(c)
+    })?;
+    set_state(app, true);
+    Some(control)
+}
+
+pub fn end_task(app: &AppHandle) {
+    with_state(|s| s.control = None);
+    set_state(app, false);
+}
+
+// 마지막으로 게임을 시작한 인스턴스 (없으면 지금 고른 인스턴스)
+fn last_instance() -> instance::Instance {
+    with_state(|s| s.last_instance.clone()).and_then(|id| instance::read(&id)).unwrap_or_else(instance::active)
+}
+
+// 처음 켜는 게임이면 한국어·배경 음악 끔으로 시작하게 한다 (options.txt가 이미 있으면 그대로 둔다).
+pub fn ensure_default_options(game: &Path, log: &dyn Fn(&str)) -> bool {
+    use std::io::Write;
+    let file = game.join("options.txt");
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) {
+        Ok(mut f) => {
+            let _ = f.write_all(b"version:3465\nlang:ko_kr\nsoundCategory_music:0.0\nonboardAccessibility:false\n");
+            log("게임 기본 설정을 만들었어요. (한국어, 배경 음악 끔)");
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
+        Err(e) => {
+            log(&format!("게임 기본 설정을 만들지 못했어요. ({e})"));
+            false
+        }
+    }
+}
+
+#[tauri::command]
+pub fn game_installed() -> bool {
+    install::is_installed(&library::meta_dir(), &instance::active())
+}
+
+#[tauri::command]
+pub fn game_cancel() -> bool {
+    with_state(|s| s.control.as_ref().map(|c| c.cancel()).unwrap_or(false))
+}
+
+#[tauri::command]
+pub fn game_open_folder(app: AppHandle) -> String {
+    let dir = library::game_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    system::open_path(&app, &dir)
+}
+
+// 화면에서 "게임 시작"을 요청하면 바로 돌려주고(진행 상황은 로그로), 뒤에서 시작 과정을 돌린다.
+// mode는 정해진 셋('play' 게임 실행, 'update' 업데이트만, 'verify' 무결성 검사) 중 하나로만 받는다.
+#[tauri::command]
+pub fn game_start(app: AppHandle, mode: String) {
+    let log = {
+        let app = app.clone();
+        move |t: &str| logbus::log(&app, t)
+    };
+    let flags = app.state::<Flags>();
+    if flags.restoring.load(Ordering::SeqCst) {
+        log("월드를 복원하는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
+        let _ = app.emit("game:state", "idle");
+        return;
+    }
+    if flags.library_moving.load(Ordering::SeqCst) {
+        log("게임 폴더를 옮기는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
+        let _ = app.emit("game:state", "idle");
+        return;
+    }
+    let mode = match mode.as_str() {
+        "update" | "verify" => mode,
+        _ => "play".to_string(),
+    };
+    if is_running() {
+        log("이미 실행 중입니다.");
+        return;
+    }
+    let control = Arc::new(RunControl::default());
+    with_state(|s| s.control = Some(control.clone()));
+    set_state(&app, true);
+    let guard_app = app.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        let log = {
+            let app = app.clone();
+            move |t: &str| logbus::log(&app, t)
+        };
+        match start(&app, &mode, &control, &log).await {
+            Ok(Some(child)) => watch_game(app.clone(), child.0, child.1, child.2),
+            Ok(None) => set_state(&app, false),
+            Err(e) => {
+                with_state(|s| s.control = None);
+                if control.cancelled() {
+                    log("받기를 취소했어요.");
+                } else {
+                    log(&format!("오류: {e}"));
+                    crash_log::write(&app, "game-start", &e);
+                }
+                set_state(&app, false);
+            }
+        }
+    });
+    // 시작 작업이 도중에 비정상 종료(panic)하면 '게임 중' 상태가 영원히 남아 런처를 못 끄므로, 여기서 상태를 풀어 준다.
+    tauri::async_runtime::spawn(async move {
+        if task.await.is_err() {
+            crash_log::write(&guard_app, "game-start-panic", "게임 시작 작업이 비정상 종료했어요.");
+            logbus::log(&guard_app, "오류: 시작 작업이 예상치 못하게 멈췄어요. 문제 보고를 보내 주세요.");
+            with_state(|s| s.control = None);
+            set_state(&guard_app, false);
+        }
+    });
+}
+
+// 인스턴스의 게임을 받는다: 마인크래프트 본체 → 필요한 Java → 모드 로더. 이미 깔려 있으면 건너뛴다 (verify면 파일을 다시 확인한다).
+// 게임을 켤 때(start)와 모드팩을 받을 때(packs) 같이 쓴다. 로그인은 필요 없다. 돌려주는 값: (쓸 Java, 실행할 버전 이름)
+pub async fn install_game(inst: &mut instance::Instance, verify: bool, java_path: Option<&str>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
+    let meta = library::meta_dir();
+    std::fs::create_dir_all(&meta).map_err(|e| e.to_string())?;
+    let installed = !verify && install::is_installed(&meta, inst);
+
+    // 이 버전에 필요한 Java는 버전 정보에 적혀 있다 (버전 정보가 없으면 먼저 받는다).
+    let version = install::ensure_version_json(&meta, &inst.mc_version, verify, &control.token(), log).await?;
+    control.check()?;
+    let (component, need) = install::java_requirement(&version);
+    let choice = java::ensure_java(java_path, &component, need, verify, control.token(), log).await?;
+    control.check()?;
+    log(&format!("Java {} 확인{}", choice.major, if choice.bundled { " (런처 전용 Java)" } else { " (직접 고른 Java 또는 컴퓨터의 Java)" }));
+    if !java::java_ok(need, choice.major) {
+        return Err(format!("이 버전에는 Java {need}이(가) 필요합니다. (현재 Java {})", choice.major));
+    }
+
+    let fid = if installed {
+        let id = inst.version_id.clone().unwrap_or_else(|| inst.mc_version.clone());
+        log(&format!("게임과 모드 로더가 이미 설치되어 있어요. 설치 확인은 건너뜁니다. ({id})"));
+        id
+    } else {
+        log(&format!("단계: {}", install::STAGE_GAME));
+        system::ensure_free_space(&meta, GAME_INSTALL_BYTES)?;
+        install::install_vanilla(&meta, &inst.mc_version, &version, verify, control.token(), log).await?;
+        control.check()?;
+        let id = install::install_loader(&meta, inst, &choice.java, verify, control.token(), log).await?;
+        inst.version_id = Some(id.clone());
+        instance::write(inst)?;
+        id
+    };
+    Ok((choice, fid))
+}
+
+// 게임 시작: 로그인 확인 → 본체 받기 → Java 확인 → 모드 로더 설치 → (기본 인스턴스면) 모드 맞추기 → 실행.
+async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime)>, String> {
+    let mut inst = instance::active();
+    let s = instance::effective_settings(&settings::load(), &inst.settings); // 인스턴스만의 설정이 있으면 그것이 먼저
+    let managed = inst.managed.as_deref() == Some(instance::MANAGED_RPG);
+    with_state(|s| s.last_instance = Some(inst.id.clone()));
+    log(&format!("인스턴스: {} (마인크래프트 {}{})", inst.name, inst.mc_version, if inst.loader == "vanilla" { String::new() } else { format!(" · {} {}", inst.loader, inst.loader_version) }));
+
+    let verify = mode == "verify";
+    let update_only = mode == "update" || verify;
+    let mut account = None;
+    if verify {
+        log("무결성 검사를 합니다. 게임·모드 로더·모드 파일을 확인하고 깨진 파일은 다시 받아요. 게임은 켜지 않아요.");
+    } else if update_only {
+        log("업데이트만 합니다. 다 받아도 게임은 켜지 않아요.");
+    } else {
+        // 게임을 켤 때만 로그인을 확인한다. 큰 파일을 받기 전에 바로 알리려고 먼저 확인한다. 오프라인 실행은 하지 않는다.
+        // (개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_OFFLINE=이름 이면 시험용 임시 계정으로 실행 명령을 확인한다. 배포판에는 이 코드가 없다.)
+        #[cfg(debug_assertions)]
+        let session = match std::env::var("MYLAUNCHER_TEST_OFFLINE") {
+            Ok(name) => Some(crate::account::auth::McSession { name, id: "00000000000040008000000000000001".into(), access_token: "0".into(), xuid: "0".into() }),
+            Err(_) => crate::account::auth::get_session().await?,
+        };
+        #[cfg(not(debug_assertions))]
+        let session = crate::account::auth::get_session().await?;
+        control.check()?;
+        let session = session.ok_or("로그인이 필요합니다. Microsoft 계정으로 로그인한 뒤 다시 시작해 주세요.")?;
+        log(&format!("정품 계정으로 실행: {}", session.name));
+        account = Some(session);
+    }
+
+    let meta = library::meta_dir();
+    let game = instance::dir_of(&inst.id);
+    std::fs::create_dir_all(&game).map_err(|e| e.to_string())?;
+    log(&format!("게임 폴더: {}", game.display()));
+    // 마인크래프트 본체·모드 로더·Java: 이미 깔려 있으면 건너뛴다 (모드팩을 받을 때도 같은 함수로 미리 받아 둔다)
+    let (choice, fid) = install_game(&mut inst, verify, s["javaPath"].as_str(), control, log).await?;
+
+    if managed {
+        log("단계: 모드 확인 중");
+        crate::mods::sync::sync_for_start(app, &game, log, verify, s["backupWorlds"] == true, s["previewChannel"] == true, control.token()).await?;
+        control.check()?;
+    }
+
+    if update_only {
+        log(if verify { "무결성 검사 완료. 게임은 켜지 않았어요." } else { "업데이트 완료. 게임은 켜지 않았어요." });
+        with_state(|st| st.control = None);
+        return Ok(None);
+    }
+    log("다운로드 완료. 게임을 실행합니다.");
+    ensure_default_options(&game, log);
+    let account = account.unwrap();
+    let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
+    extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
+    let (min_mem, max_mem) = (s["minRam"].as_i64().unwrap_or(1024), s["maxRam"].as_i64().unwrap_or(4096));
+    let server = crate::update::config::server_address();
+    instance::mark_played(&inst.id);
+    let input = launch::LaunchInput {
+        meta: &meta,
+        game: &game,
+        version_id: &fid,
+        name: &account.name,
+        uuid: &account.id,
+        access_token: &account.access_token,
+        xuid: &account.xuid,
+        min_mem,
+        max_mem,
+        extra_jvm: extra,
+        width: s["width"].as_i64().unwrap_or(854),
+        height: s["height"].as_i64().unwrap_or(480),
+        fullscreen: s["fullScreen"] == true,
+        // 서버 인스턴스는 설정의 "자동 접속"과 서버 주소, 그 밖의 인스턴스는 인스턴스 설정에 적은 서버 주소
+        quick_play_multiplayer: if managed { (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1)) } else { inst.settings.auto_connect.clone() },
+    };
+    let args = launch::build_args(&input)?;
+    // 여기부터는 취소할 수 없다 (게임 프로세스를 만드는 중이다).
+    control.mark_launched();
+    with_state(|st| st.control = None);
+    let started = SystemTime::now();
+    let close_on_launch = s["closeOnLaunch"] == true;
+    let child = launch::spawn(&choice.java, &game, &args, close_on_launch)?;
+    log(&format!("게임 프로세스 시작 (PID {}) · 메모리 {min_mem}~{max_mem}MB", child.id().unwrap_or(0)));
+    if close_on_launch {
+        // 런처가 닫혀도 게임이 계속 실행되게 떨어진 프로세스로 띄웠다. 런처를 끈다.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            app.state::<Flags>().quitting.store(true, Ordering::SeqCst);
+            app.exit(0);
+        });
+        return Ok(None);
+    }
+    // 게임이 켜졌다: 설정에서 켠 경우 런처를 트레이로 숨긴다 (게임이 끝나면 다시 띄운다)
+    if s["hideToTray"] == true {
+        app.state::<crate::core::tray::TrayHider>().game_started(app);
+    }
+    Ok(Some((child, account.access_token, started)))
+}
+
+// 게임 프로세스를 지켜본다: 게임이 내보내는 글자를 로그로 보여 주고(토큰은 가림), 끝나면 비정상 종료인지 본다.
+fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, started: SystemTime) {
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let pump = |app: AppHandle, token: String, stream: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| async move {
+        let Some(s) = stream else { return };
+        let mut reader = tokio::io::BufReader::new(s);
+        let mut buf = vec![];
+        loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
+                    if !line.is_empty() {
+                        logbus::log(&app, format!("[게임] {}", launch::hide_token(&line, &token)));
+                    }
+                }
+            }
+        }
+    };
+    let t1 = tauri::async_runtime::spawn(pump(app.clone(), token.clone(), stdout.map(|s| Box::new(s) as _)));
+    let t2 = tauri::async_runtime::spawn(pump(app.clone(), token, stderr.map(|s| Box::new(s) as _)));
+    tauri::async_runtime::spawn(async move {
+        let code = match child.wait().await {
+            Ok(s) => s.code(),
+            Err(e) => {
+                logbus::log(&app, format!("오류: 게임을 실행하지 못했어요. ({e})"));
+                None
+            }
+        };
+        let _ = t1.await;
+        let _ = t2.await;
+        logbus::log(&app, format!("게임이 종료되었습니다. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
+        set_state(&app, false);
+        on_exit(&app, code, started);
+    });
+}
+
+fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
+    app.state::<crate::core::tray::TrayHider>().game_ended(app); // 숨겨 둔 창을 다시 띄운다 (튕김 안내 창도 보이게)
+    let game = instance::dir_of(&last_instance().id);
+    let crash = report::find_crash_files(&game, started);
+    with_state(|s| s.last_exit = Some((code, system::now_ko())));
+    if !report::is_abnormal_exit(code, &crash) {
+        return;
+    }
+    with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
+    // 친구가 버튼을 누르지 않고 창을 닫아도 남도록 문제 보고 파일을 바로 저장해 둔다.
+    let file = write_problem_report(app);
+    with_state(|s| s.last_report = file.clone());
+    let _ = app.emit(
+        "game:crashed",
+        json!({
+            "code": code,
+            "crashReport": crash.crash_report.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()),
+            "reportSaved": file.is_some(),
+            "causes": crash_causes(),
+        }),
+    );
+}
+
+fn crash_causes() -> Vec<Value> {
+    let Some((crash, game_log)) = with_state(|s| s.last_crash.clone()) else { return vec![] };
+    let s = instance::effective_settings(&settings::load(), &last_instance().settings); // 튕긴 인스턴스에 실제로 쓰인 메모리
+    let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+    let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+    let gl = report::read_tail(&game_log, report::GAME_LOG_BYTES);
+    report::diagnose(&report::CrashInfo {
+        crash_report: cr.as_deref(),
+        jvm_crash: jv.as_deref(),
+        game_log: gl.as_deref(),
+        max_ram: s["maxRam"].as_i64().unwrap_or(0),
+        total_ram: settings::total_ram(),
+    })
+}
+
+fn home_dir() -> Option<String> {
+    std::env::var("USERPROFILE").ok()
+}
+
+// 문제 보고 파일을 만들어 데이터 폴더\reports에 저장한다. 실패하면 기록만 하고 None.
+pub fn write_problem_report(app: &AppHandle) -> Option<PathBuf> {
+    let inst = last_instance(); // 마지막으로 게임을 시작한 인스턴스
+    let game = instance::dir_of(&inst.id);
+    let s = instance::effective_settings(&settings::load(), &inst.settings);
+    let mut mods: Vec<String> =
+        std::fs::read_dir(game.join("mods")).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().ends_with(".jar")).collect()).unwrap_or_default();
+    mods.sort();
+    let (crash, last_exit) = with_state(|st| (st.last_crash.clone(), st.last_exit.clone()));
+    let crash_files = crash.as_ref().map(|c| c.0.clone()).unwrap_or_default();
+    let info = report::ReportInfo {
+        created_at: system::now_ko(),
+        launcher_version: paths::app_version().into(),
+        minecraft: inst.mc_version.clone(),
+        forge: settings_cmd::loader_text(&inst),
+        os: system::os_text(),
+        total_ram: settings::total_ram(),
+        max_ram: s["maxRam"].as_i64().unwrap_or(0),
+        instance: inst.name.clone(),
+        modpack_version: if inst.managed.is_some() {
+            crate::mods::state::read_state_version(&game)
+        } else {
+            inst.source.as_ref().filter(|s| s.provider != "file").map(|s| format!("{} {} ({})", s.title, s.version_name, s.provider))
+        },
+        last_exit,
+        causes: if crash.is_some() { crash_causes() } else { vec![] },
+        net_check: crate::home::net::last_report_lines(),
+        mod_files: mods,
+        launcher_lines: app.state::<logbus::LogMemory>().lines(),
+        crash_report: crash_files.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES)),
+        crash_report_name: crash_files.crash_report.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()),
+        jvm_crash: crash_files.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES)),
+        game_log: report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES),
+        launcher_errors: report::read_tail(&paths::user_data().join("logs").join("launcher.log"), report::LAUNCHER_ERROR_BYTES),
+    };
+    let text = report::build_report(&info, home_dir().as_deref());
+    match report::save_report(&paths::user_data().join("reports"), &text) {
+        Ok(f) => Some(f),
+        Err(e) => {
+            crash_log::write(app, "problem-report", &e);
+            None
+        }
+    }
+}
+
+fn crash_file_to_show() -> Option<PathBuf> {
+    with_state(|s| s.last_crash.as_ref().map(|(c, log)| c.crash_report.clone().unwrap_or_else(|| log.clone())))
+}
+
+#[tauri::command]
+pub fn problem_open_crash(app: AppHandle) -> String {
+    match crash_file_to_show() {
+        Some(f) if f.exists() => system::open_path(&app, &f),
+        _ => "열 수 있는 오류 보고서가 없어요.".into(),
+    }
+}
+
+#[tauri::command]
+pub fn problem_copy_crash(app: AppHandle) -> bool {
+    let Some(text) = crash_file_to_show().and_then(|f| report::read_tail(&f, report::CRASH_REPORT_BYTES)) else { return false };
+    system::copy_text(&app, &report::clean_report_text(&text, home_dir().as_deref()))
+}
+
+#[tauri::command]
+pub async fn problem_report(app: AppHandle) -> Value {
+    let Some(file) = write_problem_report(&app) else { return json!({ "ok": false, "error": "문제 보고 파일을 만들지 못했어요." }) };
+    with_state(|s| s.last_report = Some(file.clone()));
+    let _ = system::reveal(&app, &file);
+    json!({ "ok": true, "fileName": file.file_name().map(|n| n.to_string_lossy().to_string()) })
+}
+
+#[tauri::command]
+pub fn problem_show_report(app: AppHandle) -> String {
+    match with_state(|s| s.last_report.clone()) {
+        Some(f) if f.exists() => system::reveal(&app, &f).err().unwrap_or_default(),
+        _ => "저장된 보고 파일이 없어요.".into(),
+    }
+}
+
+// 로그 복사. 너무 길지 않을 때만(약 2MB) 클립보드에 넣는다.
+#[tauri::command]
+pub fn clipboard_copy(app: AppHandle, text: String) -> bool {
+    if text.is_empty() || text.chars().count() > 2_000_000 {
+        return false;
+    }
+    system::copy_text(&app, &text)
+}
+
+// ---- 월드 백업 창구 (설정 > 저장 위치의 월드 백업) ----
+#[tauri::command]
+pub fn backups_open_folder(app: AppHandle) -> String {
+    let dir = library::game_dir().join(backup::BACKUP_DIR);
+    let _ = std::fs::create_dir_all(&dir);
+    system::open_path(&app, &dir)
+}
+
+#[tauri::command]
+pub fn backups_list() -> Vec<Value> {
+    backup::list_backups(&library::game_dir())
+}
+
+// 월드 하나를 백업에서 복원한다. 게임 중·폴더 옮기는 중·이미 복원 중이면 하지 않는다.
+#[tauri::command]
+pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Value {
+    let (Some(b), Some(w)) = (backup.as_str().map(String::from), world.as_str().map(String::from)) else {
+        return json!({ "ok": false, "error": "요청이 올바르지 않아요." });
+    };
+    if is_running() {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 복원할 수 없어요. 끝난 뒤 다시 해 주세요." });
+    }
+    let flags = app.state::<Flags>();
+    if flags.library_moving.load(Ordering::SeqCst) {
+        return json!({ "ok": false, "error": "게임 폴더를 옮기는 중이라 복원할 수 없어요." });
+    }
+    if flags.restoring.swap(true, Ordering::SeqCst) {
+        return json!({ "ok": false, "error": "이미 복원하는 중이에요." });
+    }
+    let a = app.clone();
+    let r = tauri::async_runtime::spawn_blocking(move || backup::restore_world(&library::game_dir(), &b, &w, &|t| a.state::<logbus::LogMemory>().add(t))).await.unwrap_or_else(|e| Err(e.to_string()));
+    flags.restoring.store(false, Ordering::SeqCst);
+    match r {
+        Ok(safety) => json!({ "ok": true, "safety": safety }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}

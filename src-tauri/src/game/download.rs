@@ -1,0 +1,146 @@
+// 여러 파일을 동시에 받는다. 이미 있는 파일은 크기·지문(sha1)으로 확인해 건너뛰고, 받은 파일도 지문을 확인한다.
+// 진행률은 1초에 한 번 "<단계>... 42% · 3.4MB/s · 약 2분 남음" 줄로 알린다 (화면 play.js가 이 모양을 읽는다).
+use crate::core::speed::SpeedMeter;
+use futures_util::{stream, StreamExt};
+use sha1::Digest;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::io::AsyncWriteExt;
+use tokio_util::sync::CancellationToken;
+
+#[derive(Clone, Debug)]
+pub struct DlFile {
+    pub url: String,
+    pub path: PathBuf,
+    pub sha1: Option<String>,
+    pub size: Option<u64>,
+}
+
+pub fn sha1_file(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut h = sha1::Sha1::new();
+    let mut buf = vec![0u8; 1 << 16];
+    loop {
+        let n = f.read(&mut buf).ok()?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Some(hex::encode(h.finalize()))
+}
+
+// 이미 받은 파일인지: 크기가 맞고, full_check면 지문까지 맞는지.
+pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
+    let Ok(meta) = std::fs::metadata(&f.path) else { return false };
+    if let Some(size) = f.size {
+        if meta.len() != size {
+            return false;
+        }
+    }
+    match (&f.sha1, full_check || f.size.is_none()) {
+        (Some(want), true) => sha1_file(&f.path).is_some_and(|got| got.eq_ignore_ascii_case(want)),
+        _ => true,
+    }
+}
+
+async fn fetch_one(client: &reqwest::Client, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken) -> Result<(), String> {
+    if let Some(dir) = f.path.parent() {
+        tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
+    }
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        if cancel.is_cancelled() {
+            return Err(super::control::CANCELLED.into());
+        }
+        let mut got: u64 = 0;
+        let result: Result<(), String> = async {
+            let res = client.get(&f.url).send().await.map_err(|e| crate::core::http::short_error(&e))?;
+            if !res.status().is_success() {
+                return Err(format!("HTTP {}", res.status().as_u16()));
+            }
+            let mut tmp = f.path.clone().into_os_string();
+            tmp.push(".part");
+            let tmp = PathBuf::from(tmp);
+            let mut out = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
+            let mut hasher = sha1::Sha1::new();
+            let mut s = res.bytes_stream();
+            loop {
+                let next = tokio::select! {
+                    _ = cancel.cancelled() => return Err(super::control::CANCELLED.to_string()),
+                    n = tokio::time::timeout(Duration::from_secs(30), s.next()) => n.map_err(|_| "응답이 30초 동안 멈췄어요".to_string())?,
+                };
+                let Some(chunk) = next else { break };
+                let chunk = chunk.map_err(|e| crate::core::http::short_error(&e))?;
+                hasher.update(&chunk);
+                out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+                got += chunk.len() as u64;
+                done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+            }
+            out.flush().await.map_err(|e| e.to_string())?;
+            drop(out);
+            if let Some(want) = &f.sha1 {
+                let have = hex::encode(hasher.finalize());
+                if !have.eq_ignore_ascii_case(want) {
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                    return Err("받은 파일의 지문(sha1)이 맞지 않아요".into());
+                }
+            }
+            tokio::fs::rename(&tmp, &f.path).await.map_err(|e| e.to_string())
+        }
+        .await;
+        match result {
+            Ok(()) => return Ok(()),
+            Err(e) if e == super::control::CANCELLED => return Err(e),
+            Err(e) => {
+                done.fetch_sub(got, Ordering::Relaxed); // 다시 받을 것이므로 진행률에서 뺀다
+                last_err = e;
+                tokio::time::sleep(Duration::from_millis(500 * (attempt + 1))).await;
+            }
+        }
+    }
+    let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    Err(format!("{name} 받기 실패: {last_err}"))
+}
+
+// 목록의 파일을 받는다. full_check면 이미 있는 파일도 지문을 다시 계산한다 (무결성 검사).
+// log는 진행률 줄을 받는다. 취소되면 CANCELLED 오류.
+pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let todo: Vec<DlFile> = crate::core::system::blocking(|| files.into_iter().filter(|f| !is_valid(f, full_check)).collect());
+    // (아래 진행률 계산이 todo를 넘겨주기 전에 전체 크기를 먼저 구한다)
+    if todo.is_empty() {
+        return Ok(());
+    }
+    let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
+    let done = Arc::new(AtomicU64::new(0));
+    let client = crate::core::http::client();
+    let mut meter = SpeedMeter::default();
+    let mut last = Instant::now() - Duration::from_secs(2);
+    let mut work = stream::iter(todo.into_iter().map(|f| {
+        let (client, done, cancel) = (client.clone(), done.clone(), cancel.clone());
+        async move { fetch_one(&client, &f, &done, &cancel).await }
+    }))
+    .buffer_unordered(16);
+    let mut ticker = tokio::time::interval(Duration::from_millis(250));
+    loop {
+        tokio::select! {
+            r = work.next() => match r {
+                Some(Ok(())) => {}
+                Some(Err(e)) => return Err(e),
+                None => break,
+            },
+            _ = ticker.tick() => {
+                if total > 0 && last.elapsed() >= Duration::from_secs(1) {
+                    last = Instant::now();
+                    let d = done.load(Ordering::Relaxed).min(total);
+                    let speed = meter.update(d, total);
+                    log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
+                }
+            }
+        }
+    }
+    Ok(())
+}

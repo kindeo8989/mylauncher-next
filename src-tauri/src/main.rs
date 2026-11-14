@@ -1,0 +1,265 @@
+// 런처의 Rust 쪽 시작점 (기존 Electron 런처 main.js의 역할): 창을 만들고, 트레이·런처 하나만 켜기·오류 기록·
+// 켤 때 업데이트를 준비하고, 화면이 쓰는 창구(명령)를 모두 등록한다.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod account;
+mod core;
+mod game;
+mod home;
+mod mods;
+mod packs;
+mod update;
+
+use crate::core::{crash_log, logbus, tray};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tray::TrayHider;
+
+// 창 맨 위 제목 줄의 높이(px). 화면 쪽 theme.css의 --titlebar-height와 같아야 한다.
+pub const TITLEBAR_HEIGHT: f64 = 31.0;
+
+// 앱 전체 상태 표시.
+#[derive(Default)]
+pub struct Flags {
+    pub quitting: AtomicBool,         // 앱이 정말 끝나는 중 (트레이 종료·업데이트 설치)
+    pub close_to_tray: AtomicBool,    // 설정 "창을 닫아도 트레이에서 계속 실행"
+    pub busy: AtomicBool,             // 게임을 받거나 하는 중
+    pub restoring: AtomicBool,        // 월드 복원 중
+    pub library_moving: AtomicBool,   // 게임 폴더를 옮기는 중
+    pub close_after_move: AtomicBool, // 옮기는 중에 "취소하고 닫기"를 골랐다
+    pub asking_close: AtomicBool,     // 그 물음 창이 떠 있다
+}
+
+// 트레이 메뉴의 "런처 종료": 게임을 받거나 하는 중에는 런처만 끄면 곤란해서 막는다.
+pub fn request_quit(app: &AppHandle) {
+    let flags = app.state::<Flags>();
+    if flags.busy.load(Ordering::SeqCst) {
+        use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+        app.dialog().message("게임을 받거나 하는 중에는 런처를 끌 수 없어요.\n\n게임이 끝난 뒤 다시 시도해 주세요.").title("MyLauncher Next").kind(MessageDialogKind::Info).show(|_| {});
+        return;
+    }
+    flags.quitting.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
+
+// 런처 창이 다른 주소로 넘어가지 못하게 한다. 런처 화면(개발 중에는 Vite 서버)만 허용한다.
+fn is_app_url(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => true,
+        "http" | "https" => matches!(url.host_str(), Some("tauri.localhost")) || (cfg!(debug_assertions) && url.host_str() == Some("localhost") && url.port() == Some(1420)),
+        _ => false,
+    }
+}
+
+fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    // 기본 창은 16:9(1280x720) 화면 영역 + 제목 줄. 최소 크기도 16:9. 시험용: --size=960x540
+    let (w, h) =
+        std::env::args().find_map(|a| a.strip_prefix("--size=").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))).unwrap_or((1280.0, 720.0));
+    let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+        .title("MyLauncher Next")
+        .inner_size(w.max(960.0), h.max(540.0) + TITLEBAR_HEIGHT)
+        .min_inner_size(960.0, 540.0 + TITLEBAR_HEIGHT)
+        .decorations(false) // 제목 줄은 화면(React)이 직접 그린다
+        .center()
+        .on_navigation(is_app_url)
+        .build()?;
+
+    let handle = app.clone();
+    win.on_window_event(move |event| {
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            let flags = handle.state::<Flags>();
+            // 게임 폴더를 옮기는 중에 닫으려 하면 바로 닫지 않고 묻는다 (반쯤 복사된 파일이 남지 않게).
+            if flags.library_moving.load(Ordering::SeqCst) {
+                api.prevent_close();
+                game::move_library::ask_close_while_moving(&handle);
+                return;
+            }
+            // 창의 X 버튼: "창을 닫아도 트레이에서 계속 실행"이 켜져 있으면 끄지 않고 숨긴다.
+            if flags.quitting.load(Ordering::SeqCst) || !flags.close_to_tray.load(Ordering::SeqCst) {
+                return;
+            }
+            api.prevent_close();
+            handle.state::<TrayHider>().hide_from_close(&handle);
+        }
+    });
+    Ok(win)
+}
+
+// 켤 때 업데이트를 확인하는 동안 보이는 작은 시작 창 (스팀처럼). 메인 창이 뜨면 닫는다.
+fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
+        .title("MyLauncher Next")
+        .inner_size(420.0, 240.0)
+        .decorations(false)
+        .resizable(false)
+        .maximizable(false)
+        .center()
+        .on_navigation(is_app_url)
+        .build()
+}
+
+fn main() {
+    tauri::Builder::default()
+        // 런처는 하나만 켠다. 이미 켜져 있으면 새로 켠 쪽은 바로 끝나고, 먼저 켜진 런처의 창(숨겨 둔 창 포함)이 앞으로 나온다.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let hider = app.state::<TrayHider>();
+            if !hider.show(app) {
+                hider.reveal(app);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .manage(Flags::default())
+        .manage(TrayHider::default())
+        .manage(logbus::LogMemory::default())
+        .manage(update::Updater::default())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            // 예상 못 한 오류(panic)는 기록만 하고 런처는 끄지 않는다: 모드나 게임 파일을 받는 도중에 꺼지면 더 곤란해서다.
+            let h2 = handle.clone();
+            let default_hook = std::panic::take_hook();
+            std::panic::set_hook(Box::new(move |info| {
+                crash_log::write(&h2, "panic", &info.to_string());
+                default_hook(info);
+            }));
+            // 게임 폴더 위치를 정한다. 옛 위치에 파일이 있으면 새 위치로 한 번 옮긴다.
+            for note in game::library::init() {
+                crash_log::write(&handle, "library-location", &note);
+            }
+            // 인스턴스: 기본(서버) 인스턴스를 준비하고, 지난번에 고른 인스턴스를 읽는다.
+            if let Err(e) = game::instance::init() {
+                crash_log::write(&handle, "instance-init", &e);
+            }
+            let settings = game::settings::load();
+            // (새 앱이라 Electron판 찌꺼기 정리는 없다)
+            // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
+            let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true && !std::env::args().any(|a| a == "--no-startup-update");
+            if startup_update {
+                let splash = open_splash(&handle)?;
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(400)).await; // 시작 창이 그려질 시간
+                    if update::run_startup_update(&h, &splash).await {
+                        return; // 설치 프로그램이 런처를 끄고 설치한 뒤 다시 켠다
+                    }
+                    if create_main_window(&h).is_ok() {
+                        // 메인 화면이 그려지면 시작 창을 닫는다 (늦어도 3초 뒤에는 닫는다)
+                        let s = splash.clone();
+                        h.once("main-ready", move |_| {
+                            let _ = s.close();
+                            update::pending::mark_healthy(); // 화면이 정상으로 떴다: 방금 업데이트는 성공
+                        });
+                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                        let _ = splash.close();
+                    }
+                    game::settings_cmd::apply_live(&h, &game::settings::load());
+                    update::start_background(h, true);
+                });
+            } else {
+                create_main_window(&handle)?;
+                handle.once("main-ready", |_| update::pending::mark_healthy());
+                game::settings_cmd::apply_live(&handle, &settings); // 창닫기→트레이가 켜져 있으면 처음부터 트레이 아이콘을 둔다
+                update::start_background(handle, false);
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            // 1단계: 계정
+            account::auth_status,
+            account::auth_login,
+            account::auth_skin,
+            account::players_skin,
+            account::auth_logout,
+            // 2단계: 게임
+            game::game_start,
+            game::game_cancel,
+            game::game_installed,
+            game::game_open_folder,
+            game::problem_open_crash,
+            game::problem_copy_crash,
+            game::problem_report,
+            game::problem_show_report,
+            game::clipboard_copy,
+            game::settings_cmd::settings_get,
+            game::settings_cmd::settings_set,
+            game::settings_cmd::settings_memory_advice,
+            game::settings_cmd::settings_pick_java,
+            game::settings_cmd::settings_reset_java,
+            game::settings_cmd::settings_java_info,
+            game::settings_cmd::settings_open_data_folder,
+            game::settings_cmd::theme_set,
+            // 인스턴스·버전 목록
+            game::instance::instances_list,
+            game::instance::instance_create,
+            game::instance::instance_select,
+            game::instance::instance_rename,
+            game::instance::instance_delete,
+            game::instance::instance_open_folder,
+            game::instance::instance_settings_get,
+            game::instance::instance_settings_set,
+            game::instance::instance_pick_java,
+            game::instance::instance_set_max_ram,
+            game::versions::versions_minecraft,
+            game::versions::versions_loader,
+            // 모드팩
+            packs::packs_providers,
+            packs::packs_search,
+            packs::packs_versions,
+            packs::packs_install,
+            packs::packs_import_file,
+            packs::packs_check_update,
+            packs::packs_update,
+            packs::packs_open_link,
+            packs::manual::packs_manual_list,
+            packs::manual::packs_manual_import,
+            packs::manual::packs_manual_open_all,
+            // 3단계: 모드
+            mods::list::mods_list,
+            mods::list::server_update_check,
+            mods::list::mods_open_folder,
+            mods::list::mods_set_optional,
+            mods::list::mods_set_optional_pack,
+            mods::list::mods_set_protected_config,
+            mods::list::mods_move_duplicate,
+            mods::list::mods_set_enabled,
+            mods::list::mods_delete,
+            mods::list::mods_open_link,
+            mods::meta::mods_meta,
+            mods::shaders::shaders_list,
+            mods::shaders::shaders_select,
+            mods::shaders::shaders_add,
+            mods::shaders::shaders_set_engine,
+            mods::shaders::shaders_trash,
+            mods::shaders::shaders_open_folder,
+            // 4단계: 홈
+            home::server_status,
+            home::net_check,
+            home::notices_list,
+            home::notices_open_link,
+            home::patchnotes_get,
+            // 5단계: 관리
+            game::screenshots::screenshots_list,
+            game::screenshots::screenshots_thumb,
+            game::screenshots::screenshots_open,
+            game::screenshots::screenshots_open_folder,
+            game::backups_open_folder,
+            game::backups_list,
+            game::backups_restore,
+            game::move_library::library_info,
+            game::move_library::library_pick,
+            game::move_library::library_move,
+            game::move_library::library_cancel,
+            game::usage::library_usage,
+            game::usage::library_clean_logs,
+            // 6단계: 업데이트
+            update::updater_get,
+            update::updater_check,
+            update::updater_install,
+            update::updater_list_versions,
+            update::updater_install_version,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tauri app");
+}

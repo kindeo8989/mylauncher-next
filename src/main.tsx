@@ -1,0 +1,38 @@
+// 화면의 시작점: 기존 런처의 CSS를 같은 순서로 불러오고 React 앱을 그린다.
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+// 화면 모양: 공통 → 화면별 → 애니메이션 순서 (뒤의 규칙이 앞을 덮으므로 순서를 바꾸지 않는다)
+import './styles/theme.css';
+import './styles/css/base.css';
+import './styles/css/layout.css';
+import './styles/css/components.css';
+import './styles/css/home.css';
+import './styles/css/dialogs.css';
+import './styles/css/mods.css';
+import './styles/css/screenshots.css';
+import './styles/css/patchnotes.css';
+import './styles/css/log.css';
+import './styles/css/settings.css';
+import './styles/css/glass.css';
+import './styles/css/motion.css';
+// Tauri에서만 필요한 것(직접 그리는 창 버튼 등)
+import './styles/tauri.css';
+// 새로 만든 화면(인스턴스·모드팩)
+import './styles/instances.css';
+import App from './App';
+import { launcher } from './bridge/launcher';
+
+// 화면 오류를 모아 둔다 (시험할 때 window.__errs로 읽는다. 문제 보고에도 쓸 수 있다).
+const errs: string[] = [];
+(window as unknown as { __errs: string[] }).__errs = errs;
+window.addEventListener('error', (e) => errs.push(String(e.message)));
+window.addEventListener('unhandledrejection', (e) => errs.push(String((e.reason && e.reason.message) || e.reason)));
+
+// 기존 화면 코드가 쓰는 창구를 React보다 먼저 열어 둔다.
+window.launcher = launcher;
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

@@ -1,0 +1,89 @@
+# MyLauncher Next (Tauri 2 + React + Rust) 개발 지침
+
+## 기본 원칙
+- 나는 코딩 초보자이며 한국어를 쓴다. 답변은 쉽고 짧게, 결과를 먼저.
+- 작업 전에 간단한 계획을 설명하고 확인을 받는다.
+- 실제로 실행·시험하지 않은 기능은 완료라고 말하지 않는다. 확인한 것과 못 한 것을 나눠 보고한다.
+- 허락 전에는 Git 커밋이나 버전 변경을 하지 않는다.
+- 서명 비밀 열쇠(`*.pem` 등), CurseForge API 열쇠, 실제 계정 정보는 읽거나 저장하지 않는다.
+
+## 목표
+기존 런처 `../MyLauncher - rust`(MyLauncher-Web 1.1.0, 1.20.1 + Forge 고정)를 바탕으로, 프리즘 런처·CurseForge 앱처럼
+**여러 마인크래프트 버전·모드 로더·모드팩**을 쓸 수 있는 새 런처를 만든다.
+- 기존 폴더들(`../MyLauncher - *`)은 읽기만 한다. 수정하지 않는다.
+- **기존 런처와 따로 설치되는 새 앱**이다 (이름 `MyLauncher-Next`, 식별자 `com.kindeo.mylauncher.next`). 기존 런처의 파일·설정을 건드리지 않는다.
+  기존 런처의 데이터(계정·게임 폴더)를 가져오는 기능은 아직 없다 (나중에 정한다).
+- 데이터 `%APPDATA%\MyLauncher-Next`, 게임 `%LOCALAPPDATA%\MyLauncher-Next`(기록 파일 library-location.json).
+- 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`(또는 `--user-data-dir=`)로 실제 데이터를 건드리지 않는다. 이때 게임 폴더도 그 안의 `library`가 된다.
+
+## 폴더 모양 (게임 쪽)
+```
+<게임 폴더>/meta       게임 본체(versions)·라이브러리(libraries)·에셋(assets). 모든 인스턴스가 같이 쓴다.
+<게임 폴더>/instances  인스턴스마다 폴더 하나: instance.json + mods, config, saves, screenshots …
+<게임 폴더>/runtime    런처 전용 Java. 필요한 종류(java-runtime-gamma 등)마다 폴더 하나.
+```
+- **인스턴스** = 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더. `game/instance.rs`.
+- `library::game_dir()`은 **지금 고른 인스턴스**의 폴더다. 그래서 모드·셰이더·스크린샷·백업·용량 같은 기존 기능은 고른 인스턴스에 대해 동작한다.
+- 기본 인스턴스 `rpg-server`(1.20.1 + Forge 47.4.26)는 서버 모드 목록(rpg-mod-core의 manifest.json)으로 자동 관리되고 지울 수 없다.
+  서버 Forge 버전이 바뀌면 `game/install.rs`의 MC_VERSION·FORGE_VERSION·지문(sha1)·크기를 같이 바꾼다 (켤 때 기본 인스턴스가 따라간다).
+- 서버 모드 동기화는 기본 인스턴스에서만 동작한다. 권장 메모리 안내는 기본 인스턴스(서버 목록)와 FTB 모드팩 인스턴스(`recommended_ram`)에서 동작한다.
+- 충돌 안내·문제 보고는 **마지막으로 게임을 시작한 인스턴스** 기준이다(`game/mod.rs`의 `last_instance`).
+
+## 구조
+- `src/` React + TypeScript
+  - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/instances.css`.
+  - 그 밖의 `pages/`, `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 동작은 `public/legacy/*.js`가 붙인다 (memo로 한 번만 그림).
+  - `bridge/launcher.ts`: `window.launcher` 창구. `public/legacy/nav-bridge.js`의 `__legacyInstanceChanged`·`__legacyStartGame`이 인스턴스 화면과 기존 홈 화면을 잇는다.
+  - `src/styles/css`, `theme.css`: 기존 CSS 그대로 (수정 금지).
+- `src-tauri/src/`
+  - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
+  - `account/` 로그인·스킨
+  - `game/`: `instance.rs`(인스턴스), `versions.rs`(고를 수 있는 버전 목록), `install.rs`(본체 + Forge·NeoForge·Fabric·Quilt 설치),
+    `java.rs`(버전에 맞는 Java), `launch.rs`(실행 명령, 옛 버전 minecraftArguments 포함), 설정·백업·스크린샷·문제 보고·용량
+  - `packs/`: 모드팩. `mod.rs`(설치 흐름·경로 검사), `modrinth.rs`, `curseforge.rs`
+  - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용)
+  - `home/`: 소식·패치노트·서버 상태
+  - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
+- `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
+
+## 모드 로더 설치 방식
+- Forge·NeoForge: 공식 설치 프로그램을 `--installClient`로 실행. 지문(sha1)은 maven의 `.sha1` 파일 (서버용 버전은 코드에 고정).
+  아주 옛 방식의 Forge 설치 프로그램(1.12.2 초기 이하)은 아직 지원하지 않는다.
+- Fabric·Quilt: 공식 메타 서버의 버전 정보(profile json)를 저장하고 라이브러리를 받는다 (허용된 maven 서버만).
+- Java: 버전 정보의 `javaVersion.component`대로 Mojang 런처 전용 Java를 받는다. 직접 고른 Java는 그 버전에 맞을 때만 쓴다.
+
+## 모드팩
+- Modrinth(열쇠 필요 없음), CurseForge(API 열쇠 필요), FTB(열쇠 필요 없음, `packs/ftb.rs`), 파일 불러오기(.mrpack, CurseForge zip, 프리즘 런처·MultiMC가 내보낸 zip).
+- ATLauncher·Technic·FTB Legacy·FTB 앱 가져오기는 아직 없다.
+- 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 지문이 맞는 파일을 찾아 복사한다.
+- 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.
+- 모드 정보(`mods/meta.rs`)는 Forge·NeoForge·Fabric·Quilt jar를 읽고, 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).
+- CurseForge 열쇠: 빌드할 때 환경 변수 `CURSEFORGE_API_KEY`, 또는 데이터 폴더의 `curseforge-api-key.txt`. 코드·Git·로그에 넣지 않는다.
+- 받는 주소는 https의 정해진 서버만, 파일 경로는 인스턴스 폴더 밖으로 못 나간다, 지문(sha1) 확인.
+- CurseForge에서 만든 사람이 외부 받기를 막은 파일은 우회하지 않고 "직접 받을 파일"로 안내한다.
+- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고).
+
+## 업데이트 (런처)
+- 서명 확인(Ed25519)·서명된 목록·예비 서버는 기존과 같다. 서명 머리말은 `MyLauncher-Next …`로 기존 런처와 다르다 (서로의 설치 파일을 받아들이지 않는다).
+- 릴리스 저장소 `kindeo8989/mylauncher-next-releases`, Supabase 경로 `releases-next/` — **아직 만들지 않았다.** 만들기 전에는 업데이트 확인이 "찾지 못함"으로 끝난다.
+- 뒤에서 받기: 런처를 쓰는 동안 받아 두고(`update-ready.json`), 다음에 켤 때 지문·서명을 다시 확인한 뒤 바로 설치한다. 켤 때 받기를 기다리지 않는다.
+- 되돌리기: 새 버전이 두 번 연속 화면을 띄우지 못하면 다음에 켤 때 이전 버전으로 되돌릴지 묻는다 (`update-pending.json`). 되돌린 버전은 자동 업데이트에서 건너뛴다 (`update-blocked.json`).
+- 모드팩 업데이트는 런처 업데이트와 별개로 인스턴스 화면에서 인스턴스마다 확인한다.
+
+## 실행·시험·배포
+- 개발: `npm run tauri dev` (또는 `npx vite --port 1420` + `src-tauri\target\debug\mylauncher-next.exe`)
+- 시험: `npm test` (화면 시험 → Rust 시험), 타입 검사 `npm run typecheck`
+- 실제 서버 확인 시험(평소엔 건너뜀): `cd src-tauri && cargo test live_ -- --ignored --nocapture` (버전 목록·Modrinth·CurseForge·업데이트 목록)
+- 개발용 빌드에서만: `MYLAUNCHER_TEST_OFFLINE=이름`이면 로그인 없이 시험용 계정으로 게임 실행을 확인한다.
+- 시험용 화면 조작: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`로 켜고 CDP로 붙는다.
+- 릴리스: `docs/release-notes/release-notes-<버전>.md`를 쓴 뒤 `npm run release -- <비밀키.pem> [stable|test]` → 파일 확인 → 같은 명령에 `--publish`.
+  (비밀키는 이 PC에서만 쓴다. GitHub Actions에는 넣지 않는다.)
+- 버전 올리기: `npm run version:set -- <새 버전>` (허락 전에는 바꾸지 않는다)
+
+## 주의
+- 제목 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (31).
+- 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher Next`.
+- 옛 JS(`public/legacy`)는 `npm run typecheck`가 `tsconfig.legacy.json`으로 함께 검사한다. package.json에 `"type": "module"`을 넣지 않는다.
+- 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `public/legacy/play.js` 두 곳에 있다. 고칠 때 둘 다.
+- 버전 비교 규칙은 `public/legacy/version.js`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
+- 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 보안 패치를 겸하므로 실행 인자에서 빼지 않는다.
