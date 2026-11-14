@@ -147,8 +147,8 @@ const Body = memo(function Body() {
           </span>
         </div>
         {" "}
-        {/* 연결 상태 알약: 점 하나와 "연결 정상" 같은 글자. 누르면 아래로 목록이 펼쳐진다 (js/net-check.js가 채운다) */}
-        <div className="net-wrap">
+        {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 (js/net-check.js가 채운다) */}
+        <div className="net-wrap" id="net-wrap" hidden>
           <button className="server-pill net-pill" id="net-pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-live="polite">
             <span className="dot" id="net-dot" aria-hidden="true"></span>
             {" "}
@@ -214,7 +214,7 @@ const Body = memo(function Body() {
             <span className="account-text">
               <strong id="account-name">로그인 안 함</strong>
               {" "}
-              <span id="account-sub">로그인이 필요해요</span>
+              <span id="account-sub">플레이할 때 로그인해요</span>
             </span>
             {" "}
             <span className="icon chev" aria-hidden="true">{"\uE70D"}</span>

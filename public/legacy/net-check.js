@@ -18,6 +18,11 @@ function drawNetPill(checking) {
   if (!checking && netResult) title = NET_TITLES[netResult.overall];
   else if (!checking) title = '연결 확인 못 함';
   $('net-title').textContent = title;
+  // 홈의 연결 알약은 문제가 있거나 확인을 못 했을 때만 보인다 (확인 중·정상이면 숨김. 자세한 결과는 설정 > 정보와 로그 화면에 있다)
+  const wrap = $('net-wrap');
+  const quiet = checking || (netResult !== null && netResult.overall === 'ok');
+  wrap.hidden = quiet;
+  if (quiet) $('net-menu').hidden = true;
   $('net-recheck').disabled = checking;
   $('net-info-recheck').disabled = checking;
 }

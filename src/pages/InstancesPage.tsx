@@ -149,6 +149,7 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
   const [name, setName] = useState('');
   const [versions, setVersions] = useState<McVersion[]>([]);
   const [snapshots, setSnapshots] = useState(false);
+  const [query, setQuery] = useState(''); // 버전 찾기 칸 (목록이 100개가 넘어서)
   const [mc, setMc] = useState('');
   const [loader, setLoader] = useState<Loader>('vanilla');
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([]);
@@ -191,8 +192,22 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
     };
   }, [open, loader, mc]);
 
-  const shown = useMemo(() => versions.filter((v) => v.type === 'release' || (snapshots && v.type === 'snapshot') || v.id === mc), [versions, snapshots, mc]);
+  // 버전 찾기에 맞는 버전이 있으면 그중 첫 번째(가장 새것)를 바로 고른다 (지금 고른 버전이 이미 맞으면 그대로)
+  useEffect(() => {
+    const q = query.trim();
+    if (!q || mc.includes(q)) return;
+    const first = versions.find((v) => (v.type === 'release' || (snapshots && v.type === 'snapshot')) && v.id.includes(q));
+    if (first) setMc(first.id);
+  }, [query, versions, snapshots, mc]);
+
+  const shown = useMemo(() => {
+    const q = query.trim();
+    return versions.filter((v) => v.id === mc || ((v.type === 'release' || (snapshots && v.type === 'snapshot')) && (!q || v.id.includes(q))));
+  }, [versions, snapshots, mc, query]);
   const ready = name.trim() !== '' && mc !== '' && (loader === 'vanilla' || lv !== '') && !busy;
+  // 만들기가 왜 안 눌리는지 한 줄로 알려 준다 (받는 중 안내가 있으면 그것을 먼저 보여 준다)
+  const why = busy ? '' : name.trim() === '' ? '이름을 적으면 만들 수 있어요.' : mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '';
+  const status = note || why;
 
   const create = async () => {
     setBusy(true);
@@ -217,9 +232,11 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
           <span>이름</span>
           <input className="text-input" value={name} maxLength={60} placeholder="예: 친구들과 바닐라" onChange={(e) => setName(e.target.value)} />
         </label>
-        <label className="inst-field">
-          <span>마인크래프트 버전</span>
-          <select className="inst-select" value={mc} onChange={(e) => setMc(e.target.value)}>
+        <div className="inst-field">
+          <span id="inst-mc-label">마인크래프트 버전</span>
+          {/* 고른 버전(왼쪽)과 목록을 줄이는 찾기 칸(오른쪽, 돋보기)을 한 줄에 둔다. 두 칸이 위아래로 있으면 입력 칸이 두 개처럼 보여 헷갈린다 */}
+          <div className="inst-version-row">
+          <select className="inst-select" value={mc} onChange={(e) => setMc(e.target.value)} aria-labelledby="inst-mc-label">
             {shown.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.id}
@@ -227,14 +244,19 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
               </option>
             ))}
           </select>
-        </label>
+          <label className="search-box inst-version-search">
+            <span className="icon" aria-hidden="true">{''}</span>
+            <input type="search" value={query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          </div>
+        </div>
         <label className="inst-check">
           <input type="checkbox" checked={snapshots} onChange={(e) => setSnapshots(e.target.checked)} />
           <span>스냅샷도 보기</span>
         </label>
         <div className="inst-field">
           <span>모드 로더</span>
-          <div className="filter-chips" role="group" aria-label="모드 로더">
+          <div className="filter-chips inst-loaders" role="group" aria-label="모드 로더">
             {LOADERS.map((l) => (
               <button key={l.id} type="button" className={l.id === loader ? 'filter-chip active' : 'filter-chip'} aria-pressed={l.id === loader} onClick={() => setLoader(l.id)}>
                 {l.label}
@@ -255,8 +277,8 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
             </select>
           </label>
         )}
-        <p className="versions inst-note" role="status">
-          {note}
+        <p className="versions inst-note" role="status" hidden={!status}>
+          {status}
         </p>
         <div className="logout-foot">
           <button className="secondary-button" type="button" onClick={onClose}>
@@ -803,26 +825,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
           <h1>인스턴스</h1>
           <p className="page-sub">버전과 모드 로더마다 월드·모드·설정을 따로 둬요</p>
         </div>
-        <div className="page-head-actions">
-          <button className="outline-button" type="button" onClick={() => setCreating(true)} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            새 인스턴스
-          </button>
-          <button className="outline-button" type="button" onClick={() => setFinding(true)} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            모드팩 찾기
-          </button>
-          <button className="outline-button" type="button" onClick={importFile} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            파일 불러오기
-          </button>
-        </div>
       </div>
       <p className="versions inst-page-note" role="status" hidden={!note}>
         {note}
@@ -874,7 +876,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
             i.manualCount > 0 ? `직접 받을 파일 ${i.manualCount}개` : '',
           ].filter(Boolean);
           return (
-            <article key={i.id} className={i.id === current ? 'card inst-card selected' : 'card inst-card'} aria-current={i.id === current ? 'true' : undefined}>
+            <article key={i.id} className={`card inst-card${i.managed ? ' inst-card-server' : ''}${i.id === current ? ' selected' : ''}`} aria-current={i.id === current ? 'true' : undefined}>
               <div className="inst-card-head">
                 <InstIcon icon={i.icon} server={Boolean(i.managed)} />
                 <div className="inst-card-title">
@@ -889,7 +891,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   {meta.length > 0 && <span className="versions">{meta.join(' · ')}</span>}
                   {up?.hasUpdate && i.managed && (
                     <span className="chip accent">
-                      새로 받을 서버 모드 {up.serverCount ?? 0}개{up.serverBytes ? ` · ${Math.max(1, Math.round(up.serverBytes / 1024 / 1024))}MB` : ''}
+                      새로 받을 서버 모드 {up.serverCount ?? 0}개{up.serverBytes ? ` · ${(up.serverBytes / 1024 / 1024).toFixed(1)}MB` : ''}
                     </span>
                   )}
                   {up?.hasUpdate && !i.managed && <span className="chip accent">모드팩 새 버전 {up.latest?.number ?? up.latest?.name ?? ''}</span>}
@@ -912,7 +914,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 )}
                 {up?.hasUpdate && i.managed && (
                   <button className="outline-button" type="button" onClick={() => updateServer(i)} disabled={busy}>
-                    서버 모드 업데이트
+                    모드 받기
                   </button>
                 )}
                 {up?.hasUpdate && !i.managed && up.latest && (
@@ -967,6 +969,39 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </article>
         )}
       </div>
+      {/* 다른 버전으로 놀기: 새로 만드는 세 가지 길. 제목 줄의 작은 버튼 대신, 할 수 있는 일을 설명과 함께 보여 준다 */}
+      <section className="inst-more" aria-labelledby="inst-more-title">
+        <h2 id="inst-more-title">다른 버전으로 놀기</h2>
+        <div className="inst-more-list">
+          <button className="inst-more-item" type="button" onClick={() => setCreating(true)} disabled={busy}>
+            <span className="icon" aria-hidden="true">
+              {''}
+            </span>
+            <span className="inst-more-text">
+              <strong>새 인스턴스</strong>
+              <span className="versions">원하는 마인크래프트 버전과 모드 로더로 빈 인스턴스를 만들어요</span>
+            </span>
+          </button>
+          <button className="inst-more-item" type="button" onClick={() => setFinding(true)} disabled={busy}>
+            <span className="icon" aria-hidden="true">
+              {''}
+            </span>
+            <span className="inst-more-text">
+              <strong>모드팩 찾기</strong>
+              <span className="versions">Modrinth·CurseForge·FTB에서 모드팩을 골라 바로 설치해요</span>
+            </span>
+          </button>
+          <button className="inst-more-item" type="button" onClick={importFile} disabled={busy}>
+            <span className="icon" aria-hidden="true">
+              {''}
+            </span>
+            <span className="inst-more-text">
+              <strong>파일 불러오기</strong>
+              <span className="versions">.mrpack, CurseForge zip, 프리즘 런처에서 내보낸 zip을 열어요</span>
+            </span>
+          </button>
+        </div>
+      </section>
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
       <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
       <SettingsDialog id={settingsOf} onClose={() => setSettingsOf(null)} />

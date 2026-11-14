@@ -175,6 +175,35 @@
   outline: none;
   border-color: var(--accent);
 }
+/* 키보드로 왔을 때는 테두리 한 줄보다 또렷한 바깥선 */
+.inst-select:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+/* 모드 로더 고르기: 다섯 개가 한 줄에 같은 폭으로 (줄이 넘어가 하나만 남지 않게) */
+.inst-dialog .filter-chips.inst-loaders {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.inst-dialog .inst-loaders .filter-chip {
+  min-width: 0;
+  height: 40px;
+  padding: 0 4px;
+  font-size: 14px;
+  text-align: center;
+}
+/* 창 안의 안내 줄과 버튼 줄 사이를 좁혀서 빈 공간이 생기지 않게 */
+.inst-dialog .inst-note {
+  min-height: 0;
+  margin: 0;
+}
+.inst-dialog .logout-foot {
+  margin-top: 4px;
+}
+.inst-check input {
+  accent-color: var(--accent);
+}
 
 .inst-pack-tools {
   display: flex;
@@ -401,4 +430,101 @@
 }
 .settings-instance-note .outline-button {
   flex: none;
+}
+
+/* 서버 인스턴스: 친구들이 거의 이것만 쓰므로 한 줄을 다 차지하는 큰 카드. 사진도 크게 */
+.inst-card-server {
+  grid-column: 1 / -1;
+  max-width: none; /* .card의 640px 제한을 풀어 한 줄을 다 쓴다 */
+}
+.inst-card-server .inst-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+}
+.inst-card-server .inst-card-title strong {
+  font-size: 20px;
+}
+
+/* 다른 버전으로 놀기: 새 인스턴스·모드팩 찾기·파일 불러오기를 설명과 함께 한 줄로 */
+.inst-more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+.inst-more h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.inst-more-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+.inst-more-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.inst-more-item:hover:not(:disabled) {
+  background: var(--nav-hover);
+  border-color: var(--hover-strong);
+}
+.inst-more-item:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.inst-more-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.inst-more-item .icon {
+  width: auto;
+  margin-top: 2px;
+  color: var(--accent-ink);
+  font-size: 20px;
+}
+.inst-more-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inst-more-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.inst-more-text .versions {
+  font-size: 13px;
+}
+
+/* 새 인스턴스 창: 버전 고르기(넓게) + 찾기 칸(좁게, 돋보기)을 한 줄에 */
+.inst-version-row {
+  display: flex;
+  gap: 8px;
+}
+.inst-version-row .inst-select {
+  flex: 1;
+  min-width: 0;
+}
+.inst-dialog .inst-version-search {
+  flex: 0 0 176px;
+  height: 36px;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: 8px;
+  background: var(--log-bg);
+}
+.inst-dialog .inst-version-search input {
+  font-size: 13px;
 }

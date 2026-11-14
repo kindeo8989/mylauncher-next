@@ -275,7 +275,7 @@ function renderPlay() {
       sub = play.speed || (measuresSpeed ? '속도 계산 중…' : `${STAGE_HINT[play.stage] || modeNote}`);
       label = play.progress === null ? `${play.stage}…` : `${play.stage} ${play.progress}%`;
     } else {
-      title = verifying ? '파일 검사 중…' : updateOnly ? `${fresh ? '다운로드' : '업데이트'} 준비 중…` : '준비하는 중…';
+      title = verifying ? '파일 검사 중…' : updateOnly ? `${fresh ? '게임 받기' : '모드 받기'} 준비 중…` : '준비하는 중…';
       sub = verifying ? '파일을 확인하고 깨진 것만 다시 받아요 · 게임은 켜지 않아요' : modeNote;
       label = '준비하는 중…';
     }
@@ -291,7 +291,7 @@ function renderPlay() {
     mark = 'update';
     title = '먼저 게임 파일을 받아요';
     sub = '로그인은 플레이할 때 해요';
-    label = '다운로드';
+    label = '게임 받기';
     icon = '';
   } else if (!loggedIn) {
     mark = 'login';
@@ -310,7 +310,7 @@ function renderPlay() {
     const fresh = needsDownload();
     mark = 'update';
     title = fresh ? '먼저 게임 파일을 받아요' : '새 버전이 있어요';
-    label = fresh ? (play.playAfterUpdate ? '다운로드 후 시작' : '다운로드') : play.playAfterUpdate ? '업데이트 후 시작' : '업데이트';
+    label = fresh ? (play.playAfterUpdate ? '받고 시작' : '게임 받기') : play.playAfterUpdate ? '받고 시작' : '모드 받기';
     icon = '';
   } else if (managed && play.update === 'failed') {
     mark = 'login';

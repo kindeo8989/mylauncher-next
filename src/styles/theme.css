@@ -142,11 +142,11 @@
   --thumb-stripe-b: #e4e1d8;
 
   --text: #1f1b14;
-  --text-muted: #666157;
+  --text-muted: #5c574d; /* 회색 바탕 위에서도 4.5:1 이상 */
   --text-title: #2a2118;
 
   --accent: #e08a3c;
-  --accent-ink: #9a4f12; /* 흰 바탕 위 글자·아이콘용 진한 주황 */
+  --accent-ink: #8a440c; /* 흰 바탕·옅은 꼬리표 위 글자·아이콘용 진한 주황 (4.5:1 이상) */
   --accent-hover: #cf7a2e;
   --accent-soft: rgba(224, 138, 60, 0.16);
   --on-accent: #2a1606;
@@ -164,7 +164,7 @@
 
   --ok: #3f7a2a;
   --danger: #d63a4a;
-  --warn: #a8670a;
+  --warn: #7a4805; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 */
 
   --switch-off: #cfcbc0;
   --switch-knob: #ffffff;
@@ -364,7 +364,7 @@
   --play-hover-bg: #ecba55;
   --text-title: #2a2418;
   --accent: #e0a232;
-  --accent-ink: #94650f; /* 흰 바탕 위 글자·아이콘용 진한 금색 */
+  --accent-ink: #7a520a; /* 흰 바탕·옅은 꼬리표 위 글자·아이콘용 진한 금색 (4.5:1 이상) */
   --accent-hover: #d09220;
   --accent-soft: rgba(224, 162, 50, 0.16);
   --on-accent: #2a1d05;

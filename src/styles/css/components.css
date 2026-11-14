@@ -308,6 +308,12 @@ button:focus-visible {
   border-color: var(--accent);
 }
 
+/* 키보드로 왔을 때는 테두리 한 줄보다 또렷한 바깥선 */
+.text-input:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 1px;
+}
+
 .text-input.narrow {
   flex: 0 0 130px;
 }
