@@ -619,7 +619,6 @@ function makeSelectable(row, mod) {
   return row;
 }
 
-$('mod-detail-folder').addEventListener('click', () => window.launcher.openModsFolder());
 // 원본 링크는 모드 파일 이름만 메인에 보내고, 주소는 메인이 직접 찾아서 연다. 못 열면 이유를 보여 준다.
 $('mod-detail-link').addEventListener('click', async () => {
   const error = $('mod-detail-link-error');

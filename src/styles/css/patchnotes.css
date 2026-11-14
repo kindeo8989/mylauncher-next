@@ -24,8 +24,8 @@
 }
 
 .patch-tabs .tab-chip {
-  height: 38px;
-  padding: 0 18px;
+  height: 40px;
+  padding: 0 20px;
   border-color: transparent;
   border-radius: var(--radius-control);
   color: var(--text-muted);
@@ -62,11 +62,11 @@
   pointer-events: none;
 }
 
-/* 처음 자리 잡을 때는 움직이지 않고, 탭을 바꿀 때만 미끄러진다 (끝에서 살짝 넘쳤다 돌아오는 움직임) */
+/* 처음 자리 잡을 때는 움직이지 않고, 탭을 바꿀 때만 미끄러진다 (넘치지 않고 부드럽게 멈춘다) */
 .tab-slider.glide {
   transition:
-    transform 0.4s cubic-bezier(0.34, 1.25, 0.64, 1),
-    width 0.4s cubic-bezier(0.34, 1.25, 0.64, 1);
+    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* 탭을 바꾸면 내용도 같은 방향으로 밀려 나가고(.leaving) 새 내용이 반대쪽에서 들어온다.
@@ -146,7 +146,7 @@
 .patch-search {
   flex: none; /* 공용 검색칸의 flex: 1이 세로 배치에서 높이를 줄이지 않게 */
   height: 44px;
-  padding: 0 14px;
+  padding: 0 16px;
   background: var(--log-bg);
 }
 
@@ -163,15 +163,15 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--space-1) var(--space-2) var(--space-2);
-  margin: 0 5px 4px 0; /* 스크롤바 아래 화살표가 패널의 둥근 모서리에 겹쳐 잘리지 않게 스크롤바를 오른쪽·아래 모서리에서 살짝 띄운다 */
+  margin: 0 4px 4px 0; /* 스크롤바 아래 화살표가 패널의 둥근 모서리에 겹쳐 잘리지 않게 스크롤바를 오른쪽·아래 모서리에서 살짝 띄운다 */
 }
 
 .patch-group {
   flex: none;
-  padding: 14px 12px 6px;
+  padding: 16px 12px 8px;
   color: var(--text-muted);
   font-size: var(--font-tiny);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .patch-item {
@@ -179,8 +179,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
-  padding: 10px 12px;
+  gap: 4px;
+  padding: 12px 12px;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
@@ -207,7 +207,7 @@
 
 .patch-item-version {
   font-size: var(--font-body);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .patch-item.active .patch-item-version {
@@ -215,15 +215,15 @@
 }
 
 .patch-item .chip {
-  padding: 0 7px;
-  font-size: 11px;
+  padding: 0 8px;
+  font-size: 12px;
 }
 
 /* 금색 점: 아직 받지 않은 새 버전 */
 .patch-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--accent);
 }
@@ -256,7 +256,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 30px 40px;
+  padding: 32px 40px;
 }
 
 /* 버전을 바꾸면 한 쪽이 바뀐 방향에서 미끄러져 들어오고, 바뀐 내용 줄들이 차례로 떠오른다. */
@@ -319,7 +319,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  min-height: 22px; /* 칩(최신·내 버전·새로 받을 내용)이 붙어도 안 붙어도 줄 높이가 같아서 아래 제목 위치가 안 흔들린다 */
+  min-height: 24px; /* 칩(최신·내 버전·새로 받을 내용)이 붙어도 안 붙어도 줄 높이가 같아서 아래 제목 위치가 안 흔들린다 */
   color: var(--text-muted);
   font-size: var(--font-small);
 }
@@ -331,13 +331,13 @@
 }
 
 .patch-view-title {
-  margin: 14px 0 0;
+  margin: 16px 0 0;
   padding-bottom: var(--space-5);
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
   color: var(--text-title);
   font-family: var(--font-display);
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 32px;
+  font-weight: 600;
   line-height: 1.35;
   overflow-wrap: anywhere;
   word-break: keep-all; /* 한국어 단어가 줄 끝에서 중간에 끊기지 않게 */
@@ -353,7 +353,7 @@
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 
 .patch-notes li {
@@ -370,8 +370,8 @@
   position: absolute;
   top: 0.65em;
   left: 5px;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   background: var(--accent);
   transform: rotate(45deg);
 }
@@ -393,7 +393,7 @@ mark {
   display: flex;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: 14px 24px;
+  padding: 16px 24px;
   border-top: 1px solid var(--border);
 }
 
@@ -401,7 +401,7 @@ mark {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  padding: 10px 16px;
+  padding: 12px 16px;
   font-size: var(--font-small);
 }
 
@@ -418,7 +418,7 @@ mark {
   }
 
   .patch-view-main {
-    padding: 22px 26px;
+    padding: 24px 24px;
   }
 
   .patch-view-title {

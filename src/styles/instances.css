@@ -49,6 +49,7 @@
 }
 .inst-card-title strong {
   font-size: 16px;
+  font-weight: 600;
   color: var(--text-title);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -63,16 +64,6 @@
   object-fit: cover;
   background: var(--card-bg-soft);
 }
-/* 그림이 없으면 차분한 칸 안에 모드 로더 글자 (F, N, Fa, Q, V) */
-.inst-icon-empty {
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 16px;
-  font-weight: 500;
-}
-
 .inst-card-title .versions,
 .inst-meta .versions {
   font-variant-numeric: tabular-nums;
@@ -149,7 +140,7 @@
 .inst-dialog .filter-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 .inst-dialog .filter-chip {
   flex: none;
@@ -159,7 +150,7 @@
 .inst-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   color: var(--text-muted);
 }
@@ -173,7 +164,7 @@
 
 .inst-select {
   height: 36px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--log-bg);
@@ -189,7 +180,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .inst-pack-tools .search-box {
   flex: 1;
@@ -199,7 +190,7 @@
 .inst-pack-list {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -247,18 +238,18 @@
 }
 
 .inst-manual {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 .inst-manual ul {
   margin: 8px 0 12px;
-  padding-left: 18px;
+  padding-left: 20px;
   max-height: 180px;
   overflow-y: auto;
 }
 .inst-manual li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* 인스턴스 설정 창 */
@@ -266,7 +257,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
 }
@@ -293,13 +284,13 @@
 .inst-progress {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin-top: auto;
 }
 .inst-progress-text {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   font-size: 13px;
   color: var(--text);
 }
@@ -314,20 +305,20 @@
   background: var(--accent);
   transform: scaleX(0);
   transform-origin: left;
-  transition: transform 0.3s ease-out;
+  transition: transform var(--motion-normal) var(--motion-ease);
 }
-/* 퍼센트를 모를 때: 짧은 막대가 좌우로 흐른다 */
+/* 퍼센트를 모를 때: 짧은 막대가 좌우로 흐른다 (transform만 움직인다) */
 .inst-progress-bar.unknown .inst-progress-fill {
   width: 35%;
-  transform: none;
+  transform: translateX(0);
   animation: inst-progress-slide 1.2s ease-in-out infinite alternate;
 }
 @keyframes inst-progress-slide {
   from {
-    margin-left: 0;
+    transform: translateX(0);
   }
   to {
-    margin-left: 65%;
+    transform: translateX(185.7%); /* 막대 폭(35%)의 1.857배 = 바깥 칸의 65% */
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -386,14 +377,18 @@
   margin-left: 4px;
 }
 
-/* 설정 화면 위쪽의 인스턴스 안내 칸: 얇은 한 줄 */
+/* 설정 화면의 인스턴스 안내 칸: 얇은 한 줄. 코드 순서로는 제목보다 앞이지만(React 바깥 칸),
+   화면에서는 제목(.page-head)을 맨 위로 올려서 "설정" 제목 바로 아래에 오게 한다 (.page는 세로 flex) */
+.page[data-page='settings'] > .page-head {
+  order: -1;
+}
 .settings-instance-note {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   max-width: none;
-  padding: 10px 16px;
+  padding: 12px 16px;
   margin: 0;
   border-radius: var(--radius-card);
 }

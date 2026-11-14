@@ -1,5 +1,6 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
 import { memo } from 'react';
+import InstanceTag from '../layout/InstanceTag';
 
 // 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(public/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
@@ -38,6 +39,8 @@ const Body = memo(function Body() {
               <button className="mods-pill-button" id="mods-pill-button" type="button" hidden></button>
             </div>
           </div>
+          {" "}
+          <InstanceTag />
           {" "}
           <p className="page-sub" id="mods-sub">서버에 맞춰 자동으로 받아요</p>
         </div>
@@ -258,11 +261,6 @@ const Body = memo(function Body() {
             <button className="outline-button" id="mod-detail-link" type="button" hidden>
               <span className="icon" aria-hidden="true">{"\uE71B"}</span>
               원본 링크 열기
-            </button>
-            {" "}
-            <button className="outline-button" id="mod-detail-folder" type="button">
-              <span className="icon" aria-hidden="true">{"\uE8B7"}</span>
-              모드 폴더 열기
             </button>
           </div>
         </aside>

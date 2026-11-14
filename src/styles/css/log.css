@@ -5,6 +5,13 @@
   min-height: 0;
 }
 
+/* 아직 아무 기록도 없을 때: 빈 상자 대신 무엇이 여기에 적히는지 알려 준다 */
+#log:empty::before {
+  content: '아직 기록이 없어요. 게임을 시작하거나 모드를 받으면 여기에 과정이 적혀요.';
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+
 #log {
   flex: 1;
   min-height: 0;

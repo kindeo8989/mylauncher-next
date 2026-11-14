@@ -23,7 +23,7 @@
   background: var(--titlebar-overlay);
   color: var(--titlebar-text);
   font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
-  font-size: 10px;
+  font-size: 12px;
   line-height: 1;
   cursor: default;
   transition: none;
@@ -80,9 +80,9 @@
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-exit: cubic-bezier(0.4, 0, 0.2, 1);
   --motion-ease: var(--ease-enter);
-  --motion-fast: 0.3s; /* 버튼 색·호버, 작은 메뉴 */
-  --motion-normal: 0.5s; /* 화면·창이 나타날 때 */
-  --motion-exit: 0.3s; /* 창이 닫힐 때 */
+  --motion-fast: 0.18s; /* 버튼 색·호버, 작은 메뉴 */
+  --motion-normal: 0.4s; /* 화면·창이 나타날 때 */
+  --motion-exit: 0.25s; /* 창이 닫힐 때 */
   --motion-stagger: 60ms; /* 목록 줄이 차례로 나타날 때 줄 사이 간격 */
 }
 
@@ -485,30 +485,13 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 }
 
 /* ---- 불러오는 중 뼈대 화면 (소식·모드·패치노트) ----
-   빈 회색 칸 위로 옅은 빛이 천천히 지나간다. 움직임 줄이기를 켜면 빛은 멈추고 회색 칸만 남는다. */
-@keyframes shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -100% 0;
-  }
-}
-
+   움직이지 않는 옅은 회색 칸. */
 .skeleton-line,
 .skeleton-block,
 .skeleton-dot {
   display: block;
   border-radius: 6px;
-  background: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in srgb, var(--text) 7%, transparent) 50%,
-      transparent 100%
-    )
-    0 0 / 200% 100%,
-    color-mix(in srgb, var(--text) 6%, transparent);
-  animation: shimmer 1.8s ease-in-out infinite;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
 .skeleton-line {
@@ -516,8 +499,8 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 }
 
 .skeleton-line.tall {
-  height: 22px;
-  margin-bottom: 6px;
+  height: 24px;
+  margin-bottom: 8px;
 }
 
 .skeleton .w-30 { width: 30%; }
@@ -540,7 +523,7 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 .mods-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 4px;
 }
 
@@ -562,7 +545,7 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 .news-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .news-skeleton .skeleton-block.feature {
@@ -684,8 +667,8 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 }
 
 .skeleton-side .skeleton-block.search {
-  height: 38px;
-  margin-bottom: 6px;
+  height: 40px;
+  margin-bottom: 8px;
   border-radius: var(--radius-control);
 }
 
@@ -695,8 +678,8 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 }
 
 .skeleton-view {
-  gap: 14px;
-  padding: 30px 40px;
+  gap: 16px;
+  padding: 32px 40px;
 }
 
 /* 뼈대는 0.35초 넘게 기다릴 때만 서서히 보인다. 금방 오면(기억해 둔 목록 등) 아예 안 보여서, 탭을 바꿀 때 "두 번 바뀌는" 느낌이 없다 */

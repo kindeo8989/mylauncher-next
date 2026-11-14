@@ -15,15 +15,13 @@ const LOADERS: { id: Loader; label: string }[] = [
 ];
 const loaderLabel = (id: string) => LOADERS.find((l) => l.id === id)?.label ?? id;
 // 그림 없는 인스턴스 아이콘 자리에 쓰는 로더 글자
-const LOADER_MARK: Record<string, string> = { vanilla: 'V', forge: 'F', neoforge: 'N', fabric: 'Fa', quilt: 'Q' };
 
-function InstIcon({ icon, loader }: { icon: string | null; loader?: string }) {
-  if (icon) return <img className="inst-icon" src={icon} alt="" loading="lazy" />;
-  return (
-    <span className="inst-icon inst-icon-empty" aria-hidden="true">
-      {loader ? (LOADER_MARK[loader] ?? '') : ''}
-    </span>
-  );
+// 그림이 있으면 그 그림, 서버 인스턴스는 서버 사진, 그 밖에는 아무것도 그리지 않는다
+// (글자 한 개를 넣은 빈 상자는 정보가 없다. 모드 로더는 제목 아래 줄에 이미 적혀 있다)
+function InstIcon({ icon, server }: { icon: string | null; server?: boolean }) {
+  const src = icon ?? (server ? 'images/home/1.webp' : null);
+  if (!src) return null;
+  return <img className="inst-icon" src={src} alt="" loading="lazy" />;
 }
 
 interface PackSource {
@@ -878,7 +876,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           return (
             <article key={i.id} className={i.id === current ? 'card inst-card selected' : 'card inst-card'} aria-current={i.id === current ? 'true' : undefined}>
               <div className="inst-card-head">
-                <InstIcon icon={i.icon} loader={i.loader} />
+                <InstIcon icon={i.icon} server={Boolean(i.managed)} />
                 <div className="inst-card-title">
                   <strong>{i.name}</strong>
                   <span className="versions">
@@ -913,7 +911,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   </button>
                 )}
                 {up?.hasUpdate && i.managed && (
-                  <button className="outline-button inst-primary" type="button" onClick={() => updateServer(i)} disabled={busy}>
+                  <button className="outline-button" type="button" onClick={() => updateServer(i)} disabled={busy}>
                     서버 모드 업데이트
                   </button>
                 )}

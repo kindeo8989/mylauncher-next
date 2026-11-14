@@ -67,7 +67,8 @@ async function loadScreenshots() {
   }
   if (request !== shotsRequest) return;
   shotGrid.replaceChildren(...shots.map(shotCard));
-  shotsCount.textContent = shots.length === 0 ? '아직 찍은 스크린샷이 없어요.' : `${shots.length}장`;
+  shotsCount.textContent = shots.length === 0 ? '' : `${shots.length}장`;
+  $('shots-empty').hidden = shots.length > 0; // 하나도 없으면 빈 화면 대신 안내
 }
 $('shots-refresh').addEventListener('click', async () => {
   startSpin($('shots-refresh'));

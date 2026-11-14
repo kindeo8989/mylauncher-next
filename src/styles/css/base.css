@@ -30,13 +30,13 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  --radius-control: 10px; /* 메뉴·입력 같은 작은 부품 */
-  --radius-card: 14px; /* 목록 줄·테마 타일 */
-  --radius-panel: 18px; /* 카드 */
-  --radius-pill: 999px; /* 알약 모양 */
+  --radius-control: 6px; /* 메뉴·입력 같은 작은 부품 */
+  --radius-card: 8px; /* 목록 줄·테마 타일 */
+  --radius-panel: 10px; /* 카드 */
+  --radius-pill: 6px; /* 상태 표시·꼬리표·탭. 알약처럼 완전히 둥글게 하지 않는다 */
 
   --font-title: 34px;
-  --font-heading: 17px;
+  --font-heading: 16px;
   --font-body: 14px;
   --font-small: 13px; /* 설명·보조 글자 */
   --font-tiny: 12px;
@@ -50,12 +50,12 @@
   --playbar-height: 104px;
 
   /* 움직임 속도. 애니메이션을 더 빠르게/느리게 하고 싶으면 이 숫자만 고치면 된다. */
-  --motion-fast: 0.25s; /* 버튼 색 바뀜·눌림, 창 닫힘 */
-  --motion-normal: 0.45s; /* 화면·창이 나타날 때 */
+  --motion-fast: 0.18s; /* 버튼 색 바뀜·눌림, 창 닫힘 (tauri.css와 같은 값) */
+  --motion-normal: 0.4s; /* 화면·창이 나타날 때 */
   --motion-pop: 0.5s; /* 빨간 점이 나타날 때 */
   --motion-spin: 1.2s; /* 새로고침 아이콘이 한 바퀴 도는 시간 */
-  --motion-stagger: 70ms; /* 목록 줄이 차례로 나타날 때 줄 사이 간격 */
-  --motion-ease: cubic-bezier(0.25, 0.1, 0.25, 1); /* 천천히 시작해서 부드럽게 멈추는 움직임 */
+  --motion-stagger: 60ms; /* 목록 줄이 차례로 나타날 때 줄 사이 간격 */
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1); /* 곡선은 하나만 쓴다 (tauri.css의 --ease-enter와 같다) */
 }
 
 * {
@@ -81,6 +81,21 @@ input,
 textarea,
 #log {
   user-select: text;
+}
+
+/* 입력 칸의 안내 글자·글자 커서·선택 영역도 테마 색을 쓴다 (브라우저 기본 회색은 어두운 바탕에서 흐리다) */
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+input,
+textarea {
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--highlight-bg);
 }
 
 /* 팝업 창(dialog)은 기본값이 text라서 body의 선택 막기를 못 받는다: 따로 막는다 */

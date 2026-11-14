@@ -7,6 +7,14 @@
   });
 });
 
+// 포인트 색 타일(횃불·숲·금색): 테마 타일과 같은 방식이다.
+/** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="palette"]')).forEach((radio) => {
+  radio.checked = radio.value === window.launcherPalette.get();
+  radio.addEventListener('change', () => {
+    if (radio.checked) window.launcherPalette.set(radio.value);
+  });
+});
+
 // 홈 화면 꾸미기 목록들(제목 줄·사이드바·아래 바·서버 알약·소식 카드): 저장된 선택을 표시하고, 고르면 theme.js가 바로 적용·저장한다.
 const LOOK_SELECTS = [
   ['set-look-titlebar', 'launcherTitleBar'],

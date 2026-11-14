@@ -289,8 +289,8 @@ function renderPlay() {
   } else if (!loggedIn && needsDownload()) {
     // 로그인 없이도 게임은 받을 수 있다 (받기만 하고 게임은 켜지 않는다). 플레이할 때만 로그인한다.
     mark = 'update';
-    title = '게임을 받아야 해요';
-    sub = '로그인 없이 받을 수 있어요 · 플레이할 때 로그인해요';
+    title = '먼저 게임 파일을 받아요';
+    sub = '로그인은 플레이할 때 해요';
     label = '다운로드';
     icon = '';
   } else if (!loggedIn) {
@@ -309,7 +309,7 @@ function renderPlay() {
   } else if (managed && play.update === 'new') {
     const fresh = needsDownload();
     mark = 'update';
-    title = fresh ? '게임을 받아야 해요' : '새 버전이 있어요';
+    title = fresh ? '먼저 게임 파일을 받아요' : '새 버전이 있어요';
     label = fresh ? (play.playAfterUpdate ? '다운로드 후 시작' : '다운로드') : play.playAfterUpdate ? '업데이트 후 시작' : '업데이트';
     icon = '';
   } else if (managed && play.update === 'failed') {

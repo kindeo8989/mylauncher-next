@@ -12,8 +12,8 @@
 .shot-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--card-bg);
@@ -44,12 +44,12 @@
 
 .shot-thumb .icon {
   width: auto;
-  font-size: 26px;
+  font-size: 24px;
 }
 
 .shot-name {
   padding: 0 var(--space-1);
-  font-weight: 700;
+  font-weight: 600;
   word-break: break-all;
 }
 
@@ -60,3 +60,33 @@
   font-weight: 400;
 }
 
+
+/* 스크린샷이 하나도 없을 때의 안내: 사진이 놓일 자리를 점선 칸으로 보여 준다 */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 240px;
+  padding: var(--space-6);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-panel);
+  text-align: center;
+}
+
+.empty-state .icon {
+  width: auto;
+  color: var(--text-muted);
+  font-size: 32px;
+}
+
+.empty-state p {
+  margin: 0;
+}
+
+.empty-title {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}

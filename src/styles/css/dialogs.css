@@ -3,15 +3,11 @@
   width: min(720px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   padding: 0;
-  border: 1px solid var(--glass-edge);
+  border: 1px solid var(--border);
   border-radius: var(--radius-panel);
-  /* 글래스: 뒤 화면이 흐리게 비친다. 글이 많은 창이라 읽기 좋게 꽤 짙게 둔다 */
-  background: var(--glass-dialog);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
-  box-shadow:
-    inset 0 1px 0 var(--glass-hi),
-    0 24px 60px var(--glass-shadow);
+  /* 글이 많은 창이라 단색 바탕. 뒤 화면은 ::backdrop의 막이 어둡게 가린다 */
+  background: var(--card-bg);
+  box-shadow: 0 24px 60px var(--shadow);
   color: var(--text);
   overflow: hidden;
 }
@@ -46,8 +42,8 @@
 
 .notice-dialog-body h2 {
   margin: 0;
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 600;
 }
 
 .notice-dialog-text {
@@ -64,7 +60,7 @@
 
 .notice-dialog-list .note-title {
   display: block;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text);
 }
 
@@ -154,9 +150,21 @@
 }
 
 .page-sub {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   color: var(--text-muted);
   font-size: 16px;
+}
+
+/* 이 화면이 보는 인스턴스 (InstanceTag): 제목 바로 아래의 조용한 한 줄 */
+.instance-tag {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.instance-tag strong {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .page-head-actions {
@@ -168,7 +176,7 @@
 .outline-button {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -324,8 +332,8 @@
 .news-all-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--text-title);
 }
 
@@ -349,13 +357,13 @@
 .news-all-filters {
   flex: 0 0 100%;
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 
 .news-all-filters .news-filter {
   flex: none;
-  height: 34px;
-  padding: 0 13px;
+  height: 36px;
+  padding: 0 12px;
   white-space: nowrap;
   font-size: var(--font-small);
 }
@@ -365,7 +373,7 @@
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .news-all-list {
@@ -447,7 +455,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .news-card-top {
@@ -459,7 +467,7 @@
 .news-card-title {
   margin: 0;
   font-size: var(--font-heading);
-  font-weight: 700;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

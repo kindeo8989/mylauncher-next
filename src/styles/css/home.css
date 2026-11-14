@@ -74,16 +74,16 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* 런처 업데이트 알약. 받는 중에는 조용한 회색, 준비가 끝나면 금색 */
 .update-pill {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 44px;
-  padding: 6px 6px 6px 16px;
+  padding: 8px 8px 8px 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--card-bg) 85%, transparent);
@@ -99,7 +99,7 @@
 .update-pill-bar {
   width: 72px;
   height: 4px;
-  margin-right: 10px;
+  margin-right: 12px;
   overflow: hidden;
   border-radius: 2px;
   background: var(--border);
@@ -116,17 +116,17 @@
   border-color: var(--select-border);
   background: var(--select-bg);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .update-pill-install {
-  padding: 7px 16px;
+  padding: 8px 16px;
   border-radius: var(--radius-pill);
   font-size: var(--font-small);
 }
 
 .update-pill-note {
-  padding: 6px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   color: var(--text-muted);
@@ -138,7 +138,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px 20px;
+  padding: 12px 20px;
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-pill);
   background: var(--glass-pill);
@@ -147,7 +147,7 @@
 }
 
 .server-pill strong {
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .server-address {
@@ -161,7 +161,7 @@
 .server-players-box {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   padding-left: var(--space-3);
   border-left: 1px solid var(--glass-edge);
 }
@@ -172,13 +172,13 @@
 }
 
 .player-face {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   margin-left: -8px;
   display: grid;
   place-items: center;
   border: 2px solid var(--card-bg);
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--skin-bg-top);
   color: var(--text-muted);
   overflow: hidden;
@@ -226,8 +226,8 @@
 .news-head h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 800;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--hero-title-text);
   text-shadow: var(--hero-text-shadow);
 }
@@ -302,14 +302,14 @@
   padding: var(--space-4) var(--space-4);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 .news-feature h3 {
   margin: 0;
   font-size: var(--font-heading);
   line-height: 1.4;
-  font-weight: 700;
+  font-weight: 600;
   /* 제목은 두 줄까지만 */
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -372,7 +372,7 @@
 .hero-title h1 {
   font-family: var(--font-hero);
   font-size: clamp(48px, 7vw, 104px);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em; /* Google Sans Flex에는 작은 대문자가 없어서 그냥 "MyLauncher"로 쓴다 */
   line-height: 1;
   color: var(--hero-title-text);
@@ -385,7 +385,7 @@
   margin: var(--space-4) 0 0;
   color: var(--hero-title-sub);
   text-shadow: var(--hero-text-shadow);
-  font-size: 18px;
+  font-size: 16px;
 }
 
 /* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 */
@@ -396,7 +396,7 @@
   right: 24px;
   bottom: 16px;
   height: 84px;
-  padding: 0 10px 0 12px;
+  padding: 0 12px 0 12px;
   display: flex;
   align-items: center;
   gap: var(--space-5);
@@ -420,7 +420,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 10px var(--space-4) 10px 10px;
+  padding: 12px var(--space-4) 12px 12px;
   border: 0; /* 패널 안에서는 따로 상자를 두지 않는다 */
   border-radius: var(--radius-panel);
   background: transparent;
@@ -444,8 +444,8 @@
 }
 
 #account-face {
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   image-rendering: pixelated; /* 도트 얼굴이 흐려지지 않게 */
 }
 
@@ -458,7 +458,7 @@
 
 .account-text strong {
   font-size: var(--font-heading);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .account-text span {
@@ -528,7 +528,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 6px 14px;
+  padding: 8px 16px;
 }
 
 .net-text {
@@ -543,7 +543,7 @@
 }
 
 .net-note {
-  padding: 8px 14px;
+  padding: 8px 16px;
 }
 
 .net-ms {
@@ -560,7 +560,7 @@
   bottom: calc(100% + var(--space-2));
   left: 0;
   min-width: 220px;
-  padding: 6px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
   border: 1px solid var(--glass-edge);
@@ -572,7 +572,7 @@
 }
 
 .pop-menu button {
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--text);
@@ -608,7 +608,7 @@
 
 .status-line strong {
   font-size: var(--font-heading);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .status-sub {
@@ -644,8 +644,9 @@
   content: '\E73E';
 }
 
+/* 받을 것·새 버전은 "할 일"이지 오류가 아니다: 빨강 대신 포인트 색 */
 .status-mark.update {
-  background: var(--danger);
+  background: var(--accent);
 }
 
 .status-mark.running {
@@ -685,7 +686,7 @@
   height: 64px;
   min-width: 300px;
   border-radius: var(--radius-panel);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 4px 12px var(--shadow); /* 색 번짐 없이 살짝 떠 있는 그림자 */
 }
 
 .play-split.busy {
@@ -698,15 +699,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   border-radius: var(--radius-panel) 0 0 var(--radius-panel);
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .play-main .icon {
   width: auto;
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .play-toggle {
@@ -836,7 +837,7 @@ body:has(.page.home:not([hidden])) .titlebar {
 .sidebar-round .app .sidebar,
 .sidebar-round .app:has(.page.home:not([hidden])) .sidebar {
   margin: 8px 0 16px 8px;
-  padding-top: 14px;
+  padding-top: 16px;
   border: 1px solid var(--glass-edge);
   border-radius: 20px;
   background: linear-gradient(180deg, var(--glass-panel-top), var(--glass-panel-bottom));
@@ -862,8 +863,8 @@ body:has(.page.home:not([hidden])) .titlebar {
 }
 
 .sidebar-round .sidebar .logo {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
 }
 
 /* 설정 > 모양 > 제목 줄 모양을 "배경 없음"으로 고르면(<html class="titlebar-clear">): 줄의 배경·블러를 없애고 글자와 버튼만 남긴다.

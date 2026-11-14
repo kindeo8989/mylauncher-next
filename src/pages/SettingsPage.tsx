@@ -194,13 +194,13 @@ const Body = memo(function Body() {
             <div className="card">
               <div className="row">
                 <div className="row-text">
-                  <h2>게임을 실행하면 런처를 닫습니다</h2>
+                  <h2>게임을 실행하면 런처 닫기</h2>
                   {" "}
-                  <p className="versions">런처가 닫혀도 게임은 계속 실행됩니다.</p>
+                  <p className="versions">런처가 닫혀도 게임은 계속 켜져 있어요.</p>
                 </div>
                 {" "}
                 <label className="switch">
-                  <input type="checkbox" role="switch" id="set-close-on-launch" aria-label="게임을 실행하면 런처를 닫습니다" />
+                  <input type="checkbox" role="switch" id="set-close-on-launch" aria-label="게임을 실행하면 런처 닫기" />
                   <span className="slider"></span>
                 </label>
               </div>
@@ -226,7 +226,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>게임 중에는 런처를 트레이로 숨기기</h2>
                   {" "}
-                  <p className="versions">{"게임이 켜지면 런처가 작업 표시줄 오른쪽 아이콘으로 숨어요. 그 아이콘을 누를 때마다 런처가 나타났다 숨었다 하고, 게임이 끝나면 아이콘이 사라지고 런처가 다시 나타나요. 위의 \"런처를 닫습니다\"와 같이 켤 수 없어요."}</p>
+                  <p className="versions">{"게임이 켜지면 런처가 작업 표시줄 오른쪽 아이콘으로 숨어요. 그 아이콘을 누를 때마다 런처가 나타났다 숨었다 하고, 게임이 끝나면 아이콘이 사라지고 런처가 다시 나타나요. 위의 \"런처 닫기\"와 같이 켤 수 없어요."}</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -304,7 +304,7 @@ const Body = memo(function Body() {
             <div className="card">
               <h2>화면 테마</h2>
               {" "}
-              <p className="versions">런처의 색 모양을 고릅니다.</p>
+              <p className="versions">밝기와 포인트 색을 골라요</p>
               {" "}
               <div className="theme-tiles" role="radiogroup" aria-label="화면 테마">
                 <label className="theme-tile">
@@ -329,6 +329,35 @@ const Body = memo(function Body() {
                   <span className="icon" aria-hidden="true">{"\uE7F4"}</span>
                   {" "}
                   <span className="tile-name">시스템 따르기</span>
+                </label>
+              </div>
+              {" "}
+              {/* 포인트 색 타일 3개 (홈 사진에서 뽑은 색). 고르면 theme.js가 바로 적용하고 저장한다. */}
+              <h3 className="sub-title palette-title">포인트 색</h3>
+              {" "}
+              <div className="theme-tiles palette-tiles" role="radiogroup" aria-label="포인트 색">
+                <label className="theme-tile palette-tile">
+                  <input type="radio" name="palette" defaultValue="torch" defaultChecked />
+                  {" "}
+                  <span className="palette-swatch swatch-torch" aria-hidden="true"></span>
+                  {" "}
+                  <span className="tile-name">횃불</span>
+                </label>
+                {" "}
+                <label className="theme-tile palette-tile">
+                  <input type="radio" name="palette" defaultValue="forest" />
+                  {" "}
+                  <span className="palette-swatch swatch-forest" aria-hidden="true"></span>
+                  {" "}
+                  <span className="tile-name">숲</span>
+                </label>
+                {" "}
+                <label className="theme-tile palette-tile">
+                  <input type="radio" name="palette" defaultValue="gold" />
+                  {" "}
+                  <span className="palette-swatch swatch-gold" aria-hidden="true"></span>
+                  {" "}
+                  <span className="tile-name">금색</span>
                 </label>
               </div>
             </div>
@@ -448,7 +477,7 @@ const Body = memo(function Body() {
                 <button className="secondary-button" id="change-library-folder" type="button">위치 바꾸기</button>
               </div>
               {" "}
-              <p className="versions">게임 파일, 모드, 월드 세이브, 런처 전용 Java가 이 폴더에 저장됩니다.</p>
+              <p className="versions">게임 파일, 모드, 월드 세이브, 런처 전용 Java가 이 폴더에 저장돼요.</p>
               {" "}
               <p className="versions" id="library-usage-text" hidden></p>
               {" "}
@@ -470,7 +499,7 @@ const Body = memo(function Body() {
                 <button className="secondary-button" id="open-data-folder" type="button">폴더 열기</button>
               </div>
               {" "}
-              <p className="versions">런처 설정과 로그인 정보가 이 폴더에 저장됩니다.</p>
+              <p className="versions">런처 설정과 로그인 정보가 이 폴더에 저장돼요.</p>
             </div>
           </div>
           {" "}
@@ -502,7 +531,7 @@ const Body = memo(function Body() {
               <div className="row row-start" id="size-custom" hidden>
                 <input className="text-input narrow" id="set-width" type="number" min="320" max="7680" inputMode="numeric" aria-label="가로" />
                 {" "}
-                <span className="times" aria-hidden="true">✕</span>
+                <span className="times" aria-hidden="true">×</span>
                 {" "}
                 <input className="text-input narrow" id="set-height" type="number" min="240" max="4320" inputMode="numeric" aria-label="세로" />
               </div>
