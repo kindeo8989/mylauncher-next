@@ -15,7 +15,7 @@ const Body = memo(function Body() {
             <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류">
               <button className="filter-chip active" type="button" data-filter="all" aria-pressed="true">전체</button>
               {" "}
-              <button className="filter-chip" type="button" data-filter="optional" aria-pressed="false">선택</button>
+              <button className="filter-chip" type="button" data-filter="optional" aria-pressed="false">골라 쓰기</button>
               {" "}
               <button className="filter-chip" type="button" data-filter="own" aria-pressed="false">자작</button>
               {" "}
@@ -83,7 +83,7 @@ const Body = memo(function Body() {
             {" "}
             <section className="mods-section" id="mods-sec-optional" hidden>
               <div className="section-head">
-                <h2>선택 모드</h2>
+                <h2>골라 쓰는 모드</h2>
                 {" "}
                 <span className="section-note">내 PC에만 적용돼요</span>
                 {" "}

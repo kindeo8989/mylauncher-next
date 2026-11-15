@@ -838,3 +838,22 @@
   min-width: 56px;
   text-align: center;
 }
+
+/* 설정 > 실행: 스위치마다 따로 떨어진 카드 대신, 줄로 나뉜 한 목록처럼 붙인다 (카드 사이 틈 없이 테두리를 겹친다) */
+.settings-panel[data-tab-panel='run'] {
+  gap: 0;
+}
+.settings-panel[data-tab-panel='run'] > .tab-title + .versions {
+  margin: var(--space-2) 0 var(--space-4);
+}
+.settings-panel[data-tab-panel='run'] > .card {
+  margin-top: -1px;
+  border-radius: 0;
+}
+.settings-panel[data-tab-panel='run'] > .card:first-of-type {
+  margin-top: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+.settings-panel[data-tab-panel='run'] > .card:last-of-type {
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}

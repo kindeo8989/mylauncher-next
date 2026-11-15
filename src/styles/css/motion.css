@@ -377,10 +377,9 @@ button:active:not(:disabled) {
   animation: fade-out var(--motion-fast) ease-in forwards;
 }
 
-/* 목록(.stagger) 안의 카드·줄이 하나씩 차례로 나타난다. 8번째부터는 같이 나타나 너무 늦어지지 않게 한다 */
+/* 목록(.stagger) 안의 카드·줄: 매일 여는 화면이라 하나씩 차례로 떠오르지 않고, 한꺼번에 짧게 나타난다 */
 .stagger > * {
-  animation: rise-in var(--motion-normal) var(--motion-ease) backwards;
-  animation-delay: calc(var(--motion-stagger) * var(--stagger-index, 0));
+  animation: fade-in var(--motion-fast) var(--motion-ease) backwards;
 }
 
 .stagger > :nth-child(2) {

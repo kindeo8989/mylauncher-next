@@ -198,7 +198,7 @@ const Body = memo(function Body() {
         <h1>MyLauncher</h1>
         {" "}
         <p id="hero-subtitle">
-          <span data-info="loader">RPG 서버 · Minecraft 1.20.1 · Forge 47.4.26</span>
+          <span data-info="loader">RPG 서버 · 마인크래프트 1.20.1 · Forge 47.4.26</span>
         </p>
       </div>
       {" "}

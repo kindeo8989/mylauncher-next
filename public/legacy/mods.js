@@ -503,7 +503,7 @@ function drawModsPill() {
       kind = 'new';
       const bytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);
       text = `받을 모드 ${toGet.length}개 · ${formatSize(bytes)}`;
-      button = '모두 받기';
+      button = '모드 받기'; // 홈·인스턴스 카드와 같은 이름
       sub = `게임을 시작할 때도 자동으로 받아요 · ${checked}`;
     }
   }

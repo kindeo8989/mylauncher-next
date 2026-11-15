@@ -211,7 +211,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>창을 닫아도 트레이에서 계속 실행</h2>
                   {" "}
-                  <p className="versions">{"창의 X 버튼을 눌러도 런처가 꺼지지 않고 트레이로 들어가요. 트레이 아이콘을 누르면 다시 열려요. 완전히 끄려면 아이콘을 오른쪽 클릭해서 \"런처 종료\"를 고르세요."}</p>
+                  <p className="versions">{"X를 눌러도 꺼지지 않고 트레이에 남아요 · 끄기: 트레이 아이콘 오른쪽 클릭 → 런처 종료"}</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -226,7 +226,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>게임 중에는 런처를 트레이로 숨기기</h2>
                   {" "}
-                  <p className="versions">{"게임이 켜지면 런처가 작업 표시줄 오른쪽 아이콘으로 숨어요. 그 아이콘을 누를 때마다 런처가 나타났다 숨었다 하고, 게임이 끝나면 아이콘이 사라지고 런처가 다시 나타나요. 위의 \"런처 닫기\"와 같이 켤 수 없어요."}</p>
+                  <p className="versions">{"게임하는 동안 트레이에 숨었다가, 게임이 끝나면 다시 나타나요 · '런처 닫기'와 함께 켤 수 없어요"}</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -241,7 +241,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>업데이트 후 바로 게임 시작</h2>
                   {" "}
-                  <p className="versions">새 버전이 있을 때 홈의 [업데이트]를 누르면, 다 받은 뒤 게임까지 바로 켜요. 끄면 업데이트만 하고 게임은 켜지 않아요.</p>
+                  <p className="versions">홈에서 모드를 다 받으면 게임까지 바로 켜요</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -256,7 +256,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>모드팩 먼저 받아 보기</h2>
                   {" "}
-                  <p className="versions">새 모드팩이 모두에게 퍼지기 전에 시험판을 먼저 받아요. 문제가 있을 수 있으니 시험해 줄 친구만 켜세요. 끄면 정식 모드팩으로 돌아가고, 시험판에만 있던 모드는 지워져요.</p>
+                  <p className="versions">시험판을 먼저 받아요 · 시험해 줄 친구만 켜세요 (끄면 정식판으로 돌아가요)</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -271,7 +271,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>모드팩 업데이트 전에 월드 백업</h2>
                   {" "}
-                  <p className="versions">모드팩 버전이 바뀌는 업데이트 전에 월드(saves 폴더)를 복사해 둬요. 최근 2개만 남기고, 월드가 크면 시간과 디스크 공간을 써요. 되돌리고 싶으면 [백업에서 복원]으로 월드를 하나씩 골라 되돌릴 수 있어요.</p>
+                  <p className="versions">모드팩이 바뀌기 전에 월드를 복사해 둬요 · 최근 2개, 아래 [백업에서 복원]으로 되돌려요</p>
                   {" "}
                   <p className="versions" id="backup-location"></p>
                 </div>

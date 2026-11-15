@@ -764,7 +764,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, note: '' });
   };
 
-  const select = async (id: string) => apply(await invoke<ListResult>('instance_select', { id }));
+  // 고르지 않은 카드의 '이걸로 놀기': 그 인스턴스로 바꾸고 홈으로 간다 (게임은 홈의 버튼으로 시작한다)
+  const playWith = async (id: string) => {
+    const r = await invoke<ListResult>('instance_select', { id });
+    apply(r);
+    if (!r.ok) return;
+    showPage('home');
+    window.__legacyInstanceChanged?.();
+  };
 
   // 고른 뒤 홈 화면의 게임 시작 흐름(로그인 확인·진행 표시)을 그대로 쓴다
   const play = async (id: string) => {
@@ -792,19 +799,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
     setUpdates((u) => ({ ...u, [i.id]: r }));
     if (!r.ok) setNote(r.error ?? '확인하지 못했어요.');
     else if (!r.hasUpdate) setNote(i.managed ? `'${i.name}'의 서버 모드는 모두 최신이에요.` : `'${i.name}' 모드팩은 최신이에요.`);
-  };
-
-  // 서버 모드 업데이트: 이 인스턴스를 고르고 홈의 플레이 버튼과 같은 흐름으로 받는다 (받기만 하고 게임은 설정에 따라 켠다)
-  const updateServer = async (i: Instance) => {
-    const r = await invoke<ListResult>('instance_select', { id: i.id });
-    apply(r);
-    if (!r.ok) return;
-    setUpdates((u) => {
-      const { [i.id]: _gone, ...rest } = u;
-      return rest;
-    });
-    showPage('home');
-    window.__legacyStartGame?.('update');
   };
 
   const updatePack = async (i: Instance, versionId: string) => {
@@ -899,22 +893,19 @@ export default function InstancesPage({ active }: { active: boolean }) {
               )}
               {installing?.id === i.id && <InstallProgress p={installing} />}
               <div className="inst-actions" hidden={installing?.id === i.id}>
-                <button className="outline-button inst-primary" type="button" onClick={() => play(i.id)} disabled={busy}>
-                  플레이
-                </button>
-                {i.id !== current && (
-                  <button className="outline-button" type="button" onClick={() => select(i.id)} disabled={busy}>
-                    선택
+                {/* 주황 플레이는 지금 고른 인스턴스에만. 다른 카드는 '이걸로 놀기'(바꾸고 홈으로) 하나 */}
+                {i.id === current ? (
+                  <button className="outline-button inst-primary" type="button" onClick={() => play(i.id)} disabled={busy}>
+                    플레이
+                  </button>
+                ) : (
+                  <button className="outline-button" type="button" onClick={() => playWith(i.id)} disabled={busy}>
+                    이걸로 놀기
                   </button>
                 )}
                 {(i.managed || (i.source && i.source.provider !== 'file')) && !up?.hasUpdate && (
                   <button className="outline-button" type="button" onClick={() => checkUpdate(i)} disabled={busy}>
                     업데이트 확인
-                  </button>
-                )}
-                {up?.hasUpdate && i.managed && (
-                  <button className="outline-button" type="button" onClick={() => updateServer(i)} disabled={busy}>
-                    모드 받기
                   </button>
                 )}
                 {up?.hasUpdate && !i.managed && up.latest && (

@@ -135,7 +135,7 @@ function isManagedInstance() {
 async function applyInstanceInfo(data) {
   settingsMeta = data;
   const info = data.info;
-  setInfo('loader', `${info.instance} · Minecraft ${info.minecraft} · ${info.forge}`); // 홈 큰 제목 아래 줄
+  setInfo('loader', `${info.instance} · 마인크래프트 ${info.minecraft} · ${info.forge}`); // 홈 큰 제목 아래 줄
   $('server-pill').hidden = info.managed === false; // 서버 상태는 기본(서버) 인스턴스에서만
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
   play.maxRam = info.maxRam || data.settings.maxRam;
@@ -205,6 +205,14 @@ function updateFromModList(result) {
     const optionalToGet = result.optional.some((mod) => mod.pending === 'download');
     const packsToGet = (result.optionalPacks || []).some((p) => p.pending === 'download');
     play.update = requiredChanged || optionalToGet || packsToGet ? 'new' : 'ok';
+    // 받을 서버 모드 개수와 크기: 홈 버튼·안내 줄에 보여 준다 (모드 화면의 '받을 모드 N개 · 크기'와 같은 계산)
+    const toGet = [
+      ...result.required.filter((mod) => mod.status !== 'installed'),
+      ...result.optional.filter((mod) => mod.pending === 'download'),
+      ...(result.optionalPacks || []).filter((p) => p.pending === 'download'),
+    ];
+    play.getCount = toGet.length;
+    play.getBytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);
   }
   updateNavDot();
   renderPlay();
@@ -290,7 +298,8 @@ function renderPlay() {
     // 로그인 없이도 게임은 받을 수 있다 (받기만 하고 게임은 켜지 않는다). 플레이할 때만 로그인한다.
     mark = 'update';
     title = '먼저 게임 파일을 받아요';
-    sub = '로그인은 플레이할 때 해요';
+    // 로그인 안내는 왼쪽 계정 칸이 이미 하므로, 여기서는 무엇을 얼마나 받는지 알려 준다
+    sub = managed && play.getCount ? `게임 본체와 서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)}` : '게임 본체를 받아요';
     label = '게임 받기';
     icon = '';
   } else if (!loggedIn) {
@@ -310,6 +319,7 @@ function renderPlay() {
     const fresh = needsDownload();
     mark = 'update';
     title = fresh ? '먼저 게임 파일을 받아요' : '새 버전이 있어요';
+    if (play.getCount) sub = `${fresh ? '게임 본체와 ' : ''}서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)}`;
     label = fresh ? (play.playAfterUpdate ? '받고 시작' : '게임 받기') : play.playAfterUpdate ? '받고 시작' : '모드 받기';
     icon = '';
   } else if (managed && play.update === 'failed') {

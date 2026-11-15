@@ -528,3 +528,26 @@
 .inst-dialog .inst-version-search input {
   font-size: 13px;
 }
+
+/* 홈 인스턴스 목록: 고른 인스턴스는 색만이 아니라 오른쪽 체크 표시로도 알린다 */
+.home-inst-item {
+  position: relative;
+  padding-right: 36px;
+}
+.home-inst-item.selected::after {
+  content: '\E73E';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--accent-ink);
+  font: 14px / 1 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+}
+/* 인스턴스가 몇 개 안 될 때는 스크롤바를 그리지 않는다 (소수점 높이 반올림으로 1px 넘쳐 스크롤바가 생기던 것).
+   항목이 많을 때(9개 이상)만 50vh 안에서 스크롤한다 */
+.home-inst-menu {
+  overflow-y: hidden;
+}
+.home-inst-menu:has(> :nth-child(9)) {
+  overflow-y: auto;
+}
