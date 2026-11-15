@@ -44,9 +44,15 @@ async function loadVersions() {
     if (!result.ok) throw new Error(result.error);
     launcherVersions = result.versions;
     versionStatus.textContent = launcherVersions.length ? '' : '설치할 수 있는 버전이 없어요.';
+    versionStatus.classList.remove('error');
   } catch (error) {
     launcherVersions = null;
-    versionStatus.textContent = `목록을 불러오지 못했어요. ${error.message || ''}`.trim();
+    // 서버에 아직 아무 버전도 없으면(404) 오류가 아니라 "아직 없음"이다. 상태 코드 숫자는 쉬운 말에서 뺀다 (로그에는 남는다)
+    const message = String(error.message || '').replace(/\s*\(\d{3}\)\s*$/, '');
+    versionStatus.textContent = /아직 올라오지 않았/.test(message)
+      ? '아직 올라온 버전이 없어요. 나중에 [새로고침]을 눌러 보세요.'
+      : `목록을 불러오지 못했어요. ${message} [새로고침]으로 다시 해 볼 수 있어요.`;
+    versionStatus.classList.add('error');
   }
   $('versions-load').disabled = false;
   drawVersions();

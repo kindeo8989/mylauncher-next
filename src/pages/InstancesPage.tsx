@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
+import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 
 type Loader = 'vanilla' | 'forge' | 'neoforge' | 'fabric' | 'quilt';
 const LOADERS: { id: Loader; label: string }[] = [
@@ -35,13 +36,18 @@ function InstIcon({ icon, server, name }: { icon: string | null; server?: boolea
 function CardMenu({ items }: { items: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void }[] }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    focusFirstItem(menu.current); // 열리면 첫 항목으로 (화살표로 옮겨 다닐 수 있게)
     const onDown = (e: MouseEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus(); // 닫으면 메뉴를 연 버튼으로 돌아간다
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -52,13 +58,13 @@ function CardMenu({ items }: { items: { label: string; danger?: boolean; disable
   }, [open]);
   return (
     <span className="inst-menu-wrap" ref={wrap}>
-      <button className="icon-button" type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={trigger} className="icon-button" type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="icon" aria-hidden="true">
           {''}
         </span>
       </button>
       {open && (
-        <div className="inst-menu" role="menu">
+        <div ref={menu} className="inst-menu" role="menu" onKeyDown={onMenuKeyDown}>
           {items.map((it) => (
             <button
               key={it.label}
@@ -158,9 +164,10 @@ interface Installing {
 // 설치 진행 막대: 퍼센트를 모르면(준비·푸는 중) 흐르는 막대
 function InstallProgress({ p }: { p: Installing }) {
   return (
-    <div className="inst-progress" role="status">
+    <div className="inst-progress">
       <div className="inst-progress-text">
-        <span>
+        {/* 단계 글자만 읽어 준다 (파일 이름 줄·취소 버튼까지 읽으면 너무 시끄럽다) */}
+        <span role="status">
           {p.text}
           {p.percent !== null ? ` ${p.percent}%` : '…'}
         </span>

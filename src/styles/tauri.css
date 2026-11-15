@@ -207,39 +207,9 @@
   transform-origin: 50% 30%;
 }
 
-/* 튕기는 움직임을 차분하게: 사이드바 아이콘·계정 얼굴은 넘쳤다 돌아오지 않고 조금만 커지며, 패치노트 탭 표시도 미끄러지듯 멈춘다 */
-.nav-item .icon {
-  transition: transform 0.5s var(--ease-enter);
-}
-
-.nav-item:hover:not(:disabled) .icon {
-  transform: scale(1.1);
-}
-
-.nav-item[data-nav='settings']:hover:not(:disabled) .icon {
-  transform: rotate(90deg) scale(1.06);
-}
-
-.nav-item#nav-update:hover:not(:disabled) .icon {
-  transform: rotate(180deg) scale(1.06);
-}
-
+/* 버튼을 누르면 살짝 작아진다 (사이드바 아이콘도 같다). 마우스를 올렸을 때 커지거나 도는 움직임은 쓰지 않는다 */
 .nav-item:active:not(:disabled) {
   transform: scale(0.97);
-}
-
-#account-face,
-#account-face-icon {
-  transition: transform 0.5s var(--ease-enter);
-}
-
-.account-chip:hover:not(:disabled) #account-face,
-.account-chip:hover:not(:disabled) #account-face-icon {
-  transform: scale(1.06);
-}
-
-.play-main:hover:not(:disabled) .icon {
-  transform: scale(1.06);
 }
 
 .tab-slider.glide {
@@ -295,6 +265,10 @@ img.news-card-thumb {
    "둥근 패널"·"배경 없음" 모양은 모든 화면에서 같아서 덮개가 필요 없다. */
 html:not(.sidebar-round):not(.sidebar-clear) .app .sidebar {
   background: var(--glass-title);
+}
+
+/* 흐림(backdrop-filter)은 사진이 있는 홈에서만 계산한다. 다른 화면에서는 어두운 판이 덮고 있어 보이지도 않는데 계속 계산하면 낭비다 */
+html:not(.sidebar-round):not(.sidebar-clear) .app:has(.page.home:not([hidden])) .sidebar {
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
@@ -333,6 +307,9 @@ html:not(.sidebar-round):not(.sidebar-clear) .app:has(.page.home:not([hidden])) 
 
 html:not(.titlebar-clear) body .titlebar {
   background: var(--glass-title);
+}
+
+html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar {
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
@@ -364,15 +341,6 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
     color 0.6s var(--ease-exit),
     text-shadow 0.6s var(--ease-exit),
     transform 0.5s var(--ease-enter);
-}
-
-/* 도는 두 아이콘(설정 톱니, 새로 확인)은 원래처럼 천천히 돈다 */
-.sidebar > .nav-item[data-nav='settings'] .icon,
-.sidebar > .nav-item#nav-update .icon {
-  transition:
-    color 0.6s var(--ease-exit),
-    text-shadow 0.6s var(--ease-exit),
-    transform 0.9s var(--ease-enter);
 }
 
 /* 연결 상태 메뉴(홈 "연결 정상" 알약): 예전 0.4초(접을 때 0.45초)는 다른 메뉴보다 굼떠 보여서 약 1.5배 빠르게.
@@ -586,21 +554,7 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
   animation: status-fade 0.6s var(--ease-exit);
 }
 
-/* 받기가 끝나면 플레이 버튼에 마우스를 올렸을 때와 같은 빛(오른쪽에서 번지는 금빛)이 한 번 천천히 차올랐다 사라진다.
-   둘레로 퍼지는 링 대신, 버튼이 원래 가진 빛을 써서 튀지 않게 했다 (play.js가 .ready-glow를 붙인다) */
-@keyframes ready-light {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  45% {
-    opacity: 0.9;
-  }
-}
-
-.play-split.ready-glow::after {
-  animation: ready-light 2.2s ease-in-out;
-}
+/* 받기가 끝나도 버튼을 반짝이지 않는다: 끝났다는 것은 아래 바의 상태 글("모두 최신이에요" 등)이 알려 준다 */
 
 /* 게임 실행 중 청록 점: 아주 느리게 숨 쉬듯 밝아졌다 어두워진다 */
 @keyframes breathe {

@@ -28,7 +28,9 @@
   load(nextOf(current)); // 다음 사진은 미리 불러 둬서, 바뀔 때 빈 화면이 보이지 않게 한다
 
   // 홈이 안 보이거나 창이 숨겨졌거나 게임이 켜져 있으면 사진을 바꾸지 않는다 (불필요한 일을 줄인다)
-  const active = () => !homePage.hidden && !document.hidden && !document.documentElement.classList.contains('game-running');
+  // "움직임 줄이기"(설정 또는 윈도우)를 켠 사람에게는 사진을 바꾸지 않는다: 부드럽게 바뀌지 못하고 12초마다 화면 전체가 뚝 바뀌면 더 거슬린다
+  const reducedMotion = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const active = () => !homePage.hidden && !document.hidden && !document.documentElement.classList.contains('game-running') && !reducedMotion();
 
   setInterval(() => {
     if (!active()) return;

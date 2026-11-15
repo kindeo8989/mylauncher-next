@@ -35,6 +35,7 @@
   --radius-panel: 10px; /* 카드 */
   --radius-pill: 6px; /* 상태 표시·꼬리표·탭. 알약처럼 완전히 둥글게 하지 않는다 */
 
+  --font-hero-size: clamp(48px, min(7vw, 11vh), 104px); /* 홈의 큰 제목 하나만 쓰는 크기 (창 크기에 맞춰 줄어든다). 다른 글자는 아래 크기만 쓴다 */
   --font-title: 34px;
   --font-heading: 16px;
   --font-body: 14px;
@@ -42,7 +43,7 @@
   --font-tiny: 12px;
 
   /* 글꼴: 모든 글자를 Google Sans Flex로. 이 글꼴에 없는 글자(한글 등)는 다음 글꼴로 넘어간다. */
-  --font-ui: 'Google Sans Flex', 'Pretendard', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --font-ui: 'Google Sans Flex', 'Malgun Gothic', 'Segoe UI', sans-serif;
   --font-display: var(--font-ui); /* 화면 제목 */
   --font-hero: var(--font-ui); /* 홈의 큰 제목 */
 

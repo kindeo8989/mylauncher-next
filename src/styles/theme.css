@@ -11,10 +11,11 @@
   --card-bg: #1b1814;
   --card-bg-soft: #171410; /* 카드 안쪽 줄·접힌 영역 */
   --border: #2e2822;
+  /* 입력 칸·고르기 칸 테두리: 칸이 카드와 같은 색이라 테두리로만 보인다. 흐린 글자색을 섞어 어느 테마에서도 바탕과 3:1 이상 */
+  --field-border: color-mix(in srgb, var(--text-muted) 75%, var(--card-bg));
   --log-bg: #100e0b; /* 입력 칸·로그 창 */
   --playbar-bg: #14120e;
   --play-hover-bg: #eb9c55; /* 플레이 버튼(두 칸 모두)에 마우스를 올릴 때 */
-  --play-glow: rgba(255, 255, 255, 0.4); /* 플레이 버튼에 마우스를 올릴 때 오른쪽에서 번지는 빛 */
   --tooltip-bg: #000000; /* 사이드바 아이콘 말풍선 (디스코드처럼 어떤 테마에서도 짙은 바탕에 흰 글자) */
   --tooltip-text: #f2f0f7;
   --tooltip-shadow: rgba(0, 0, 0, 0.55);
@@ -163,10 +164,10 @@
   --hover-strong: #cdc9bd;
 
   --ok: #356b22; /* "최신" 칩 바탕 위에서도 4.5:1 */
-  --danger: #d63a4a;
+  --danger: #a8202f; /* 빨간 글자(오류·지우기)가 회색 바탕에서도 4.5:1 이상 */
   --warn: #7a4805; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 */
 
-  --switch-off: #cfcbc0;
+  --switch-off: #8f897d; /* 꺼진 스위치도 바탕과 3:1 이상 (옅으면 스위치가 안 보인다) */
   --switch-knob: #ffffff;
   --switch-knob-on: #2a1606;
 

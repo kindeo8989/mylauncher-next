@@ -55,7 +55,6 @@ window.launcher.onGameCrashed(({ code, crashReport, reportSaved, causes }) => {
   $('crash-copy-label').textContent = crashHasReport ? '오류 보고서 복사' : '게임 로그 복사';
   $('crash-status').textContent = '';
   if (!crashDialog.open) crashDialog.showModal();
-  dropFocus();
 });
 
 $('crash-open').addEventListener('click', async () => {
@@ -365,10 +364,8 @@ function renderPlay() {
   $('play-label').textContent = label;
   $('play-icon').textContent = icon;
   $('play-icon').hidden = busy;
-  // 받기가 끝나 다시 누를 수 있게 되면(오류 없이) 플레이 버튼 둘레로 금색 빛이 한 번 퍼졌다 사라진다
-  const finished = split.classList.contains('busy') && !busy && !playing && !play.error;
+  // (받기가 끝나도 버튼을 반짝이지 않는다: 끝났다는 것은 상태 글이 알려 준다)
   split.classList.toggle('busy', busy);
-  if (finished) replayClass(split, 'ready-glow');
   split.classList.toggle('playing', playing);
   main.classList.toggle('progressing', busy && !playing && progress !== null);
   main.style.setProperty('--p', `${progress ?? 0}%`);
@@ -381,6 +378,7 @@ function renderPlay() {
   const bar = $('play-progress');
   bar.hidden = progress === null;
   $('play-progress-fill').style.transform = `scaleX(${(progress ?? 0) / 100})`;
+  bar.setAttribute('aria-valuenow', String(progress ?? 0)); // 화면 읽기 프로그램용 진행률
   renderHomeUpdate(); // 게임 실행 여부에 따라 런처 설치 버튼을 막거나 푼다
   drawModsPill(); // 모드 화면의 알약도 받는 중·진행률을 따라간다
 }
@@ -437,7 +435,6 @@ async function openBackupDialog(mode) {
     $('backup-where').textContent = '백업 위치: 게임 폴더의 mylauncher-backups';
   }
   backupDialog.showModal();
-  dropFocus();
 }
 
 async function finishBackupDialog(turnOn) {
@@ -478,7 +475,6 @@ function openMemoryDialog(advice) {
     : `${base} 부족하면 게임이 느려지거나 튕길 수 있어요.`;
   $('memory-apply').textContent = `${formatRam(advice.target)}로 바꾸고 시작`;
   memoryDialog.showModal();
-  dropFocus();
 }
 
 $('memory-keep').addEventListener('click', async () => {
@@ -583,13 +579,13 @@ document.addEventListener('click', (event) => {
 // Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(모드·스크린샷·패치노트·로그·설정)에서 홈으로 돌아간다.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
+  // React 화면의 열린 메뉴(인스턴스 ⋯, 홈 인스턴스 고르기)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
+  if (document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]:not(#account-chip):not(#play-toggle):not(#net-pill)')) return;
   const field = document.activeElement;
   // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
   if (field instanceof HTMLInputElement && field.value !== '') return;
   const popupOpen = popups.some(isPopupOpen);
   closePopups();
-  // 키보드로 닫으면 눌렀던 버튼에 금색 포커스 테두리가 남아서, 포커스를 풀어 준다
-  if (field instanceof HTMLElement && field !== document.body) field.blur();
   if (popupOpen || document.querySelector('dialog[open]')) return;
   const current = [...pages].find((page) => !page.hidden);
   if (current && current.dataset.page !== 'home') showPage('home');
@@ -664,7 +660,6 @@ function openWhatsNew(entry, version) {
   const notes = cleanWhatsNewNotes(entry.notes, version);
   $('whatsnew-notes').replaceChildren(...(notes.length > 0 ? notes : ['바뀐 내용이 따로 적혀 있지 않아요.']).map((note) => makeEl('li', '', note)));
   whatsNewDialog.showModal();
-  dropFocus();
   refreshNavButtons();
 }
 

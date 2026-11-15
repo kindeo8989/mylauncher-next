@@ -36,7 +36,8 @@ const Body = memo(function Body() {
         </div>
       </div>
       {" "}
-      <pre id="log" aria-live="polite"></pre>
+      {/* 게임 출력이 쏟아지는 칸이라 하나하나 읽어 주지 않는다 (aria-live off). 중요한 상태는 홈의 상태 줄이 알려 준다 */}
+      <pre id="log" aria-live="off" tabIndex={0} aria-label="로그"></pre>
     </>
   );
 });

@@ -47,8 +47,17 @@ const settingsTabButtons = document.querySelectorAll('.settings-tab, .settings-a
 const settingsPanels = document.querySelectorAll('[data-tab-panel]');
 
 function showSettingsTab(name) {
+  // 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
+  const page = /** @type {HTMLElement | null} */ (document.querySelector('[data-page="settings"]'));
+  if (page) page.dataset.tab = name;
   settingsPanels.forEach((panel) => (panel.hidden = panel.dataset.tabPanel !== name));
-  settingsTabButtons.forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === name));
+  settingsTabButtons.forEach((tab) => {
+    tab.classList.toggle('active', tab.dataset.tab === name);
+    if (tab.classList.contains('settings-tab')) {
+      if (tab.dataset.tab === name) tab.setAttribute('aria-current', 'true');
+      else tab.removeAttribute('aria-current');
+    }
+  });
   if (name === 'folders') refreshLibraryUsage(); // 저장 위치 탭을 열 때마다 게임 폴더 용량을 자동으로 보여 준다
 }
 settingsTabButtons.forEach((tab) => tab.addEventListener('click', () => showSettingsTab(tab.dataset.tab)));
@@ -115,10 +124,10 @@ function buildRamTicks() {
   const { maxRamFloor, ramCeiling, recommendedRam } = settingsMeta;
   const half = ramHalf();
   const ticks = [
-    { mb: maxRamFloor, label: String(gbNumber(maxRamFloor)), edge: 'edge-first' },
-    { mb: recommendedRam, label: String(gbNumber(recommendedRam)) },
-    { mb: half, label: `${gbNumber(half)} · 절반` },
-    { mb: ramCeiling, label: String(gbNumber(ramCeiling)), edge: 'edge-last' },
+    { mb: maxRamFloor, label: formatRam(maxRamFloor), edge: 'edge-first' },
+    { mb: recommendedRam, label: formatRam(recommendedRam) },
+    { mb: half, label: `${formatRam(half)} · 절반` },
+    { mb: ramCeiling, label: formatRam(ramCeiling), edge: 'edge-last' },
   ].filter((tick) => tick.mb >= maxRamFloor && tick.mb <= ramCeiling);
   const kept = [];
   for (const tick of ticks) {
@@ -195,13 +204,15 @@ function drawAdvancedSummary() {
   const java = !javaInfo
     ? 'Java 확인 중'
     : javaInfo.pending
-      ? 'Java 17 자동'
+      ? 'Java 자동'
       : javaInfo.ok
         ? `Java ${javaInfo.major} ${javaInfo.custom ? '직접 고름' : '자동'}`
         : 'Java 못 찾음';
   const jvm = currentSettings.jvmArgs === settingsMeta.defaultJvmArgs ? '기본값' : '직접 바꿈';
   const minRam = currentSettings.minRamAuto ? '자동' : formatRam(currentSettings.minRam);
-  $('advanced-summary').textContent = `${java} · JVM 옵션 ${jvm} · 최소 메모리 ${minRam}`;
+  // 하나도 바꾸지 않았으면 낯선 말(Java·JVM) 대신 "건드리지 않아도 돼요"라고만 쓴다
+  const untouched = currentSettings.minRamAuto && jvm === '기본값' && (!javaInfo || javaInfo.pending || (javaInfo.ok && !javaInfo.custom));
+  $('advanced-summary').textContent = untouched ? '모두 기본값이에요 · 보통은 건드리지 않아도 돼요' : `${java} · JVM 옵션 ${jvm} · 최소 메모리 ${minRam}`;
 }
 
 // 고급 설정 칸이 펼쳐지고 접힐 때 높이·위아래 여백·투명도를 부드럽게 바꾼다 (모드 화면의 필수 모드 칸과 같은 방식).
@@ -257,7 +268,7 @@ async function refreshJavaInfo() {
     kind = 'error';
   } else if (javaInfo.pending) {
     // 런처 전용 Java는 처음 게임을 시작할 때 받는다
-    text = '런처 전용 Java 17 · 게임을 처음 시작할 때 받아요';
+    text = '런처 전용 Java · 게임 버전에 맞는 것을 처음 시작할 때 받아요';
     kind = 'ok';
   } else if (javaInfo.major < 17) {
     text = `Java ${javaInfo.major} (${bits}) · 17 이상이 필요해요`;
@@ -281,6 +292,7 @@ function fillSettings(s) {
   $('set-hide-to-tray').checked = s.hideToTray;
   $('set-close-to-tray').checked = s.closeToTray;
   $('set-fullscreen').checked = s.fullScreen;
+  $('size-chips').closest('.card').classList.toggle('fullscreen-on', s.fullScreen); // 전체 화면이면 창 크기 칸을 흐리게
   $('set-auto-connect').checked = s.autoConnect;
   $('set-play-after-update').checked = s.playAfterUpdate;
   $('set-backup-worlds').checked = s.backupWorlds;
@@ -300,12 +312,31 @@ function fillSettings(s) {
   renderPlay();
 }
 
+// 저장 결과를 화면 위쪽에 잠깐 보여 준다 (바꿨는데 아무 표시가 없으면 저장됐는지 알 수 없어서)
+let settingsToastTimer = null;
+function showSettingsToast(text, failed = false) {
+  const toast = $('settings-toast');
+  toast.textContent = text;
+  toast.classList.toggle('failed', failed);
+  toast.hidden = false;
+  clearTimeout(settingsToastTimer);
+  settingsToastTimer = setTimeout(() => (toast.hidden = true), failed ? 5000 : 1800);
+}
+
+// 함께 켤 수 없는 두 스위치: 하나를 켜면 메인 프로세스가 다른 하나를 끈다. 말없이 꺼지면 헷갈리니 알려 준다.
+const SWITCH_NAMES = { closeOnLaunch: '런처 닫기', hideToTray: '트레이로 숨기기' };
+
 async function saveSettings(changes) {
+  const before = currentSettings;
   try {
-    fillSettings(await window.launcher.setSettings(changes));
+    const saved = await window.launcher.setSettings(changes);
+    fillSettings(saved);
+    const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
+    showSettingsToast(flipped ? `저장됐어요 · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : '저장됐어요');
   } catch {
     // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.
     fillSettings((await window.launcher.getSettings()).settings);
+    showSettingsToast('저장하지 못했어요. 원래 값으로 돌려놨어요. 다시 해 보세요.', true);
   }
 }
 
@@ -316,15 +347,17 @@ async function loadSettingsScreen() {
     buildRamTicks();
     const managed = data.info.managed !== false;
     // "바로 접속" 설정은 RPG 서버 인스턴스용이다. 다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정한다.
-    $('set-server-label').textContent = managed ? data.info.server : 'RPG 서버 인스턴스에만 적용돼요. 다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정해요.';
+    $('set-server-label').textContent = managed ? `${data.info.server}에 바로 들어가요` : '다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정해요.';
     const serverValue = document.querySelector('[data-info="server"]');
     serverValue.hidden = !managed;
     const serverLabel = /** @type {HTMLElement | null} */ (serverValue.previousElementSibling);
     if (serverLabel) serverLabel.hidden = !managed; // "서버 주소" 줄 이름
     $('set-data-folder').value = data.info.dataFolder;
+    $('set-data-folder').title = data.info.dataFolder;
     refreshLibraryInfo();
     $('update-version').textContent = data.info.launcherVersion;
     setInfo('minecraft', data.info.minecraft);
+    setInfo('instance', data.info.instance);
     setInfo('server', data.info.server);
     fillSettings(data.settings);
     $('java-message').hidden = true;
@@ -373,7 +406,6 @@ $('set-preview-channel').addEventListener('change', () => {
   $('preview-warn').hidden = previewTurningOn || backupOn;
   $('preview-ok').textContent = previewTurningOn ? '켜기' : '끄기';
   previewDialog.showModal();
-  dropFocus();
 });
 $('preview-cancel').addEventListener('click', () => closeDialog(previewDialog));
 $('preview-ok').addEventListener('click', async () => {
@@ -447,8 +479,12 @@ async function refreshLibraryInfo() {
   try {
     const info = await window.launcher.getLibraryInfo();
     $('set-library-folder').value = info.root;
+    $('set-library-folder').title = info.root; // 칸보다 긴 경로는 마우스를 올리면 전체가 보인다
     $('library-missing').hidden = !info.missing;
-    $('backup-location').textContent = `백업 위치: ${info.root}\\game\\mylauncher-backups (최근 ${BACKUP_KEEP}개 보관)`;
+    // 경로는 한 줄로(넘치면 …), 마우스를 올리면 전체 경로
+    const backupPath = `${info.root}\\game\\mylauncher-backups`;
+    $('backup-location').textContent = `백업 위치: ${backupPath}`;
+    $('backup-location').title = backupPath;
   } catch {
     $('set-library-folder').value = '';
     $('backup-location').textContent = '';

@@ -332,3 +332,8 @@ select:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* 보조 버튼의 높이를 화면마다 같게 (글자 줄 높이를 정해 두면 36px로 맞는다) */
+.secondary-button {
+  line-height: 18px;
+}

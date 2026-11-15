@@ -38,8 +38,8 @@ export default function App() {
   const refreshRef = useRef<HTMLButtonElement>(null);
 
   const showPage = useCallback((name: PageName) => {
-    // 화면을 옮길 때 눌렀던 버튼의 포커스를 풀어, 돌아왔을 때 금색 포커스 테두리가 남지 않게 한다
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // 포커스는 그대로 둔다: 키보드 사용자가 화면을 옮긴 뒤에도 사이드바의 제자리에서 이어서 움직일 수 있게
+    // (마우스로 누른 버튼에는 :focus-visible 규칙이라 테두리가 보이지 않는다)
     if (pageRef.current === name) return;
     setHistory((h) => pushPage(h, name));
   }, []);

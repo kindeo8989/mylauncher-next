@@ -128,6 +128,7 @@ function modIconBox(mod, className, glyph) {
     const img = document.createElement('img');
     img.src = mod.icon; // 메인 프로세스가 다시 만든 작은 PNG data URL
     img.alt = '';
+    img.decoding = 'async'; // 로고 수백 개를 그릴 때 화면이 멈추지 않게 따로 풀어 그린다
     box.classList.add('has-img');
     box.append(img);
   } else {
@@ -733,7 +734,7 @@ function drawShaderDetail() {
     $('shader-detail-kind').textContent = '셰이더팩을 고르지 않았어요';
     // 설명은 모드 칸처럼 한 줄로 짧게 (길면 셰이더 칸만 커져서 모드 칸과 크기가 달라진다)
     $('shader-detail-hint').textContent = '목록에서 셰이더팩을 누르면 그 팩을 써요.';
-    state.append(makeEl('span', `chip ${shaderOn ? 'ok' : 'muted'}`, shaderOn ? '셰이더 사용 켜짐' : '셰이더 사용 꺼짐'));
+    // 셰이더 사용 켜짐/꺼짐은 바로 옆 "셰이더 사용" 스위치가 이미 보여 주므로 상태 칸에 또 쓰지 않는다
     $('shader-detail-file-label').textContent = '셰이더팩';
     $('shader-detail-file').textContent = `${data.packs.length}개`;
     $('shader-detail-size-label').textContent = '폴더';
@@ -1099,9 +1100,12 @@ $('mods-required-head').addEventListener('click', () => {
 
 // 검색과 종류 필터
 
+// 글자마다 330줄을 다시 그리면 타자가 밀려서, 입력이 0.12초 멈췄을 때 한 번만 그린다
+let modsSearchTimer = null;
 $('mods-search').addEventListener('input', () => {
   modsView.query = $('mods-search').value;
-  drawMods();
+  clearTimeout(modsSearchTimer);
+  modsSearchTimer = setTimeout(drawMods, 120);
 });
 document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
   chip.addEventListener('click', () => {

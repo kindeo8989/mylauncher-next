@@ -372,14 +372,11 @@
   outline-offset: -2px;
 }
 
-/* 좁은 창에서는 목록 패널이 화면을 다 쓴다. 상세 칸까지 두면 목록이 너무 낮아져서 상세 칸은 숨긴다 */
+/* 좁은 창에서는 상세 칸을 숨기지 않고 좁게(260px) 둔다. 숨기면 모드를 눌러도 설명·만든 이·라이선스를 볼 길이 없다 */
 @media (max-width: 1100px) {
   .mods-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .mod-detail {
-    display: none;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: var(--space-3);
   }
 }
 
@@ -841,10 +838,9 @@
   background: var(--card-bg-soft);
 }
 
+/* 고른 모드 줄: 옅은 포인트 색 바탕 (왼쪽 색 막대는 메뉴에만 쓴다) */
 .mods-lists .mod-row[data-mod].selected {
-  background:
-    linear-gradient(var(--accent), var(--accent)) 0 50% / 3px 56% no-repeat,
-    linear-gradient(90deg, var(--glass-active), transparent);
+  background: var(--select-bg);
 }
 
 /* 상세 칸 아래 줄: 보이는 버튼이 하나도 없으면(원본 링크가 없는 모드) 빈 줄을 그리지 않는다 */
@@ -898,4 +894,15 @@
   display: grid;
   place-items: center;
   text-align: center;
+}
+
+/* 긴 모드 목록(수백 줄): 화면 밖 줄은 브라우저가 그리기를 미룬다. 줄 높이(약 52px)를 미리 알려 줘서 스크롤 막대가 흔들리지 않게 */
+.mods-lists .mod-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
+
+/* 상세 칸의 상태 줄: 보여 줄 칩이 없으면 빈 회색 칸을 그리지 않는다 (모드·셰이더 둘 다) */
+.mod-detail-state:empty {
+  display: none;
 }

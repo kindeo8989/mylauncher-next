@@ -366,16 +366,16 @@
   word-break: keep-all; /* 한국어 단어가 줄 끝에서 중간에 끊기지 않게 */
 }
 
-/* 줄 앞의 금색 마름모 */
+/* 줄 앞의 작은 동그라미: 꾸밈이 아니라 줄을 나누는 표시라 흐린 글자색으로 조용히 */
 .patch-notes li::before {
   content: '';
   position: absolute;
-  top: 0.65em;
-  left: 5px;
-  width: 8px;
-  height: 8px;
-  background: var(--accent);
-  transform: rotate(45deg);
+  top: 0.72em;
+  left: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-muted);
 }
 
 mark {

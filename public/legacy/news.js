@@ -66,12 +66,8 @@ function newsRow(notice) {
   return row;
 }
 
-// 소식 창(<dialog>)을 열고 닫을 때 금색 포커스 테두리가 생기지 않게 한다.
-// 열면 첫 버튼(X)에, 닫으면 창을 열었던 버튼("전체 보기", 공지 줄)에 포커스가 가서 테두리가 보이기 때문이다.
-function dropFocus() {
-  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-}
-document.querySelectorAll('dialog').forEach((dialog) => dialog.addEventListener('close', dropFocus));
+// 창을 열면 포커스가 창 안 첫 버튼으로, 닫으면 창을 열었던 버튼으로 돌아간다 (브라우저 기본 동작).
+// 키보드 사용자가 제자리를 잃지 않게 이 동작을 막지 않는다. 마우스로 눌렀을 때는 :focus-visible이라 테두리가 보이지 않는다.
 
 // 창 닫기. 사라지는 움직임은 CSS가 맡는다 (tauri.css "움직임 조정": 닫힌 뒤에도 잠깐 그려 두며 흐려진다).
 async function closeDialog(dialog) {
@@ -125,7 +121,6 @@ function openNotice(notice) {
   linkButton.textContent = '자세히 보기 →';
   openedNoticeId = notice.id;
   noticeDialog.showModal();
-  dropFocus();
   refreshNavButtons();
 }
 $('notice-dialog-close').addEventListener('click', () => closeDialog(noticeDialog));
@@ -219,7 +214,6 @@ function openAllNews() {
   drawAllNews();
   $('news-all-list').scrollTop = 0;
   newsAllDialog.showModal();
-  dropFocus();
   refreshNavButtons();
 }
 newsToggle.addEventListener('click', openAllNews);

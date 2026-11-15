@@ -60,7 +60,7 @@
   width: 48px;
   height: 48px;
   flex: none;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   object-fit: cover;
   background: var(--card-bg-soft);
 }
@@ -83,12 +83,7 @@
   gap: 8px;
   margin-top: auto;
 }
-/* 카드 안 버튼은 모두 높이 40, 모서리 10 */
-.inst-actions .outline-button {
-  height: 40px;
-  padding: 0 16px;
-  border-radius: var(--radius-control);
-}
+/* (카드 안 버튼 크기는 공통 .outline-button 하나로 정한다: dialogs.css) */
 .inst-tools {
   display: flex;
   gap: 4px;
@@ -166,7 +161,7 @@
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--log-bg);
   color: var(--text);
   font: inherit;
@@ -231,7 +226,7 @@
   width: 100%;
   padding: 8px;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: none;
   color: var(--text);
   font: inherit;
@@ -288,7 +283,7 @@
   gap: 8px;
   padding: 12px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
 }
 .inst-group-head {
   color: var(--text);
@@ -426,7 +421,7 @@
   font-size: 13px;
 }
 .settings-instance-note strong {
-  font-size: 14px;
+  font-size: inherit; /* 같은 문장 안에서 글자 크기가 바뀌지 않게 */
 }
 .settings-instance-note .outline-button {
   flex: none;
@@ -440,7 +435,7 @@
 .inst-card-server .inst-icon {
   width: 64px;
   height: 64px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 .inst-card-server .inst-card-title strong {
   font-size: 20px;
@@ -522,7 +517,7 @@
   height: 36px;
   padding: 0 12px;
   gap: 8px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--log-bg);
 }
 .inst-dialog .inst-version-search input {
@@ -639,4 +634,25 @@
 }
 .home-inst-item small {
   line-height: 16px;
+}
+
+/* 입력 칸·고르기 칸·찾기 칸의 테두리 (theme.css --field-border, 바탕과 3:1 이상).
+   화면마다 테두리를 따로 정한 규칙보다 앞서도록 맨 마지막 파일에 두고, 마우스·포커스 때의 포인트 색 테두리는 그대로 둔다 */
+:root :is(.text-input, .select-box, .dd-button, .search-box):not(:hover):not(:focus):not(:focus-within):not([aria-expanded='true']) {
+  border-color: var(--field-border);
+}
+
+/* "⋯" 메뉴를 홈의 메뉴(.pop-menu)와 같은 크기로: 바깥 여백 8px, 항목 14px 글자·12px 16px 여백·굵기 500 */
+.inst-menu {
+  padding: var(--space-2);
+  box-shadow: 0 12px 32px var(--shadow);
+}
+.inst-menu button {
+  padding: 12px 16px;
+  font-size: var(--font-body);
+  font-weight: 500;
+}
+.inst-menu button:hover:not(:disabled),
+.inst-menu button:focus-visible {
+  background: var(--nav-hover);
 }

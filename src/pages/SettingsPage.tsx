@@ -1,5 +1,6 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
 import { memo, useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 
@@ -9,6 +10,8 @@ const OVERRIDE_LABEL: Record<string, string> = { maxRam: '메모리', minRam: '�
 function InstanceNotice({ active }: { active: boolean }) {
   const { showPage } = useApp();
   const [info, setInfo] = useState<{ id: string; name: string; labels: string[] } | null>(null);
+  const [slots, setSlots] = useState<Element[]>([]); // 탭 안에 한 줄을 넣을 자리들 (Body가 그린 뒤에 찾는다)
+  useEffect(() => setSlots([...document.querySelectorAll('[data-instance-line]')]), []);
 
   const load = useCallback(async () => {
     if (!inTauri) return;
@@ -32,33 +35,33 @@ function InstanceNotice({ active }: { active: boolean }) {
     return () => window.removeEventListener('mylauncher:instance', load);
   }, [load]);
 
-  if (!info) return null;
+  if (!info || !slots.length) return null;
   // 인스턴스 화면으로 가서 그 인스턴스의 설정 창을 연다 (화면이 보이게 된 뒤에 열어야 해서 잠깐 기다린다)
   const open = () => {
     showPage('instances');
     setTimeout(() => window.dispatchEvent(new CustomEvent('mylauncher:open-instance-settings', { detail: info.id })), 150);
   };
-  return (
+  // 탭 설명 바로 아래의 안내 상자 (실행·게임 창·메모리 탭에만 자리가 있다).
+  // 예전에는 설정 화면 맨 위에 있었는데, 탭마다 나타났다 사라지며 아래 높이가 출렁여서 탭 안으로 옮겼다.
+  const line = (
     <div className="card settings-instance-note" role="note">
-      <div>
-        <p className="versions">
-          {/* 무엇에 적용되는지를 먼저 말하고, 인스턴스 이름은 "따로 정한 것"을 말할 때만 쓴다 (이름이 앞에 오면 이 설정이 그 인스턴스 것처럼 읽힌다) */}
-          {info.labels.length ? (
-            <>
-              모든 인스턴스에 같이 쓰는 설정이에요. 다만 <strong>{info.name}</strong> 인스턴스는 따로 정한 항목({info.labels.join('·')})이 있어서, 그 항목만 인스턴스 설정을 써요.
-            </>
-          ) : (
-            <>
-              모든 인스턴스에 같이 쓰는 설정이에요. <strong>{info.name}</strong>만 따로 바꾸려면 인스턴스 설정에서 해요.
-            </>
-          )}
-        </p>
-      </div>
+      <p className="versions">
+        {info.labels.length ? (
+          <>
+            모든 인스턴스에 같이 쓰는 설정이에요. 다만 <strong>{info.name}</strong> 인스턴스는 따로 정한 항목({info.labels.join('·')})이 있어서, 그 항목만 인스턴스 설정을 써요.
+          </>
+        ) : (
+          <>
+            모든 인스턴스에 같이 쓰는 설정이에요. <strong>{info.name}</strong>만 따로 바꾸려면 인스턴스 설정에서 해요.
+          </>
+        )}
+      </p>
       <button className="outline-button" type="button" onClick={open}>
         인스턴스 설정 열기
       </button>
     </div>
   );
+  return <>{slots.map((slot, i) => createPortal(line, slot, String(i)))}</>;
 }
 
 // 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(public/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
@@ -67,6 +70,9 @@ const Body = memo(function Body() {
     <>
       <div className="page-head">
         <h1>설정</h1>
+        {" "}
+        {/* 바꾼 값이 저장됐는지 잠깐 알려 주는 한 줄 (js/settings.js의 saveSettings가 채운다) */}
+        <p className="settings-toast" id="settings-toast" role="status" aria-live="polite" hidden></p>
       </div>
       {" "}
       <div className="settings-layout">
@@ -153,11 +159,11 @@ const Body = memo(function Body() {
                   </div>
                   {" "}
                   <div className="row-text">
-                    <span className="row-label">사용자 이름</span>
+                    <span className="row-label" id="settings-account-name-label">사용자 이름</span>
                     {" "}
                     <strong className="account-big" id="settings-account-name">로그인 안 함</strong>
                     {" "}
-                    <span className="row-label">UUID</span>
+                    <span className="row-label" id="settings-account-uuid-label">UUID</span>
                     {" "}
                     <span className="mono" id="settings-account-uuid">-</span>
                   </div>
@@ -165,7 +171,7 @@ const Body = memo(function Body() {
                 {" "}
                 <button className="danger-button" id="settings-logout" type="button" hidden>로그아웃</button>
                 {" "}
-                <button id="settings-login" type="button">Microsoft 계정 추가</button>
+                <button id="settings-login" type="button">Microsoft로 로그인</button>
               </div>
               {" "}
               <p className="versions" id="settings-account-note">게임을 하려면 마인크래프트를 보유한 Microsoft 계정으로 로그인해 주세요.</p>
@@ -178,10 +184,14 @@ const Body = memo(function Body() {
             {" "}
             <p className="versions">게임을 켤 때 런처가 할 일을 정해요</p>
             {" "}
+            <div className="instance-line" data-instance-line=""></div>
+            {" "}
             <div className="card">
               <div className="row">
                 <div className="row-text">
-                  <h2>게임이 켜지면 바로 서버에 접속</h2>
+                  <h2>
+                    게임이 켜지면 바로 서버에 접속 <span className="row-scope">RPG 서버 전용</span>
+                  </h2>
                   {" "}
                   <p className="versions" id="set-server-label"></p>
                 </div>
@@ -213,7 +223,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>창을 닫아도 트레이에서 계속 실행</h2>
                   {" "}
-                  <p className="versions">{"X를 눌러도 꺼지지 않고 트레이에 남아요 · 끄기: 트레이 아이콘 오른쪽 클릭 → 런처 종료"}</p>
+                  <p className="versions">X를 눌러도 꺼지지 않고 트레이에 남아요. 완전히 끄려면 트레이 아이콘을 오른쪽 클릭해요.</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -228,7 +238,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>게임 중에는 런처를 트레이로 숨기기</h2>
                   {" "}
-                  <p className="versions">{"게임하는 동안 트레이에 숨었다가, 게임이 끝나면 다시 나타나요 · '런처 닫기'와 함께 켤 수 없어요"}</p>
+                  <p className="versions">게임하는 동안 숨었다가 게임이 끝나면 다시 나타나요. 켜면 '런처 닫기'는 꺼져요.</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -241,13 +251,15 @@ const Body = memo(function Body() {
             <div className="card">
               <div className="row">
                 <div className="row-text">
-                  <h2>업데이트 후 바로 게임 시작</h2>
+                  <h2>
+                    모드를 받은 뒤 바로 게임 시작 <span className="row-scope">RPG 서버 전용</span>
+                  </h2>
                   {" "}
                   <p className="versions">홈에서 모드를 다 받으면 게임까지 바로 켜요</p>
                 </div>
                 {" "}
                 <label className="switch">
-                  <input type="checkbox" role="switch" id="set-play-after-update" aria-label="업데이트 후 바로 게임 시작" />
+                  <input type="checkbox" role="switch" id="set-play-after-update" aria-label="모드를 받은 뒤 바로 게임 시작" />
                   <span className="slider"></span>
                 </label>
               </div>
@@ -256,9 +268,11 @@ const Body = memo(function Body() {
             <div className="card">
               <div className="row">
                 <div className="row-text">
-                  <h2>모드팩 먼저 받아 보기</h2>
+                  <h2>
+                    모드팩 먼저 받아 보기 <span className="row-scope">RPG 서버 전용</span>
+                  </h2>
                   {" "}
-                  <p className="versions">시험판을 먼저 받아요 · 시험해 줄 친구만 켜세요 (끄면 정식판으로 돌아가요)</p>
+                  <p className="versions">시험판을 먼저 받아요. 시험해 줄 친구만 켜세요. 끄면 정식판으로 돌아가요.</p>
                 </div>
                 {" "}
                 <label className="switch">
@@ -273,7 +287,7 @@ const Body = memo(function Body() {
                 <div className="row-text">
                   <h2>모드팩 업데이트 전에 월드 백업</h2>
                   {" "}
-                  <p className="versions">모드팩이 바뀌기 전에 월드를 복사해 둬요 · 최근 2개, 아래 [백업에서 복원]으로 되돌려요</p>
+                  <p className="versions">모드팩이 바뀌기 전에 월드를 복사해 둬요. 최근 2개만 남기고, 아래 [백업에서 복원]으로 되돌려요.</p>
                   {" "}
                   <p className="versions" id="backup-location"></p>
                 </div>
@@ -284,7 +298,7 @@ const Body = memo(function Body() {
                 </label>
               </div>
               {" "}
-              <div className="row">
+              <div className="row row-actions">
                 <button className="secondary-button" id="restore-backup" type="button">백업에서 복원</button>
                 {" "}
                 <button className="secondary-button" id="open-backups-folder" type="button">백업 폴더 열기</button>
@@ -509,7 +523,9 @@ const Body = memo(function Body() {
           <div className="settings-panel" data-tab-panel="window" hidden>
             <h2 className="tab-title">게임 창</h2>
             {" "}
-            <p className="versions">게임 창의 크기를 정해요</p>
+            <p className="versions">게임 창의 크기와 전체 화면을 정해요</p>
+            {" "}
+            <div className="instance-line" data-instance-line=""></div>
             {" "}
             {/* 창 크기: 자주 쓰는 크기를 칩으로 고르고, "직접 입력"을 누르면 숫자 칸이 나온다 */}
             <div className="card">
@@ -531,17 +547,30 @@ const Body = memo(function Body() {
               </div>
               {" "}
               <div className="row row-start" id="size-custom" hidden>
-                <input className="text-input narrow" id="set-width" type="number" min="320" max="7680" inputMode="numeric" aria-label="가로" />
+                {/* 칸 이름과 범위를 눈에 보이게 적는다 (범위 밖 숫자는 저장할 때 가장 가까운 값으로 맞춰진다) */}
+                <label className="size-field">
+                  <span className="row-label">가로</span>
+                  <input className="text-input narrow" id="set-width" type="number" min="320" max="7680" inputMode="numeric" aria-label="가로" />
+                </label>
                 {" "}
                 <span className="times" aria-hidden="true">×</span>
                 {" "}
-                <input className="text-input narrow" id="set-height" type="number" min="240" max="4320" inputMode="numeric" aria-label="세로" />
+                <label className="size-field">
+                  <span className="row-label">세로</span>
+                  <input className="text-input narrow" id="set-height" type="number" min="240" max="4320" inputMode="numeric" aria-label="세로" />
+                </label>
+                {" "}
+                <span className="versions">가로 320~7680 · 세로 240~4320</span>
               </div>
               {" "}
               <div className="card-line"></div>
               {" "}
               <div className="row">
-                <h2>전체 화면으로 실행</h2>
+                <div className="row-text">
+                  <h2>전체 화면으로 실행</h2>
+                  {" "}
+                  <p className="versions">켜면 위의 창 크기는 쓰지 않아요 (게임 안에서 F11로 창 모드로 바꿀 때 써요)</p>
+                </div>
                 {" "}
                 <label className="switch">
                   <input type="checkbox" role="switch" id="set-fullscreen" aria-label="전체 화면으로 실행" />
@@ -556,6 +585,8 @@ const Body = memo(function Body() {
             <h2 className="tab-title">메모리·Java</h2>
             {" "}
             <p className="versions">게임이 버벅이면 여기를 먼저 보세요</p>
+            {" "}
+            <div className="instance-line" data-instance-line=""></div>
             {" "}
             {/* 메모리: 슬라이더 하나(최대 메모리). 권장 구간(4GB ~ PC 메모리의 절반)이 슬라이더 뒤에 표시된다 */}
             <div className="card">
@@ -612,12 +643,12 @@ const Body = memo(function Body() {
                 {" "}
                 <p className="versions" id="java-message" hidden></p>
                 {" "}
-                <p className="versions">직접 고를 때는 64비트 Java 17 폴더 안의 bin\javaw.exe를 고르세요. 다른 버전을 고르면 게임이 켜지지 않을 수 있어요.</p>
+                <p className="versions">직접 고를 때는 64비트 Java 폴더 안의 bin\javaw.exe를 고르세요. 마인크래프트 1.20.5 이상은 Java 21, 1.17~1.20.4는 Java 17, 그 아래는 Java 8이 맞아요.</p>
                 {" "}
                 <div className="row advanced-gap">
                   <h3 className="sub-title">JVM 옵션</h3>
                   {" "}
-                  <button className="link-button" id="jvm-default" type="button">기본값으로</button>
+                  <button className="secondary-button" id="jvm-default" type="button">기본값으로 되돌리기</button>
                 </div>
                 {" "}
                 <textarea className="text-input mono jvm-box" id="set-jvm-args" rows={3} maxLength={1000} spellCheck="false" aria-label="추가 JVM 옵션"></textarea>
@@ -697,11 +728,11 @@ const Body = memo(function Body() {
           <div className="settings-panel" data-tab-panel="info" hidden>
             <h2 className="tab-title">정보</h2>
             {" "}
-            <p className="versions">런처 정보를 확인해요</p>
+            <p className="versions">런처 버전과, 지금 고른 인스턴스의 게임 정보예요</p>
             {" "}
             <div className="card">
               <div className="row row-start">
-                <h2 className="account-big">MyLauncher</h2>
+                <h2 className="account-big">MyLauncher Next</h2>
                 {" "}
                 <span className="chip muted" data-info="version"></span>
               </div>
@@ -709,6 +740,9 @@ const Body = memo(function Body() {
               <div className="card-line"></div>
               {" "}
               <dl className="info-list">
+                <dt>지금 고른 인스턴스</dt>
+                <dd data-info="instance"></dd>
+                {" "}
                 <dt>마인크래프트</dt>
                 <dd data-info="minecraft"></dd>
                 {" "}
@@ -748,8 +782,8 @@ const Body = memo(function Body() {
 export default function SettingsPage({ active }: { active: boolean }) {
   return (
     <section className="page" data-page="settings" hidden={!active}>
-      <InstanceNotice active={active} />
       <Body />
+      <InstanceNotice active={active} />
     </section>
   );
 }

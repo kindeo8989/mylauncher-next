@@ -64,3 +64,17 @@ body {
   from { transform: translateX(0); }
   to { transform: translateX(233%); }
 }
+
+/* 움직임 줄이기: 좌우로 오가는 막대 대신, 가득 찬 흐린 막대로 "준비 중"만 보인다 */
+@media (prefers-reduced-motion: reduce) {
+  .splash-bar-fill {
+    width: 100%;
+    opacity: 0.5;
+    animation: none;
+  }
+}
+.reduce-motion .splash-bar-fill {
+  width: 100%;
+  opacity: 0.5;
+  animation: none;
+}

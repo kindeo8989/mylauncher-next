@@ -2,7 +2,12 @@
 import type { PageName } from '../app/pages';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
-  const item = (name: PageName) => ({ className: name === page ? 'nav-item active' : 'nav-item', onClick: () => onNav(name) });
+  // 지금 화면은 aria-current로도 알린다 (색만으로는 화면 읽기 프로그램이 알 수 없다)
+  const item = (name: PageName) => ({
+    className: name === page ? 'nav-item active' : 'nav-item',
+    'aria-current': name === page ? ('page' as const) : undefined,
+    onClick: () => onNav(name),
+  });
   return (
     <nav className="sidebar" aria-label="메뉴">
       {/* 로고(꾸밈용) */}

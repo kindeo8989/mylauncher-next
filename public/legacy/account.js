@@ -11,6 +11,10 @@ function showAccount(name, uuid = null) {
   play.account = name || null;
   $('settings-account-name').textContent = name || '로그인 안 함';
   $('settings-account-uuid').textContent = uuid || '-';
+  // 로그인 전에는 빈 칸("UUID -")이 고장 난 정보처럼 보여서 이름표와 함께 숨긴다
+  $('settings-account-uuid').hidden = !name;
+  $('settings-account-uuid-label').hidden = !name;
+  $('settings-account-name-label').hidden = !name;
   $('settings-account-note').hidden = Boolean(name);
   settingsLogin.hidden = Boolean(name);
   settingsLogout.hidden = !name;
@@ -178,7 +182,6 @@ const logoutDialog = $('logout-dialog');
 function doLogout() {
   $('logout-clear-browser').checked = false;
   logoutDialog.showModal();
-  dropFocus();
 }
 
 $('logout-cancel').addEventListener('click', () => closeDialog(logoutDialog));

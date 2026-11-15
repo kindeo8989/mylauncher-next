@@ -366,12 +366,13 @@
   z-index: 1;
   left: 56px;
   bottom: calc(var(--playbar-height) + 40px);
-  max-width: 55%;
+  /* 오른쪽 소식 칸과 겹치지 않게 그 폭만큼 비운다 (글자를 크게 키워도 제목이 소식 아래로 들어가지 않게) */
+  max-width: min(55%, calc(100% - clamp(300px, 31%, 460px) - 120px));
 }
 
 .hero-title h1 {
   font-family: var(--font-hero);
-  font-size: clamp(48px, 7vw, 104px);
+  font-size: var(--font-hero-size);
   font-weight: 600;
   letter-spacing: -0.02em; /* Google Sans Flex에는 작은 대문자가 없어서 그냥 "MyLauncher"로 쓴다 */
   line-height: 1;
@@ -381,7 +382,7 @@
 
 .hero-title p {
   /* 한글·영어·가운뎃점(·)이 한 글꼴로 나오게 한다. Google Sans Flex(영어)와 한글 글꼴을 섞으면 줄 기준선과 가운뎃점 높이가 서로 어긋나 보인다. */
-  font-family: 'Pretendard', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  font-family: 'Malgun Gothic', 'Segoe UI', sans-serif; /* (Pretendard는 런처에 들어 있지 않아서 뺐다) */
   margin: var(--space-4) 0 0;
   color: var(--hero-title-sub);
   text-shadow: var(--hero-text-shadow);
@@ -784,11 +785,10 @@
 
 
 /* 홈에서만 사이드바를 글래스로 바꾼다 (다른 화면은 원래 색 그대로). 오른쪽 가장자리는 선 대신 위아래로 사라지는 가는 빛으로 구분한다 */
+/* (흐림은 tauri.css가 홈에서만 켠다. 여기서 또 적지 않는다) */
 .app:has(.page.home:not([hidden])) .sidebar {
   /* 제목 줄과 같은 한 가지 색(그라데이션 없음): 위아래 농도 차이 없이 "ㄱ"자 틀처럼 이어진다 */
   background: var(--glass-title);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
 }
 
 /* 홈의 사이드바 아이콘은 회색 대신 또렷한 색 + 살짝 그림자로, 사진이 밝아도 묻히지 않게 한다 (선택된 메뉴는 금색 그대로) */
@@ -1047,9 +1047,10 @@ html:not(.pills-clear) .server-return {
   backdrop-filter: none;
 }
 
-/* 아래 바 가운데 상태 제목: 좁은 창에서 두 줄로 꺾이면 바 높이가 흔들려서 한 줄로 두고 넘치면 "…"로 줄인다 (전체 글은 마우스를 올리면 보인다) */
+/* 아래 바 가운데 상태 제목: 좁은 창·큰 글자에서도 무엇을 할지 읽히게 두 줄까지는 꺾고, 그보다 길면 "…" (전체 글은 마우스를 올리면 보인다) */
 #play-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

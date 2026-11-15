@@ -173,13 +173,16 @@
 }
 
 /* 테두리만 있는 큰 버튼 (지금 확인, 모드 폴더 열기) */
+/* 모든 화면에서 같은 크기: 높이 40px, 작은 부품 모서리. 화면마다 따로 높이를 정하지 않는다 */
 .outline-button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  padding: 12px 20px;
+  height: 40px;
+  padding: 0 20px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--card-bg);
   color: var(--text);
   font-weight: 600;

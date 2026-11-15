@@ -28,14 +28,16 @@ const HEADLINE_MAX = 34;
 function noteHeadline(note) {
   const text = note.replace(/^\s*[([][^)\]]{1,12}[)\]]\s*/, '');
   const head = text.split(/ — | - | → |: |, |\. | \(/)[0].trim();
-  return head.length >= 2 && head.length <= HEADLINE_MAX ? head : null;
+  // "전사"처럼 너무 짧은 앞부분은 제목으로 어색해서(4글자 미만) "모드팩 1.0 업데이트"로 대신한다
+  return head.length >= 4 && head.length <= HEADLINE_MAX ? head : null;
 }
 
 // 일지 제목: changelog에 적은 제목(title)이 있으면 그대로 쓴다.
 // 없으면 첫 줄의 앞부분을 쓰고, 첫 줄로 못 만들면 "모드팩 0.55.1 업데이트".
 // withCount: 바뀐 점이 더 있으면 "외 N가지"를 붙인다 (오른쪽 큰 제목만. 왼쪽 목록은 좁아서 잘려 보인다).
 function patchHeadline(kind, entry, withCount) {
-  if (entry.title) return entry.title;
+  // 제목이 버전 숫자와 같으면("1.0.0-beta") 바로 위의 버전과 같은 말이 두 번 나오므로 제목으로 쓰지 않는다
+  if (entry.title && entry.title !== entry.version) return entry.title;
   const head = entry.notes.length > 0 ? noteHeadline(entry.notes[0]) : null;
   if (!head) return `${patchTitle(kind, entry.version)} 업데이트`;
   return withCount && entry.notes.length > 1 ? `${head} 외 ${entry.notes.length - 1}가지` : head;

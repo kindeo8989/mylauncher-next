@@ -104,28 +104,7 @@
   color: var(--accent-ink);
 }
 
-/* 마우스를 올리면 아이콘이 살짝 커진다. 넘치지 않고 부드럽게 멈춘다.
-   설정 톱니는 한 칸 돈다. 업데이트 확인(받기 화살표)은 거꾸로 서지 않게 살짝 내려앉기만 한다. 새로 확인하는 동안(.spinning)은 도는 애니메이션이 우선한다. */
-.nav-item .icon {
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.nav-item:hover:not(:disabled) .icon {
-  transform: scale(1.2);
-}
-
-.nav-item[data-nav='settings']:hover:not(:disabled) .icon {
-  transform: rotate(90deg) scale(1.15);
-}
-
-.nav-item#nav-update:hover:not(:disabled) .icon {
-  transform: translateY(2px) scale(1.15);
-}
-
-/* 도는 두 아이콘(톱니, 새로 확인)은 천천히: 0.35초는 너무 빨라서 0.9초 동안 부드럽게 돌고 멈춘다 */
-.nav-item[data-nav='settings'] .icon {
-  transition: transform 0.9s cubic-bezier(0.22, 0.8, 0.3, 1);
-}
+/* 사이드바 아이콘: 마우스를 올리면 색만 바뀐다 (.nav-item:hover). 커지거나 도는 움직임은 쓰지 않는다 */
 
 .nav-bottom {
   margin-top: auto; /* 새로고침·설정을 사이드바 맨 아래로 내린다 */

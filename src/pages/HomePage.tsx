@@ -2,6 +2,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
+import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 
 // 홈에서 바로 인스턴스를 바꾸는 알약 (새로 만든 부분, React가 직접 그린다). 누르면 목록이 펼쳐진다.
 interface HomeInstance {
@@ -20,6 +21,8 @@ function InstancePill() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
 
   const reload = useCallback(async () => {
     if (!inTauri) return;
@@ -44,11 +47,14 @@ function InstancePill() {
   // 바깥을 누르거나 Esc를 누르면 닫는다
   useEffect(() => {
     if (!open) return;
+    focusFirstItem(menu.current); // 열리면 지금 고른 인스턴스로 포커스 (화살표로 옮겨 다닐 수 있게)
     const onDown = (e: MouseEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      trigger.current?.focus(); // 닫으면 연 버튼으로 돌아간다
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -76,7 +82,7 @@ function InstancePill() {
   const current = list.find((i) => i.id === active);
   return (
     <div className="net-wrap home-inst" ref={wrap}>
-      <button className="server-pill net-pill" type="button" aria-haspopup="menu" aria-expanded={open} title="인스턴스 바꾸기" onClick={toggle}>
+      <button ref={trigger} className="server-pill net-pill" type="button" aria-haspopup="menu" aria-expanded={open} title="인스턴스 바꾸기" onClick={toggle}>
         <span className="icon" aria-hidden="true">
           {''}
         </span>
@@ -85,7 +91,7 @@ function InstancePill() {
           {''}
         </span>
       </button>
-      <div className="pop-menu net-menu home-inst-menu" role="menu" hidden={!open}>
+      <div ref={menu} className="pop-menu net-menu home-inst-menu" role="menu" hidden={!open} onKeyDown={onMenuKeyDown}>
         {list.map((i) => (
           <button key={i.id} type="button" role="menuitemradio" aria-checked={i.id === active} className={i.id === active ? 'home-inst-item selected' : 'home-inst-item'} onClick={() => pick(i.id)}>
             <span>{i.name}</span>
@@ -183,6 +189,15 @@ const Body = memo(function Body() {
         </div>
       </div>
       {" "}
+      {/* 큰 제목을 소식보다 먼저 둔다: 화면 읽기 프로그램이 h1(MyLauncher)을 h2(소식)보다 먼저 읽게. 둘 다 위치를 따로 정해서 보이는 자리는 같다 */}
+      <div className="hero-title">
+        <h1>MyLauncher</h1>
+        {" "}
+        <p id="hero-subtitle">
+          <span data-info="loader">마인크래프트 1.20.1 · Forge 47.4.26</span>
+        </p>
+      </div>
+      {" "}
       {/* 소식: 첫 공지는 큰 카드, 나머지는 한 줄. 누르면 크게 본다 */}
       <aside className="news" aria-label="소식">
         <div className="news-head">
@@ -196,14 +211,6 @@ const Body = memo(function Body() {
         {/* 공지를 가져오지 못했을 때만 이유를 보여 준다 */}
         <p className="versions" id="notice-status" hidden></p>
       </aside>
-      {" "}
-      <div className="hero-title">
-        <h1>MyLauncher</h1>
-        {" "}
-        <p id="hero-subtitle">
-          <span data-info="loader">마인크래프트 1.20.1 · Forge 47.4.26</span>
-        </p>
-      </div>
       {" "}
       {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 (상태에 따라 js/play.js가 바꾼다) */}
       <footer className="play-bar">
@@ -236,14 +243,15 @@ const Body = memo(function Body() {
           <div className="status-line">
             <span className="status-mark ok" id="play-mark" aria-hidden="true"></span>
             {" "}
-            <strong id="play-title">모두 최신이에요</strong>
+            {/* 상태 제목이 바뀌면 화면 읽기 프로그램이 읽어 준다 ("게임 파일 받는 중", "받는 중에 멈췄어요" 등). 자주 바뀌는 속도 줄(play-sub)은 읽지 않는다 */}
+            <strong id="play-title" aria-live="polite">모두 최신이에요</strong>
           </div>
           {" "}
           <div className="status-sub" id="play-sub">Forge 1.20.1</div>
           {" "}
           <button className="link-button error-log-link" id="play-error-log" type="button" hidden>로그 보기</button>
           {" "}
-          <div className="progress" id="play-progress" hidden>
+          <div className="progress" id="play-progress" role="progressbar" aria-label="받기 진행률" aria-valuemin={0} aria-valuemax={100} hidden>
             <span id="play-progress-fill"></span>
           </div>
         </div>
