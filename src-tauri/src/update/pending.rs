@@ -50,7 +50,7 @@ pub fn clear_ready() {
 // 받아 둔 업데이트가 지금 버전보다 새롭고 파일이 남아 있으면 돌려준다. 아니면 기록을 지운다.
 pub fn take_ready(current: &str) -> Option<Ready> {
     let r: Ready = jsonfile::read_json(&file(READY_FILE)).ok()?;
-    let installer_dir = std::env::temp_dir().join("mylauncher-next-installer");
+    let installer_dir = std::env::temp_dir().join("mylauncher-web-installer");
     let ok = compare_versions(&r.version, current).is_gt() && PathBuf::from(&r.file).starts_with(&installer_dir) && PathBuf::from(&r.file).is_file() && !is_blocked(&r.version);
     if !ok {
         clear_ready();

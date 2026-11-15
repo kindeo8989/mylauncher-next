@@ -35,7 +35,7 @@ pub fn request_quit(app: &AppHandle) {
     let flags = app.state::<Flags>();
     if flags.busy.load(Ordering::SeqCst) {
         use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-        app.dialog().message("게임을 받거나 하는 중에는 런처를 끌 수 없어요.\n\n게임이 끝난 뒤 다시 시도해 주세요.").title("MyLauncher Next").kind(MessageDialogKind::Info).show(|_| {});
+        app.dialog().message("게임을 받거나 하는 중에는 런처를 끌 수 없어요.\n\n게임이 끝난 뒤 다시 시도해 주세요.").title("MyLauncher").kind(MessageDialogKind::Info).show(|_| {});
         return;
     }
     flags.quitting.store(true, Ordering::SeqCst);
@@ -56,7 +56,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     let (w, h) =
         std::env::args().find_map(|a| a.strip_prefix("--size=").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))).unwrap_or((1280.0, 720.0));
     let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-        .title("MyLauncher Next")
+        .title("MyLauncher")
         .inner_size(w.max(960.0), h.max(540.0) + TITLEBAR_HEIGHT)
         .min_inner_size(960.0, 540.0 + TITLEBAR_HEIGHT)
         .decorations(false) // 제목 줄은 화면(React)이 직접 그린다
@@ -88,7 +88,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 // 켤 때 업데이트를 확인하는 동안 보이는 작은 시작 창 (스팀처럼). 메인 창이 뜨면 닫는다.
 fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
-        .title("MyLauncher Next")
+        .title("MyLauncher")
         .inner_size(420.0, 240.0)
         .decorations(false)
         .resizable(false)
@@ -128,12 +128,16 @@ fn main() {
             for note in game::library::init() {
                 crash_log::write(&handle, "library-location", &note);
             }
+            // 2.0 이전 런처(MyLauncher-Web 1.x)에서 업데이트했으면 옛 game 폴더를 새 모양(meta + 서버 인스턴스)으로 한 번 옮긴다.
+            // 인스턴스를 준비하기 전에 해야 서버 인스턴스 폴더에 옛 월드·모드가 그대로 들어간다.
+            for note in game::layout_upgrade::migrate(&game::library::root()) {
+                crash_log::write(&handle, "layout-upgrade", &note);
+            }
             // 인스턴스: 기본(서버) 인스턴스를 준비하고, 지난번에 고른 인스턴스를 읽는다.
             if let Err(e) = game::instance::init() {
                 crash_log::write(&handle, "instance-init", &e);
             }
             let settings = game::settings::load();
-            // (새 앱이라 Electron판 찌꺼기 정리는 없다)
             // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
             let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true && !std::env::args().any(|a| a == "--no-startup-update");
             if startup_update {

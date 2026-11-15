@@ -1,5 +1,5 @@
 // 게임·Java가 놓일 폴더를 정한다 (기존 game/paths.js + library-location.js). 기존 런처와 같은 규칙·같은 기록 파일을 쓴다.
-//  - 기본 위치: %LOCALAPPDATA%\MyLauncher-Next (시험용 데이터 폴더를 쓰면 그 안의 library 폴더)
+//  - 기본 위치: %LOCALAPPDATA%\MyLauncher-Web (시험용 데이터 폴더를 쓰면 그 안의 library 폴더)
 //  - 데이터 폴더의 library-location.json에 위치를 기록한다. 기록이 있으면 그것을 쓴다.
 //  - 기록이 없고 옛 위치(데이터 폴더)에 game·runtime이 있으면 새 위치로 한 번 옮긴다. 실패하면 되돌리고 옛 위치를 쓴다.
 use crate::core::{jsonfile, paths};
@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 const RECORD_NAME: &str = "library-location.json";
 const FOLDERS: [&str; 3] = ["runtime", "meta", "instances"]; // 옮길 순서: 덜 중요한 runtime을 먼저
-const REGISTRY_KEY: &str = r"HKCU\Software\MyLauncher-Next"; // 제거 프로그램이 같은 이름으로 읽는다
+const REGISTRY_KEY: &str = r"HKCU\Software\MyLauncher-Web"; // 제거 프로그램이 같은 이름으로 읽는다
 const REGISTRY_VALUE: &str = "LibraryRoot";
 
 static ROOT: Mutex<Option<PathBuf>> = Mutex::new(None);

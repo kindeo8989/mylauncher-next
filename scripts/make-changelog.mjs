@@ -12,8 +12,8 @@ const version = process.argv[2] || conf.version;
 const BASE_URLS = process.env.CHANGELOG_BASE
   ? [process.env.CHANGELOG_BASE]
   : [
-      'https://github.com/kindeo8989/mylauncher-next-releases/releases/download/update-manifest/changelog.json',
-      'https://github.com/kindeo8989/mylauncher-next-releases/releases/latest/download/changelog.json',
+      'https://github.com/kindeo8989/mylauncher-releases/releases/download/update-manifest/changelog.json',
+      'https://github.com/kindeo8989/mylauncher-releases/releases/latest/download/changelog.json',
     ];
 
 const file = path.join(projectDir, 'docs', 'release-notes', `release-notes-${version}.md`);

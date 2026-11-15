@@ -1,16 +1,48 @@
-; 설치 프로그램(NSIS)에 끼워 넣는 동작.
-; 새 앱(MyLauncher-Next)은 기존 런처(MyLauncher-Web)와 따로 설치된다. 기존 런처의 파일·설정은 건드리지 않는다.
+; 설치 프로그램(NSIS)에 끼워 넣는 동작 (기존 Electron 런처 build/installer.nsh와 같은 정리 규칙).
 ; 제거할 때:
 ;  - 업데이트 설치 파일 폴더: 항상 지운다.
-;  - 게임 파일(instances, meta, runtime = 월드 세이브·모드·스크린샷·게임 본체·런처 전용 Java): 물어보고, 기본은 "아니요".
-;    위치는 런처가 레지스트리(HKCU\Software\MyLauncher-Next의 LibraryRoot)에 적어 둔다. 위치를 못 읽거나 이상하면 아무것도 지우지 않는다.
-;  - 설정·로그인 정보(%APPDATA%\MyLauncher-Next): 따로 물어보고, 기본은 "아니요".
+;  - 게임 파일(instances, meta, runtime, 옛 모양의 game = 월드 세이브·모드·스크린샷·게임 본체·런처 전용 Java): 물어보고, 기본은 "아니요".
+;    위치는 런처가 레지스트리(HKCU\Software\MyLauncher-Web의 LibraryRoot)에 적어 둔다. 위치를 못 읽거나 이상하면 아무것도 지우지 않는다.
+;  - 설정·로그인 정보(%APPDATA%\MyLauncher-Web): 따로 물어보고, 기본은 "아니요".
 ; 조용히 제거(/S)할 때는 "아니요"로 답한 것으로 친다.
+
 ; 설치할 때:
-;  - 업데이트 설치(--force-run)로 조용히 실행됐으면 설치 뒤에 새 런처를 켠다.
+;  - 옛 Electron판 런처(appId com.kindeo.mylauncherweb)가 깔려 있으면 먼저 조용히 제거한다 (--updated: 게임 파일·설정·로그인은 그대로 둔다).
+;    그래야 Electron판의 자동 업데이트로 이 설치 파일이 실행돼도 런처가 두 개 남지 않는다.
+;  - 업데이트 설치(--force-run)로 조용히 실행됐으면 설치 뒤에 새 런처를 켠다 (Electron판 업데이트는 이 값을 넘겨 준다).
+Var MlOldDir
+Var MlOldUninstaller
 Var MlTmp
 
 !macro NSIS_HOOK_PREINSTALL
+  ; electron-builder는 appId로 정해지는 고정 열쇠(GUID)에 설치 위치를 적어 둔다.
+  ReadRegStr $MlOldDir HKCU "Software\343d23a3-f041-5f1d-8450-245a469471bc" "InstallLocation"
+  ${If} $MlOldDir != ""
+    ; 드라이브 글자로 시작하는 전체 경로일 때만 믿는다.
+    StrCpy $MlTmp $MlOldDir 1 1
+    ${If} $MlTmp == ":"
+      StrCpy $MlOldUninstaller "$MlOldDir\Uninstall MyLauncher-Web.exe"
+      ${If} ${FileExists} "$MlOldUninstaller"
+        DetailPrint "이전 버전(Electron판) 런처를 정리하는 중..."
+        ; _?= 는 맨 끝에 둔다 (제거가 끝날 때까지 기다리게 하는 옵션).
+        ExecWait '"$MlOldUninstaller" /S /KEEP_APP_DATA /currentuser --updated _?=$MlOldDir'
+      ${EndIf}
+      ; 옛 제거 프로그램이 파일이 사용 중이라며 중간에 멈추는 일이 있었다 (시험에서 확인).
+      ; 앱 파일이 아직 남아 있으면 설치 폴더만 직접 지운다. 게임 파일·설정·로그인(%APPDATA%, 레지스트리 LibraryRoot)은 건드리지 않는다.
+      ; 앱 폴더로 확실한 곳(Electron 실행 파일과 resources 폴더가 있는 곳)만 지운다.
+      ${If} ${FileExists} "$MlOldDir\MyLauncher-Web.exe"
+      ${AndIf} ${FileExists} "$MlOldDir\resources\*.*"
+        DetailPrint "이전 버전 파일을 직접 지우는 중..."
+        RMDir /r "$MlOldDir"
+      ${EndIf}
+      Delete "$MlOldUninstaller"
+      RMDir "$MlOldDir" ; 비어 있을 때만 지워진다
+      ${IfNot} ${FileExists} "$MlOldDir\MyLauncher-Web.exe"
+        DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\343d23a3-f041-5f1d-8450-245a469471bc"
+        DeleteRegKey HKCU "Software\343d23a3-f041-5f1d-8450-245a469471bc"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
@@ -26,10 +58,32 @@ Var MlTmp
   WriteRegStr SHCTX "${MlUninstKey}" "VersionMajor" "${VERSIONMAJOR}"
   WriteRegStr SHCTX "${MlUninstKey}" "VersionMinor" "${VERSIONMINOR}"
   !undef MlUninstKey
-  ; '설치된 앱' 목록에 보이는 이름
+
+  ; 바로가기 이름 바꾸기: 예전에는 내부 이름(MyLauncher-Web)으로 만들었다. 이 런처의 바로가기이면 새 이름(MyLauncher)으로 바꾼다.
+  ; 바꿔도 바탕화면·시작 메뉴의 위치는 그대로다. (시작/작업 표시줄 고정은 Windows가 따로 기억해서 이름이 안 바뀌면 고정을 한 번 해제하고 다시 고정해야 할 수 있다.)
+  SetShellVarContext current
+  !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    ${IfNot} ${FileExists} "$DESKTOP\${SHORTCUTNAME}.lnk"
+      Rename "$DESKTOP\${PRODUCTNAME}.lnk" "$DESKTOP\${SHORTCUTNAME}.lnk"
+    ${Else}
+      Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+    ${EndIf}
+  ${EndIf}
+  !insertmacro IsShortcutTarget "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    ${IfNot} ${FileExists} "$SMPROGRAMS\${SHORTCUTNAME}.lnk"
+      Rename "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$SMPROGRAMS\${SHORTCUTNAME}.lnk"
+    ${Else}
+      Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+    ${EndIf}
+  ${EndIf}
+  ; '설치된 앱' 목록에 보이는 이름도 같게
   WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${SHORTCUTNAME}"
 
-  ; 조용히(/S) 또는 진행 창만(/P) 실행됐을 때만 본다.
+  ; 조용히(/S) 또는 진행 창만(/P, Electron판의 --updated) 실행됐을 때만 본다.
   ${If} ${Silent}
   ${OrIf} $PassiveMode = 1
     ${GetOptions} $CMDLINE "--force-run" $MlTmp
@@ -41,10 +95,21 @@ Var MlTmp
 
 !macro NSIS_HOOK_POSTUNINSTALL
   SetShellVarContext current
-  RMDir /r "$TEMP\mylauncher-next-installer"
+  ; 예전 이름(MyLauncher-Web)의 바로가기가 남아 있으면 이 런처의 것일 때만 지운다.
+  !insertmacro IsShortcutTarget "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  !insertmacro IsShortcutTarget "$SMPROGRAMS\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+  Pop $0
+  ${If} $0 = 1
+    Delete "$SMPROGRAMS\${PRODUCTNAME}.lnk"
+  ${EndIf}
+  RMDir /r "$TEMP\mylauncher-web-installer"
 
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "게임 파일도 함께 삭제할까요?$\n$\n모든 인스턴스의 월드 세이브, 모드, 스크린샷이 함께 지워지고 되돌릴 수 없어요.$\n'아니요'를 누르면 게임 파일은 그대로 남겨요." /SD IDNO IDNO mlSkipGame
-    ReadRegStr $0 HKCU "Software\MyLauncher-Next" "LibraryRoot"
+    ReadRegStr $0 HKCU "Software\MyLauncher-Web" "LibraryRoot"
     ; 드라이브 글자로 시작하는 전체 경로(예: D:\...)일 때만 믿는다.
     StrCpy $1 $0 1 1
     ${If} $1 != ":"
@@ -53,12 +118,13 @@ Var MlTmp
     ${EndIf}
     RMDir /r "$0\instances"
     RMDir /r "$0\meta"
+    RMDir /r "$0\game" ; 2.0 이전 모양의 게임 폴더 (옮기지 못하고 남았을 때)
     RMDir /r "$0\runtime"
     RMDir "$0" ; 비어 있을 때만 지워진다
-    DeleteRegKey HKCU "Software\MyLauncher-Next"
+    DeleteRegKey HKCU "Software\MyLauncher-Web"
   mlSkipGame:
 
   MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "설정과 로그인 정보도 함께 삭제할까요?$\n$\n'아니요'를 누르면 나중에 다시 설치했을 때 설정과 로그인이 그대로 남아 있어요." /SD IDNO IDNO mlSkipSettings
-    RMDir /r "$APPDATA\MyLauncher-Next"
+    RMDir /r "$APPDATA\MyLauncher-Web"
   mlSkipSettings:
 !macroend

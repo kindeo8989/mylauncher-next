@@ -1,4 +1,4 @@
-# MyLauncher Next (Tauri 2 + React + Rust) 개발 지침
+# MyLauncher 2.x (Tauri 2 + React + Rust) 개발 지침
 
 ## 기본 원칙
 - 나는 코딩 초보자이며 한국어를 쓴다. 답변은 쉽고 짧게, 결과를 먼저.
@@ -8,12 +8,15 @@
 - 서명 비밀 열쇠(`*.pem` 등), CurseForge API 열쇠, 실제 계정 정보는 읽거나 저장하지 않는다.
 
 ## 목표
-기존 런처 `../MyLauncher - rust`(MyLauncher-Web 1.1.0, 1.20.1 + Forge 고정)를 바탕으로, 프리즘 런처·CurseForge 앱처럼
-**여러 마인크래프트 버전·모드 로더·모드팩**을 쓸 수 있는 새 런처를 만든다.
+기존 런처 `../MyLauncher - rust`(MyLauncher-Web 1.1.x, 1.20.1 + Forge 고정)를 바탕으로, 프리즘 런처·CurseForge 앱처럼
+**여러 마인크래프트 버전·모드 로더·모드팩**을 쓸 수 있는 런처를 만든다.
 - 기존 폴더들(`../MyLauncher - *`)은 읽기만 한다. 수정하지 않는다.
-- **기존 런처와 따로 설치되는 새 앱**이다 (이름 `MyLauncher-Next`, 식별자 `com.kindeo.mylauncher.next`). 기존 런처의 파일·설정을 건드리지 않는다.
-  기존 런처의 데이터(계정·게임 폴더)를 가져오는 기능은 아직 없다 (나중에 정한다).
-- 데이터 `%APPDATA%\MyLauncher-Next`, 게임 `%LOCALAPPDATA%\MyLauncher-Next`(기록 파일 library-location.json).
+- **기존 런처(MyLauncher-Web 1.x)의 다음 버전(2.x)**이다. 같은 이름(`MyLauncher-Web`, 바로가기 `MyLauncher`)·식별자(`com.kindeo.mylauncherweb.tauri`)·
+  실행 파일 이름(`mylauncher-tauri`, tauri.conf의 mainBinaryName)·데이터 폴더·릴리스 저장소·서명을 쓴다. 1.x가 업데이트로 받아 같은 자리에 덮어 설치한다.
+  이 이름·식별자·폴더·서명 머리말을 바꾸면 기존 사용자의 업데이트가 끊긴다. 바꾸지 않는다.
+- 데이터 `%APPDATA%\MyLauncher-Web`, 게임 `%LOCALAPPDATA%\MyLauncher-Web`(기록 파일 library-location.json). 계정·설정 파일은 1.x와 같은 모양이라 그대로 이어 쓴다.
+- 1.x의 게임 폴더(`<게임 폴더>/game`)는 2.x를 처음 켤 때 `game/layout_upgrade.rs`가 새 모양으로 옮긴다
+  (versions·libraries·assets → meta, 나머지 → instances/rpg-server). 같은 이름이 이미 있으면 덮어쓰지 않고 남긴다.
 - 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`(또는 `--user-data-dir=`)로 실제 데이터를 건드리지 않는다. 이때 게임 폴더도 그 안의 `library`가 된다.
 
 ## 폴더 모양 (게임 쪽)
@@ -64,14 +67,14 @@
 - 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고).
 
 ## 업데이트 (런처)
-- 서명 확인(Ed25519)·서명된 목록·예비 서버는 기존과 같다. 서명 머리말은 `MyLauncher-Next …`로 기존 런처와 다르다 (서로의 설치 파일을 받아들이지 않는다).
-- 릴리스 저장소 `kindeo8989/mylauncher-next-releases`, Supabase 경로 `releases-next/` — **아직 만들지 않았다.** 만들기 전에는 업데이트 확인이 "찾지 못함"으로 끝난다.
+- 서명 확인(Ed25519)·서명된 목록·예비 서버·서명 머리말(`MyLauncher-Web update/manifest/config`)·열쇠는 1.x와 같다.
+- 릴리스 저장소 `kindeo8989/mylauncher-releases`, Supabase 경로 `releases/`, 설치 파일 이름 `MyLauncher-Web-Tauri-Setup.exe` (1.x와 같다).
 - 뒤에서 받기: 런처를 쓰는 동안 받아 두고(`update-ready.json`), 다음에 켤 때 지문·서명을 다시 확인한 뒤 바로 설치한다. 켤 때 받기를 기다리지 않는다.
 - 되돌리기: 새 버전이 두 번 연속 화면을 띄우지 못하면 다음에 켤 때 이전 버전으로 되돌릴지 묻는다 (`update-pending.json`). 되돌린 버전은 자동 업데이트에서 건너뛴다 (`update-blocked.json`).
 - 모드팩 업데이트는 런처 업데이트와 별개로 인스턴스 화면에서 인스턴스마다 확인한다.
 
 ## 실행·시험·배포
-- 개발: `npm run tauri dev` (또는 `npx vite --port 1420` + `src-tauri\target\debug\mylauncher-next.exe`)
+- 개발: `npm run tauri dev` (또는 `npx vite --port 1420` + `src-tauri\target\debug\mylauncher-next.exe`. 개발용 실행 파일 이름만 Cargo 이름을 따르고, 설치판은 `mylauncher-tauri.exe`)
 - 시험: `npm test` (화면 시험 → Rust 시험), 타입 검사 `npm run typecheck`
 - 실제 서버 확인 시험(평소엔 건너뜀): `cd src-tauri && cargo test live_ -- --ignored --nocapture` (버전 목록·Modrinth·CurseForge·업데이트 목록)
 - 개발용 빌드에서만: `MYLAUNCHER_TEST_OFFLINE=이름`이면 로그인 없이 시험용 계정으로 게임 실행을 확인한다.
@@ -82,7 +85,7 @@
 
 ## 주의
 - 제목 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (31).
-- 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher Next`.
+- 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher`.
 - 옛 JS(`public/legacy`)는 `npm run typecheck`가 `tsconfig.legacy.json`으로 함께 검사한다. package.json에 `"type": "module"`을 넣지 않는다.
 - 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `public/legacy/play.js` 두 곳에 있다. 고칠 때 둘 다.
 - 버전 비교 규칙은 `public/legacy/version.js`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.

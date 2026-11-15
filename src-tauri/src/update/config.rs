@@ -1,7 +1,7 @@
 // 서명된 원격 설정(config.json): 서버 주소와 모드 설명을 런처 업데이트 없이 바꿀 수 있게 한다.
 // 업데이트 목록(latest.json)과 같은 방식이다: 설정 파일과 서명(config.json.sig)을 GitHub 고정 릴리스(update-manifest)와
 // Supabase 버킷(releases)에 올리고, 런처는 앱 안의 공개키로 서명을 확인한 뒤에만 쓴다.
-// 서명할 글: "MyLauncher-Next config\n<config.json의 SHA-512>" (다른 서명과 머리말이 다르다). 번호(seq)가 작아지는 설정은 받지 않는다.
+// 서명할 글: "MyLauncher-Web config\n<config.json의 SHA-512>" (다른 서명과 머리말이 다르다). 번호(seq)가 작아지는 설정은 받지 않는다.
 // 받은 설정은 디스크에 저장해 두고(서명 포함), 켤 때 다시 확인해서 쓴다. 인터넷이 없어도 마지막 설정으로 동작한다.
 use super::manifest::{get_bytes, verify_prefixed};
 use super::{RELEASES_REPO, SUPABASE_HOST, SUPABASE_RELEASES_PATH, UPDATE_PUBLIC_KEYS};
@@ -12,7 +12,7 @@ use std::time::Duration;
 
 const CONFIG_NAME: &str = "config.json";
 const CONFIG_SIG_NAME: &str = "config.json.sig";
-const SIGN_PREFIX: &str = "MyLauncher-Next config";
+const SIGN_PREFIX: &str = "MyLauncher-Web config";
 const MAX_CONFIG_BYTES: usize = 64 * 1024;
 const MAX_MODS: usize = 100;
 const REFRESH_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
@@ -224,8 +224,8 @@ mod tests {
         };
         assert!(verify_prefixed(SIGN_PREFIX, &b, &sign(SIGN_PREFIX), &[&pubkey]));
         // 업데이트 목록 서명으로는 설정을 인정하지 않는다 (머리말이 다르다)
-        assert!(!verify_prefixed(SIGN_PREFIX, &b, &sign("MyLauncher-Next manifest"), &[&pubkey]));
-        assert!(!verify_prefixed(SIGN_PREFIX, &b, &sign("MyLauncher-Next update"), &[&pubkey]));
+        assert!(!verify_prefixed(SIGN_PREFIX, &b, &sign("MyLauncher-Web manifest"), &[&pubkey]));
+        assert!(!verify_prefixed(SIGN_PREFIX, &b, &sign("MyLauncher-Web update"), &[&pubkey]));
         // 진짜 열쇠가 아니면 verify_and_parse가 거부한다
         assert!(verify_and_parse(&b, &sign(SIGN_PREFIX), 0).is_err());
     }

@@ -149,7 +149,7 @@ impl TrayHider {
         };
         if first {
             use tauri_plugin_notification::NotificationExt;
-            let _ = app.notification().builder().title("MyLauncher Next").body("런처가 트레이에서 계속 실행 중이에요. 아이콘을 누르면 다시 열려요.").show();
+            let _ = app.notification().builder().title("MyLauncher").body("런처가 트레이에서 계속 실행 중이에요. 아이콘을 누르면 다시 열려요.").show();
         }
         hid
     }

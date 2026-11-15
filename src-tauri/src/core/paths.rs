@@ -1,9 +1,9 @@
-// 런처 데이터 폴더(설정·로그인·기록)의 위치. 기존 Electron 런처와 같은 폴더를 쓴다: %APPDATA%\MyLauncher-Next
+// 런처 데이터 폴더(설정·로그인·기록)의 위치. 기존 Electron 런처와 같은 폴더를 쓴다: %APPDATA%\MyLauncher-Web
 // 시험할 때는 환경 변수 MYLAUNCHER_USER_DATA 또는 명령줄 --user-data-dir=폴더 로 다른 폴더를 쓰게 해서 실제 데이터를 건드리지 않는다.
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-pub const APP_NAME: &str = "MyLauncher-Next";
+pub const APP_NAME: &str = "MyLauncher-Web";
 
 static USER_DATA: OnceLock<PathBuf> = OnceLock::new();
 
@@ -34,5 +34,5 @@ pub fn app_version() -> &'static str {
 }
 
 pub fn user_agent() -> String {
-    format!("MyLauncher-Next/{}", app_version())
+    format!("MyLauncher-Web/{}", app_version())
 }

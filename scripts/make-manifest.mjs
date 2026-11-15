@@ -5,7 +5,7 @@
 // 지난 목록은 고정 릴리스(update-manifest)의 latest.json에서 받아 이번 버전을 넣고(같은 버전이면 바꿈) 번호(seq)를 1 올린다.
 //   MANIFEST_BASE 환경 변수(로컬 파일 경로 또는 https 주소)로 바꿀 수 있다. 주소가 404면(처음 만들 때) 빈 목록에서 시작한다.
 //   MANIFEST_EXTRA_MIRRORS=주소1,주소2 로 받을 곳을 더 넣을 수 있다 (앱의 허용 주소 목록에 있는 곳만 쓰인다).
-// 서명하는 글: "MyLauncher-Next manifest\n<latest.json의 SHA-512(16진수)>" (설치 파일 서명과 머리말이 다르다).
+// 서명하는 글: "MyLauncher-Web manifest\n<latest.json의 SHA-512(16진수)>" (설치 파일 서명과 머리말이 다르다).
 // 비밀키는 서명하는 데만 쓰고 화면에 보여 주지 않는다. 서명 뒤에는 앱 안의 공개키로 바로 확인한다.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -15,8 +15,8 @@ const PUBLIC_KEYS = [
   '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGiJ7GAJ7MeilIcFckK+kBMUaq3QPmbvewWyQ3d4ncHk=\n-----END PUBLIC KEY-----\n',
   '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAilNpPShbqF7WhrSN3ewWAcyi9M/8TRUkuePmOpkI7cY=\n-----END PUBLIC KEY-----\n',
 ];
-const REPO = 'kindeo8989/mylauncher-next-releases';
-const INSTALLER_NAME = 'MyLauncher-Next-Tauri-Setup.exe';
+const REPO = 'kindeo8989/mylauncher-releases';
+const INSTALLER_NAME = 'MyLauncher-Web-Tauri-Setup.exe';
 const BASE_URL = process.env.MANIFEST_BASE || `https://github.com/${REPO}/releases/download/update-manifest/latest.json`;
 const VERSION_PATTERN = /^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.]{1,30})?$/;
 const MAX_ENTRIES = 300;
@@ -38,7 +38,7 @@ const data = fs.readFileSync(installer);
 const sha512 = crypto.createHash('sha512').update(data).digest('hex');
 const sig = fs.readFileSync(`${installer}.sig`, 'utf8').trim();
 // 설치 파일 서명이 이 버전·이 파일과 맞는지 먼저 확인한다 (목록에 틀린 서명이 들어가지 않게)
-const installerMessage = Buffer.from(`MyLauncher-Next update\n${version}\n${sha512}`, 'utf8');
+const installerMessage = Buffer.from(`MyLauncher-Web update\n${version}\n${sha512}`, 'utf8');
 if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, installerMessage, crypto.createPublicKey(pem), Buffer.from(sig, 'base64')))) {
   throw new Error('dist-release의 .sig가 이 버전·이 설치 파일과 맞지 않아요. npm run sign-update를 같은 버전으로 다시 실행하세요.');
 }
@@ -61,7 +61,7 @@ const versions = [entry, ...(base.versions || []).filter((v) => v.version !== ve
 const manifest = { schema: 1, seq: (base.seq || 0) + 1, updated: new Date().toISOString(), versions };
 const body = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
-const message = Buffer.from(`MyLauncher-Next manifest\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
+const message = Buffer.from(`MyLauncher-Web manifest\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
 if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, message, crypto.createPublicKey(pem), signature))) {
   throw new Error('이 비밀키는 앱 안의 공개키와 짝이 아니에요. 다른 열쇠를 고른 것 같아요.');

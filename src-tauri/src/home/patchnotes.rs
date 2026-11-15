@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 const MODPACK_URL: &str = "https://github.com/a01035261742-collab/rpg-mod-core/releases/latest/download/changelog.json";
 // 런처 패치노트는 "최신 릴리스"와 상관없는 고정 위치(update-manifest 릴리스)에서 먼저 읽는다. 시험판 릴리스의 기록도 보이게 하려는 것이다.
 // 그다음 예비 서버(Supabase), 마지막으로 옛 위치(최신 릴리스에 붙은 파일, 옛 런처가 읽던 곳)를 시도한다.
-const LAUNCHER_FIXED_URL: &str = "https://github.com/kindeo8989/mylauncher-next-releases/releases/download/update-manifest/changelog.json";
-const LAUNCHER_LEGACY_URL: &str = "https://github.com/kindeo8989/mylauncher-next-releases/releases/latest/download/changelog.json";
+const LAUNCHER_FIXED_URL: &str = "https://github.com/kindeo8989/mylauncher-releases/releases/download/update-manifest/changelog.json";
+const LAUNCHER_LEGACY_URL: &str = "https://github.com/kindeo8989/mylauncher-releases/releases/latest/download/changelog.json";
 
 fn launcher_urls() -> Vec<String> {
     vec![LAUNCHER_FIXED_URL.to_string(), format!("https://{}{}changelog.json", crate::update::SUPABASE_HOST, crate::update::SUPABASE_RELEASES_PATH), LAUNCHER_LEGACY_URL.to_string()]

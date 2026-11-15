@@ -16,7 +16,7 @@ Typical situation: someone wants to get into the RPG server tonight and play, wi
 
 ## Product Purpose
 
-A Minecraft launcher (MyLauncher Next) that runs multiple Minecraft versions, mod loaders and modpacks, like Prism Launcher or the CurseForge app, built on top of the earlier MyLauncher-Web (1.20.1 + Forge only).
+A Minecraft launcher (MyLauncher 2.x, the next version of MyLauncher-Web, delivered to existing users as an update) that runs multiple Minecraft versions, mod loaders and modpacks, like Prism Launcher or the CurseForge app, built on top of the earlier MyLauncher-Web (1.20.1 + Forge only).
 
 Success: a member opens the launcher, presses Play, and is in the RPG server with the right mods, with no manual setup. Everything else (other instances, modpacks) works without getting in the way of that.
 
@@ -48,7 +48,7 @@ Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 +
 ## Brand Commitments
 
 - Keep the home screen's photo background.
-- Name: MyLauncher / MyLauncher Next.
+- Name: MyLauncher (internal product name MyLauncher-Web).
 - The visual style is open to change. The owner will try a new look and revert it if it feels too different or wrong, so changes should be easy to roll back (uncommitted or in separate commits).
 
 ## Evidence on Hand

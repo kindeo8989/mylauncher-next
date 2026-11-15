@@ -64,7 +64,7 @@ pub fn library_bytes(root: &Path) -> Result<u64, String> {
     Ok(t)
 }
 
-// 고른 폴더를 쓸 수 있는지 검사한다. 쓸 수 있으면 실제로 쓸 폴더(드라이브 맨 위면 그 안의 MyLauncher-Next).
+// 고른 폴더를 쓸 수 있는지 검사한다. 쓸 수 있으면 실제로 쓸 폴더(드라이브 맨 위면 그 안의 MyLauncher-Web).
 pub fn validate_target(target: &str, current: &Path, blocked: &[PathBuf], bytes_needed: u64) -> Result<PathBuf, String> {
     if target.trim().is_empty() {
         return Err("폴더를 고르지 않았어요.".into());
@@ -349,7 +349,7 @@ pub fn ask_close_while_moving(app: &AppHandle) {
     let a = app.clone();
     app.dialog()
         .message("게임 폴더를 옮기는 중이에요.\n\n지금 닫으면 옮기기를 취소하고, 복사하던 파일을 지운 뒤 닫아요. 원래 폴더는 그대로예요.")
-        .title("MyLauncher Next")
+        .title("MyLauncher")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancelCustom("계속 옮기기".into(), "취소하고 닫기".into()))
         .show(move |keep| {

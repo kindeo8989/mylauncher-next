@@ -41,7 +41,7 @@ ${StrLoc}
 !define MANUFACTURER "{{manufacturer}}"
 !define PRODUCTNAME "{{product_name}}"
 ; 바로가기·시작 메뉴에 보이는 이름. 내부 이름(PRODUCTNAME)은 폴더·레지스트리·제거 정보에 그대로 쓰므로 바꾸지 않는다.
-!define SHORTCUTNAME "MyLauncher Next"
+!define SHORTCUTNAME "MyLauncher"
 !define VERSION "{{version}}"
 !define VERSIONWITHBUILD "{{version_with_build}}"
 !define HOMEPAGE "{{homepage}}"

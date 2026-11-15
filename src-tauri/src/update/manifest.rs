@@ -40,15 +40,15 @@ fn sources() -> Vec<(String, String)> {
     [github, supabase].into_iter().map(|b| (format!("{b}/{MANIFEST_NAME}"), format!("{b}/{MANIFEST_SIG_NAME}"))).collect()
 }
 
-// 목록 서명을 확인할 글: "MyLauncher-Next manifest\n<목록 파일의 SHA-512(16진수)>"
-// 설치 파일 서명("MyLauncher-Next update\n…")과 머리말이 달라서, 설치 파일 서명을 목록 서명으로 쓸 수 없다.
+// 목록 서명을 확인할 글: "MyLauncher-Web manifest\n<목록 파일의 SHA-512(16진수)>"
+// 설치 파일 서명("MyLauncher-Web update\n…")과 머리말이 달라서, 설치 파일 서명을 목록 서명으로 쓸 수 없다.
 #[cfg(test)]
 pub fn signed_manifest_message(bytes: &[u8]) -> Vec<u8> {
-    format!("MyLauncher-Next manifest\n{}", hex::encode(sha2::Sha512::digest(bytes))).into_bytes()
+    format!("MyLauncher-Web manifest\n{}", hex::encode(sha2::Sha512::digest(bytes))).into_bytes()
 }
 
 pub fn verify_manifest_signature(bytes: &[u8], signature_b64: &str, keys: &[&str]) -> bool {
-    verify_prefixed("MyLauncher-Next manifest", bytes, signature_b64, keys)
+    verify_prefixed("MyLauncher-Web manifest", bytes, signature_b64, keys)
 }
 
 // 머리말(prefix)과 파일의 SHA-512를 묶은 글에 대한 Ed25519 서명을 확인한다. 머리말이 다르면 다른 종류 파일의 서명으로 둔갑시킬 수 없다.
@@ -188,7 +188,7 @@ mod tests {
 
     fn sample() -> Vec<u8> {
         let sig = "A".repeat(86) + "==";
-        let url = |v: &str| format!("https://github.com/{RELEASES_REPO}/releases/download/v{v}/MyLauncher-Next-Tauri-Setup.exe");
+        let url = |v: &str| format!("https://github.com/{RELEASES_REPO}/releases/download/v{v}/MyLauncher-Web-Tauri-Setup.exe");
         serde_json::to_vec(&json!({
             "schema": 1, "seq": 5, "updated": "2026-11-09T00:00:00Z",
             "versions": [
@@ -241,7 +241,7 @@ mod tests {
         let body = serde_json::to_vec(&json!({ "schema": 1, "seq": 1, "versions": [{
             "version": "1.0.9", "channel": "stable", "size": 5000000, "sha512": "a".repeat(128), "sig": sig,
             "mirrors": [
-                "https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/MyLauncher-Next-Tauri-Setup.exe",
+                "https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/MyLauncher-Web-Tauri-Setup.exe",
                 "https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/other/x.exe"
             ] }] }))
         .unwrap();

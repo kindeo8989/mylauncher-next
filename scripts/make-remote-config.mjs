@@ -3,7 +3,7 @@
 //   원본: remote-config/config.source.json (서버 주소·모드 설명을 여기서 고친다). 결과: dist-release/config.json, config.json.sig
 // 번호(seq)는 지금 올라가 있는 설정의 번호 + 1이다 (런처는 더 작은 번호를 거부한다).
 //   CONFIG_BASE 환경 변수(로컬 파일 경로 또는 https 주소)로 바꿀 수 있다. 주소가 404면(처음 만들 때) 번호 1에서 시작한다.
-// 서명하는 글: "MyLauncher-Next config\n<config.json의 SHA-512(16진수)>" (설치 파일·업데이트 목록 서명과 머리말이 다르다).
+// 서명하는 글: "MyLauncher-Web config\n<config.json의 SHA-512(16진수)>" (설치 파일·업데이트 목록 서명과 머리말이 다르다).
 // 비밀키는 서명하는 데만 쓰고 화면에 보여 주지 않는다. 서명 뒤에는 앱 안의 공개키로 바로 확인한다.
 // 올리는 곳(둘 다): GitHub 고정 릴리스 update-manifest, Supabase 버킷 releases.
 import crypto from 'node:crypto';
@@ -14,7 +14,7 @@ const PUBLIC_KEYS = [
   '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGiJ7GAJ7MeilIcFckK+kBMUaq3QPmbvewWyQ3d4ncHk=\n-----END PUBLIC KEY-----\n',
   '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAilNpPShbqF7WhrSN3ewWAcyi9M/8TRUkuePmOpkI7cY=\n-----END PUBLIC KEY-----\n',
 ];
-const REPO = 'kindeo8989/mylauncher-next-releases';
+const REPO = 'kindeo8989/mylauncher-releases';
 const BASE_URL = process.env.CONFIG_BASE || `https://github.com/${REPO}/releases/download/update-manifest/config.json`;
 
 const keyFile = process.argv[2];
@@ -52,7 +52,7 @@ if (/^https:/.test(BASE_URL)) {
 
 const config = { schema: 1, seq: baseSeq + 1, server: source.server, mods: source.mods || [] };
 const body = Buffer.from(`${JSON.stringify(config, null, 2)}\n`, 'utf8');
-const message = Buffer.from(`MyLauncher-Next config\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
+const message = Buffer.from(`MyLauncher-Web config\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
 if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, message, crypto.createPublicKey(pem), signature))) {
   throw new Error('이 비밀키는 앱 안의 공개키와 짝이 아니에요. 다른 열쇠를 고른 것 같아요.');

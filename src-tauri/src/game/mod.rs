@@ -6,6 +6,7 @@ pub mod install;
 pub mod instance;
 pub mod java;
 pub mod launch;
+pub mod layout_upgrade;
 pub mod library;
 pub mod move_library;
 pub mod report;

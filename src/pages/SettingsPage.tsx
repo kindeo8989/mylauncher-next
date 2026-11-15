@@ -732,7 +732,7 @@ const Body = memo(function Body() {
             {" "}
             <div className="card">
               <div className="row row-start">
-                <h2 className="account-big">MyLauncher Next</h2>
+                <h2 className="account-big">MyLauncher</h2>
                 {" "}
                 <span className="chip muted" data-info="version"></span>
               </div>

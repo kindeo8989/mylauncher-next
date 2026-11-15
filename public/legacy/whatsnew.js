@@ -22,7 +22,7 @@ function decideWhatsNew({ lastSeen, current, result }) {
   return result && result.ok ? { action: 'mark' } : { action: 'retry' };
 }
 
-// 릴리스 설명의 첫머리에는 제목 줄("MyLauncher-Next 0.1.0-beta.3 (베타)")과 "바뀐 점" 머리글이 있어서 팝업에서는 뺀다.
+// 릴리스 설명의 첫머리에는 제목 줄("MyLauncher 2.0.0" 등)과 "바뀐 점" 머리글이 있어서 팝업에서는 뺀다.
 function cleanWhatsNewNotes(notes, version, max = 14) {
   const v = normalizeVersion(version);
   return (Array.isArray(notes) ? notes : [])

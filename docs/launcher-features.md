@@ -1,6 +1,6 @@
-# MyLauncher Next 기능 정리
+# MyLauncher 2.x 기능 정리
 
-여러 마인크래프트 버전·모드 로더·모드팩을 쓸 수 있는 런처. 기존 MyLauncher-Web(1.20.1 + Forge 고정)을 바탕으로 만든 **따로 설치되는 새 앱**이다. (정리 기준: 0.1.0, 2026-11-14)
+여러 마인크래프트 버전·모드 로더·모드팩을 쓸 수 있는 런처. 기존 MyLauncher-Web 1.x(1.20.1 + Forge 고정)의 **다음 버전(2.x)**이다. 1.x가 업데이트로 받아 같은 자리에 설치한다. (정리 기준: 2.0.0, 2026-11-16)
 
 > 코드를 읽고 직접 실행해 확인한 것 위주로 적었다. 확인하지 못한 것은 맨 아래 "아직 확인하지 못한 것"에 모았다.
 > 개발 지침과 폴더 구조는 [CLAUDE.md](../CLAUDE.md)를 본다.
@@ -47,13 +47,13 @@
 - **뒤에서 받기**: 런처를 쓰는 동안 새 버전을 받아 두고, 다음에 켤 때 확인 후 바로 설치한다.
 - **되돌리기**: 새 버전이 두 번 연속 화면을 띄우지 못하면 이전 버전으로 되돌릴지 묻는다. 되돌린 버전은 자동 업데이트에서 건너뛴다.
 - **릴리스 자동화**: `npm run release -- <비밀키.pem> [stable|test]`로 시험·빌드·서명·패치노트·업데이트 목록을 만들고, `--publish`를 붙이면 GitHub에 올린다.
-- 릴리스 저장소: `kindeo8989/mylauncher-next-releases` (만들어 두었지만 아직 릴리스는 올리지 않았다).
+- 릴리스 저장소: `kindeo8989/mylauncher-releases` (1.x와 같은 곳).
 
 ## 7. 데이터 위치
-- 설정·계정: `%APPDATA%\MyLauncher-Next`
-- 게임: `%LOCALAPPDATA%\MyLauncher-Next` (`meta`, `instances`, `runtime`)
+- 설정·계정: `%APPDATA%\MyLauncher-Web` (1.x와 같다)
+- 게임: `%LOCALAPPDATA%\MyLauncher-Web` (`meta`, `instances`, `runtime`)
 - 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`로 실제 데이터를 건드리지 않는다.
-- 기존 MyLauncher-Web의 계정·게임 폴더를 가져오는 기능은 아직 없다.
+- 1.x의 계정·설정은 그대로 이어 쓰고, 1.x의 `game` 폴더는 처음 켤 때 새 모양으로 옮긴다 (`game/layout_upgrade.rs`).
 
 ---
 

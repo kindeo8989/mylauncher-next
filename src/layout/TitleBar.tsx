@@ -27,7 +27,7 @@ export default function TitleBar({ canBack, canForward, onBack, onForward, onRef
         <span className="icon" aria-hidden="true">{''}</span>
       </button>
       <span className="titlebar-title" data-tauri-drag-region>
-        MyLauncher Next
+        MyLauncher
       </span>
       <WindowControls />
     </header>

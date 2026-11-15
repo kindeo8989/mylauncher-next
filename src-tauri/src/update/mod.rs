@@ -2,8 +2,8 @@
 // 기존 런처와 같은 서명 방식을 쓴다: 설치 파일의 SHA-512와 버전을 Ed25519로 서명한 .sig 파일을 같은 릴리스에 올리고,
 // 런처는 앱 안의 공개키로 확인한 뒤에만 설치한다. 비밀키는 저장소 주인의 PC에만 있다 (이 코드는 비밀키를 다루지 않는다).
 //
-// Tauri판 설치 파일은 MyLauncher-Next-Tauri-Setup.exe라는 이름으로 올린다. Tauri판은 이 이름과 서명이 있는 릴리스만 설치한다.
-// Electron판 사용자를 옮기려고 같은 파일을 옛 이름(MyLauncher-Next-Setup.exe)으로도 올리지만, 그건 Electron판 런처가 받는 용도다.
+// Tauri판 설치 파일은 MyLauncher-Web-Tauri-Setup.exe라는 이름으로 올린다. Tauri판은 이 이름과 서명이 있는 릴리스만 설치한다.
+// Electron판 사용자를 옮기려고 같은 파일을 옛 이름(MyLauncher-Web-Setup.exe)으로도 올리지만, 그건 Electron판 런처가 받는 용도다.
 //
 // 확인 방식: 먼저 서명된 업데이트 목록(latest.json, manifest.rs)을 받아 쓰고, 못 받으면 GitHub 릴리스 목록으로 확인한다.
 pub mod config;
@@ -25,9 +25,9 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::AsyncWriteExt;
 
-pub const RELEASES_REPO: &str = "kindeo8989/mylauncher-next-releases";
-pub const INSTALLER_NAME: &str = "MyLauncher-Next-Tauri-Setup.exe";
-pub const SIGNATURE_NAME: &str = "MyLauncher-Next-Tauri-Setup.exe.sig";
+pub const RELEASES_REPO: &str = "kindeo8989/mylauncher-releases";
+pub const INSTALLER_NAME: &str = "MyLauncher-Web-Tauri-Setup.exe";
+pub const SIGNATURE_NAME: &str = "MyLauncher-Web-Tauri-Setup.exe.sig";
 const MAX_SIGNATURE_BYTES: usize = 1024;
 const MAX_INSTALLER_BYTES: u64 = 600 * 1024 * 1024;
 const CHECK_EVERY: Duration = Duration::from_secs(30 * 60);
@@ -44,10 +44,10 @@ fn version_re() -> &'static Regex {
     crate::re!(r"^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.]{1,30})?$")
 }
 
-// 서명할(확인할) 글: "MyLauncher-Next update\n<버전>\n<설치 파일의 SHA-512(16진수)>"
+// 서명할(확인할) 글: "MyLauncher-Web update\n<버전>\n<설치 파일의 SHA-512(16진수)>"
 pub fn signed_message(version: &str, sha512_hex: &str) -> Option<Vec<u8>> {
     let hex_ok = sha512_hex.len() == 128 && sha512_hex.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
-    (version_re().is_match(version) && hex_ok).then(|| format!("MyLauncher-Next update\n{version}\n{sha512_hex}").into_bytes())
+    (version_re().is_match(version) && hex_ok).then(|| format!("MyLauncher-Web update\n{version}\n{sha512_hex}").into_bytes())
 }
 
 pub fn sha512_file(path: &Path) -> Result<String, String> {
@@ -92,7 +92,7 @@ fn is_allowed_host(u: &url::Url) -> bool {
 // 예비 받을 곳: 공지에 쓰는 Supabase 프로젝트의 공개 읽기 전용 버킷 releases. 이 버킷의 파일 경로 하나만 허용한다.
 // 올린 파일이 가짜여도 설치 파일은 서명(목록의 지문+서명)으로 확인하므로, 이곳을 믿을 필요는 없다.
 pub(crate) const SUPABASE_HOST: &str = "pudbxkjkmltlldaiswzd.supabase.co";
-pub(crate) const SUPABASE_RELEASES_PATH: &str = "/storage/v1/object/public/releases-next/";
+pub(crate) const SUPABASE_RELEASES_PATH: &str = "/storage/v1/object/public/releases/";
 
 fn is_supabase_release_url(u: &url::Url) -> bool {
     u.scheme() == "https"
@@ -435,7 +435,7 @@ pub async fn check(app: &AppHandle) -> Value {
         return set(app, json!({ "status": "none", "version": null }));
     };
     set(app, json!({ "status": "downloading", "version": v, "percent": 0 }));
-    let file = std::env::temp_dir().join("mylauncher-next-installer").join(format!("MyLauncher-Next-Tauri-Setup-{v}.exe"));
+    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{v}.exe"));
     let a = app.clone();
     let last = Mutex::new(255u8);
     let r = download_installer(&v, &file, entry.as_ref(), &|p| {
@@ -500,7 +500,7 @@ pub async fn offer_rollback_at_startup(app: &AppHandle) -> bool {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .message(format!("새 버전({})이 정상적으로 켜지지 않았어요.\n\n이전 버전({})으로 되돌릴까요?\n'아니요'를 누르면 지금 버전으로 계속 켜요.", p.to, p.from))
-        .title("MyLauncher Next")
+        .title("MyLauncher")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::YesNo)
         .show(move |yes| {
@@ -510,7 +510,7 @@ pub async fn offer_rollback_at_startup(app: &AppHandle) -> bool {
         pending::mark_healthy(); // 다시 묻지 않는다
         return false;
     }
-    let file = std::env::temp_dir().join("mylauncher-next-installer").join(format!("MyLauncher-Next-Tauri-Setup-{}.exe", p.from));
+    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{}.exe", p.from));
     let r: Result<(), String> = async {
         if !version_re().is_match(&p.from) {
             return Err("버전 모양이 올바르지 않아요.".into());
@@ -533,7 +533,7 @@ pub async fn offer_rollback_at_startup(app: &AppHandle) -> bool {
             let _ = std::fs::remove_file(&file);
             pending::mark_healthy();
             crate::core::crash_log::write(app, "update-rollback", &e);
-            app.dialog().message(format!("이전 버전으로 되돌리지 못했어요. 지금 버전으로 계속 켜요.\n\n({})", friendly(&e))).title("MyLauncher Next").kind(MessageDialogKind::Error).show(|_| {});
+            app.dialog().message(format!("이전 버전으로 되돌리지 못했어요. 지금 버전으로 계속 켜요.\n\n({})", friendly(&e))).title("MyLauncher").kind(MessageDialogKind::Error).show(|_| {});
             false
         }
     }
@@ -710,7 +710,7 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         }
         *g = true;
     }
-    let file = std::env::temp_dir().join("mylauncher-next-installer").join(format!("MyLauncher-Next-Tauri-Setup-{version}.exe"));
+    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{version}.exe"));
     let a = app.clone();
     let v = version.clone();
     let r: Result<(), String> = async {
@@ -749,16 +749,16 @@ mod tests {
     #[test]
     fn api_fallback_url_rules() {
         let ok = |s: &str| is_api_asset_url(&url::Url::parse(s).unwrap());
-        assert!(ok("https://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/722885388"));
+        assert!(ok("https://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/722885388"));
         assert!(!ok("https://api.github.com/repos/other/repo/releases/assets/1"));
-        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/12x"));
-        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/"));
-        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/1?x=1"));
-        assert!(!ok("http://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/1"));
-        assert!(!ok("https://evil.example/repos/kindeo8989/mylauncher-next-releases/releases/assets/1"));
-        assert!(!ok("https://api.github.com:444/repos/kindeo8989/mylauncher-next-releases/releases/assets/1"));
+        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/12x"));
+        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/"));
+        assert!(!ok("https://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/1?x=1"));
+        assert!(!ok("http://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/1"));
+        assert!(!ok("https://evil.example/repos/kindeo8989/mylauncher-releases/releases/assets/1"));
+        assert!(!ok("https://api.github.com:444/repos/kindeo8989/mylauncher-releases/releases/assets/1"));
         // 우회 주소는 리디렉션으로 넘어가는 곳으로는 허용하지 않는다 (is_allowed_host는 그대로)
-        assert!(!is_allowed_host(&url::Url::parse("https://api.github.com/repos/kindeo8989/mylauncher-next-releases/releases/assets/1").unwrap()));
+        assert!(!is_allowed_host(&url::Url::parse("https://api.github.com/repos/kindeo8989/mylauncher-releases/releases/assets/1").unwrap()));
     }
 
     // 실제 GitHub로 우회 경로를 시험한다 (인터넷이 필요해서 평소엔 건너뜀): cargo test fallback_downloads_real_signature -- --ignored
@@ -775,18 +775,18 @@ mod tests {
     #[test]
     fn supabase_url_rules() {
         let ok = |s: &str| is_supabase_release_url(&url::Url::parse(s).unwrap());
-        assert!(ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/latest.json"));
-        assert!(ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/MyLauncher-Next-Tauri-Setup.exe"));
+        assert!(ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/latest.json"));
+        assert!(ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/MyLauncher-Web-Tauri-Setup.exe"));
         assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/notices/a.png")); // 다른 버킷
-        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/a/b")); // 하위 폴더
-        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/")); // 파일 이름 없음
-        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/x?token=1"));
-        assert!(!ok("https://other.supabase.co/storage/v1/object/public/releases-next/latest.json")); // 다른 프로젝트
-        assert!(!ok("http://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/latest.json"));
-        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/..%2Fx"));
+        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/a/b")); // 하위 폴더
+        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/")); // 파일 이름 없음
+        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/x?token=1"));
+        assert!(!ok("https://other.supabase.co/storage/v1/object/public/releases/latest.json")); // 다른 프로젝트
+        assert!(!ok("http://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/latest.json"));
+        assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/..%2Fx"));
         assert!(!ok("https://pudbxkjkmltlldaiswzd.supabase.co/rest/v1/notices"));
-        assert!(!is_allowed_host(&url::Url::parse("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/latest.json").unwrap()));
-        assert!(is_allowed_url(&url::Url::parse("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases-next/latest.json").unwrap()));
+        assert!(!is_allowed_host(&url::Url::parse("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/latest.json").unwrap()));
+        assert!(is_allowed_url(&url::Url::parse("https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases/latest.json").unwrap()));
     }
 
     #[test]
@@ -847,7 +847,7 @@ mod tests {
     #[test]
     fn release_list_needs_tauri_installer_and_signature() {
         let v = json!([
-            { "tag_name": "v1.0.1", "assets": [{ "name": "MyLauncher-Next-Setup.exe" }, { "name": "MyLauncher-Next-Setup.exe.sig" }] },
+            { "tag_name": "v1.0.1", "assets": [{ "name": "MyLauncher-Web-Setup.exe" }, { "name": "MyLauncher-Web-Setup.exe.sig" }] },
             { "tag_name": "v2.0.0", "published_at": "2026-11-05T00:00:00Z", "assets": [{ "name": INSTALLER_NAME }, { "name": SIGNATURE_NAME }] },
             { "tag_name": "v2.1.0-beta.1", "prerelease": true, "assets": [{ "name": INSTALLER_NAME }, { "name": SIGNATURE_NAME }] },
             { "tag_name": "v3.0.0", "draft": true, "assets": [{ "name": INSTALLER_NAME }, { "name": SIGNATURE_NAME }] },

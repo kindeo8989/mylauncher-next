@@ -13,8 +13,8 @@ const args = process.argv.slice(2);
 const flags = new Set(args.filter((a) => a.startsWith('--')));
 const [keyFile, channelArg] = args.filter((a) => !a.startsWith('--'));
 const channel = channelArg || 'test';
-const REPO = 'kindeo8989/mylauncher-next-releases';
-const INSTALLER = 'MyLauncher-Next-Tauri-Setup.exe';
+const REPO = 'kindeo8989/mylauncher-releases';
+const INSTALLER = 'MyLauncher-Web-Tauri-Setup.exe';
 
 function fail(msg) {
   console.error(`\n중단: ${msg}`);
@@ -57,7 +57,7 @@ if (!flags.has('--publish')) {
 }
 
 const tag = `v${version}`;
-const title = channel === 'stable' ? `MyLauncher Next ${version}` : `MyLauncher Next ${version} (시험판)`;
+const title = channel === 'stable' ? `MyLauncher ${version}` : `MyLauncher ${version} (시험판)`;
 const create = ['release', 'create', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
 if (channel !== 'stable') create.push('--prerelease');
 run(`버전 릴리스 올리기 (${tag})`, 'gh', create);

@@ -36,7 +36,7 @@ fn reason(e: &reqwest::Error) -> String {
 }
 
 pub async fn run_checks() -> Value {
-    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(TIMEOUT).user_agent("MyLauncher-Next").build().unwrap();
+    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(TIMEOUT).user_agent("MyLauncher-Web").build().unwrap();
     let futs = CHECKS.iter().map(|(id, label, url)| {
         let client = client.clone();
         async move {
