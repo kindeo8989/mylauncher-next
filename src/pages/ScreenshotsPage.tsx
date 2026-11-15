@@ -11,15 +11,10 @@ const Body = memo(function Body() {
           <h1>스크린샷</h1>
           {" "}
           <InstanceTag />
-          <p className="page-sub">게임에서 찍은 순간을 모아 봐요. 게임 중에 F2를 누르면 찍혀요.</p>
+          <p className="page-sub">게임에서 찍은 순간을 모아 봐요</p>
         </div>
         {" "}
         <div className="page-head-actions">
-          <button className="outline-button" id="shots-refresh" type="button">
-            <span className="icon" aria-hidden="true">{"\uE72C"}</span>
-            새로고침
-          </button>
-          {" "}
           <button className="outline-button" id="shots-open-folder" type="button">
             <span className="icon" aria-hidden="true">{"\uE8B7"}</span>
             <span>폴더 열기</span>

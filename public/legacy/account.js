@@ -20,7 +20,9 @@ function showAccount(name, uuid = null) {
   $('settings-account-chip').classList.toggle('signed-in', Boolean(name));
   // 홈의 계정 칩
   $('account-name').textContent = name || '로그인 안 함';
-  $('account-sub').textContent = name ? 'Microsoft 계정' : '플레이할 때 로그인해요';
+  // 로그인 전에는 이름 칸의 "로그인 안 함" 한 줄만 (로그인 안내는 오른쪽 버튼이 한다)
+  $('account-sub').textContent = name ? 'Microsoft 계정' : '';
+  $('account-sub').hidden = !name;
   $('account-menu-login').hidden = Boolean(name);
   $('account-menu-logout').hidden = !name;
   renderPlay();

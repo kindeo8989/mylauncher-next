@@ -301,13 +301,23 @@ function renderPlay() {
     mark = 'update';
     title = '먼저 게임 파일을 받아요';
     // 로그인 안내는 왼쪽 계정 칸이 이미 하므로, 여기서는 무엇을 얼마나 받는지 알려 준다
-    sub = managed && play.getCount ? `게임 본체와 서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)}` : '게임 본체를 받아요';
+    sub = managed && play.getCount ? `게임 본체와 서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)} · 처음 한 번만` : '게임 본체를 받아요 · 처음 한 번만';
     label = '게임 받기';
     icon = '';
   } else if (!loggedIn) {
-    mark = 'login';
-    title = '로그인이 필요해요';
-    sub = 'Microsoft 계정으로 로그인해 주세요';
+    // 로그인 안내는 왼쪽 계정 칸("로그인 안 함")과 버튼("Microsoft로 로그인")이 이미 한다.
+    // 가운데 칸까지 같은 말을 하지 않고, 게임이 준비됐는지(서버 모드가 최신인지)를 알려 준다.
+    if (managed && play.update === 'new') {
+      mark = 'update';
+      title = '새 서버 모드가 있어요';
+      if (play.getCount) sub = `서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)} · 로그인하면 받아요`;
+    } else if (managed && play.update === 'pending') {
+      mark = 'login';
+      title = '서버 모드 목록을 확인하는 중…';
+    } else if (managed && play.update === 'failed') {
+      mark = 'login';
+      title = '서버 모드 목록을 확인하지 못했어요';
+    }
     label = 'Microsoft로 로그인';
     icon = '';
   } else if (play.error) {
@@ -346,6 +356,7 @@ function renderPlay() {
   markEl.dataset.kind = mark;
   markEl.className = `status-mark ${mark}`;
   $('play-title').textContent = title;
+  $('play-title').title = title; // 좁은 창에서 "…"로 줄어도 전체 글을 볼 수 있게
   if (markChanged) replayClass($('play-title'), 'status-swap');
   const subEl = $('play-sub');
   subEl.textContent = subAccent ? `${sub} · ` : sub;
@@ -568,8 +579,7 @@ popups.forEach((popup) => {
 document.addEventListener('click', (event) => {
   if (!popups.some((popup) => popup.menu.contains(event.target))) closePopups();
 });
-// 설정 화면 닫기(X 버튼)
-$('settings-close').addEventListener('click', () => showPage('home'));
+// 설정은 창이 아니라 화면이라 닫기(X) 버튼이 없다. 왼쪽 메뉴나 Esc로 다른 화면에 간다.
 // Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(모드·스크린샷·패치노트·로그·설정)에서 홈으로 돌아간다.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;

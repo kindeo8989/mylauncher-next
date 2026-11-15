@@ -36,9 +36,10 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
         <span className="icon" aria-hidden="true">{"\uE7C3"}</span>
       </button>
       {" "}
-      {/* 아래쪽: 모드 새 버전 확인(바뀐 게 있으면 빨간 점)과 설정 */}
-      <button className="nav-item nav-bottom" id="nav-update" type="button" data-tip="모드·런처 업데이트 확인" aria-label="모드와 런처 업데이트 확인">
-        <span className="icon" aria-hidden="true">{"\uE72C"}</span>
+      {/* 아래쪽: 모드 새 버전 확인(바뀐 게 있으면 빨간 점)과 설정.
+          아이콘은 받기 화살표: 제목 줄의 새로고침(↻)과 모양이 같으면 "화면 새로고침"으로 보여서 다르게 한다 */}
+      <button className="nav-item nav-bottom" id="nav-update" type="button" data-tip="업데이트 확인 (모드·런처)" aria-label="모드와 런처 업데이트 확인">
+        <span className="icon" aria-hidden="true">{"\uE896"}</span>
         {" "}
         <span className="nav-dot" id="nav-update-dot" hidden></span>
       </button>

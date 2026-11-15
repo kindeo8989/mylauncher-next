@@ -1,5 +1,6 @@
 // @ts-check
 // 로그 복사: 로그 전체를 클립보드에 넣는다. 복사는 메인 프로세스가 하고, 버튼 글자로 결과를 잠깐 알려 준다.
+syncLogButtons(); // 처음에는 로그가 비어 있다
 const logCopyButton = $('log-copy-label'); // 버튼 안의 글자 칸 (아이콘은 그대로 둔다)
 let logCopyTimer = null;
 $('log-copy').addEventListener('click', async () => {

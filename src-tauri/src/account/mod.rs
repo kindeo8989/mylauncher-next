@@ -71,10 +71,10 @@ async fn ask_login_window(app: &AppHandle, auth_url: &str, state: String, redire
     let send_close = send.clone();
     win.on_window_event(move |ev| {
         if let WindowEvent::Destroyed = ev {
-            send_close(Err("로그인 창이 닫혔습니다.".into()));
+            send_close(Err("로그인 창이 닫혔어요.".into()));
         }
     });
-    let result = rx.await.unwrap_or_else(|_| Err("로그인 창이 닫혔습니다.".into()));
+    let result = rx.await.unwrap_or_else(|_| Err("로그인 창이 닫혔어요.".into()));
     let _ = win.close();
     result
 }
@@ -103,7 +103,7 @@ pub async fn auth_login(app: AppHandle) -> Value {
 async fn do_login(app: &AppHandle, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
     let p = auth::get_provider();
     let pkce = auth::create_pkce();
-    log(&format!("마이크로소프트 로그인 창을 엽니다... ({})", if p.id == "official" { "공식 런처 앱 ID 방식" } else { "내 앱 ID 방식" }));
+    log(&format!("Microsoft 로그인 창을 열어요... ({})", if p.id == "official" { "공식 런처 앱 ID 방식" } else { "내 앱 ID 방식" }));
     let code = ask_login_window(app, &auth::build_auth_url(&p, &pkce), pkce.state.clone(), p.redirect_uri).await.map_err(|e| format!("로그인 오류: {}", auth::mask_secrets(&e)))?;
     log("로그인 확인 중... (Xbox → 마인크래프트)");
     let client = crate::core::http::client();

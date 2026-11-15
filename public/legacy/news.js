@@ -160,7 +160,7 @@ function drawNews() {
   newsList.replaceChildren(...shown.map((notice, i) => (i === 0 ? newsFeature(notice) : newsRow(notice))));
 }
 
-// 전체 소식 목록의 카드: 왼쪽 사진(없으면 "이미지" 빈 칸), 오른쪽에 라벨·날짜, 제목, 요약 두 줄
+// 전체 소식 목록의 카드: 왼쪽 사진(없으면 확성기 아이콘이 든 빈 칸), 오른쪽에 라벨·날짜, 제목, 요약 두 줄
 const NEWS_STRIPE_LABELS = ['업데이트', '점검']; // 사진이 없을 때 줄무늬 빈 칸을 쓰는 라벨 (나머지는 그라데이션)
 function newsCard(notice) {
   const card = makeEl('article', 'news-card');
@@ -171,7 +171,11 @@ function newsCard(notice) {
     thumb.alt = ''; // 장식용 사진이라 읽어 줄 글자는 제목이 대신한다
     thumb.src = notice.imageUrl;
   } else {
-    thumb = makeEl('span', `news-card-thumb empty${NEWS_STRIPE_LABELS.includes(notice.label) ? ' stripe' : ''}`, '이미지');
+    // "이미지"라는 글자는 만들다 만 화면처럼 보여서, 소식을 뜻하는 확성기 아이콘만 흐리게 둔다
+    thumb = makeEl('span', `news-card-thumb empty${NEWS_STRIPE_LABELS.includes(notice.label) ? ' stripe' : ''}`);
+    const mark = iconEl('');
+    mark.setAttribute('aria-hidden', 'true');
+    thumb.append(mark);
   }
   const body = makeEl('div', 'news-card-body');
   const top = makeEl('div', 'news-card-top');

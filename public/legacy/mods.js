@@ -115,6 +115,13 @@ function modStatusEl(mod) {
 }
 
 // 모드 아이콘 칸: jar에서 읽은 로고가 있으면 그 그림, 없으면 주어진 글꼴 아이콘(자작은 별, 나머지는 상자). className은 'own' 같은 색 종류.
+// 목록 줄의 모드 이름: 길어서 "…"로 잘려도 마우스를 올리면 전체 이름이 보이게
+function nameEl(text) {
+  const el = makeEl('div', 'mod-name', text);
+  el.title = text;
+  return el;
+}
+
 function modIconBox(mod, className, glyph) {
   const box = makeEl('div', `mod-icon ${className}`.trim());
   if (mod.icon) {
@@ -151,7 +158,7 @@ function applyModMeta(result) {
 // 목록 한 줄의 가운데: 모드 이름만 보여 준다. 설명·제작자·다음 시작 때 일어날 일은 오른쪽 상세 칸에서 보여 준다 (줄을 얇게 해서 많이 보이게).
 function modMain(mod) {
   const main = makeEl('div', 'mod-main');
-  main.append(makeEl('div', 'mod-name', mod.name));
+  main.append(nameEl(mod.name));
   return main;
 }
 
@@ -224,7 +231,7 @@ function packRow(pack) {
   const icon = makeEl('div', 'mod-icon opt');
   icon.append(iconEl(PACK_KIND[pack.kind][1]));
   const main = makeEl('div', 'mod-main');
-  main.append(makeEl('div', 'mod-name', pack.name));
+  main.append(nameEl(pack.name));
   const note = makeEl('div', 'mod-desc', MOD_PENDING[pack.pending] || '');
   main.append(note);
   row.append(icon, main, makeEl('span', 'chip muted', PACK_KIND[pack.kind][0]), modSizeEl(pack));
@@ -266,7 +273,7 @@ function configRow(config) {
   const icon = makeEl('div', 'mod-icon opt');
   icon.append(iconEl('\uE713')); // 설정 아이콘
   const main = makeEl('div', 'mod-main');
-  main.append(makeEl('div', 'mod-name', config.name));
+  main.append(nameEl(config.name));
   const note = makeEl('div', 'mod-desc', MOD_PENDING[config.pending] || '');
   main.append(note);
   row.append(icon, main, makeEl('span', 'chip muted', '내 설정 유지'), modSizeEl(config));
@@ -351,7 +358,7 @@ function applyLocalResult(result, oldFile, message) {
 function localRow(mod) {
   const row = makeSelectable(makeEl('li', mod.enabled ? 'mod-row' : 'mod-row mod-off'), mod);
   const main = makeEl('div', 'mod-main');
-  main.append(makeEl('div', 'mod-name', mod.name));
+  main.append(nameEl(mod.name));
   const status = makeEl('div', 'mod-status');
   status.append(makeEl('span', 'mod-size', mod.version), modSizeEl(mod));
 
@@ -406,7 +413,7 @@ function otherRow(name, dup) {
     const row = makeEl('li', 'mod-row');
     row.title = name; // 마우스를 올리면 파일 이름
     const main = makeEl('div', 'mod-main');
-    main.append(makeEl('div', 'mod-name', meta.name || name));
+    main.append(nameEl(meta.name || name));
     const status = makeEl('div', 'mod-status');
     status.append(makeEl('span', 'mod-size', meta.version || ''));
     row.append(modIconBox({ icon: meta.icon }, '', '\uE7B8'), main, status);
@@ -497,7 +504,8 @@ function drawModsPill() {
     if (toGet.length === 0) {
       kind = 'ok';
       // 서버 모드로 관리하지 않는 인스턴스는 폴더에 있는 모드 수만 보여 준다
-      text = result.unmanaged ? `모드 ${(result.others || []).length}개` : `서버와 같아요 · ${result.required.length + result.optional.length}개`;
+      // 직접 관리하는 인스턴스: 개수는 아래 목록 제목("설치된 모드 N개")에 있으니 여기서는 관리 방식만
+      text = result.unmanaged ? '직접 관리' : `서버와 같아요 · ${result.required.length + result.optional.length}개`;
       sub = `Minecraft ${result.minecraft} · ${settingsMeta ? settingsMeta.info.forge : 'Forge 47.4.26'} · ${checked}`;
     } else {
       kind = 'new';
@@ -519,6 +527,8 @@ function drawModsPill() {
   $('mods-pill-button').disabled = kind === 'new' && typeof play !== 'undefined' && play.running;
   // 직접 관리하는 인스턴스: 이름·버전·모드 로더는 바로 위 인스턴스 줄에 이미 있으니 설명 줄을 비운다 (같은 말이 두 줄 겹치지 않게)
   if (isLocalList(result)) sub = '';
+  // 버튼 이름에 무엇을 확인하는지 쓴다: 서버 인스턴스는 서버 모드 목록, 그 밖은 mods 폴더를 다시 읽는다
+  $('mods-refresh').lastChild.textContent = isLocalList(result) ? '다시 읽기' : '서버 모드 확인';
   $('mods-sub').textContent = sub;
   $('mods-sub').hidden = !sub;
 }
@@ -559,6 +569,7 @@ function drawModDetail() {
   if (!mods.some((m) => m.id === modsView.selected)) modsView.selected = pickDefaultMod();
   const mod = mods.find((m) => m.id === modsView.selected);
   $('mod-detail').hidden = !mod || modsView.filter === 'shader'; // 셰이더 탭에서는 셰이더팩 상세 칸을 대신 보여 준다
+  $('mod-detail-empty').hidden = Boolean(mod) || modsView.filter === 'shader'; // 고른 모드가 없으면 빈 안내
   document.querySelectorAll('.mod-row[data-mod]').forEach((row) => row.classList.toggle('selected', row.dataset.mod === modsView.selected));
   if (!mod) return;
 
@@ -585,13 +596,13 @@ function drawModDetail() {
   $('mod-detail-author').textContent = !mod.own && mod.author ? `제작: ${mod.author}` : '';
   $('mod-detail-author').hidden = !$('mod-detail-author').textContent;
 
-  // 상태 줄: 파일 상태 + (선택 모드면) 켜짐/꺼짐 + 다음 게임 시작 때 일어날 일
+  // 상태 줄: 파일 상태 + 다음 게임 시작 때 일어날 일. 켜짐/꺼짐은 바로 옆 목록 줄의 스위치가 이미 보여 주므로 쓰지 않는다
   // 꺼 둔 선택 모드는 받지 않으므로 "받아야 함" 같은 파일 상태를 보여 주지 않는다.
   const state = $('mod-detail-state');
   state.replaceChildren();
   if (!mod.local && (!mod.optional || mod.enabled)) state.append(modStatusEl(mod));
-  if (mod.optional || mod.local) state.append(makeEl('span', `chip ${mod.enabled ? 'accent' : 'muted'}`, mod.enabled ? '켜짐' : '꺼짐'));
   if (mod.pending) state.append(makeEl('span', 'mod-pending', MOD_PENDING[mod.pending]));
+  state.hidden = state.childElementCount === 0; // 보여 줄 것이 없으면 빈 칸을 그리지 않는다
 
   $('mod-detail-file').textContent = mod.fileName;
   $('mod-detail-size').textContent = mod.size ? formatSize(mod.size) : '-';
@@ -691,7 +702,7 @@ function shaderRow(pack, selected) {
   row.classList.toggle('selected', selected);
   row.append(makeEl('span', 'shader-radio'));
   const main = makeEl('div', 'mod-main');
-  main.append(makeEl('div', 'mod-name', pack ? pack.name : '끄기 (셰이더 없이)'));
+  main.append(nameEl(pack ? pack.name : '끄기 (셰이더 없이)'));
   row.append(main);
   if (pack) {
     row.append(makeEl('span', `chip ${pack.server ? 'ok' : 'muted'}`, pack.server ? '서버' : '직접 추가'));
@@ -1006,10 +1017,7 @@ async function loadModList(forceRefresh) {
   refreshButton.disabled = true;
   $('nav-update').disabled = true;
   // 직접 "확인"을 눌렀을 때만 아이콘을 돌린다 (화면을 열 때 하는 조용한 확인은 돌리지 않는다)
-  if (forceRefresh) {
-    startSpin(refreshButton);
-    startSpin($('nav-update'));
-  }
+  if (forceRefresh) startSpin(refreshButton); // 사이드바 버튼은 받기 화살표라 돌리지 않는다 (누를 수 없게 되는 것으로 확인 중임을 보인다)
   try {
     // 모드 정보(로고·설명)는 같이 가져온다. 이미 기억해 둔 것이면 금방 오니 잠깐(0.3초)만 기다려서 목록을 한 번에 그리고,
     // 처음이라 오래 걸리면 목록을 먼저 그린 뒤 도착했을 때 줄 등장 효과 없이 조용히 다시 그린다.
@@ -1047,7 +1055,6 @@ async function loadModList(forceRefresh) {
     refreshButton.disabled = false;
     $('nav-update').disabled = false;
     stopSpin(refreshButton);
-    stopSpin($('nav-update'));
   }
 }
 $('mods-refresh').addEventListener('click', () => loadModList(true));
@@ -1103,6 +1110,10 @@ document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
       other.classList.toggle('active', other === chip);
       other.setAttribute('aria-pressed', String(other === chip));
     });
+    // 찾기 칸 안내 글자도 탭에 맞춘다
+    const label = modsView.filter === 'shader' ? '셰이더팩 이름으로 찾기' : '모드 이름으로 찾기';
+    $('mods-search').placeholder = label;
+    $('mods-search').setAttribute('aria-label', label);
     drawMods();
     if (modsView.filter === 'shader') loadShaders(); // 셰이더 탭을 열 때마다 폴더를 새로 읽는다 (직접 넣거나 지운 팩 반영)
   });

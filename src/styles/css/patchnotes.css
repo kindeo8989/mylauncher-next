@@ -432,3 +432,13 @@ mark {
 .patch-instance {
   flex: none;
 }
+
+/* 맨 처음·맨 끝 버전에서 "이전/다음 버전 없음" 버튼: 누를 수 없는 버튼에 화살표가 붙어 있으면 헷갈려서 자리만 남기고 숨긴다 */
+.patch-view-nav button:disabled {
+  visibility: hidden;
+}
+
+.patch-view .empty-state {
+  flex: 1;
+  border: 0;
+}

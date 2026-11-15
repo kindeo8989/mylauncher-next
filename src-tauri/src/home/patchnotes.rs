@@ -127,10 +127,13 @@ pub fn notes_from_text(text: &str) -> Vec<String> {
     let version_like = crate::re!(r"^[vV]?\d");
     // 마크다운의 글자 지우개(\[ \* \_ 등): 기호를 글자 그대로 쓰려고 붙인 \ 는 화면에 보이지 않아야 한다
     let md_escape = crate::re!(r"\\([\\`*_{}\[\]()#+\-.!|<>~])");
+    // "자세한 건 [여기](주소)" 같은 링크 문장: 주소를 걷어 내면 "here."만 남아 가리키는 곳이 없어지므로 문장째 뺀다
+    let here_link = crate::re!(r"(?i)[^.!?\n]*\[\s*(here|click here|this link|link)\s*\]\([^)]*\)[^.!?\n]*[.!?]?");
     let mut out = vec![];
     let mut section = String::new(); // 마크다운 제목(Added·Updated 등)을 뒤따르는 줄 앞에 붙인다
     for raw in t.lines() {
-        let line = raw.trim();
+        let line = here_link.replace_all(raw, "");
+        let line = line.trim();
         let body = md_escape.replace_all(&plain_text(&lead.replace(line, ""), MAX_NOTE_CHARS, false), "$1").to_string();
         if body.is_empty() {
             continue;
@@ -275,6 +278,8 @@ mod tests {
         assert_eq!(n[0], "추가 · FTB Worlds");
         assert!(n.iter().any(|l| l.contains("링크 글자") && !l.contains("https")));
         assert!(n.iter().any(|l| l.starts_with("변경 · FerriteCore")));
+        // "[here](주소)" 링크 문장은 통째로 빠진다
+        assert_eq!(notes_from_text("- Big update! You can read all the changelogs [here](https://x.example/a)."), vec!["Big update!".to_string()]);
         // 마크다운 글자 지우개(\[)는 보이지 않는다
         assert_eq!(notes_from_text(r"- \[Stability Update] fix \*stars\*"), vec!["[Stability Update] fix *stars*".to_string()]);
         assert!(!n.iter().any(|l| l.contains("Twitter")), "More Information 뒤는 버린다");

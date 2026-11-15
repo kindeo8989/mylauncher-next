@@ -11,7 +11,9 @@ button {
   cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+/* 기본(주황) 버튼의 올림 색. :where로 감싸 우선순위를 0으로 둔다:
+   자기 바탕을 정한 버튼(.net-pill, .dd-button 등)이 마우스를 올렸을 때 주황으로 칠해지지 않게 */
+:where(button:hover:not(:disabled)) {
   background: var(--button-bg-hover);
 }
 
@@ -322,3 +324,11 @@ button:focus-visible {
   color: var(--text-muted);
 }
 
+
+/* 못 쓰게 된 입력 칸·고르기 칸: 쓸 수 있는 칸과 똑같아 보이면 왜 안 되는지 모른다 (인스턴스 설정의 체크 안 한 묶음 등) */
+.text-input:disabled,
+select:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
+}

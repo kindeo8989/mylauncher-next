@@ -105,7 +105,7 @@
 }
 
 /* 마우스를 올리면 아이콘이 살짝 커진다. 넘치지 않고 부드럽게 멈춘다.
-   설정 톱니는 한 칸 돌고, 모드 새로 확인(↻)은 반 바퀴 돈다. 새로 확인하는 동안(.spinning)은 도는 애니메이션이 우선한다. */
+   설정 톱니는 한 칸 돈다. 업데이트 확인(받기 화살표)은 거꾸로 서지 않게 살짝 내려앉기만 한다. 새로 확인하는 동안(.spinning)은 도는 애니메이션이 우선한다. */
 .nav-item .icon {
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -119,12 +119,11 @@
 }
 
 .nav-item#nav-update:hover:not(:disabled) .icon {
-  transform: rotate(180deg) scale(1.15);
+  transform: translateY(2px) scale(1.15);
 }
 
 /* 도는 두 아이콘(톱니, 새로 확인)은 천천히: 0.35초는 너무 빨라서 0.9초 동안 부드럽게 돌고 멈춘다 */
-.nav-item[data-nav='settings'] .icon,
-.nav-item#nav-update .icon {
+.nav-item[data-nav='settings'] .icon {
   transition: transform 0.9s cubic-bezier(0.22, 0.8, 0.3, 1);
 }
 
@@ -237,3 +236,39 @@ h1 {
   color: var(--text-title);
 }
 
+
+/* 낮은 창(900×600 등): 화면 위쪽 여백과 제목을 줄여 목록·설정 내용이 더 보이게 한다 */
+@media (max-height: 700px) {
+  .page {
+    padding-top: var(--space-5);
+    padding-bottom: var(--space-5);
+    gap: var(--space-3);
+  }
+
+  .page-head h1,
+  .patch-top h1 {
+    font-size: 24px;
+  }
+
+  .page-sub {
+    margin-top: var(--space-1);
+    font-size: 14px;
+  }
+}
+
+/* 고른 칸 위에 마우스를 올려도 "고름" 표시가 사라지지 않게 (올림 규칙이 우선순위가 더 높아서 덮어쓰던 것) */
+.nav-item.active:hover:not(:disabled) {
+  background:
+    linear-gradient(var(--accent), var(--accent)) 0 50% / 3px 56% no-repeat,
+    linear-gradient(90deg, var(--glass-active), transparent);
+  color: var(--accent-ink);
+}
+.settings-tab.active:hover:not(:disabled) {
+  background: var(--glass-active);
+  color: var(--text);
+}
+.filter-chip.active:hover:not(:disabled),
+.tab-chip.active:hover:not(:disabled),
+.size-chip.active:hover:not(:disabled) {
+  background: var(--select-bg);
+}

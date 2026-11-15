@@ -40,12 +40,12 @@ pub fn resolve(user_data: &Path, new_root: &Path) -> Resolved {
     if olds.is_empty() {
         return match std::fs::create_dir_all(new_root).map_err(|e| e.to_string()).and_then(|_| write_record(user_data, new_root)) {
             Ok(()) => Resolved { root: new_root.into(), migrated: false, note: None, missing: false },
-            Err(e) => Resolved { root: user_data.into(), migrated: false, note: Some(format!("새 폴더를 만들지 못해 옛 위치를 씁니다: {e}")), missing: false },
+            Err(e) => Resolved { root: user_data.into(), migrated: false, note: Some(format!("새 폴더를 만들지 못해 옛 위치를 써요: {e}")), missing: false },
         };
     }
     if let Some((_, to)) = olds.iter().find(|(_, to)| to.exists()) {
         let name = to.file_name().unwrap_or_default().to_string_lossy();
-        return Resolved { root: user_data.into(), migrated: false, note: Some(format!("새 위치에 이미 {name} 폴더가 있어 옮기지 않았습니다.")), missing: false };
+        return Resolved { root: user_data.into(), migrated: false, note: Some(format!("새 위치에 이미 {name} 폴더가 있어 옮기지 않았어요.")), missing: false };
     }
     let mut done: Vec<&(PathBuf, PathBuf)> = vec![];
     let result = (|| -> Result<(), String> {
@@ -66,7 +66,7 @@ pub fn resolve(user_data: &Path, new_root: &Path) -> Resolved {
                 }
             }
             let tail = if stuck.is_empty() { String::new() } else { format!(" (되돌리지 못한 폴더: {})", stuck.join(", ")) };
-            Resolved { root: user_data.into(), migrated: false, note: Some(format!("파일을 옮기지 못해 옛 위치를 씁니다: {e}{tail}")), missing: false }
+            Resolved { root: user_data.into(), migrated: false, note: Some(format!("파일을 옮기지 못해 옛 위치를 써요: {e}{tail}")), missing: false }
         }
     }
 }
@@ -90,7 +90,7 @@ pub fn init() -> Vec<String> {
         notes.push(n);
     }
     if r.missing {
-        notes.push(format!("기록된 게임 폴더가 없습니다: {}", r.root.display()));
+        notes.push(format!("기록된 게임 폴더가 없어요: {}", r.root.display()));
     }
     let _ = r.migrated;
     record_for_uninstaller(&r.root);

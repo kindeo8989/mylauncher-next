@@ -48,7 +48,7 @@ const Body = memo(function Body() {
         <div className="page-head-actions">
           <button className="outline-button" id="mods-refresh" type="button">
             <span className="icon" aria-hidden="true">{"\uE72C"}</span>
-            지금 확인
+            서버 모드 확인
           </button>
           {" "}
           <button className="outline-button" id="mods-open-folder" type="button">
@@ -224,6 +224,11 @@ const Body = memo(function Body() {
             <p className="mods-empty" id="mods-empty" hidden>찾는 모드가 없어요.</p>
           </div>
         </div>
+        {" "}
+        {/* 고른 모드가 없을 때(찾는 모드가 없을 때 등) 오른쪽 칸이 통째로 사라지지 않게 빈 안내를 둔다 (js/mods.js가 보이고 숨긴다) */}
+        <aside className="mod-detail mod-detail-empty" id="mod-detail-empty" aria-hidden="true" hidden>
+          <p className="versions">왼쪽 목록에서 모드를 고르면 여기에 자세히 나와요.</p>
+        </aside>
         {" "}
         <aside className="mod-detail" id="mod-detail" aria-label="고른 모드 자세히" hidden>
           <div className="mod-detail-head">

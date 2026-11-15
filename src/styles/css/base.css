@@ -60,6 +60,7 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin; /* 색을 정한 스크롤바는 옛 모양(위아래 화살표 버튼)으로 그려져서, 얇은 모양으로 바꾼다 */
 }
 
 body {
@@ -117,3 +118,9 @@ svg {
   display: none !important;
 }
 
+
+/* 굵은 글자는 600까지만 (브라우저 기본 bold는 700, 600 안의 strong은 900까지 굵어진다) */
+strong,
+b {
+  font-weight: 600;
+}

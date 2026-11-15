@@ -166,29 +166,29 @@ pub fn entry_name(path: &str) -> Option<String> {
 // 목록이 올바른 모양인지 검사한다. 문제가 있으면 이유.
 pub fn validate(m: &Value) -> Result<(), String> {
     if !m.is_object() {
-        return Err("모드 목록이 올바르지 않습니다.".into());
+        return Err("모드 목록이 올바르지 않아요.".into());
     }
     if m["schema"] != 1 {
-        return Err(format!("지원하지 않는 모드 목록 형식입니다. (schema {})", if m["schema"].is_null() { "undefined".into() } else { m["schema"].to_string() }));
+        return Err(format!("지원하지 않는 모드 목록 형식이에요. (schema {})", if m["schema"].is_null() { "undefined".into() } else { m["schema"].to_string() }));
     }
     if !m["minecraft"].is_string() {
-        return Err("모드 목록에 마인크래프트 버전이 없습니다.".into());
+        return Err("모드 목록에 마인크래프트 버전이 없어요.".into());
     }
     if m["loader"]["type"] != "forge" || !m["loader"]["version"].is_string() {
-        return Err("모드 목록에 Forge 정보가 없습니다.".into());
+        return Err("모드 목록에 Forge 정보가 없어요.".into());
     }
-    let files = m["files"].as_array().ok_or("모드 목록의 파일 목록이 올바르지 않습니다.")?;
+    let files = m["files"].as_array().ok_or("모드 목록의 파일 목록이 올바르지 않아요.")?;
     let count = |k: Kind| files.iter().filter(|f| f["path"].as_str().and_then(entry_kind) == Some(k)).count();
     let (mods, configs) = (count(Kind::Mod), count(Kind::Config));
     if mods > MAX_MODS {
-        return Err(format!("모드가 너무 많습니다: {mods}개 (최대 {MAX_MODS}개)"));
+        return Err(format!("모드가 너무 많아요: {mods}개 (최대 {MAX_MODS}개)"));
     }
     if configs > MAX_CONFIGS {
-        return Err(format!("설정 파일이 너무 많습니다: {configs}개 (최대 {MAX_CONFIGS}개)"));
+        return Err(format!("설정 파일이 너무 많아요: {configs}개 (최대 {MAX_CONFIGS}개)"));
     }
     let packs = count(Kind::ResourcePack) + count(Kind::ShaderPack);
     if packs > MAX_PACKS {
-        return Err(format!("리소스팩·셰이더팩이 너무 많습니다: {packs}개 (최대 {MAX_PACKS}개)"));
+        return Err(format!("리소스팩·셰이더팩이 너무 많아요: {packs}개 (최대 {MAX_PACKS}개)"));
     }
     let sha_re = crate::re!(r"^[0-9a-fA-F]{64}$");
     let mut names = std::collections::HashSet::new();
@@ -197,27 +197,27 @@ pub fn validate(m: &Value) -> Result<(), String> {
         let kind = entry_kind(path);
         let label = kind.map(|k| k.label()).unwrap_or("모드");
         let Some(name) = entry_name(path) else {
-            return Err(format!("허용되지 않는 {label} 경로입니다: {}", if f["path"].is_null() { "undefined".into() } else { path.to_string() }));
+            return Err(format!("허용되지 않는 {label} 경로예요: {}", if f["path"].is_null() { "undefined".into() } else { path.to_string() }));
         };
         let kind = kind.unwrap();
         if !names.insert(format!("{kind:?}/{name}").to_lowercase()) {
-            return Err(format!("{label} 이름이 중복됩니다: {name}"));
+            return Err(format!("{label} 이름이 겹쳐요: {name}"));
         }
         if !f["url"].as_str().is_some_and(is_allowed_url) {
-            return Err(format!("허용되지 않는 받기 주소입니다: {}", f["url"].as_str().unwrap_or("undefined")));
+            return Err(format!("허용되지 않는 받기 주소예요: {}", f["url"].as_str().unwrap_or("undefined")));
         }
         if !f["sha256"].as_str().is_some_and(|s| sha_re.is_match(s)) {
-            return Err(format!("파일 지문(sha256)이 올바르지 않습니다: {name}"));
+            return Err(format!("파일 지문(sha256)이 올바르지 않아요: {name}"));
         }
         let size_ok = f["size"].as_u64().is_some_and(|s| s >= 1 && s <= kind.max_bytes()) && (f["size"].is_u64());
         if !size_ok {
-            return Err(format!("파일 크기가 올바르지 않습니다: {name}"));
+            return Err(format!("파일 크기가 올바르지 않아요: {name}"));
         }
         if !f["optional"].is_boolean() {
-            return Err(format!("optional 값이 올바르지 않습니다: {name}"));
+            return Err(format!("optional 값이 올바르지 않아요: {name}"));
         }
         if !f["overwrite"].is_null() && !f["overwrite"].is_boolean() {
-            return Err(format!("overwrite 값이 올바르지 않습니다: {name}"));
+            return Err(format!("overwrite 값이 올바르지 않아요: {name}"));
         }
     }
     Ok(())
@@ -329,14 +329,14 @@ pub async fn fetch_checked(client: &reqwest::Client, url: &str, timeout: Duratio
         if !(300..400).contains(&s) {
             return Ok(res);
         }
-        let loc = res.headers().get("location").and_then(|v| v.to_str().ok()).ok_or("서버가 이동할 주소를 알려 주지 않았습니다.")?;
-        let next = url::Url::parse(&current).and_then(|b| b.join(loc)).map_err(|_| "서버가 알려 준 이동 주소가 올바르지 않습니다.".to_string())?;
+        let loc = res.headers().get("location").and_then(|v| v.to_str().ok()).ok_or("서버가 이동할 주소를 알려 주지 않았어요.")?;
+        let next = url::Url::parse(&current).and_then(|b| b.join(loc)).map_err(|_| "서버가 알려 준 이동 주소가 올바르지 않아요.".to_string())?;
         if !is_allowed_redirect(next.as_str()) {
-            return Err(format!("허용되지 않는 주소로 넘어가려고 합니다: {}", next.host_str().unwrap_or("")));
+            return Err(format!("허용되지 않는 주소로 넘어가려고 해요: {}", next.host_str().unwrap_or("")));
         }
         current = next.to_string();
     }
-    Err("주소가 너무 많이 넘어갑니다.".into())
+    Err("주소가 너무 많이 넘어가요.".into())
 }
 
 async fn get_manifest_from(url: &str, cancel: &CancellationToken) -> Result<Value, (Option<u16>, String)> {
@@ -347,11 +347,11 @@ async fn get_manifest_from(url: &str, cancel: &CancellationToken) -> Result<Valu
         return Err((Some(status), format!("서버 응답 오류 ({status})")));
     }
     if res.content_length().is_some_and(|l| l as usize > MAX_MANIFEST_BYTES) {
-        return Err((None, "모드 목록이 너무 큽니다.".into()));
+        return Err((None, "모드 목록이 너무 커요.".into()));
     }
     let bytes = tokio::time::timeout(Duration::from_secs(15), res.bytes()).await.map_err(|_| (None, "시간 초과".into()))?.map_err(|e| (None, http::short_error(&e)))?;
     if bytes.len() > MAX_MANIFEST_BYTES {
-        return Err((None, "모드 목록이 너무 큽니다.".into()));
+        return Err((None, "모드 목록이 너무 커요.".into()));
     }
     let v: Value = serde_json::from_slice(&bytes).map_err(|e| (None, format!("JSON 오류: {e}")))?;
     validate(&v).map_err(|e| (None, e))?;
@@ -361,7 +361,7 @@ async fn get_manifest_from(url: &str, cancel: &CancellationToken) -> Result<Valu
 // 서버에서 모드 목록을 가져와 검사한다. preview면 시험판 목록을 먼저 보고, 없으면(404) 정식 목록을 쓴다.
 // 돌려주는 목록에는 channel('preview'|'stable')이 붙고, 시험판을 원했지만 없었으면 previewMissing이 true다.
 pub async fn fetch_manifest(preview: bool, cancel: &CancellationToken) -> Result<Value, String> {
-    let wrap = |e: String| format!("모드 목록을 가져오지 못했습니다: {e}");
+    let wrap = |e: String| format!("모드 목록을 가져오지 못했어요: {e}");
     let mut preview_missing = false;
     if preview {
         match get_manifest_from(PREVIEW_MANIFEST_URL, cancel).await {

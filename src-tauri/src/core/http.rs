@@ -116,12 +116,27 @@ pub fn is_transient_status(s: u16) -> bool {
     s == 408 || (500..600).contains(&s)
 }
 
-// 사용자에게 보일 서버 오류 문구. 5xx는 "서버 쪽 일시 문제"라고 알려 준다.
+// 사용자에게 보일 서버 오류 문구. 5xx는 "서버 쪽 일시 문제", 그 밖(404 등)은 "아직 없음"으로 쉬운 말로 알려 준다.
+// 숫자(상태 코드)는 런처 주인이 원인을 찾을 수 있게 맨 끝 괄호에만 둔다.
 pub fn status_message(what: &str, s: u16) -> String {
     if is_transient_status(s) {
         format!("{what} 서버(GitHub)가 일시적으로 불안정해요. 잠시 뒤에 다시 시도해 주세요. ({s})")
     } else {
-        format!("{what} 서버 응답 오류 ({s})")
+        format!("서버에서 {what}{} 찾지 못했어요. 아직 올라오지 않았을 수 있어요. ({s})", eul(what))
+    }
+}
+
+// 받침이 있으면 "을", 없으면 "를" (한글이 아니면 "을(를)")
+pub fn eul(word: &str) -> &'static str {
+    match word.chars().last() {
+        Some(c @ '가'..='힣') => {
+            if (c as u32 - 0xAC00) % 28 == 0 {
+                "를"
+            } else {
+                "을"
+            }
+        }
+        _ => "을(를)",
     }
 }
 
@@ -160,7 +175,8 @@ mod tests {
         assert!(!is_transient_status(404) && !is_transient_status(403) && !is_transient_status(429));
         assert!(status_message("설치 파일", 504).contains("일시적으로 불안정"));
         assert!(status_message("설치 파일", 504).contains("(504)"));
-        assert_eq!(status_message("설치 파일", 410), "설치 파일 서버 응답 오류 (410)");
+        assert_eq!(status_message("설치 파일", 410), "서버에서 설치 파일을 찾지 못했어요. 아직 올라오지 않았을 수 있어요. (410)");
+        assert!(status_message("패치노트", 404).starts_with("서버에서 패치노트를 찾지"));
         assert!(is_transient_error_text("연결 실패: dns") && is_transient_error_text("시간 초과"));
         assert!(!is_transient_error_text("서명이 맞지 않아요"));
     }

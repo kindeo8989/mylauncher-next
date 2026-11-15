@@ -461,7 +461,7 @@
 }
 .inst-more-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px;
 }
 .inst-more-item {
@@ -617,4 +617,26 @@
 .inst-menu button:disabled {
   color: var(--text-muted);
   cursor: default;
+}
+
+/* 인스턴스 창의 아래 버튼 줄(저장·취소·만들기): 내용이 길어 창 안이 스크롤돼도 늘 보이게 바닥에 붙인다 */
+.inst-dialog .notice-dialog-body > .logout-foot:last-child {
+  position: sticky;
+  bottom: calc(var(--space-5) * -1);
+  margin-bottom: calc(var(--space-5) * -1);
+  padding: var(--space-3) 0 var(--space-5);
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+.inst-pack-detail > .link-button {
+  align-self: flex-start; /* "← 목록으로"가 창 가운데로 가지 않게 */
+}
+
+/* 인스턴스 고르기 줄: 영문·한글 글꼴이 섞이면 줄마다 높이가 1px씩 달라져서 줄 높이를 정해 둔다 */
+.home-inst-item span,
+.home-inst-item small {
+  line-height: 20px;
+}
+.home-inst-item small {
+  line-height: 16px;
 }

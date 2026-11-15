@@ -36,6 +36,16 @@ function flushLog() {
   }
   // 위에서 오래된 줄이 지워지면 글이 그만큼 위로 당겨지므로, 읽던 줄이 그대로 보이게 같은 만큼 올려 준다.
   logBox.scrollTop = follow ? logBox.scrollHeight : top - (heightBefore - logBox.scrollHeight);
+  syncLogButtons();
+}
+
+// 로그가 비어 있으면 복사·지우기 버튼을 못 누르게 한다 (눌러도 아무 일이 없어서)
+function syncLogButtons() {
+  const empty = shownLogLines.length === 0;
+  const copy = /** @type {HTMLButtonElement | null} */ (document.getElementById('log-copy'));
+  const clear = /** @type {HTMLButtonElement | null} */ (document.getElementById('log-clear'));
+  if (copy) copy.disabled = empty;
+  if (clear) clear.disabled = empty;
 }
 
 function addLog(text) {
@@ -51,6 +61,7 @@ function clearLog() {
   shownLogLines = [];
   pendingLogLines = [];
   logBox.textContent = '';
+  syncLogButtons();
 }
 
 // 글자는 textContent로만 넣는다 (서버·공지의 내용에 HTML이 섞여도 실행되지 않게).

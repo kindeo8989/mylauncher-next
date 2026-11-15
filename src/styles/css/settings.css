@@ -1,22 +1,4 @@
 /* ---- 설정 화면: 왼쪽 탭 + 오른쪽 내용 ---- */
-/* 설정 오른쪽 위 닫기(X) 버튼 */
-.settings-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  color: var(--text);
-}
-
-.settings-close:hover {
-  border-color: var(--accent);
-}
-
 /* 설정 화면은 창 높이에 딱 맞추고, 제목·왼쪽 메뉴는 그대로 둔 채 오른쪽 내용(.settings-body)만 스크롤한다 */
 .page[data-page='settings'] {
   height: 100%;
@@ -99,9 +81,7 @@
   background: var(--nav-hover);
 }
 
-.settings-account-chip.active {
-  border-color: var(--select-border);
-}
+/* 계정 카드는 "계정" 탭과 같은 곳으로 가는 지름길이다. 고름 표시는 탭 쪽에만 해서 두 곳이 같이 빛나지 않게 한다 */
 
 .settings-account-icon {
   width: 36px;
@@ -856,4 +836,27 @@
 }
 .settings-panel[data-tab-panel='run'] > .card:last-of-type {
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+}
+
+/* 좁은 창: 탭을 여러 줄로 쌓으면 내용이 밀려 내려가서, 한 줄로 늘어놓고 옆으로 넘긴다.
+   계정 카드는 "계정" 탭과 같은 곳으로 가므로 숨기고, 세로 메뉴용 왼쪽 막대도 가로에서는 어색해서 뺀다. */
+@media (max-width: 1100px) {
+  .settings-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+
+  .settings-tab {
+    flex: none;
+  }
+
+  .settings-tab::before {
+    display: none;
+  }
+
+  .settings-account-chip {
+    display: none;
+  }
 }

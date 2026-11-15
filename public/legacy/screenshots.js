@@ -70,11 +70,7 @@ async function loadScreenshots() {
   shotsCount.textContent = shots.length === 0 ? '' : `${shots.length}장`;
   $('shots-empty').hidden = shots.length > 0; // 하나도 없으면 빈 화면 대신 안내
 }
-$('shots-refresh').addEventListener('click', async () => {
-  startSpin($('shots-refresh'));
-  await loadScreenshots();
-  stopSpin($('shots-refresh'));
-});
+// 따로 새로고침 버튼은 두지 않는다: 화면을 열 때마다 다시 읽고, 제목 줄 새로고침·F5도 같은 일을 한다
 
 // 폴더 열기: 탐색기로 스크린샷 폴더를 연다. 열지 못하면 아래 글자로 알려 준다.
 $('shots-open-folder').addEventListener('click', async () => {

@@ -199,6 +199,54 @@ function useDialog(open: boolean) {
   return ref;
 }
 
+// ---- 확인·이름 묻기 창 ----
+// 브라우저 기본 창(confirm·prompt)은 "localhost의 메시지"라는 제목에 테마도 안 맞고 화면 전체를 멈춘다. 그래서 런처 창 모양으로 묻는다.
+interface Ask {
+  title: string;
+  text: string;
+  okLabel: string;
+  danger?: boolean;
+  input?: string; // 있으면 글자 칸을 보여 준다 (이름 바꾸기)
+  resolve: (value: string | null) => void; // 확인이면 글자(없으면 ''), 취소면 null
+}
+function AskDialog({ ask, onDone }: { ask: Ask | null; onDone: () => void }) {
+  const ref = useDialog(ask !== null);
+  const [value, setValue] = useState('');
+  useEffect(() => {
+    if (ask) setValue(ask.input ?? '');
+  }, [ask]);
+  const finish = (result: string | null) => {
+    ask?.resolve(result);
+    onDone();
+  };
+  const okDisabled = ask?.input !== undefined && value.trim() === '';
+  return (
+    <dialog ref={ref} className="notice-dialog inst-dialog inst-ask" aria-labelledby="inst-ask-title" onClose={() => ask && finish(null)}>
+      <form
+        className="notice-dialog-body"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!okDisabled) finish(ask?.input !== undefined ? value.trim() : '');
+        }}
+      >
+        <h2 id="inst-ask-title">{ask?.title}</h2>
+        {ask?.text && <p className="versions">{ask.text}</p>}
+        {ask?.input !== undefined && (
+          <input className="text-input" value={value} maxLength={60} aria-label={ask.title} autoFocus onChange={(e) => setValue(e.target.value)} />
+        )}
+        <div className="logout-foot">
+          <button className="secondary-button" type="button" onClick={() => finish(null)}>
+            취소
+          </button>
+          <button className={ask?.danger ? 'danger-button' : 'outline-button inst-primary'} type="submit" disabled={okDisabled}>
+            {ask?.okLabel}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 // ---- 새 인스턴스 만들기 ----
 function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {
   const ref = useDialog(open);
@@ -296,7 +344,7 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
             {shown.map((v) => (
               <option key={v.id} value={v.id}>
                 {v.id}
-                {v.type === 'snapshot' ? ' (스냅샷)' : ''}
+                {v.type === 'snapshot' ? ' (테스트 버전)' : ''}
               </option>
             ))}
           </select>
@@ -308,7 +356,7 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
         </div>
         <label className="inst-check">
           <input type="checkbox" checked={snapshots} onChange={(e) => setSnapshots(e.target.checked)} />
-          <span>스냅샷도 보기</span>
+          <span>테스트 버전도 보기</span>
         </label>
         <div className="inst-field">
           <span>모드 로더</span>
@@ -393,9 +441,15 @@ function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () =
   useEffect(() => {
     if (!open) return;
     setPicked(null);
+    // CurseForge 열쇠가 없으면 찾아봐야 같은 안내가 오류로 한 번 더 나온다: 찾지 않고 위의 안내 한 줄만 둔다
+    if (provider === 'curseforge' && !providers.curseforge) {
+      setHits([]);
+      setNote('');
+      return;
+    }
     const t = setTimeout(() => search(0), 400);
     return () => clearTimeout(t);
-  }, [open, search]);
+  }, [open, search, provider, providers.curseforge]);
 
   const pick = async (h: Hit) => {
     setPicked(h);
@@ -447,7 +501,11 @@ function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () =
         </div>
         {provider === 'curseforge' && !providers.curseforge && (
           <p className="versions inst-note">
-            CurseForge는 API 열쇠가 필요해요. 열쇠를 이 파일에 한 줄로 넣고 다시 열어 주세요: <span className="inst-mono">{providers.curseforgeKeyFile}</span>
+            CurseForge는 아직 쓸 수 없어요. Modrinth나 FTB에서 찾아보세요.
+            <br />
+            <small>
+              (런처 주인용: API 열쇠를 이 파일에 한 줄로 넣고 다시 열면 돼요 · <span className="inst-mono">{providers.curseforgeKeyFile}</span>)
+            </small>
           </p>
         )}
         {picked ? (
@@ -467,14 +525,14 @@ function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () =
               <select className="inst-select" value={version} onChange={(e) => setVersion(e.target.value)} disabled={!versions.length}>
                 {versions.map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.number || v.name} · {v.mc.slice(0, 2).join(', ')} {v.loaders.join(', ')}
+                    {v.number || v.name} · {v.mc.slice(0, 2).join(', ')} {v.loaders.map(loaderLabel).join(', ')}
                   </option>
                 ))}
               </select>
             </label>
             {chosen && (
               <p className="versions">
-                마인크래프트 {chosen.mc.join(', ')} · {chosen.loaders.join(', ') || '로더 정보 없음'}
+                마인크래프트 {chosen.mc.join(', ')} · {chosen.loaders.map(loaderLabel).join(', ') || '로더 정보 없음'}
               </p>
             )}
           </div>
@@ -706,6 +764,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
   // 직접 받을 파일 안내 칸: 어느 인스턴스의 것인지와 아직 못 받은 파일들
   const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; note: string } | null>(null);
   const [updates, setUpdates] = useState<Record<string, UpdateInfo>>({});
+  const [ask, setAsk] = useState<Ask | null>(null); // 지금 띄운 확인·이름 묻기 창
+  const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
 
   const apply = useCallback((r: ListResult) => {
     if (!r.ok) return setNote(r.error ?? '문제가 생겼어요.');
@@ -830,12 +890,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
   };
 
   const remove = async (i: Instance) => {
-    if (!window.confirm(`'${i.name}' 인스턴스를 지울까요?\n\n월드·모드·스크린샷이 함께 휴지통으로 가요.`)) return;
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '월드·모드·스크린샷이 함께 휴지통으로 가요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
+    if (ok === null) return;
     apply(await invoke<ListResult>('instance_delete', { id: i.id }));
   };
 
   const rename = async (i: Instance) => {
-    const name = window.prompt('새 이름', i.name);
+    const name = await askUser({ title: '이름 바꾸기', text: '', okLabel: '바꾸기', input: i.name });
     if (name && name.trim()) apply(await invoke<ListResult>('instance_rename', { id: i.id, name }));
   };
 
@@ -848,7 +909,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
   };
 
   const updatePack = async (i: Instance, versionId: string) => {
-    if (!window.confirm(`'${i.name}' 모드팩을 새 버전으로 업데이트할까요?\n\n모드팩의 모드와 설정 파일이 새 버전으로 바뀌어요. 월드는 그대로 둬요.`)) return;
+    const ok = await askUser({ title: `'${i.name}' 모드팩을 업데이트할까요?`, text: '모드팩의 모드와 설정 파일이 새 버전으로 바뀌어요. 월드는 그대로 둬요.', okLabel: '업데이트' });
+    if (ok === null) return;
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
     if (!r.ok) setNote(r.error ?? '시작하지 못했어요.'); // 진행 상황은 이 화면의 카드에 보인다
   };
@@ -1029,6 +1091,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
       <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
       <SettingsDialog id={settingsOf} onClose={() => setSettingsOf(null)} />
+      <AskDialog ask={ask} onDone={() => setAsk(null)} />
     </section>
   );
 }

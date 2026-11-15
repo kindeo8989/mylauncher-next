@@ -42,10 +42,16 @@ function InstanceNotice({ active }: { active: boolean }) {
     <div className="card settings-instance-note" role="note">
       <div>
         <p className="versions">
-          <strong>{info.name}</strong>{' · '}
-          {info.labels.length
-            ? `${info.labels.join('·')} 설정을 따로 정했어요. 그 항목은 아래 값 대신 인스턴스 설정이 적용돼요.`
-            : '아래 설정은 모든 인스턴스에 적용돼요. 메모리·창 크기 등은 인스턴스마다 따로 정할 수 있어요.'}
+          {/* 무엇에 적용되는지를 먼저 말하고, 인스턴스 이름은 "따로 정한 것"을 말할 때만 쓴다 (이름이 앞에 오면 이 설정이 그 인스턴스 것처럼 읽힌다) */}
+          {info.labels.length ? (
+            <>
+              모든 인스턴스에 같이 쓰는 설정이에요. 다만 <strong>{info.name}</strong> 인스턴스는 따로 정한 항목({info.labels.join('·')})이 있어서, 그 항목만 인스턴스 설정을 써요.
+            </>
+          ) : (
+            <>
+              모든 인스턴스에 같이 쓰는 설정이에요. <strong>{info.name}</strong>만 따로 바꾸려면 인스턴스 설정에서 해요.
+            </>
+          )}
         </p>
       </div>
       <button className="outline-button" type="button" onClick={open}>
@@ -61,10 +67,6 @@ const Body = memo(function Body() {
     <>
       <div className="page-head">
         <h1>설정</h1>
-        {" "}
-        <button className="settings-close" id="settings-close" type="button" aria-label="설정 닫고 홈으로" title="닫기 (Esc)">
-          <span className="icon" aria-hidden="true">{"\uE711"}</span>
-        </button>
       </div>
       {" "}
       <div className="settings-layout">
@@ -163,7 +165,7 @@ const Body = memo(function Body() {
                 {" "}
                 <button className="danger-button" id="settings-logout" type="button" hidden>로그아웃</button>
                 {" "}
-                <button id="settings-login" type="button">+ Microsoft 계정 추가</button>
+                <button id="settings-login" type="button">Microsoft 계정 추가</button>
               </div>
               {" "}
               <p className="versions" id="settings-account-note">게임을 하려면 마인크래프트를 보유한 Microsoft 계정으로 로그인해 주세요.</p>
@@ -376,7 +378,7 @@ const Body = memo(function Body() {
                 </div>
                 {" "}
                 <select className="select-box" id="set-look-titlebar" aria-label="제목 줄">
-                  <option value="flat">기본(글래스 줄)</option>
+                  <option value="flat">기본(반투명 줄)</option>
                   <option value="clear">배경 없음</option>
                 </select>
               </div>
@@ -417,7 +419,7 @@ const Body = memo(function Body() {
                 </div>
                 {" "}
                 <select className="select-box" id="set-look-pills" aria-label="서버 상태 알약">
-                  <option value="glass">기본(글래스)</option>
+                  <option value="glass">기본(반투명)</option>
                   <option value="clear">배경 없음</option>
                 </select>
               </div>
@@ -430,7 +432,7 @@ const Body = memo(function Body() {
                 </div>
                 {" "}
                 <select className="select-box" id="set-look-news" aria-label="소식 카드">
-                  <option value="glass">기본(글래스)</option>
+                  <option value="glass">기본(반투명)</option>
                   <option value="clear">배경 없음</option>
                 </select>
               </div>
@@ -682,7 +684,7 @@ const Body = memo(function Body() {
                   <p className="versions">{"원하는 버전을 직접 받아 설치해요. \"테스트\"는 아직 충분히 시험되지 않은 버전이에요. 지금보다 낮은 버전을 설치하면 자동 업데이트가 꺼져요."}</p>
                 </div>
                 {" "}
-                <button className="outline-button" id="versions-load" type="button">새로 고침</button>
+                <button className="outline-button" id="versions-load" type="button">새로고침</button>
               </div>
               {" "}
               <p className="versions" id="versions-status" aria-live="polite"></p>
@@ -707,7 +709,7 @@ const Body = memo(function Body() {
               <div className="card-line"></div>
               {" "}
               <dl className="info-list">
-                <dt>Minecraft</dt>
+                <dt>마인크래프트</dt>
                 <dd data-info="minecraft"></dd>
                 {" "}
                 <dt>모드팩</dt>

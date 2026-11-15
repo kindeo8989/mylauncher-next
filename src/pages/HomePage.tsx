@@ -217,7 +217,7 @@ const Body = memo(function Body() {
             <span className="account-text">
               <strong id="account-name">로그인 안 함</strong>
               {" "}
-              <span id="account-sub">플레이할 때 로그인해요</span>
+              <span id="account-sub" hidden></span>
             </span>
             {" "}
             <span className="icon chev" aria-hidden="true">{"\uE70D"}</span>
@@ -265,7 +265,7 @@ const Body = memo(function Body() {
           </button>
           {" "}
           <div className="pop-menu play-menu" id="play-menu" role="menu" hidden>
-            <button type="button" role="menuitem" id="start-verify">무결성 검사</button>
+            <button type="button" role="menuitem" id="start-verify">게임 파일 검사하고 고치기</button>
             {" "}
             <button type="button" role="menuitem" id="open-game-folder">게임 폴더 열기</button>
           </div>

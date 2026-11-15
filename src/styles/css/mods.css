@@ -259,6 +259,9 @@
 .mod-detail-info dd {
   margin: 0;
   text-align: right;
+  overflow-wrap: anywhere; /* 라이선스("LGPL-3.0")가 낱말 가운데서 끊기지 않게. 아주 긴 파일 이름만 아래에서 아무 데서나 끊는다 */
+}
+#mod-detail-file {
   word-break: break-all;
 }
 
@@ -814,20 +817,18 @@
   background: var(--card-bg);
 }
 
-/* 검색칸 줄은 스크롤하는 목록을 흐리게 덮으면 되므로 색을 따로 칠하지 않는다 (패널 색과 어긋나는 띠가 안 생긴다) */
+/* 검색칸 줄: 스크롤하는 목록 위에 패널과 같은 단색으로 덮는다 (유리·흐림 효과는 사진 위인 홈에만 쓴다) */
 .mods-lists .mods-tools {
   /* 목록의 안쪽 여백(왼쪽 24px, 오른쪽 4px)까지 흐림 칸을 넓혀서 양끝에도 흐림이 걸리게 한다. 검색칸 위치는 안쪽 여백으로 그대로 유지 */
   margin: 0 -4px 0 -24px;
   padding-left: 24px;
   padding-right: 4px;
-  background: transparent;
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
+  background: var(--card-bg);
 }
 
 .mods-side .search-box {
-  border-color: var(--glass-edge);
-  background: var(--glass-input);
+  border-color: var(--border);
+  background: var(--card-bg-soft);
 }
 
 .mods-side .search-box:focus-within {
@@ -836,8 +837,8 @@
 
 .mods-pill,
 .mods-tabs {
-  border-color: var(--glass-edge);
-  background: var(--glass-chip);
+  border-color: var(--border);
+  background: var(--card-bg-soft);
 }
 
 .mods-lists .mod-row[data-mod].selected {
@@ -854,9 +855,10 @@
 /* 모드 줄의 아이콘 칸: 로고가 없어도 자리는 남긴다 (이름 줄이 들쭉날쭉하지 않게).
    대신 같은 상자 아이콘이 눈에 띄지 않게 바탕 없이 옅은 테두리와 흐린 아이콘만 그린다. */
 .mod-row > .mod-icon:not(.has-img):not(.own):not(.dup) {
-  border: 1px solid var(--border);
+  /* 테두리색(--border)은 고른 줄의 바탕과 같아서 사라지므로, 흐린 글자색을 반투명하게 쓴다 (어느 바탕에서도 보인다) */
+  border: 1px solid color-mix(in srgb, var(--text-muted) 35%, transparent);
   background: transparent;
-  color: var(--border);
+  color: color-mix(in srgb, var(--text-muted) 55%, transparent);
 }
 
 /* 모드 줄의 휴지통: 330줄에 다 보이면 지우기가 화면에서 가장 시끄럽다.
@@ -889,4 +891,11 @@
 .mods-lists .mod-row > .icon-button {
   border-color: transparent;
   background: none;
+}
+
+/* 고른 모드가 없을 때의 오른쪽 빈 칸: 안내 한 줄만 가운데에 */
+.mod-detail-empty {
+  display: grid;
+  place-items: center;
+  text-align: center;
 }

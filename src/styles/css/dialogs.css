@@ -485,3 +485,20 @@
   overflow: hidden;
 }
 
+
+.news-card-thumb.empty .icon {
+  width: auto;
+  font-size: 24px;
+  opacity: 0.7;
+}
+
+/* 화면 위쪽 버튼 줄: 좁은 창에서 버튼 글자가 두 줄로 꺾이지 않게. 자리가 모자라면 버튼 줄이 제목 아래로 내려간다 */
+.page-head {
+  flex-wrap: wrap;
+}
+.page-head-actions {
+  flex-wrap: wrap;
+}
+.page-head-actions .outline-button {
+  white-space: nowrap;
+}

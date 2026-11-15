@@ -95,10 +95,10 @@ pub fn parse_java_version(text: &str) -> Option<(u32, bool)> {
 pub async fn detect_java(java: &Path) -> Result<(u32, bool), String> {
     let out = tokio::time::timeout(Duration::from_secs(10), tokio::process::Command::new(java).arg("-version").creation_flags_hidden().output())
         .await
-        .map_err(|_| "Java를 실행하지 못했습니다.".to_string())?
-        .map_err(|_| "Java를 실행하지 못했습니다.".to_string())?;
+        .map_err(|_| "Java를 실행하지 못했어요.".to_string())?
+        .map_err(|_| "Java를 실행하지 못했어요.".to_string())?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    parse_java_version(&text).ok_or_else(|| "Java 버전을 읽지 못했습니다.".into())
+    parse_java_version(&text).ok_or_else(|| "Java 버전을 읽지 못했어요.".into())
 }
 
 async fn java_major(java: &Path) -> Result<u32, String> {
@@ -117,11 +117,11 @@ async fn fetch_manifest(component: &str, cancel: &CancellationToken) -> Result<V
     };
     let get = |url: String| {
         let client = client.clone();
-        async move { http::get_json_limited(&client, &url, 20 * 1024 * 1024, Duration::from_secs(15)).await.map_err(|e| format!("Java 목록을 받지 못했습니다. ({e})")) }
+        async move { http::get_json_limited(&client, &url, 20 * 1024 * 1024, Duration::from_secs(15)).await.map_err(|e| format!("Java 목록을 받지 못했어요. ({e})")) }
     };
     let index = tokio::select! { _ = cancel.cancelled() => return Err(super::control::CANCELLED.into()), r = get(JAVA_INDEX_URL.into()) => r? };
     let target = &index[key][component][0];
-    let url = target["manifest"]["url"].as_str().ok_or_else(|| format!("이 컴퓨터({key})용 Java를 Mojang에서 찾지 못했습니다."))?;
+    let url = target["manifest"]["url"].as_str().ok_or_else(|| format!("이 컴퓨터({key})용 Java를 Mojang에서 찾지 못했어요."))?;
     let detail = tokio::select! { _ = cancel.cancelled() => return Err(super::control::CANCELLED.into()), r = get(url.into()) => r? };
     let dir = bundled_dir(component);
     let mut files = vec![];
@@ -173,7 +173,7 @@ pub async fn ensure_java(java_path: Option<&str>, component: &str, need: u32, ve
     }
     let exe = bundled_exe(component);
     if verify && exe.exists() {
-        log("런처 전용 Java 파일을 확인합니다.");
+        log("런처 전용 Java 파일을 확인해요.");
         let r = match fetch_manifest(component, &cancel).await {
             Ok(files) => download::download_all(files, STAGE_JAVA, true, cancel.clone(), log).await,
             Err(e) => Err(e),
@@ -193,7 +193,7 @@ pub async fn ensure_java(java_path: Option<&str>, component: &str, need: u32, ve
     let install_error = match install_bundled(component, cancel.clone(), log).await {
         Ok(()) => match java_major(&exe).await {
             Ok(m) if java_ok(need, m) => return Ok(JavaChoice { java: exe, major: m, bundled: true }),
-            Ok(m) => format!("런처 전용 Java 설치에 실패했습니다. (Java {m})"),
+            Ok(m) => format!("런처 전용 Java를 설치하지 못했어요. (Java {m})"),
             Err(e) => e,
         },
         Err(e) => {

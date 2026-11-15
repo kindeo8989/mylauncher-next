@@ -75,7 +75,9 @@ function patchDate(date, withYear) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
   if (!match) return date || '';
   const monthDay = `${Number(match[2])}월 ${Number(match[3])}일`;
-  return withYear ? `${match[1]}년 ${monthDay}` : monthDay;
+  // 목록에서도 올해가 아닌 날짜는 연도를 붙인다 ("1월 19일" 다음에 지난해 "11월 19일"이 오면 순서가 뒤집힌 것처럼 보여서)
+  const otherYear = Number(match[1]) !== new Date().getFullYear();
+  return withYear || otherYear ? `${match[1]}년 ${monthDay}` : monthDay;
 }
 
 // 왼쪽 목록을 그리고, 이어서 오른쪽 일지도 다시 그린다. 같은 날짜의 버전은 날짜 제목 아래에 묶는다.
@@ -127,8 +129,14 @@ let patchSlide = null;
 // 버튼 줄은 칸 높이와 상관없이 늘 같은 자리에 있어서, 계속 눌러 넘겨도 마우스를 움직이지 않아도 된다.
 function drawPatchView(shown, query, marks) {
   const view = $('patch-view');
-  view.hidden = shown.length === 0;
-  if (shown.length === 0) return;
+  // 찾는 내용이 없어도 오른쪽 칸은 남기고 빈 안내를 보여 준다 (칸이 사라지면 화면 2/3가 텅 빈다)
+  view.hidden = false;
+  if (shown.length === 0) {
+    const empty = makeEl('div', 'empty-state');
+    empty.append(makeEl('p', 'empty-title', '찾는 업데이트가 없어요'), makeEl('p', 'versions', '다른 말로 찾아보세요'));
+    view.replaceChildren(empty);
+    return;
+  }
   const { kind, entries, selected } = patchView;
   const entry = entries[selected];
 
@@ -217,7 +225,7 @@ function drawPatchNotes(kind, result) {
   const failed = !result.ok;
   const hasEntries = result.entries.length > 0;
   $('patch-error').hidden = !(failed && !hasEntries);
-  if (failed && !hasEntries) $('patch-error').textContent = `${label} 패치노트를 불러오지 못했어요: ${result.error}`;
+  if (failed && !hasEntries) $('patch-error').textContent = `${label} 패치노트를 불러오지 못했어요. ${result.error} 위의 새로고침(F5)으로 다시 해 볼 수 있어요.`;
   // 다시 불러와도 보고 있던 버전을 유지한다 (없어졌으면 최신으로)
   const current = patchView.entries[patchView.selected];
   patchView.entries = result.entries;

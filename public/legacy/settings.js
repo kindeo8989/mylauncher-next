@@ -63,10 +63,10 @@ function setInfo(name, text) {
   document.querySelectorAll(`[data-info="${name}"]`).forEach((el) => (el.textContent = text));
 }
 
-// 메모리 값(MB)을 "4 GB", "1.5 GB"처럼 보여 준다.
+// 메모리 값(MB)을 "4GB", "1.5GB"처럼 보여 준다.
 const gbNumber = (mb) => Number((mb / 1024).toFixed(1));
 function formatRam(mb) {
-  return `${gbNumber(mb)} GB`;
+  return `${gbNumber(mb)}GB`;
 }
 
 // ---- 게임 창 메뉴: 창 크기 칩 ----
@@ -150,7 +150,7 @@ function buildRamTicks() {
     slider.style.setProperty('--band-width', '0%');
     $('ram-recommend').hidden = true;
   }
-  $('ram-help').textContent = `모드를 쓸 때는 ${gbNumber(recommendedRam)} GB 이상, PC 메모리의 절반(${gbNumber(half)} GB) 이하가 알맞아요.`;
+  $('ram-help').textContent = `모드를 쓸 때는 ${gbNumber(recommendedRam)}GB 이상, PC 메모리의 절반(${gbNumber(half)}GB) 이하가 알맞아요.`;
   $('set-total-ram').textContent = `내 PC 메모리 ${formatRam(settingsMeta.totalRam)}`;
   const range = $('set-max-ram');
   range.min = maxRamFloor;
@@ -438,7 +438,7 @@ function showLibraryMessage(text) {
 }
 
 function formatBytes(bytes) {
-  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))}MB`;
 }
 
 const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (main/game/world-backup.js의 KEEP_BACKUPS와 같다). 백업 안내 창(play.js)도 쓴다.

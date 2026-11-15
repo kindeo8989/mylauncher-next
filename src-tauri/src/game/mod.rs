@@ -140,7 +140,7 @@ pub fn game_start(app: AppHandle, mode: String) {
         _ => "play".to_string(),
     };
     if is_running() {
-        log("이미 실행 중입니다.");
+        log("이미 실행 중이에요.");
         return;
     }
     let control = Arc::new(RunControl::default());
@@ -193,12 +193,12 @@ pub async fn install_game(inst: &mut instance::Instance, verify: bool, java_path
     control.check()?;
     log(&format!("Java {} 확인{}", choice.major, if choice.bundled { " (런처 전용 Java)" } else { " (직접 고른 Java 또는 컴퓨터의 Java)" }));
     if !java::java_ok(need, choice.major) {
-        return Err(format!("이 버전에는 Java {need}이(가) 필요합니다. (현재 Java {})", choice.major));
+        return Err(format!("이 버전에는 Java {need}이(가) 필요해요. (현재 Java {})", choice.major));
     }
 
     let fid = if installed {
         let id = inst.version_id.clone().unwrap_or_else(|| inst.mc_version.clone());
-        log(&format!("게임과 모드 로더가 이미 설치되어 있어요. 설치 확인은 건너뜁니다. ({id})"));
+        log(&format!("게임과 모드 로더가 이미 설치되어 있어요. 설치 확인은 건너뛰어요. ({id})"));
         id
     } else {
         log(&format!("단계: {}", install::STAGE_GAME));
@@ -225,9 +225,9 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
     let update_only = mode == "update" || verify;
     let mut account = None;
     if verify {
-        log("무결성 검사를 합니다. 게임·모드 로더·모드 파일을 확인하고 깨진 파일은 다시 받아요. 게임은 켜지 않아요.");
+        log("게임 파일을 검사해요. 게임·모드 로더·모드 파일을 확인하고 깨진 파일은 다시 받아요. 게임은 켜지 않아요.");
     } else if update_only {
-        log("업데이트만 합니다. 다 받아도 게임은 켜지 않아요.");
+        log("업데이트만 해요. 다 받아도 게임은 켜지 않아요.");
     } else {
         // 게임을 켤 때만 로그인을 확인한다. 큰 파일을 받기 전에 바로 알리려고 먼저 확인한다. 오프라인 실행은 하지 않는다.
         // (개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_OFFLINE=이름 이면 시험용 임시 계정으로 실행 명령을 확인한다. 배포판에는 이 코드가 없다.)
@@ -239,7 +239,7 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
         #[cfg(not(debug_assertions))]
         let session = crate::account::auth::get_session().await?;
         control.check()?;
-        let session = session.ok_or("로그인이 필요합니다. Microsoft 계정으로 로그인한 뒤 다시 시작해 주세요.")?;
+        let session = session.ok_or("로그인이 필요해요. Microsoft 계정으로 로그인한 뒤 다시 시작해 주세요.")?;
         log(&format!("정품 계정으로 실행: {}", session.name));
         account = Some(session);
     }
@@ -262,7 +262,7 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
         with_state(|st| st.control = None);
         return Ok(None);
     }
-    log("다운로드 완료. 게임을 실행합니다.");
+    log("다 받았어요. 게임을 켜요.");
     ensure_default_options(&game, log);
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
@@ -345,7 +345,7 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
         };
         let _ = t1.await;
         let _ = t2.await;
-        logbus::log(&app, format!("게임이 종료되었습니다. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
+        logbus::log(&app, format!("게임이 꺼졌어요. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
         set_state(&app, false);
         on_exit(&app, code, started);
     });

@@ -255,7 +255,7 @@
   --nav-hover: #19201b;
   --nav-active: #202a23;
   --hover-strong: #243027;
-  --ok: #6fbf5a;
+  --ok: #4fd1b4; /* 포인트 초록과 같으면 "최신" 칩이 고른 것처럼 보여서 청록 */
   --warn: #e0a040;
   --switch-off: #2f3a32;
   --switch-knob: #dfe6dc;
@@ -336,7 +336,7 @@
   --nav-active: #262522;
   --hover-strong: #2a2926;
   --ok: #4fd1b4;
-  --warn: #f0b95f;
+  --warn: #f0905a; /* 포인트 금색과 비슷하면 "업데이트" 칩이 고른 것처럼 보여서 주황 */
   --switch-off: #33322f;
   --switch-knob: #e2ded6;
   --switch-knob-on: #1a1407;
@@ -383,13 +383,13 @@
 
 /* 사진 위 큰 소식 카드의 글자색도 포인트 색을 따른다 */
 :root[data-palette='forest'] .news-feature.has-photo {
-  --ok: #6fbf5a;
+  --ok: #4fd1b4;
   --warn: #e0a040;
   --accent-ink: #86cc72;
 }
 
 :root[data-palette='gold'] .news-feature.has-photo {
   --ok: #4fd1b4;
-  --warn: #f0b95f;
+  --warn: #f0905a;
   --accent-ink: #e3b763;
 }

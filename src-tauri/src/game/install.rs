@@ -98,7 +98,7 @@ pub async fn ensure_version_json(meta: &Path, mc: &str, verify: bool, cancel: &C
     if verify || !file.exists() {
         log("버전 목록을 가져오는 중...");
         let manifest = get_json(VERSION_MANIFEST, cancel).await?;
-        let entry = manifest["versions"].as_array().and_then(|a| a.iter().find(|v| v["id"] == mc)).ok_or(format!("버전 목록에서 {mc}을(를) 찾지 못했습니다."))?;
+        let entry = manifest["versions"].as_array().and_then(|a| a.iter().find(|v| v["id"] == mc)).ok_or(format!("버전 목록에서 {mc}을(를) 찾지 못했어요."))?;
         let json_file = DlFile { url: entry["url"].as_str().unwrap_or("").into(), path: file.clone(), sha1: entry["sha1"].as_str().map(String::from), size: None };
         download::download_all(vec![json_file], STAGE_GAME, true, cancel.clone(), log).await?;
     }

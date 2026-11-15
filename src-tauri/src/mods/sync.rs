@@ -112,7 +112,7 @@ impl Tx {
 
 // 설정 파일 경로가 링크(심볼릭 링크·폴더 연결)를 거치면 게임 폴더 밖 파일을 덮어쓸 수 있어서 거부한다.
 fn assert_no_link(root: &Path, file: &Path, name: &str) -> Result<(), String> {
-    let bad = || format!("설정 파일 경로가 올바르지 않습니다: {name}");
+    let bad = || format!("설정 파일 경로가 올바르지 않아요: {name}");
     let rel = file.strip_prefix(root).map_err(|_| bad())?;
     let mut cur = root.to_path_buf();
     let mut parts = vec![cur.clone()];
@@ -182,7 +182,7 @@ async fn download_one(client: &reqwest::Client, job: &Job, received: &AtomicU64,
             let chunk = chunk.map_err(|e| (true, http::short_error(&e)))?;
             got += chunk.len() as u64;
             if got > it.size {
-                return Err((false, "목록에 적힌 크기보다 큰 파일입니다.".into()));
+                return Err((false, "목록에 적힌 크기보다 큰 파일이에요.".into()));
             }
             h.update(&chunk);
             out.write_all(&chunk).await.map_err(|e| (false, e.to_string()))?;
@@ -194,10 +194,10 @@ async fn download_one(client: &reqwest::Client, job: &Job, received: &AtomicU64,
         }
         out.flush().await.map_err(|e| (false, e.to_string()))?;
         if got != it.size {
-            return Err((false, format!("크기가 다릅니다. (목록 {}, 받은 {got})", it.size)));
+            return Err((false, format!("크기가 달라요. (목록 {}, 받은 {got})", it.size)));
         }
         if hex::encode(h.finalize()) != it.sha256 {
-            return Err((false, "파일 지문(sha256)이 목록과 다릅니다.".into()));
+            return Err((false, "파일 지문(sha256)이 목록과 달라요.".into()));
         }
         Ok(())
     }
@@ -269,7 +269,7 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
     let m = manifest::fetch_manifest(opts.preview, &cancel).await?;
     let (mmc, mforge) = (m["minecraft"].as_str().unwrap_or(""), m["loader"]["version"].as_str().unwrap_or(""));
     if mmc != MC || mforge != FORGE {
-        return Err(format!("런처 업데이트가 필요합니다. (모드 목록: 마인크래프트 {mmc}, Forge {mforge} / 런처: {MC}, {FORGE})"));
+        return Err(format!("런처 업데이트가 필요해요. (모드 목록: 마인크래프트 {mmc}, Forge {mforge} / 런처: {MC}, {FORGE})"));
     }
     let version = m["version"].as_str().unwrap_or("");
     log(&format!("모드 목록 {} {}", m["pack"].as_str().unwrap_or(""), format!("{version} 확인")));
@@ -345,7 +345,7 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
             log(&format!("{label} {}", if item.overwrite { "내 설정을 그대로 둬요" } else { "이미 있어서 그대로 둬요" }));
         } else {
             if !file.starts_with(&base) {
-                return Err("받을 위치가 올바르지 않습니다.".into());
+                return Err("받을 위치가 올바르지 않아요.".into());
             }
             jobs.push(Job { temp: staging.join("new").join(i.to_string()), item, label, file, replacing: exists });
         }

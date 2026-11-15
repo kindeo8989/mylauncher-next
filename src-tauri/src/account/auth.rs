@@ -65,7 +65,7 @@ pub fn read_client_id(path: &std::path::Path) -> Result<Option<String>, String> 
     let v: Value = serde_json::from_str(jsonfile::strip_bom(&text)).map_err(|e| e.to_string())?;
     let id = v["clientId"].as_str().unwrap_or("").trim().to_string();
     if !is_uuid(&id) {
-        return Err("auth-config.json의 clientId가 올바른 앱 ID(UUID) 모양이 아닙니다.".into());
+        return Err("auth-config.json의 clientId가 올바른 앱 ID(UUID) 모양이 아니에요.".into());
     }
     Ok(Some(id))
 }
@@ -128,14 +128,14 @@ pub fn parse_redirect(url_text: &str, expected_state: &str, redirect_uri: &str) 
     }
     let get = |k: &str| url.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string());
     if get("state").as_deref() != Some(expected_state) {
-        return Err("로그인 응답이 올바르지 않습니다. (state 불일치)".into());
+        return Err("로그인 응답이 올바르지 않아요. (state 불일치)".into());
     }
     if let Some(err) = get("error") {
-        return Err(format!("로그인이 취소되었거나 거부되었습니다. ({err})"));
+        return Err(format!("로그인이 취소됐거나 거부됐어요. ({err})"));
     }
     match get("code") {
         Some(c) if !c.is_empty() => Ok(Some(c)),
-        _ => Err("로그인 응답에 코드가 없습니다.".into()),
+        _ => Err("로그인 응답에 코드가 없어요.".into()),
     }
 }
 
@@ -338,7 +338,7 @@ pub async fn login_minecraft(client: &reqwest::Client, p: &Provider, ms_access: 
     let (status, profile, _) = send_json(client.get("https://api.minecraftservices.com/minecraft/profile").bearer_auth(&mc_token)).await?;
     if status == 404 {
         log("  [진단] 4/4 프로필 조회 실패: status=404, error=ProfileNotFound");
-        return Err(AuthError::new("이 계정에는 마인크래프트 자바 에디션이 없습니다."));
+        return Err(AuthError::new("이 계정에는 마인크래프트 자바 에디션이 없어요."));
     }
     let (Some(name), Some(id)) = (profile["name"].as_str(), profile["id"].as_str()) else {
         let e = AuthError { message: format!("프로필 조회 실패 ({status})"), status: Some(status), code: None };
@@ -369,7 +369,7 @@ fn electron_store_path() -> std::path::PathBuf {
 
 pub fn save(data: &Saved) -> Result<(), String> {
     let text = serde_json::to_vec(data).map_err(|e| e.to_string())?;
-    let enc = dpapi::protect(&text).map_err(|_| "이 PC에서는 암호화 저장을 쓸 수 없어 로그인 정보를 저장하지 않습니다.".to_string())?;
+    let enc = dpapi::protect(&text).map_err(|_| "이 PC에서는 암호화 저장을 쓸 수 없어 로그인 정보를 저장하지 않아요.".to_string())?;
     jsonfile::write_atomic(&store_path(), &enc)
 }
 
@@ -415,7 +415,7 @@ pub async fn get_session() -> Result<Option<McSession>, String> {
     match refresh_session(&p, &saved).await {
         Ok(s) => Ok(Some(s)),
         Err(e) if e.is_app_blocked() => Err(APP_BLOCKED_MESSAGE.into()),
-        Err(e) => Err(format!("로그인이 만료되었거나 확인에 실패했습니다. 다시 로그인해 주세요. ({})", mask_secrets(&e.message).chars().take(200).collect::<String>())),
+        Err(e) => Err(format!("로그인이 만료됐거나 확인하지 못했어요. 다시 로그인해 주세요. ({})", mask_secrets(&e.message).chars().take(200).collect::<String>())),
     }
 }
 
