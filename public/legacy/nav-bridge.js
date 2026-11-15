@@ -77,6 +77,20 @@ window.__legacyInstanceChanged = async () => {
   renderPlay();
 };
 
+// 홈 서버 상태 옆 "RPG 서버로 바꾸기": 다른 인스턴스를 고른 동안 서버 인스턴스로 바로 돌아간다.
+$('server-return').addEventListener('click', async () => {
+  if (play.running) return; // 게임을 받는 중·실행 중에는 바꾸지 않는다
+  const button = $('server-return');
+  button.disabled = true;
+  try {
+    const r = await window.launcher.selectInstance('rpg-server');
+    if (r && r.ok) await window.__legacyInstanceChanged();
+  } catch {
+    // 못 바꾸면 그대로 둔다. 인스턴스 버튼으로 다시 고를 수 있다
+  }
+  button.disabled = false;
+});
+
 // 인스턴스 화면의 "플레이": 홈의 플레이 버튼을 누른 것과 똑같이 동작한다 (로그인·받기·업데이트 판단을 그대로 쓴다).
 // mode가 'update'이면(서버 모드 업데이트 버튼) 로그인 없이 받기만 한다. 로그인 창을 띄우지 않는다.
 window.__legacyStartGame = async (mode) => {

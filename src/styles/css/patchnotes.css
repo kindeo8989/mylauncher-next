@@ -358,6 +358,8 @@
 
 .patch-notes li {
   position: relative;
+  max-width: 62ch; /* 긴 영어 변경 내역도 한 줄이 80자 안쪽이 되게 (읽기 좋은 폭) */
+  text-wrap: pretty; /* 마지막 줄에 낱말 하나만 남지 않게 */
   padding-left: 24px;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -426,3 +428,7 @@ mark {
   }
 }
 
+
+.patch-instance {
+  flex: none;
+}

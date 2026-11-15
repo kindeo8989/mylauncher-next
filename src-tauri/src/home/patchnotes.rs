@@ -125,11 +125,13 @@ pub fn notes_from_text(text: &str) -> Vec<String> {
         .to_string();
     let lead = crate::re!(r"^[\s#>\-*•]+");
     let version_like = crate::re!(r"^[vV]?\d");
+    // 마크다운의 글자 지우개(\[ \* \_ 등): 기호를 글자 그대로 쓰려고 붙인 \ 는 화면에 보이지 않아야 한다
+    let md_escape = crate::re!(r"\\([\\`*_{}\[\]()#+\-.!|<>~])");
     let mut out = vec![];
     let mut section = String::new(); // 마크다운 제목(Added·Updated 등)을 뒤따르는 줄 앞에 붙인다
     for raw in t.lines() {
         let line = raw.trim();
-        let body = plain_text(&lead.replace(line, ""), MAX_NOTE_CHARS, false);
+        let body = md_escape.replace_all(&plain_text(&lead.replace(line, ""), MAX_NOTE_CHARS, false), "$1").to_string();
         if body.is_empty() {
             continue;
         }
@@ -273,6 +275,8 @@ mod tests {
         assert_eq!(n[0], "추가 · FTB Worlds");
         assert!(n.iter().any(|l| l.contains("링크 글자") && !l.contains("https")));
         assert!(n.iter().any(|l| l.starts_with("변경 · FerriteCore")));
+        // 마크다운 글자 지우개(\[)는 보이지 않는다
+        assert_eq!(notes_from_text(r"- \[Stability Update] fix \*stars\*"), vec!["[Stability Update] fix *stars*".to_string()]);
         assert!(!n.iter().any(|l| l.contains("Twitter")), "More Information 뒤는 버린다");
         let html = "<p>고침</p><ul><li>모드 <b>추가</b></li><li>설정 변경</li></ul><br/>끝";
         assert_eq!(notes_from_text(html), vec!["고침", "모드 추가", "설정 변경", "끝"]);

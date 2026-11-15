@@ -131,7 +131,7 @@ const Body = memo(function Body() {
       <div className="home-pills">
         {/* 인스턴스 알약: 지금 고른 인스턴스. 누르면 바꿀 수 있다 */}
         <InstancePill />
-        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이고, js/home-server.js가 실제 결과로 바꾼다 */}
+        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이고, js/home-server.js가 실제 결과로 바꾼다. 어느 인스턴스를 골라도 늘 보인다 */}
         {" "}
         <div className="server-pill" id="server-pill" aria-live="polite">
           <span className="dot" id="server-dot" aria-hidden="true"></span>
@@ -145,6 +145,9 @@ const Body = memo(function Body() {
             {" "}
             <span className="server-players" id="server-players"></span>
           </span>
+          {" "}
+          {/* 다른 인스턴스를 고른 동안: 서버로 바로 돌아가는 버튼 (js/play.js가 보이고 숨긴다) */}
+          <button type="button" className="server-return" id="server-return" hidden>RPG 서버로 바꾸기</button>
         </div>
         {" "}
         {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 (js/net-check.js가 채운다) */}
@@ -198,7 +201,7 @@ const Body = memo(function Body() {
         <h1>MyLauncher</h1>
         {" "}
         <p id="hero-subtitle">
-          <span data-info="loader">RPG 서버 · 마인크래프트 1.20.1 · Forge 47.4.26</span>
+          <span data-info="loader">마인크래프트 1.20.1 · Forge 47.4.26</span>
         </p>
       </div>
       {" "}

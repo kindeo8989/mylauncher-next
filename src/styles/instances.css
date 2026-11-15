@@ -566,3 +566,55 @@
 .inst-grid > .inst-card-server {
   flex-basis: 100%;
 }
+
+/* 그림 없는 인스턴스의 첫 글자 칸: 사진 칸과 같은 크기, 조용한 바탕 */
+.inst-letter {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* 카드의 "⋯" 메뉴: 덜 쓰는 도구(폴더·이름·지우기). 사진이 없는 화면이라 유리 효과 없이 평평한 카드 */
+.inst-menu-wrap {
+  position: relative;
+  display: flex;
+}
+.inst-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  min-width: 160px;
+  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.inst-menu button {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-small);
+  text-align: left;
+  cursor: pointer;
+}
+.inst-menu button:hover:not(:disabled),
+.inst-menu button:focus-visible {
+  background: var(--hover-strong);
+}
+.inst-menu button.danger {
+  color: var(--danger);
+}
+.inst-menu button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}

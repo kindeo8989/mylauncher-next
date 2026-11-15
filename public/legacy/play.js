@@ -135,8 +135,10 @@ function isManagedInstance() {
 async function applyInstanceInfo(data) {
   settingsMeta = data;
   const info = data.info;
-  setInfo('loader', `${info.instance} · 마인크래프트 ${info.minecraft} · ${info.forge}`); // 홈 큰 제목 아래 줄
-  $('server-pill').hidden = info.managed === false; // 서버 상태는 기본(서버) 인스턴스에서만
+  // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
+  setInfo('loader', `마인크래프트 ${info.minecraft} · ${info.forge}`);
+  // 서버 상태는 늘 보인다. 다른 인스턴스를 고른 동안에는 서버로 돌아가는 버튼을 붙인다 (서버가 홈에서 사라지지 않게)
+  $('server-return').hidden = info.managed !== false;
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
   play.maxRam = info.maxRam || data.settings.maxRam;
   play.packUpdate = null;

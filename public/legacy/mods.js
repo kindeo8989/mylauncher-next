@@ -517,8 +517,10 @@ function drawModsPill() {
   $('mods-pill-button').textContent = button;
   // 게임이 켜져 있는 동안에는 받을 수 없다 (게임이 모드 파일을 쓰고 있다)
   $('mods-pill-button').disabled = kind === 'new' && typeof play !== 'undefined' && play.running;
-  if (isLocalList(result)) sub = `Minecraft ${result.minecraft} · ${settingsMeta ? settingsMeta.info.forge : ''} · 이 인스턴스의 모드를 직접 관리해요`;
+  // 직접 관리하는 인스턴스: 이름·버전·모드 로더는 바로 위 인스턴스 줄에 이미 있으니 설명 줄을 비운다 (같은 말이 두 줄 겹치지 않게)
+  if (isLocalList(result)) sub = '';
   $('mods-sub').textContent = sub;
+  $('mods-sub').hidden = !sub;
 }
 
 // [모두 받기]는 홈의 [업데이트]처럼 받기만 하고 게임은 켜지 않는다 (로그인 없이도 된다). [다시 시도]는 목록을 새로 받는다.

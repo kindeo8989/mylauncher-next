@@ -162,7 +162,7 @@
   --nav-active: #f3dcc4;
   --hover-strong: #cdc9bd;
 
-  --ok: #3f7a2a;
+  --ok: #356b22; /* "최신" 칩 바탕 위에서도 4.5:1 */
   --danger: #d63a4a;
   --warn: #7a4805; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 */
 
@@ -293,7 +293,7 @@
   --button-bg-hover: #4e9640;
   --button-text: #0c1a08;
   --nav-active: #dcebd3;
-  --ok: #12866d;
+  --ok: #0c6553; /* "최신" 칩 바탕 위에서도 4.5:1 */
   --switch-knob-on: #0c1a08;
   --select-border: #3f8a30;
   --select-bg: rgba(90, 165, 72, 0.16);
@@ -373,7 +373,7 @@
   --button-bg-hover: #d09220;
   --button-text: #2a1d05;
   --nav-active: #f3e6c8;
-  --ok: #12866d;
+  --ok: #0c6553; /* "최신" 칩 바탕 위에서도 4.5:1 */
   --switch-knob-on: #2a1d05;
   --select-border: #c4861c;
   --select-bg: rgba(224, 162, 50, 0.16);

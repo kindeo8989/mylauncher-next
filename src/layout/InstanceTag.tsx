@@ -9,6 +9,7 @@ interface TagInstance {
   name: string;
   mcVersion: string;
   loader: string;
+  loaderVersion?: string;
 }
 
 const LOADER_NAME: Record<string, string> = { vanilla: '바닐라', forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt' };
@@ -36,7 +37,7 @@ export default function InstanceTag() {
   return (
     <p className="instance-tag">
       <strong>{inst.name}</strong>
-      {` · 마인크래프트 ${inst.mcVersion} · ${LOADER_NAME[inst.loader] ?? inst.loader}`}
+      {` · 마인크래프트 ${inst.mcVersion} · ${LOADER_NAME[inst.loader] ?? inst.loader}${inst.loader !== 'vanilla' && inst.loaderVersion ? ` ${inst.loaderVersion}` : ''}`}
     </p>
   );
 }

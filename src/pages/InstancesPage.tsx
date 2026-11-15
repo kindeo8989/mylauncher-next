@@ -18,10 +18,66 @@ const loaderLabel = (id: string) => LOADERS.find((l) => l.id === id)?.label ?? i
 
 // 그림이 있으면 그 그림, 서버 인스턴스는 서버 사진, 그 밖에는 아무것도 그리지 않는다
 // (글자 한 개를 넣은 빈 상자는 정보가 없다. 모드 로더는 제목 아래 줄에 이미 적혀 있다)
-function InstIcon({ icon, server }: { icon: string | null; server?: boolean }) {
+function InstIcon({ icon, server, name }: { icon: string | null; server?: boolean; name?: string }) {
   const src = icon ?? (server ? 'images/home/1.webp' : null);
-  if (!src) return null;
-  return <img className="inst-icon" src={src} alt="" loading="lazy" />;
+  if (src) return <img className="inst-icon" src={src} alt="" loading="lazy" />;
+  // 그림이 없는 인스턴스: 이름 첫 글자를 담은 조용한 칸 (제목이 홀로 떠 보이지 않게)
+  const letter = name?.trim().charAt(0).toUpperCase();
+  if (!letter) return null;
+  return (
+    <span className="inst-icon inst-letter" aria-hidden="true">
+      {letter}
+    </span>
+  );
+}
+
+// 카드의 덜 쓰는 도구(폴더 열기·이름 바꾸기·지우기)를 묶은 "⋯" 메뉴. 바깥을 누르거나 Esc를 누르면 닫힌다.
+function CardMenu({ items }: { items: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <span className="inst-menu-wrap" ref={wrap}>
+      <button className="icon-button" type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="icon" aria-hidden="true">
+          {''}
+        </span>
+      </button>
+      {open && (
+        <div className="inst-menu" role="menu">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              className={it.danger ? 'danger' : undefined}
+              disabled={it.disabled}
+              onClick={() => {
+                setOpen(false);
+                it.onClick();
+              }}
+            >
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
 }
 
 interface PackSource {
@@ -764,23 +820,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, note: '' });
   };
 
-  // 고르지 않은 카드의 '이걸로 놀기': 그 인스턴스로 바꾸고 홈으로 간다 (게임은 홈의 버튼으로 시작한다)
+  // 카드의 '플레이': 그 인스턴스로 바꾸고 홈으로 간다. 게임은 홈의 플레이 버튼으로 시작한다 (로그인·받기 안내가 거기 있다)
   const playWith = async (id: string) => {
     const r = await invoke<ListResult>('instance_select', { id });
     apply(r);
     if (!r.ok) return;
     showPage('home');
     window.__legacyInstanceChanged?.();
-  };
-
-  // 고른 뒤 홈 화면의 게임 시작 흐름(로그인 확인·진행 표시)을 그대로 쓴다
-  const play = async (id: string) => {
-    const r = await invoke<ListResult>('instance_select', { id });
-    apply(r);
-    if (!r.ok) return;
-    showPage('home');
-    window.__legacyInstanceChanged?.();
-    window.__legacyStartGame?.('play');
   };
 
   const remove = async (i: Instance) => {
@@ -872,7 +918,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           return (
             <article key={i.id} className={`card inst-card${i.managed ? ' inst-card-server' : ''}${i.id === current ? ' selected' : ''}`} aria-current={i.id === current ? 'true' : undefined}>
               <div className="inst-card-head">
-                <InstIcon icon={i.icon} server={Boolean(i.managed)} />
+                <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
                 <div className="inst-card-title">
                   <strong>{i.name}</strong>
                   <span className="versions">
@@ -893,16 +939,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
               )}
               {installing?.id === i.id && <InstallProgress p={installing} />}
               <div className="inst-actions" hidden={installing?.id === i.id}>
-                {/* 주황 플레이는 지금 고른 인스턴스에만. 다른 카드는 '이걸로 놀기'(바꾸고 홈으로) 하나 */}
-                {i.id === current ? (
-                  <button className="outline-button inst-primary" type="button" onClick={() => play(i.id)} disabled={busy}>
-                    플레이
-                  </button>
-                ) : (
-                  <button className="outline-button" type="button" onClick={() => playWith(i.id)} disabled={busy}>
-                    이걸로 놀기
-                  </button>
-                )}
+                {/* 모든 카드가 같은 '플레이'(바꾸고 홈으로). 주황 바탕은 서버 카드에만: 이 런처의 첫 번째 길이라서 */}
+                <button className={i.managed ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 바꾸고 홈으로 가요" onClick={() => playWith(i.id)} disabled={busy}>
+                  플레이
+                </button>
                 {up?.hasUpdate && !i.managed && up.latest && (
                   <button className="outline-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
                     모드팩 업데이트
@@ -927,23 +967,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
                       {''}
                     </span>
                   </button>
-                  <button className="icon-button" type="button" title="폴더 열기" aria-label="폴더 열기" onClick={() => invoke('instance_open_folder', { id: i.id })}>
-                    <span className="icon" aria-hidden="true">
-                      {''}
-                    </span>
-                  </button>
-                  <button className="icon-button" type="button" title="이름 바꾸기" aria-label="이름 바꾸기" onClick={() => rename(i)}>
-                    <span className="icon" aria-hidden="true">
-                      {''}
-                    </span>
-                  </button>
-                  {!i.locked && (
-                    <button className="icon-button" type="button" title="지우기" aria-label="지우기" onClick={() => remove(i)} disabled={busy}>
-                      <span className="icon" aria-hidden="true">
-                        {''}
-                      </span>
-                    </button>
-                  )}
+                  <CardMenu
+                    items={[
+                      { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
+                      { label: '이름 바꾸기', onClick: () => rename(i) },
+                      ...(i.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(i) }]),
+                    ]}
+                  />
                 </span>
               </div>
             </article>

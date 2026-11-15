@@ -1010,3 +1010,30 @@ html:not(.pills-clear) #server-pill {
 .home-inst .net-pill[aria-expanded='true'] {
   border-color: var(--select-border);
 }
+
+/* 서버 상태 안의 "RPG 서버로 바꾸기": 다른 인스턴스를 고른 동안만 보인다. 접속자 칸처럼 세로 줄로 나눈 글자 버튼 */
+.server-return {
+  margin-left: var(--space-1);
+  padding: 0 0 0 var(--space-3);
+  border: 0;
+  border-left: 1px solid var(--glass-edge);
+  border-radius: 0;
+  background: none;
+  color: var(--hero-link);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.server-return:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.server-return:focus-visible {
+  outline: 2px solid var(--select-border);
+  outline-offset: 4px;
+}
+/* 알약 바탕이 있으면(기본) 바탕 위 글자색, 바탕 없음(pills-clear)이면 사진 위 링크색. 밝은 테마의 옅은 바탕에서 사진용 밝은 주황은 안 보인다 */
+html:not(.pills-clear) .server-return {
+  color: var(--accent-ink);
+}

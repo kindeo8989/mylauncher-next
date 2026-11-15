@@ -286,6 +286,7 @@ patchTabChips.forEach((chip) => {
       other.setAttribute('aria-pressed', String(other === chip));
     });
     positionTabSlider(true);
+    $('patch-instance').hidden = patchView.kind !== 'mods'; // 인스턴스 줄은 모드팩 탭에서만
     // 새 탭의 패치노트는 옛 내용이 빠져나가는 동안 미리 받기 시작한다 (빠지고 나서 받기 시작하면 빈 화면이 길어진다)
     const kind = patchView.kind;
     const request = ++patchView.request;
