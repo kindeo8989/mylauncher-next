@@ -11,19 +11,6 @@ const Body = memo(function Body() {
           <div className="mods-title">
             <h1>모드</h1>
             {" "}
-            {/* 종류 탭: 패치노트의 모드팩/런처 탭처럼 테두리 안에 붙은 작은 버튼들 (옆 알약과 같은 높이) */}
-            <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류">
-              <button className="filter-chip active" type="button" data-filter="all" aria-pressed="true">전체</button>
-              {" "}
-              <button className="filter-chip" type="button" data-filter="optional" aria-pressed="false">골라 쓰기</button>
-              {" "}
-              <button className="filter-chip" type="button" data-filter="own" aria-pressed="false">자작</button>
-              {" "}
-              <button className="filter-chip" type="button" data-filter="required" aria-pressed="false">필수</button>
-              {" "}
-              <button className="filter-chip" type="button" data-filter="shader" aria-pressed="false">셰이더</button>
-            </div>
-            {" "}
             {/* 상태 알약 (홈의 런처 업데이트 알약과 같은 모양): 받을 것이 있으면 금색과 [모두 받기], 받는 중이면 진행 막대, 서버와 같으면 청록 점, 목록을 못 받으면 빨간 점과 [다시 시도]. js/mods.js가 채운다 */}
             <div className="mods-pill" id="mods-pill" data-kind="loading" role="status">
               <span className="mods-pill-dot" aria-hidden="true"></span>
@@ -43,6 +30,19 @@ const Body = memo(function Body() {
           <InstanceTag />
           {" "}
           <p className="page-sub" id="mods-sub">서버에 맞춰 자동으로 받아요</p>
+          {" "}
+          {/* 종류 탭: 제목 줄이 붐비지 않게 제목·설명 아래 줄에 따로 둔다 */}
+          <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류">
+            <button className="filter-chip active" type="button" data-filter="all" aria-pressed="true">전체</button>
+            {" "}
+            <button className="filter-chip" type="button" data-filter="optional" aria-pressed="false">골라 쓰기</button>
+            {" "}
+            <button className="filter-chip" type="button" data-filter="own" aria-pressed="false">자작</button>
+            {" "}
+            <button className="filter-chip" type="button" data-filter="required" aria-pressed="false">필수</button>
+            {" "}
+            <button className="filter-chip" type="button" data-filter="shader" aria-pressed="false">셰이더</button>
+          </div>
         </div>
         {" "}
         <div className="page-head-actions">

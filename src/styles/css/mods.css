@@ -861,3 +861,10 @@
 :root[data-theme='light'] .mods-pill[data-kind='new'] {
   color: var(--text);
 }
+
+/* 종류 탭: 제목 줄(제목·알약·버튼)에서 빼서, 설명 아래 줄 왼쪽에 둔다 */
+.mods-page .page-head > div:first-child > .mods-tabs {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: var(--space-3);
+}

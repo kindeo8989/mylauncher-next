@@ -12,7 +12,7 @@ const OFFLINE_REASONS = {
 };
 
 function showServerStatus(status) {
-  const pill = document.querySelector('.server-pill');
+  const pill = $('server-pill'); // id로 찾는다 (.server-pill 첫 번째는 이제 옆의 인스턴스 버튼이다)
   serverDot.classList.toggle('online', status.online);
   serverDot.classList.toggle('offline', !status.online);
   $('server-title').textContent = status.online ? '서버 켜짐' : '서버 꺼짐';

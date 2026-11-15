@@ -17,7 +17,7 @@
 
 .inst-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); /* 카드가 적으면 빈 칸 없이 줄을 채운다 */
   gap: 16px;
   margin-top: 8px;
   padding-bottom: 24px;
@@ -550,4 +550,19 @@
 }
 .home-inst-menu:has(> :nth-child(9)) {
   overflow-y: auto;
+}
+
+/* 인스턴스 카드 배치: 서버 카드는 한 줄 전체, 나머지는 한 줄에 두 장씩 같은 폭으로.
+   (격자의 auto-fit은 서버 카드가 모든 칸을 차지해서 빈 셋째 칸을 없애지 못하고, 좁은 카드에서는 아이콘 줄이 두 줄로 꺾였다) */
+.inst-grid {
+  display: flex;
+  flex-wrap: wrap;
+}
+.inst-grid > .inst-card {
+  flex: 0 1 calc(50% - 8px);
+  min-width: 320px;
+  max-width: none;
+}
+.inst-grid > .inst-card-server {
+  flex-basis: 100%;
 }

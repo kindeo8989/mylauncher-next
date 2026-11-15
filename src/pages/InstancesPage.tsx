@@ -903,11 +903,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
                     이걸로 놀기
                   </button>
                 )}
-                {(i.managed || (i.source && i.source.provider !== 'file')) && !up?.hasUpdate && (
-                  <button className="outline-button" type="button" onClick={() => checkUpdate(i)} disabled={busy}>
-                    업데이트 확인
-                  </button>
-                )}
                 {up?.hasUpdate && !i.managed && up.latest && (
                   <button className="outline-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
                     모드팩 업데이트
@@ -919,6 +914,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   </button>
                 )}
                 <span className="inst-tools">
+                  {/* 업데이트 확인: 글자 버튼이면 카드마다 버튼 줄이 두 줄이 되어 들쭉날쭉해서, 다른 도구처럼 아이콘으로 */}
+                  {(i.managed || (i.source && i.source.provider !== 'file')) && !up?.hasUpdate && (
+                    <button className="icon-button" type="button" title="업데이트 확인" aria-label="업데이트 확인" onClick={() => checkUpdate(i)} disabled={busy}>
+                      <span className="icon" aria-hidden="true">
+                        {''}
+                      </span>
+                    </button>
+                  )}
                   <button className="icon-button" type="button" title="이 인스턴스 설정" aria-label="이 인스턴스 설정" onClick={() => setSettingsOf(i.id)}>
                     <span className="icon" aria-hidden="true">
                       {''}
