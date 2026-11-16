@@ -27,13 +27,6 @@
   }
 }
 
-@keyframes dialog-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px) scale(0.96);
-  }
-}
-
 @keyframes dialog-out {
   to {
     opacity: 0;
@@ -46,9 +39,9 @@ body {
   animation: fade-in var(--motion-normal) ease-out;
 }
 
-/* 사이드바로 화면을 바꾸거나 설정 탭을 바꿀 때: 서서히 나타나기만 한다.
-   아래에서 올라오게(rise-in) 하면 화면이 잠깐 8px 넘쳐서 오른쪽에 스크롤바가 생겼다 사라지며 깜빡였다. 위치는 그대로 두고 투명도만 바꾸면 넘치지 않는다. */
-.page,
+/* 설정 탭을 바꿀 때: 서서히 나타나기만 한다.
+   아래에서 올라오게(rise-in) 하면 화면이 잠깐 8px 넘쳐서 오른쪽에 스크롤바가 생겼다 사라지며 깜빡였다. 위치는 그대로 두고 투명도만 바꾸면 넘치지 않는다.
+   화면(.page) 전환은 tauri.css의 page-in(살짝 커지며 나타남)·홈은 fade-in이 정한다. */
 .settings-panel {
   animation: fade-in var(--motion-normal) var(--motion-ease);
 }
@@ -61,7 +54,7 @@ body {
 .page.home:not([hidden]) .news,
 .page.home:not([hidden]) .hero-title,
 .page.home:not([hidden]) .play-bar {
-  animation: home-rise 0.35s var(--motion-ease) backwards;
+  animation: home-rise 0.9s var(--motion-ease) backwards;
 }
 
 @keyframes home-rise {
@@ -99,12 +92,12 @@ button,
     transform var(--motion-fast);
 }
 
-/* 소식 카드(홈 큰 카드·한 줄, 전체 보기 카드): 마우스를 올리면 2px 떠오르며 그림자가 생기고, 눌리면 제자리로 돌아온다.
-   사진이 있는 카드는 사진이 카드 안에서 천천히 1.06배로 커진다. */
+/* 소식 카드(홈 큰 카드·한 줄, 전체 보기 카드): 마우스를 올리면 1px 떠오르며 그림자가 생기고, 눌리면 제자리로 돌아온다.
+   사진이 있는 카드는 사진이 카드 안에서 천천히 1.03배로 커진다. */
 .news-feature:hover,
 .news-row:hover,
 .news-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   box-shadow: 0 8px 20px var(--shadow);
 }
 
@@ -118,21 +111,19 @@ button,
 /* 사진 확대는 카드가 떠오르는 것과 같은 시간·같은 곡선으로 움직여서, 카드와 사진이 따로 놀지 않고 한 덩어리로 반응한다 */
 .news-photo,
 img.news-card-thumb {
-  transition: transform var(--motion-fast) var(--motion-ease);
+  transition: transform 1.4s var(--motion-ease);
 }
 
 .news-feature:hover .news-photo,
 .news-card:hover img.news-card-thumb {
-  transform: scale(1.05);
+  transform: scale(1.03);
 }
 
 button:active:not(:disabled) {
   transform: scale(0.98);
 }
 
-.nav-item:active:not(:disabled) {
-  transform: scale(0.95);
-}
+/* 사이드바 아이콘이 눌릴 때의 크기(.nav-item:active)는 tauri.css에서 정한다 */
 
 /* 위로 펼쳐지는 작은 메뉴(계정, 다른 시작 방법): 버튼 쪽에서 살짝 올라오며 커지고, 닫을 때(.closing)는 반대로 사라진다.
    hidden이 풀릴 때마다 처음부터 다시 돌아서 JS 없이도 열 때의 애니메이션이 된다. */
@@ -159,7 +150,7 @@ button:active:not(:disabled) {
 }
 
 .pop-menu.closing {
-  animation: menu-out 0.15s ease-in forwards;
+  animation: menu-out 0.4s ease-in forwards;
 }
 
 /* 연결 상태 메뉴(아래로 펼쳐지는 메뉴): 배경 판(::before)이 위에서 아래로 일정한 속도로 늘어나고, 줄은 그 아래 끝이 지나가는 순서에 맞춰 하나씩 내려온다 (둘의 속도를 맞췄다).
@@ -253,15 +244,7 @@ button:active:not(:disabled) {
   animation-delay: 60ms;
 }
 
-/* 소식 창: 열 때는 커지며 나타나고, 닫을 때(.closing)는 반대로 사라진다 */
-.notice-dialog[open] {
-  animation: dialog-in var(--motion-normal) var(--motion-ease);
-}
-
-.notice-dialog[open]::backdrop {
-  animation: fade-in var(--motion-normal) ease-out;
-}
-
+/* 소식 창: 열 때는 tauri.css의 transition(@starting-style)이 커지며 나타나게 하고, 닫을 때(.closing)는 반대로 사라진다 */
 .notice-dialog.closing {
   animation: dialog-out var(--motion-fast) ease-in forwards;
 }

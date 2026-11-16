@@ -1,5 +1,5 @@
 // 화면 전체가 같이 쓰는 것: 지금 보는 페이지, 페이지 이동, 페이지별 "새로고침" 등록.
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext } from 'react';
 import type { PageName } from './pages';
 
 export interface AppApi {
@@ -15,12 +15,4 @@ export function useApp(): AppApi {
   const api = useContext(AppContext);
   if (!api) throw new Error('AppContext가 없어요.');
   return api;
-}
-
-// 페이지가 새로고침 함수를 등록하는 도우미: useRefresh('mods', () => loadModList(true))
-export function useRefresh(name: PageName, fn: () => Promise<unknown> | void) {
-  const { registerRefresh } = useApp();
-  const latest = useRef(fn);
-  latest.current = fn;
-  useEffect(() => registerRefresh(name, () => latest.current()), [name, registerRefresh]);
 }

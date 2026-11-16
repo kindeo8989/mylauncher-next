@@ -1,6 +1,9 @@
-// @ts-check
+import { $, makeEl } from './common';
+import { closeDialog } from './news';
+import { play, renderPlay } from './play';
+
 // 화면 테마 타일: 저장된 선택을 표시하고, 고르면 theme.js가 바로 적용·저장한다.
-/** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="theme"]')).forEach((radio) => {
+(document.querySelectorAll('input[name="theme"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
   radio.checked = radio.value === window.launcherTheme.get();
   radio.addEventListener('change', () => {
     if (radio.checked) window.launcherTheme.set(radio.value);
@@ -8,7 +11,7 @@
 });
 
 // 포인트 색 타일(횃불·숲·금색): 테마 타일과 같은 방식이다.
-/** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="palette"]')).forEach((radio) => {
+(document.querySelectorAll('input[name="palette"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
   radio.checked = radio.value === window.launcherPalette.get();
   radio.addEventListener('change', () => {
     if (radio.checked) window.launcherPalette.set(radio.value);
@@ -46,9 +49,9 @@ $('set-reduce-motion').addEventListener('change', () => window.launcherMotion.se
 const settingsTabButtons = document.querySelectorAll('.settings-tab, .settings-account-chip');
 const settingsPanels = document.querySelectorAll('[data-tab-panel]');
 
-function showSettingsTab(name) {
+export function showSettingsTab(name) {
   // 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
-  const page = /** @type {HTMLElement | null} */ (document.querySelector('[data-page="settings"]'));
+  const page = (document.querySelector('[data-page="settings"]') as HTMLElement | null);
   if (page) page.dataset.tab = name;
   settingsPanels.forEach((panel) => (panel.hidden = panel.dataset.tabPanel !== name));
   settingsTabButtons.forEach((tab) => {
@@ -63,18 +66,22 @@ function showSettingsTab(name) {
 settingsTabButtons.forEach((tab) => tab.addEventListener('click', () => showSettingsTab(tab.dataset.tab)));
 showSettingsTab('run');
 
-let settingsMeta = null; // 설정 화면을 열 때 받아 둔 { totalRam, ramStep, ramFloor, maxRamFloor, ramCeiling, recommendedRam, defaultJvmArgs, info }
-let currentSettings = null; // 마지막으로 저장된(검사를 거친) 설정
+export let settingsMeta = null;
+export function setSettingsMeta(value) {
+  settingsMeta = value;
+}
+// // 설정 화면을 열 때 받아 둔 { totalRam, ramStep, ramFloor, maxRamFloor, ramCeiling, recommendedRam, defaultJvmArgs, info }
+export let currentSettings = null; // 마지막으로 저장된(검사를 거친) 설정
 let javaInfo = null; // 마지막으로 확인한 Java 정보
 
 // 정보 탭의 칸을 채운다.
-function setInfo(name, text) {
+export function setInfo(name, text) {
   document.querySelectorAll(`[data-info="${name}"]`).forEach((el) => (el.textContent = text));
 }
 
 // 메모리 값(MB)을 "4GB", "1.5GB"처럼 보여 준다.
 const gbNumber = (mb) => Number((mb / 1024).toFixed(1));
-function formatRam(mb) {
+export function formatRam(mb) {
   return `${gbNumber(mb)}GB`;
 }
 
@@ -236,7 +243,7 @@ async function setAdvancedOpen(open) {
   const closed = { height: '0px', paddingBottom: '0px', borderTopWidth: '0px', opacity: 0 };
   const start = from === 0 ? closed : { ...full, height: `${from}px` };
   body.style.overflow = 'hidden';
-  const animation = body.animate([start, open ? full : closed], { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+  const animation = body.animate([start, open ? full : closed], { duration: 850, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
   advancedAnimation = animation;
   try {
     await animation.finished;
@@ -286,7 +293,7 @@ async function refreshJavaInfo() {
 }
 
 // 저장된 설정 값을 화면의 각 칸에 채운다. 홈의 플레이 바에 보이는 메모리도 같이 맞춘다.
-function fillSettings(s) {
+export function fillSettings(s) {
   currentSettings = s;
   $('set-close-on-launch').checked = s.closeOnLaunch;
   $('set-hide-to-tray').checked = s.hideToTray;
@@ -326,7 +333,7 @@ function showSettingsToast(text, failed = false) {
 // 함께 켤 수 없는 두 스위치: 하나를 켜면 메인 프로세스가 다른 하나를 끈다. 말없이 꺼지면 헷갈리니 알려 준다.
 const SWITCH_NAMES = { closeOnLaunch: '런처 닫기', hideToTray: '트레이로 숨기기' };
 
-async function saveSettings(changes) {
+export async function saveSettings(changes) {
   const before = currentSettings;
   try {
     const saved = await window.launcher.setSettings(changes);
@@ -340,7 +347,7 @@ async function saveSettings(changes) {
   }
 }
 
-async function loadSettingsScreen() {
+export async function loadSettingsScreen() {
   try {
     const data = await window.launcher.getSettings();
     settingsMeta = data;
@@ -350,7 +357,7 @@ async function loadSettingsScreen() {
     $('set-server-label').textContent = managed ? `${data.info.server}에 바로 들어가요` : '다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정해요.';
     const serverValue = document.querySelector('[data-info="server"]');
     serverValue.hidden = !managed;
-    const serverLabel = /** @type {HTMLElement | null} */ (serverValue.previousElementSibling);
+    const serverLabel = (serverValue.previousElementSibling as HTMLElement | null);
     if (serverLabel) serverLabel.hidden = !managed; // "서버 주소" 줄 이름
     $('set-data-folder').value = data.info.dataFolder;
     $('set-data-folder').title = data.info.dataFolder;
@@ -473,7 +480,7 @@ function formatBytes(bytes) {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))}MB`;
 }
 
-const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (main/game/world-backup.js의 KEEP_BACKUPS와 같다). 백업 안내 창(play.js)도 쓴다.
+export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (main/game/world-backup.js의 KEEP_BACKUPS와 같다). 백업 안내 창(play.js)도 쓴다.
 
 async function refreshLibraryInfo() {
   try {
@@ -534,7 +541,7 @@ $('restore-ok').addEventListener('click', async () => {
   try {
     result = await window.launcher.restoreWorld(backup.name, world);
   } catch (error) {
-    result = { ok: false, error: String(error.message || error) };
+    result = { ok: false, error: String((error as Error).message || error) };
   } finally {
     delete restoreDialog.dataset.busy;
     $('restore-cancel').disabled = false;

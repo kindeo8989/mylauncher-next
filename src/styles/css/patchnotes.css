@@ -108,11 +108,11 @@
 }
 
 .patch-split[data-dir='next'].leaving {
-  animation: patch-out-next 0.16s ease-in forwards;
+  animation: patch-out-next 0.4s ease-in forwards;
 }
 
 .patch-split[data-dir='prev'].leaving {
-  animation: patch-out-prev 0.16s ease-in forwards;
+  animation: patch-out-prev 0.4s ease-in forwards;
 }
 
 .patch-split {
@@ -275,20 +275,11 @@
 }
 
 .patch-view-main[data-slide='next'] {
-  animation: patch-page-next 0.35s var(--motion-ease);
+  animation: patch-page-next 0.7s var(--motion-ease);
 }
 
 .patch-view-main[data-slide='prev'] {
-  animation: patch-page-prev 0.35s var(--motion-ease);
-}
-
-/* 글자 하나하나가 차례로 떠오른다: 제목이 먼저, 이어서 바뀐 내용 줄이 위에서부터. --c는 줄 안 글자 순서, --base는 그 줄이 시작하는 시간. */
-@keyframes patch-char-in {
-  from {
-    opacity: 0;
-    transform: translateY(0.4em);
-    filter: blur(2px);
-  }
+  animation: patch-page-prev 0.7s var(--motion-ease);
 }
 
 .patch-view-main[data-slide] .patch-view-title {
@@ -297,16 +288,6 @@
 
 .patch-view-main[data-slide] .patch-notes li {
   --base: calc(140ms + var(--i, 0) * 60ms);
-}
-
-.patch-view-main[data-slide] .pw {
-  display: inline-block; /* 한 단어는 줄 중간에서 끊기지 않는다 */
-}
-
-.patch-view-main[data-slide] .pc {
-  display: inline-block;
-  animation: patch-char-in 0.3s var(--motion-ease) backwards;
-  animation-delay: calc(var(--base, 0ms) + min(var(--c, 0) * 28ms, 280ms)); /* 긴 줄도 너무 오래 걸리지 않게 상한을 둔다 */
 }
 
 .patch-view-main[data-slide] .patch-notes li::before {

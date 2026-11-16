@@ -1,4 +1,7 @@
-// @ts-check
+import { $, makeEl } from './common';
+import { play, updateFromModList, startGame } from './play';
+import { settingsMeta } from './settings';
+
 // ---- 모드 화면 ----
 // 서버 모드 목록과 내 mods 폴더를 비교한 결과를 필수·자작·선택 모드로 나눠 보여 준다.
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
@@ -15,12 +18,12 @@ const MOD_PENDING = {
   overwrite: '다음 게임 시작 때 서버 내용으로 덮어써요',
   keep: '내 설정을 그대로 둬요',
 };
-function formatSize(bytes) {
+export function formatSize(bytes) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
 }
 
 // 모드 화면의 현재 상태: 마지막 결과, 고른 종류, 검색어, 마지막으로 확인한 시각, 상세 칸에 고른 모드
-const modsView = { meta: {}, quiet: false, result: null, filter: 'all', query: '', checkedAt: 0, selected: null, requiredOpen: false };
+export const modsView = { meta: {}, quiet: false, result: null, filter: 'all', query: '', checkedAt: 0, selected: null, requiredOpen: false };
 
 // 필수 모드 묶음을 펼쳐 두었는지 기억한다 (처음에는 접힌 상태. 필수 모드는 끌 수 없고 개수가 많아서)
 const REQUIRED_OPEN_KEY = 'modsRequiredExpanded';
@@ -37,7 +40,7 @@ const requiredForcedOpen = (searching) => searching || modsView.filter === 'requ
 // 필수 모드 칸이 펼쳐지고 접힐 때 높이와 투명도를 부드럽게 바꾼다. "움직임 줄이기"나 윈도우의 동작 줄이기를 켠 사람에게는 바로 바꾼다.
 let requiredAnimation = null;
 let requiredTarget = false; // 애니메이션이 가는 중이면 가고 있는 쪽(true=펼침)
-const reducedMotion = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const reducedMotion = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 async function animateRequiredCard(open) {
   const card = $('mods-required-card');
@@ -50,7 +53,7 @@ async function animateRequiredCard(open) {
       { height: `${from}px`, opacity: open ? 0 : 1 },
       { height: `${to}px`, opacity: open ? 1 : 0 },
     ],
-    { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
+    { duration: 850, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' },
   );
   requiredAnimation = animation;
   requiredTarget = open;
@@ -80,7 +83,7 @@ function applyRequiredOpen(searching, animate = false) {
 }
 
 // 윈도우 아이콘 글꼴의 글자 하나를 아이콘으로 만든다.
-function iconEl(glyph) {
+export function iconEl(glyph) {
   const el = makeEl('span', 'icon', glyph);
   el.setAttribute('aria-hidden', 'true');
   return el;
@@ -479,7 +482,7 @@ function relativeTime(at) {
 
 // 제목 옆 상태 알약: 서버와 같으면 청록 점, 받을 게 있으면 금색과 [모두 받기], 받는 중이면 진행 막대, 목록을 못 받았으면 빨간 점과 [다시 시도].
 // 받는 중인지는 홈 플레이 바의 상태(play.js의 play)를 보고 정한다. 그래서 renderPlay()도 이 함수를 부른다.
-function drawModsPill() {
+export function drawModsPill() {
   const result = modsView.result;
   const downloading = typeof play !== 'undefined' && play.running && play.phase === 'prep';
   let kind = 'loading';
@@ -650,7 +653,7 @@ $('mod-detail-link').addEventListener('click', async () => {
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.
 // 셰이더팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (main/game/shaders.js).
 const SHADER_MODS = ['embeddium', 'oculus'];
-const shaderView = { data: null, detail: null, busy: false, message: '' };
+export const shaderView = { data: null, detail: null, busy: false, message: '' };
 
 const shaderMod = (id) => (modsView.result && modsView.result.ok ? modsView.result.optional.find((m) => m.id === id) : null);
 
@@ -783,7 +786,7 @@ function applyShaderResult(data, okMessage = '') {
   drawShaders();
 }
 
-async function loadShaders() {
+export async function loadShaders() {
   try {
     applyShaderResult(await window.launcher.listShaders());
   } catch {
@@ -876,7 +879,7 @@ function showSection(sectionId, count, allowed) {
 }
 
 // 고른 종류와 검색어에 맞게 목록을 다시 그린다.
-function drawMods() {
+export function drawMods() {
   const result = modsView.result;
   const filter = modsView.filter;
   const searching = modsView.query.trim() !== '';
@@ -1011,7 +1014,7 @@ async function fetchModMeta() {
 }
 
 let modListLoading = false;
-async function loadModList(forceRefresh) {
+export async function loadModList(forceRefresh) {
   if (modListLoading) return;
   modListLoading = true;
   const refreshButton = $('mods-refresh');

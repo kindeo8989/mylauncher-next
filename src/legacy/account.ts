@@ -1,4 +1,7 @@
-// @ts-check
+import { $ } from './common';
+import { closeDialog } from './news';
+import { play, renderPlay } from './play';
+
 // ---- 계정과 스킨 ----
 // 설정 > 계정 탭과 홈의 계정 칩에 같은 정보를 보여 준다 (UUID는 비밀 값이 아니라 보여 줘도 된다).
 const settingsLogin = $('settings-login');
@@ -41,7 +44,7 @@ const skinCanvas = $('skin-canvas');
 
 // 옛 형식(64x32) 스킨은 모자 층에 투명한 부분이 하나도 없으면 검은 바탕이 칠해진 것이라서, 마인크래프트 본편처럼 모자 층을 쓰지 않는다.
 // (그냥 겹쳐 그리면 얼굴이 통째로 까맣게 가려진다.) 새 형식(64x64)은 항상 쓴다.
-function overlayUsable(img) {
+export function overlayUsable(img) {
   if (img.height !== 32) return true;
   const probe = document.createElement('canvas');
   probe.width = 64;
@@ -115,10 +118,13 @@ function showFace(visible) {
     $(iconId).hidden = visible;
   }
 }
-showFace(false);
+// 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다)
+export function startAccount() {
+  showFace(false);
+}
 
 let skinRequest = 0; // 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 번호를 붙인다
-async function updateSkin() {
+export async function updateSkin() {
   const request = ++skinRequest;
   if (!currentUuid) {
     skinBox.hidden = true;
@@ -155,13 +161,13 @@ async function updateSkin() {
   }
 }
 
-async function refreshAccount() {
+export async function refreshAccount() {
   const status = await window.launcher.authStatus();
   showAccount(status.name, status.id);
 }
 
-let loginRunning = false;
-async function doLogin() {
+export let loginRunning = false;
+export async function doLogin() {
   // 로그인 창이 열려 있는 동안 어느 쪽 버튼도 또 누르지 않게 막는다.
   if (loginRunning) return;
   loginRunning = true;
@@ -179,7 +185,7 @@ async function doLogin() {
 
 // 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다. "계정 기록도 지우기"는 열 때마다 꺼진 상태로 시작한다.
 const logoutDialog = $('logout-dialog');
-function doLogout() {
+export function doLogout() {
   $('logout-clear-browser').checked = false;
   logoutDialog.showModal();
 }

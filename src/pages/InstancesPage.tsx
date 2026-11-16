@@ -1,10 +1,11 @@
 // 인스턴스 화면: 인스턴스 목록, 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
-// 이 화면은 처음부터 React로 만들었다 (기존 화면 코드 public/legacy를 쓰지 않는다).
+// 이 화면은 처음부터 React로 만들었다 (기존 화면 코드 src/legacy를 쓰지 않는다).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+import { Dropdown } from '../components/Dropdown';
 
 type Loader = 'vanilla' | 'forge' | 'neoforge' | 'fabric' | 'quilt';
 const LOADERS: { id: Loader; label: string }[] = [
@@ -347,14 +348,12 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
           <span id="inst-mc-label">마인크래프트 버전</span>
           {/* 고른 버전(왼쪽)과 목록을 줄이는 찾기 칸(오른쪽, 돋보기)을 한 줄에 둔다. 두 칸이 위아래로 있으면 입력 칸이 두 개처럼 보여 헷갈린다 */}
           <div className="inst-version-row">
-          <select className="inst-select" value={mc} onChange={(e) => setMc(e.target.value)} aria-labelledby="inst-mc-label">
-            {shown.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.id}
-                {v.type === 'snapshot' ? ' (테스트 버전)' : ''}
-              </option>
-            ))}
-          </select>
+          <Dropdown
+            value={mc}
+            onChange={setMc}
+            labelledBy="inst-mc-label"
+            options={shown.map((v) => ({ value: v.id, label: `${v.id}${v.type === 'snapshot' ? ' (테스트 버전)' : ''}` }))}
+          />
           <label className="search-box inst-version-search">
             <span className="icon" aria-hidden="true">{''}</span>
             <input type="search" value={query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => setQuery(e.target.value)} />
@@ -376,17 +375,16 @@ function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: ()
           </div>
         </div>
         {loader !== 'vanilla' && (
-          <label className="inst-field">
-            <span>{loaderLabel(loader)} 버전</span>
-            <select className="inst-select" value={lv} onChange={(e) => setLv(e.target.value)} disabled={!loaderVersions.length}>
-              {loaderVersions.map((v) => (
-                <option key={v.version} value={v.version}>
-                  {v.version}
-                  {v.recommended ? ' (추천)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="inst-field">
+            <span id="inst-lv-label">{loaderLabel(loader)} 버전</span>
+            <Dropdown
+              value={lv}
+              onChange={setLv}
+              labelledBy="inst-lv-label"
+              disabled={!loaderVersions.length}
+              options={loaderVersions.map((v) => ({ value: v.version, label: `${v.version}${v.recommended ? ' (추천)' : ''}` }))}
+            />
+          </div>
         )}
         <p className="versions inst-note" role="status" hidden={!status}>
           {status}
@@ -527,16 +525,16 @@ function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () =
                 <p className="versions">{picked.description}</p>
               </div>
             </div>
-            <label className="inst-field">
-              <span>버전</span>
-              <select className="inst-select" value={version} onChange={(e) => setVersion(e.target.value)} disabled={!versions.length}>
-                {versions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.number || v.name} · {v.mc.slice(0, 2).join(', ')} {v.loaders.map(loaderLabel).join(', ')}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="inst-field">
+              <span id="inst-pack-version-label">버전</span>
+              <Dropdown
+                value={version}
+                onChange={setVersion}
+                labelledBy="inst-pack-version-label"
+                disabled={!versions.length}
+                options={versions.map((v) => ({ value: v.id, label: `${v.number || v.name} · ${v.mc.slice(0, 2).join(', ')} ${v.loaders.map(loaderLabel).join(', ')}` }))}
+              />
+            </div>
             {chosen && (
               <p className="versions">
                 마인크래프트 {chosen.mc.join(', ')} · {chosen.loaders.map(loaderLabel).join(', ') || '로더 정보 없음'}

@@ -130,7 +130,7 @@ pub fn status_message(what: &str, s: u16) -> String {
 pub fn eul(word: &str) -> &'static str {
     match word.chars().last() {
         Some(c @ '가'..='힣') => {
-            if (c as u32 - 0xAC00) % 28 == 0 {
+            if (c as u32 - 0xAC00).is_multiple_of(28) {
                 "를"
             } else {
                 "을"

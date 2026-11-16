@@ -157,24 +157,6 @@
   color: var(--text-muted);
 }
 
-.inst-select {
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--log-bg);
-  color: var(--text);
-  font: inherit;
-}
-.inst-select:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-/* 키보드로 왔을 때는 테두리 한 줄보다 또렷한 바깥선 */
-.inst-select:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 1px;
-}
 /* 모드 로더 고르기: 다섯 개가 한 줄에 같은 폭으로 (줄이 넘어가 하나만 남지 않게) */
 .inst-dialog .filter-chips.inst-loaders {
   display: grid;
@@ -508,10 +490,6 @@
   display: flex;
   gap: 8px;
 }
-.inst-version-row .inst-select {
-  flex: 1;
-  min-width: 0;
-}
 .inst-dialog .inst-version-search {
   flex: 0 0 176px;
   height: 36px;
@@ -655,4 +633,60 @@
 .inst-menu button:hover:not(:disabled),
 .inst-menu button:focus-visible {
   background: var(--nav-hover);
+}
+
+/* 홈의 인스턴스 메뉴(HomePage.tsx): 연결 상태 메뉴처럼 아래로 펼쳐지고, 선택 목록(.dd-list)과 같은 움직임으로 열고 닫힌다.
+   닫을 때는 사라지는 애니메이션이 끝난 뒤에 숨는다 (lib/usePresence.ts) */
+.pop-menu.home-inst-menu {
+  top: calc(100% + var(--space-2));
+  bottom: auto;
+  min-width: 340px;
+  transform-origin: top left;
+}
+.pop-menu.home-inst-menu:not([hidden]) {
+  animation-name: dd-in;
+}
+.pop-menu.home-inst-menu.closing {
+  animation-name: dd-out;
+}
+
+/* 인스턴스 화면의 선택 목록(components/Dropdown.tsx): 설정의 .dd와 같은 모양에, 입력 칸과 같은 높이(36px).
+   버전이 수십 개라 목록은 240px까지만 키우고 안에서 굴린다 */
+.dd.dd-field {
+  width: 100%;
+  min-width: 0;
+}
+.inst-version-row .dd.dd-field {
+  flex: 1;
+}
+.dd-field .dd-button {
+  height: 36px;
+  padding: 0 12px;
+  background: var(--log-bg);
+}
+.dd-field .dd-button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.dd-button > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dd-field .dd-list {
+  z-index: 30;
+}
+.dd-list.dd-scroll {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.dd-item.kb {
+  background: var(--hover-strong);
+}
+
+/* popover(맨 위 층)로 띄우는 목록: 기본 popover 모양(여백·글자색)을 지우고 위치는 코드가 정한다 (components/Dropdown.tsx, src/legacy/dropdown.ts) */
+.dd-list[popover] {
+  margin: 0;
+  color: var(--text);
 }

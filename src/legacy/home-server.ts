@@ -1,4 +1,8 @@
-// @ts-check
+import { overlayUsable } from './account';
+import { $, makeEl } from './common';
+import { iconEl } from './mods';
+
+
 // ---- 홈: 서버 상태 알약 ----
 // 메인 프로세스가 실제 서버에 물어본 결과를 보여 주고, 30초마다 다시 확인한다.
 const serverDot = $('server-dot');
@@ -90,7 +94,7 @@ async function drawPlayerFaces(sample) {
 
 let serverCheckRunning = false;
 let lastServerCheckAt = 0;
-async function refreshServerStatus(force = false) {
+export async function refreshServerStatus(force = false) {
   // 이미 확인 중이거나 창이 가려져 있으면 건너뛴다. (앱을 켠 직후 첫 확인(force)은 가려져 있어도 한다.)
   if (serverCheckRunning || (document.hidden && !force)) return;
   lastServerCheckAt = Date.now();
@@ -104,8 +108,11 @@ async function refreshServerStatus(force = false) {
     serverCheckRunning = false;
   }
 }
-refreshServerStatus(true);
-setInterval(() => refreshServerStatus(), SERVER_CHECK_INTERVAL_MS);
+// 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다)
+export function startHomeServer() {
+  refreshServerStatus(true);
+  setInterval(() => refreshServerStatus(), SERVER_CHECK_INTERVAL_MS);
+}
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - lastServerCheckAt > SERVER_CHECK_INTERVAL_MS) refreshServerStatus();
 });

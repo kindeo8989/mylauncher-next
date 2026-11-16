@@ -1,44 +1,10 @@
-// 기존 런처의 화면 동작 코드(public/legacy/*.js)를 원래 index.html과 같은 순서로 불러온다.
-// 이 파일들은 전역(window)에서 서로의 함수를 불러 쓰므로 모듈이 아닌 일반 <script>로 차례대로 넣는다.
-// React가 화면(모양)을 다 그린 뒤에 한 번만 부른다.
-const ORDER = [
-  'whatsnew.js',
-  'version.js',
-  'common.js',
-  'nav-bridge.js', // 기존 nav.js 자리 (화면 이동은 React가 맡음)
-  'log.js',
-  'mods.js',
-  'screenshots.js',
-  'patchnotes.js',
-  'settings.js',
-  'dropdown.js',
-  'version-install.js',
-  'home-server.js',
-  'net-check.js',
-  'news.js',
-  'account.js',
-  'play.js',
-  'hero-slideshow.js',
-];
+// 기존 런처의 화면 동작 코드(src/legacy)를 불러온다. React가 화면(모양)을 다 그린 뒤에 한 번만 부른다.
+// import.meta.glob을 쓰는 이유: 옛 코드는 느슨한 검사 설정(tsconfig.legacy.json)으로 따로 검사하므로, 일반 import로 이으면 엄격한 검사(tsconfig.json)에 딸려 들어온다.
+const entry = import.meta.glob('../legacy/index.ts');
 
-let started: Promise<void> | null = null;
+let started: Promise<unknown> | null = null;
 
-function addScript(src: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const el = document.createElement('script');
-    el.src = src;
-    el.async = false;
-    el.onload = () => resolve();
-    el.onerror = () => reject(new Error(`${src}를 불러오지 못했어요.`));
-    document.body.appendChild(el);
-  });
-}
-
-export function loadLegacyScripts(): Promise<void> {
-  if (!started) {
-    started = (async () => {
-      for (const name of ORDER) await addScript(`/legacy/${name}`);
-    })();
-  }
+export function loadLegacyScripts(): Promise<unknown> {
+  started ??= Object.values(entry)[0]();
   return started;
 }

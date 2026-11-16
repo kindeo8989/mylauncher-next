@@ -1,18 +1,27 @@
-// @ts-check
+import { updateSkin } from './account';
+import { $, logBox, clearLog } from './common';
+import { refreshServerStatus } from './home-server';
+import { modsView, shaderView, loadShaders, loadModList } from './mods';
+import { closeDialog, refreshNotices } from './news';
+import { patchView, loadPatchNotes, positionTabSlider } from './patchnotes';
+import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
+import { loadScreenshots } from './screenshots';
+import { loadSettingsScreen } from './settings';
+
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,
 // 여기서는 다른 화면 코드가 부르던 이름(showPage, pages, refreshNavButtons, topDialog)과 "화면을 열 때 할 일"만 남긴다.
-const pages = document.querySelectorAll('.page');
+export const pages = document.querySelectorAll('.page');
 
 // 다른 화면 코드가 부르는 화면 이동: React에게 맡긴다. 화면이 실제로 바뀐 뒤 React가 __legacyPageShown을 부른다.
-function showPage(name) {
+export function showPage(name) {
   window.__reactNav.showPage(name);
 }
 
 // 뒤로/앞으로 버튼 상태는 React가 창(dialog)이 열리고 닫힐 때 알아서 다시 계산한다.
-function refreshNavButtons() {}
+export function refreshNavButtons() {}
 
 // 열려 있는 소식·공지 창 (공지 크게보기가 전체 소식 위에 겹쳐 뜨므로 그것이 가장 위)
-function topDialog() {
+export function topDialog() {
   const open = [...document.querySelectorAll('dialog[open]')];
   return open.find((dialog) => dialog.id === 'notice-dialog') || open[open.length - 1] || null;
 }

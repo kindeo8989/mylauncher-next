@@ -1,4 +1,12 @@
-// @ts-check
+import { refreshAccount, loginRunning, doLogin, doLogout } from './account';
+import { $, addLog, makeEl } from './common';
+import { formatSize, iconEl, drawModsPill, loadModList } from './mods';
+import { showPage, refreshNavButtons, topDialog, pages } from './nav-bridge';
+import { closeDialog } from './news';
+import { patchView, installedModpack, setInstalledModpack, patchDate, drawPatchList, patchTabChips } from './patchnotes';
+import { showSettingsTab, settingsMeta, setSettingsMeta, setInfo, formatRam, fillSettings, saveSettings, BACKUP_KEEP } from './settings';
+import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
+
 // ---- 비정상 종료 안내와 문제 보고 ----
 // 문제 보고 파일을 만들고 결과 글을 돌려준다 (안내 창과 로그 화면 버튼이 같이 쓴다). 파일은 메인이 저장하고 탐색기에서 보여 준다.
 async function makeProblemReport() {
@@ -98,8 +106,8 @@ $('log-report').addEventListener('click', async () => {
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
 // 런처 자신의 새 버전이 설치 준비를 마쳤는지 (사이드바 점 표시용)
 let launcherUpdateReady = false;
-let lastUpdateState = { status: 'idle' }; // 마지막으로 받은 런처 업데이트 상태 (홈 알약을 다시 그릴 때 쓴다)
-const play = {
+let lastUpdateState: any = { status: 'idle' }; // 마지막으로 받은 런처 업데이트 상태 (홈 알약을 다시 그릴 때 쓴다)
+export const play: Record<string, any> = {
   account: null, // 로그인한 이름 (없으면 null)
   running: false, // 게임 시작을 눌러서 끝날 때까지 true
   mode: 'play', // 'play'(다 받고 게임 실행) 또는 'update'(업데이트만 하기)
@@ -126,13 +134,13 @@ function updateNavDot() {
 }
 
 // 지금 고른 인스턴스가 서버 모드 목록으로 관리되는 기본 인스턴스인지 (정보를 아직 못 읽었으면 그렇다고 본다)
-function isManagedInstance() {
+export function isManagedInstance() {
   return !settingsMeta || settingsMeta.info.managed !== false;
 }
 
 // 고른 인스턴스에 맞춰 홈 화면을 맞춘다: 버전 줄, 서버 상태 알약, 메모리, 모드팩 새 버전 확인.
-async function applyInstanceInfo(data) {
-  settingsMeta = data;
+export async function applyInstanceInfo(data) {
+  setSettingsMeta(data);
   const info = data.info;
   // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
   setInfo('loader', `마인크래프트 ${info.minecraft} · ${info.forge}`);
@@ -185,7 +193,7 @@ function needsDownload() {
 }
 
 // 게임이 깔려 있는지 메인 프로세스에 물어 둔다 (버튼 글자가 "다운로드"인지 "업데이트"인지 정하려고)
-async function refreshInstalled() {
+export async function refreshInstalled() {
   try {
     play.installed = await window.launcher.isGameInstalled();
   } catch {
@@ -195,11 +203,11 @@ async function refreshInstalled() {
 }
 
 // 모드 목록 결과로 "새 버전 있음"을 판단한다: 필수 모드가 최신이 아니거나, 켜 둔 선택 모드를 아직 못 받았을 때.
-function updateFromModList(result) {
+export function updateFromModList(result) {
   if (!result.ok) play.update = 'failed';
   else {
     // 패치노트의 "내 버전" 표시도 같은 결과로 맞춘다
-    installedModpack = result.installedVersion || null;
+    setInstalledModpack(result.installedVersion || null);
     play.serverVersion = result.version || null; // 플레이 바의 "모드팩 내 버전 · 새 버전 사용 가능" 줄에 쓴다
     if (patchView.kind === 'mods' && patchView.entries.length > 0) drawPatchList();
     const requiredChanged = result.required.some((mod) => mod.status !== 'installed');
@@ -234,7 +242,7 @@ function replayClass(el, className) {
   el.addEventListener('animationend', done);
 }
 
-function renderPlay() {
+export function renderPlay() {
   const loggedIn = Boolean(play.account);
   const minecraft = settingsMeta ? settingsMeta.info.minecraft : '1.20.1';
   const forge = settingsMeta ? settingsMeta.info.forge : 'Forge 47.4.26';
@@ -385,7 +393,7 @@ function renderPlay() {
 
 // mode: 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사: 파일을 다 확인하고 게임은 켜지 않음)
 let memoryChecking = false; // 메모리 안내를 확인하는 동안 플레이를 또 누르지 않게
-async function startGame(mode) {
+export async function startGame(mode) {
   closePopups();
   if (play.running || memoryChecking) return;
   // 게임 실행은 로그인해야 한다 (메인 프로세스도 한 번 더 막는다). 업데이트만 하기는 게임을 켜지 않아서 로그인 없이도 된다.
@@ -532,13 +540,13 @@ $('play-cancel').addEventListener('click', async () => {
 });
 
 // 위로 펼쳐지는 작은 메뉴 두 개(계정, 다른 시작 방법): 버튼으로 열고, 바깥을 누르거나 Esc를 누르면 닫는다.
-const popups = [
+export const popups = [
   { button: $('account-chip'), menu: $('account-menu') },
   { button: $('play-toggle'), menu: $('play-menu') },
   { button: $('net-pill'), menu: $('net-menu') }, // 홈 위쪽 "연결 상태" 알약 (아래로 펼쳐진다)
 ];
 // 메뉴가 열려 있는지 (닫히는 애니메이션 중인 메뉴는 이미 닫힌 것으로 본다)
-const isPopupOpen = (popup) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
+export const isPopupOpen = (popup) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
 
 function showPopup(popup) {
   popup.token = (popup.token || 0) + 1; // 닫히는 중이었다면 그 닫기는 취소된다
@@ -559,7 +567,7 @@ async function hidePopup(popup) {
   popup.menu.hidden = true;
 }
 
-function closePopups(except = null) {
+export function closePopups(except = null) {
   for (const popup of popups) {
     if (popup !== except) hidePopup(popup);
   }
@@ -689,24 +697,26 @@ whatsNewDialog.addEventListener('click', (event) => {
   if (event.target === whatsNewDialog) closeDialog(whatsNewDialog);
 });
 
-// ---- 시작할 때 한 번 ----
-showPage('home');
-refreshAccount();
-// 설정(메모리, Minecraft 버전)을 미리 읽어 플레이 바에 보이게 하고, 모드 목록으로 새 버전 여부를 확인한다.
-window.launcher
-  .getSettings()
-  .then((data) => {
-    play.playAfterUpdate = data.settings.playAfterUpdate;
-    play.backupWorlds = data.settings.backupWorlds;
-    play.backupNoticeSeen = data.settings.backupNoticeSeen;
-    applyInstanceInfo(data); // 고른 인스턴스에 맞춰 홈을 맞춘다 (버전 줄·서버 상태·메모리·모드팩 새 버전)
-    // 홈이 다 나타난 뒤(약 1.5초 뒤)에 팝업을 띄운다
-    setTimeout(() => checkWhatsNew(data.settings), 1500);
-  })
-  .catch(() => {});
-loadModList(false);
-refreshInstalled();
-renderPlay();
+// ---- 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다) ----
+export function startPlay() {
+  showPage('home');
+  refreshAccount();
+  // 설정(메모리, Minecraft 버전)을 미리 읽어 플레이 바에 보이게 하고, 모드 목록으로 새 버전 여부를 확인한다.
+  window.launcher
+    .getSettings()
+    .then((data) => {
+      play.playAfterUpdate = data.settings.playAfterUpdate;
+      play.backupWorlds = data.settings.backupWorlds;
+      play.backupNoticeSeen = data.settings.backupNoticeSeen;
+      applyInstanceInfo(data); // 고른 인스턴스에 맞춰 홈을 맞춘다 (버전 줄·서버 상태·메모리·모드팩 새 버전)
+      // 홈이 다 나타난 뒤(약 1.5초 뒤)에 팝업을 띄운다
+      setTimeout(() => checkWhatsNew(data.settings), 1500);
+    })
+    .catch(() => {});
+  loadModList(false);
+  refreshInstalled();
+  renderPlay();
+}
 
 // ---- 런처 업데이트 (설정 > 업데이트) ----
 // 메인 프로세스가 알려 주는 상태(status)에 맞춰 글자와 버튼을 바꾼다.

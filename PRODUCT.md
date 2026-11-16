@@ -41,9 +41,9 @@ Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 +
   - spacing uses a 4px grid (2px allowed);
   - font sizes are only 12/13/14/16/20/24/32/34;
   - glass (translucent + blur) is used only on the home screen, over the photo.
-- Legacy screens (`pages/` other than `InstancesPage.tsx`, `dialogs/`, `layout/`) get their behavior from `public/legacy/*.js`. Their DOM structure, ids and classes must survive restyling.
+- Legacy screens (`pages/` other than `InstancesPage.tsx`, `dialogs/`, `layout/`) get their behavior from `src/legacy/*.ts`. Their DOM structure, ids and classes must survive restyling.
 - Title bar height is 31 in both `theme.css --titlebar-height` and `main.rs TITLEBAR_HEIGHT`.
-- Progress-step labels appear in both Rust and `public/legacy/play.js`.
+- Progress-step labels appear in both Rust and `src/legacy/play.ts`.
 
 ## Brand Commitments
 

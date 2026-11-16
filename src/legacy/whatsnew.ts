@@ -1,9 +1,8 @@
-// @ts-check
-// "런처 업데이트 후 처음 켰을 때 바뀐 점 팝업"을 보여 줄지 정하는 규칙. 화면 쪽 js/play.js가 쓰고, node --test에서도 불러올 수 있게 내보낸다.
-// 인터넷에서 온 패치노트라서 글자는 항상 textContent로만 넣고(js/play.js), 여기서는 줄만 골라낸다.
+// "런처 업데이트 후 처음 켰을 때 바뀐 점 팝업"을 보여 줄지 정하는 규칙. 화면 쪽 src/legacy/play.ts가 쓰고, node --test에서도 불러올 수 있게 내보낸다.
+// 인터넷에서 온 패치노트라서 글자는 항상 textContent로만 넣고(src/legacy/play.ts), 여기서는 줄만 골라낸다.
 
 // "v0.1.0-beta.3" 같은 글자에서 앞의 v를 뗀다.
-function normalizeVersion(value) {
+export function normalizeVersion(value) {
   return typeof value === 'string' ? value.trim().replace(/^v/i, '') : '';
 }
 
@@ -12,7 +11,7 @@ function normalizeVersion(value) {
 //  - current: 지금 실행 중인 런처 버전
 //  - result: 런처 패치노트 가져오기 결과 { ok, entries: [{ version, date, notes }] }
 // 돌려주는 값 action: 'none'(할 일 없음) / 'show'(entry를 팝업으로) / 'mark'(보여 줄 내용은 없지만 이 버전은 확인한 것으로 기록) / 'retry'(못 가져왔으니 다음에 다시)
-function decideWhatsNew({ lastSeen, current, result }) {
+export function decideWhatsNew({ lastSeen, current, result }) {
   const version = normalizeVersion(current);
   if (!version || normalizeVersion(lastSeen) === version) return { action: 'none' };
   const entries = result && Array.isArray(result.entries) ? result.entries : [];
@@ -23,7 +22,7 @@ function decideWhatsNew({ lastSeen, current, result }) {
 }
 
 // 릴리스 설명의 첫머리에는 제목 줄("MyLauncher 2.0.0" 등)과 "바뀐 점" 머리글이 있어서 팝업에서는 뺀다.
-function cleanWhatsNewNotes(notes, version, max = 14) {
+export function cleanWhatsNewNotes(notes, version, max = 14) {
   const v = normalizeVersion(version);
   return (Array.isArray(notes) ? notes : [])
     .filter((line) => typeof line === 'string' && line.trim() !== '')
@@ -32,6 +31,3 @@ function cleanWhatsNewNotes(notes, version, max = 14) {
     .slice(0, max);
 }
 
-if (typeof module !== 'undefined') {
-  module.exports = { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes };
-}

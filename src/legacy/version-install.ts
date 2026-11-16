@@ -1,4 +1,8 @@
-// @ts-check
+import { $ } from './common';
+import { closeDialog } from './news';
+import { settingsMeta, currentSettings, saveSettings } from './settings';
+import { compareVersions } from './version';
+
 // 설정 > 업데이트 > "버전 골라서 설치": 릴리스 목록을 보여 주고, 고른 버전을 받아 설치한다 (받기·서명 확인은 메인 프로세스가 한다).
 const versionList = $('version-list');
 const versionStatus = $('versions-status');
@@ -48,7 +52,7 @@ async function loadVersions() {
   } catch (error) {
     launcherVersions = null;
     // 서버에 아직 아무 버전도 없으면(404) 오류가 아니라 "아직 없음"이다. 상태 코드 숫자는 쉬운 말에서 뺀다 (로그에는 남는다)
-    const message = String(error.message || '').replace(/\s*\(\d{3}\)\s*$/, '');
+    const message = String((error as Error).message || '').replace(/\s*\(\d{3}\)\s*$/, '');
     versionStatus.textContent = /아직 올라오지 않았/.test(message)
       ? '아직 올라온 버전이 없어요. 나중에 [새로고침]을 눌러 보세요.'
       : `목록을 불러오지 못했어요. ${message} [새로고침]으로 다시 해 볼 수 있어요.`;

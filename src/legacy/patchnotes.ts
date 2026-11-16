@@ -1,10 +1,17 @@
-// @ts-check
+import { $, makeEl } from './common';
+import { isManagedInstance } from './play';
+import { settingsMeta } from './settings';
+
 // ---- 패치노트 화면 ----
 // 모드팩 탭은 모드 저장소의 changelog.json, 런처 탭은 런처 저장소의 릴리스 설명이다 (가져오는 곳은 patchnotes.js).
 const PATCH_LABEL = { mods: '모드팩', launcher: '런처' };
 // entries: 최신순 버전 목록, selected: 오른쪽에 보여 줄 버전의 순서 번호, query: 검색어
-const patchView = { kind: 'mods', request: 0, entries: [], selected: 0, query: '' };
-let installedModpack = null; // 마지막으로 끝까지 받은 모드팩 버전 (모드 목록에서 알려 준다. 모르면 null)
+export const patchView = { kind: 'mods', request: 0, entries: [], selected: 0, query: '' };
+export let installedModpack = null;
+export function setInstalledModpack(value) {
+  installedModpack = value;
+}
+// // 마지막으로 끝까지 받은 모드팩 버전 (모드 목록에서 알려 준다. 모르면 null)
 
 // 런처 버전은 0으로 시작하는데 -beta가 안 붙어 있으면 "베타"를 붙여 보여 준다. 버전에 이미 -beta가 있으면 중복해서 붙이지 않는다.
 function patchTitle(kind, version) {
@@ -35,7 +42,7 @@ function noteHeadline(note) {
 // 일지 제목: changelog에 적은 제목(title)이 있으면 그대로 쓴다.
 // 없으면 첫 줄의 앞부분을 쓰고, 첫 줄로 못 만들면 "모드팩 0.55.1 업데이트".
 // withCount: 바뀐 점이 더 있으면 "외 N가지"를 붙인다 (오른쪽 큰 제목만. 왼쪽 목록은 좁아서 잘려 보인다).
-function patchHeadline(kind, entry, withCount) {
+function patchHeadline(kind, entry, withCount?) {
   // 제목이 버전 숫자와 같으면("1.0.0-beta") 바로 위의 버전과 같은 말이 두 번 나오므로 제목으로 쓰지 않는다
   if (entry.title && entry.title !== entry.version) return entry.title;
   const head = entry.notes.length > 0 ? noteHeadline(entry.notes[0]) : null;
@@ -73,7 +80,7 @@ function patchMarks(kind) {
 }
 
 // 날짜 글자 "2026-10-23"을 "10월 23일"(목록의 날짜 묶음) / "2026년 10월 23일"(오른쪽 위)로 바꾼다. 모양이 다르면 그대로.
-function patchDate(date, withYear) {
+export function patchDate(date, withYear) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
   if (!match) return date || '';
   const monthDay = `${Number(match[2])}월 ${Number(match[3])}일`;
@@ -83,7 +90,7 @@ function patchDate(date, withYear) {
 }
 
 // 왼쪽 목록을 그리고, 이어서 오른쪽 일지도 다시 그린다. 같은 날짜의 버전은 날짜 제목 아래에 묶는다.
-function drawPatchList() {
+export function drawPatchList() {
   const { kind, entries } = patchView;
   const query = patchView.query.trim().toLowerCase();
   const shown = entries.map((_, i) => i).filter((i) => !query || patchMatches(entries[i], query));
@@ -198,7 +205,7 @@ function drawPatchView(shown, query, marks) {
 }
 
 // from: 'prev'/'next' 버튼으로 넘겼으면 다시 그린 뒤에도 같은 버튼에 키보드 초점을 둔다 (연달아 Enter로 넘길 수 있게)
-function selectPatch(index, from) {
+function selectPatch(index, from?) {
   if (index === undefined) return;
   if (index !== patchView.selected) patchSlide = index < patchView.selected ? 'next' : 'prev'; // 번호가 작을수록 새 버전
   patchView.selected = index;
@@ -255,7 +262,7 @@ function drawPatchNotes(kind, result) {
 }
 
 // fresh=true(새로고침 버튼)면 5분 기억을 무시하고 바로 새로 받는다.
-async function loadPatchNotes(fresh = false) {
+export async function loadPatchNotes(fresh = false) {
   const kind = patchView.kind;
   const request = ++patchView.request;
   // 처음 불러올 때만 "불러오는 중"을 보여 준다 (이미 목록이 있으면 조용히 새로 고친다)
@@ -274,8 +281,8 @@ async function loadPatchNotes(fresh = false) {
 }
 
 // 고른 탭 밑의 금색 칸을 그 탭 자리로 옮긴다. animate=false면 움직임 없이 바로 놓는다 (화면을 처음 열 때, 창 크기·글꼴이 바뀔 때).
-const patchTabChips = [...document.querySelectorAll('.patch-tabs .tab-chip')];
-function positionTabSlider(animate) {
+export const patchTabChips = [...document.querySelectorAll('.patch-tabs .tab-chip')];
+export function positionTabSlider(animate) {
   const slider = $('tab-slider');
   const chip = patchTabChips.find((item) => item.classList.contains('active'));
   if (!chip || chip.offsetWidth === 0) return; // 화면이 가려져 있으면 크기를 알 수 없다

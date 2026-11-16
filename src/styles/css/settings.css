@@ -494,7 +494,7 @@
 .advanced-head .chev {
   width: auto;
   font-size: 16px;
-  transition: transform 0.15s;
+  transition: transform 0.4s;
 }
 
 .advanced-head[aria-expanded='true'] .chev {
@@ -712,7 +712,7 @@
 }
 
 .dd-list.closing {
-  animation: dd-out 0.15s ease-in forwards;
+  animation: dd-out 0.4s ease-in forwards;
 }
 
 .dd-item {
@@ -786,7 +786,7 @@
   }
 }
 
-/* 업데이트 탭의 "버전 골라서 설치" 목록 (js/version-install.js) */
+/* 업데이트 탭의 "버전 골라서 설치" 목록 (src/legacy/version-install.ts) */
 .version-list {
   display: flex;
   flex-direction: column;

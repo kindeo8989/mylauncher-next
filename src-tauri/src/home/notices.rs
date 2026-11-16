@@ -134,7 +134,7 @@ pub fn update_notice(kind: &str, entry: Option<&Value>, published_at: Option<i64
     let version = e["version"].as_str()?;
     let date = e["date"].as_str().filter(|d| crate::re!(r"^\d{4}-\d{2}-\d{2}$").is_match(d))?;
     let lines: Vec<String> = e["notes"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).filter(|l| !l.trim().is_empty()).map(String::from).collect();
-    let same_day = published_at.and_then(|p| chrono::DateTime::from_timestamp_millis(p)).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string() == date).unwrap_or(false);
+    let same_day = published_at.and_then(chrono::DateTime::from_timestamp_millis).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string() == date).unwrap_or(false);
     Some(json!({
         "id": format!("update-{kind}-{version}"),
         "title": plain_text(&format!("{} {version} 업데이트", if kind == "mods" { "모드팩" } else { "런처" }), MAX_TITLE, false),

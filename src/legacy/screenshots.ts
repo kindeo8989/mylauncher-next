@@ -1,4 +1,6 @@
-// @ts-check
+import { $, makeEl } from './common';
+import { formatSize, iconEl } from './mods';
+
 // ---- 스크린샷 화면 ----
 // 게임 폴더의 screenshots 폴더에 있는 사진을 최신순 카드로 보여 준다. 미리보기는 카드가 화면에 보일 때 하나씩 받아 온다 (사진이 많아도 느려지지 않게).
 const shotGrid = $('shot-grid');
@@ -56,7 +58,7 @@ function shotCard(shot) {
   return card;
 }
 
-async function loadScreenshots() {
+export async function loadScreenshots() {
   const request = ++shotsRequest;
   let shots = [];
   try {

@@ -1,8 +1,8 @@
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
+// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
 import { memo } from 'react';
 import InstanceTag from '../layout/InstanceTag';
 
-// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(public/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
+// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(src/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
   return (
     <>
@@ -27,9 +27,12 @@ const Body = memo(function Body() {
             </div>
           </div>
           {" "}
-          <InstanceTag />
-          {" "}
-          <p className="page-sub" id="mods-sub">서버에 맞춰 자동으로 받아요</p>
+          {/* 인스턴스 이름 줄과 상태 설명을 한 줄에 둔다 (좁으면 아래로 넘어간다) */}
+          <div className="mods-meta">
+            <InstanceTag />
+            {" "}
+            <p className="page-sub" id="mods-sub">서버에 맞춰 자동으로 받아요</p>
+          </div>
           {" "}
           {/* 종류 탭: 제목 줄이 붐비지 않게 제목·설명 아래 줄에 따로 둔다 */}
           <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류">

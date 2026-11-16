@@ -46,16 +46,9 @@ if (typeof document !== 'undefined') {
       // 저장소를 못 읽으면 기본 포인트 색으로 켜진다.
     }
 
-    // 제목 줄의 오른쪽 윈도우 기본 버튼(최소화·최대화·닫기)은 윈도우가 그리므로, 현재 테마의 제목 줄 색을 읽어 메인 프로세스에 알려 같은 색으로 칠하게 한다.
-    const syncTitleBarColors = () => {
-      if (!(window.launcher && window.launcher.setTitleBarColors)) return;
-      const style = getComputedStyle(document.documentElement);
-      window.launcher.setTitleBarColors(style.getPropertyValue('--titlebar-overlay').trim(), style.getPropertyValue('--titlebar-text').trim());
-    };
     const apply = () => {
       document.documentElement.dataset.theme = resolveTheme(choice, systemQuery.matches);
       document.documentElement.dataset.palette = palette;
-      syncTitleBarColors();
     };
     // 윈도우 대화 상자 같은 나머지 기본 부품도 선택한 테마를 따르도록 메인 프로세스에 알린다.
     const syncTitleBar = () => {

@@ -288,9 +288,7 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         let token = control.token();
         let backup_dir = dir.clone();
         let r = crate::core::system::blocking(|| crate::game::backup::backup_before_update(&backup_dir, &from, &to, &token, log));
-        if let Err(e) = r {
-            return Err(e);
-        }
+        r?;
     }
     let result: Result<usize, String> = async {
         let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;

@@ -1,13 +1,13 @@
 // 기존 Electron 런처의 preload.js 자리: 화면 코드가 쓰는 window.launcher 창구를 Rust 명령(invoke)과 알림(event)으로 이어 준다.
-// 이름과 인자 모양은 기존과 똑같이 둬서, 옮겨 온 화면 코드(public/legacy)를 고치지 않고 쓸 수 있다.
+// 이름과 인자 모양은 기존과 똑같이 둬서, 옮겨 온 화면 코드(src/legacy)를 고치지 않고 쓸 수 있다.
 // 화면에서 받은 값은 여기서도 모양을 한 번 정리해서 보낸다 (Rust 쪽에서도 다시 검사한다).
-import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { invoke as tauriInvoke } from '../lib/tauri';
 import { listen } from '@tauri-apps/api/event';
 import { getTauriVersion } from '@tauri-apps/api/app';
 
 // Rust 명령을 부른다. 돌려주는 값의 모양은 명령마다 달라서(Rust 쪽이 JSON을 만든다) 화면 코드 검사에서는 any로 둔다.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const invoke = (command: string, args?: Record<string, unknown>): Promise<any> => tauriInvoke(command, args);
+const invoke = (command: string, args?: Record<string, unknown>): Promise<any> => tauriInvoke<any>(command, args);
 
 // Rust가 보내는 알림을 받는 창구. 돌려주는 함수를 부르면 받기를 그만둔다.
 function subscribe<T>(channel: string, callback: (value: T) => void): () => void {
@@ -69,7 +69,6 @@ export const launcher = {
   getServerStatus: () => invoke('server_status'),
   getSettings: () => invoke('settings_get'),
   // 인스턴스
-  listInstances: () => invoke('instances_list'),
   selectInstance: (id: unknown) => invoke('instance_select', { id: str(id) }),
   setInstanceMaxRam: (id: unknown, maxRam: unknown) => invoke('instance_set_max_ram', { id: str(id), maxRam: Number(maxRam) }),
   checkPackUpdate: (id: unknown) => invoke('packs_check_update', { id: str(id) }),
@@ -89,22 +88,21 @@ export const launcher = {
   pickLibraryFolder: () => invoke('library_pick'),
   moveLibrary: () => invoke('library_move'),
   cancelLibraryMove: () => invoke('library_cancel'),
-  onLibraryProgress: (callback: (v: unknown) => void) => subscribe('library:progress', callback),
-  // 테마: 창 제목 줄은 화면이 직접 그리므로(TitleBar.tsx) 기존 "제목 줄 색 알리기"는 할 일이 없다. 테마 선택만 Rust에 알린다(대화 상자 색용).
+  onLibraryProgress: (callback: (v: any) => void) => subscribe('library:progress', callback),
+  // 테마: 창 제목 줄은 화면이 직접 그리므로(TitleBar.tsx) 테마 선택만 Rust에 알린다(대화 상자 색용).
   setTheme: (choice: unknown) => {
     invoke('theme_set', { choice: str(choice) }).catch(() => {});
   },
-  setTitleBarColors: () => {},
   getUpdateState: () => invoke('updater_get'),
   checkUpdate: () => invoke('updater_check'),
   installUpdate: () => invoke('updater_install'),
-  onUpdateState: (callback: (v: unknown) => void) => subscribe('updater:state', callback),
+  onUpdateState: (callback: (v: any) => void) => subscribe('updater:state', callback),
   listLauncherVersions: () => invoke('updater_list_versions'),
   installLauncherVersion: (version: unknown) => invoke('updater_install_version', { version: str(version) }),
-  onVersionProgress: (callback: (v: unknown) => void) => subscribe('updater:version-progress', callback),
+  onVersionProgress: (callback: (v: any) => void) => subscribe('updater:version-progress', callback),
   copyText: (text: unknown) => invoke('clipboard_copy', { text: typeof text === 'string' ? text : '' }),
   onLog: (callback: (v: string) => void) => subscribe('game:log', callback),
-  onGameCrashed: (callback: (v: unknown) => void) => subscribe('game:crashed', callback),
+  onGameCrashed: (callback: (v: any) => void) => subscribe('game:crashed', callback),
   openCrashReport: () => invoke('problem_open_crash'),
   copyCrashReport: () => invoke('problem_copy_crash'),
   makeProblemReport: () => invoke('problem_report'),

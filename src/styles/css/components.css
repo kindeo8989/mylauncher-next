@@ -196,7 +196,7 @@ button:focus-visible {
   inset: 0;
   border-radius: var(--radius-pill);
   background: var(--switch-off);
-  transition: background 0.15s;
+  transition: background 0.4s;
 }
 
 .slider::after {
@@ -208,7 +208,7 @@ button:focus-visible {
   height: 18px;
   border-radius: 50%;
   background: var(--switch-knob);
-  transition: transform 0.15s;
+  transition: transform 0.4s;
 }
 
 .switch input:checked + .slider {

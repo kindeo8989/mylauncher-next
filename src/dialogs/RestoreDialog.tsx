@@ -1,4 +1,4 @@
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
+// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
 import { memo } from 'react';
 
 function RestoreDialog() {
@@ -10,15 +10,16 @@ function RestoreDialog() {
         <p className="versions" id="restore-empty" hidden>복원할 백업이 아직 없어요. 설정에서 월드 백업을 켜 두면, 모드팩 업데이트 전에 자동으로 만들어져요.</p>
         {" "}
         <div id="restore-fields">
-          <label className="restore-field">
-            {"백업 "}
-            <select className="select-box" id="restore-backup-select"></select>
-          </label>
+          {/* 선택 목록(src/legacy/dropdown.ts)이 목록 안의 항목을 눌러도 라벨이 다시 눌리지 않게, label이 아니라 div로 감싼다 */}
+          <div className="restore-field">
+            <span>백업</span>
+            <select className="select-box" id="restore-backup-select" aria-label="백업"></select>
+          </div>
           {" "}
-          <label className="restore-field">
-            {"월드 "}
-            <select className="select-box" id="restore-world-select"></select>
-          </label>
+          <div className="restore-field">
+            <span>월드</span>
+            <select className="select-box" id="restore-world-select" aria-label="월드"></select>
+          </div>
           {" "}
           <p className="versions">고른 월드 하나만 백업 내용으로 바뀌어요. 지금 월드는 지워지지 않고 백업 폴더의 restore-before 폴더로 옮겨 두니, 마음이 바뀌면 다시 복원할 수 있어요. 게임이 꺼져 있을 때만 할 수 있어요.</p>
         </div>

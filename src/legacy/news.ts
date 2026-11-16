@@ -1,4 +1,7 @@
-// @ts-check
+import { $, makeEl } from './common';
+import { iconEl } from './mods';
+import { refreshNavButtons } from './nav-bridge';
+
 // ---- 홈: 소식 패널 ----
 // 메인 프로세스가 GitHub의 공지 이슈를 가져와 글자만 정리해서 보내 준다. 10분마다 다시 확인한다.
 // 글자는 makeEl(textContent)로만 넣어서, 내용에 HTML이 섞여도 실행되지 않게 한다.
@@ -70,7 +73,7 @@ function newsRow(notice) {
 // 키보드 사용자가 제자리를 잃지 않게 이 동작을 막지 않는다. 마우스로 눌렀을 때는 :focus-visible이라 테두리가 보이지 않는다.
 
 // 창 닫기. 사라지는 움직임은 CSS가 맡는다 (tauri.css "움직임 조정": 닫힌 뒤에도 잠깐 그려 두며 흐려진다).
-async function closeDialog(dialog) {
+export async function closeDialog(dialog) {
   if (!dialog.open) return;
   if (dialog.dataset.busy === 'true') return; // 복원처럼 끝나기 전에 닫으면 안 되는 작업 중에는 Esc·뒤로 가기로도 닫히지 않는다
   dialog.close();
@@ -250,7 +253,7 @@ let noticeCheckRunning = false;
 let noticeRerunWanted = false;
 // cachedOnly=true: 인터넷을 거치지 않고 저장된 공지·사진만 다시 가져온다 (사진이 새로 저장됐을 때).
 let lastNoticeCheckAt = 0;
-async function refreshNotices(cachedOnly = false, force = false) {
+export async function refreshNotices(cachedOnly = false, force = false) {
   if (noticeCheckRunning) {
     if (cachedOnly) noticeRerunWanted = true; // 확인 중에 사진이 도착했으면 끝난 뒤 한 번 더 그린다
     return;
@@ -279,8 +282,11 @@ async function refreshNotices(cachedOnly = false, force = false) {
   skeleton.append(makeEl('span', 'skeleton-block feature'), makeEl('span', 'skeleton-block row'), makeEl('span', 'skeleton-block row'));
   newsList.replaceChildren(skeleton);
 }
-refreshNotices(false, true);
-setInterval(() => refreshNotices(), NOTICE_CHECK_INTERVAL_MS);
+// 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다)
+export function startNews() {
+  refreshNotices(false, true);
+  setInterval(() => refreshNotices(), NOTICE_CHECK_INTERVAL_MS);
+}
 // 가려져 있다가 다시 보이면, 마지막 확인이 오래됐을 때 바로 다시 확인한다.
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && Date.now() - lastNoticeCheckAt > NOTICE_CHECK_INTERVAL_MS) refreshNotices();

@@ -1,10 +1,9 @@
-// @ts-check
-// 버전 글자를 다루는 규칙. 화면(js/version-install.js)과 메인 프로세스, node --test가 같은 코드를 쓰려고 이 파일 하나에 모았다.
+// 버전 글자를 다루는 규칙. 화면(src/legacy/version-install.ts)과 메인 프로세스, node --test가 같은 코드를 쓰려고 이 파일 하나에 모았다.
 // (예전에는 같은 비교 함수가 세 곳에 따로 있어서, 하나만 고치면 규칙이 어긋났다.)
 
 // "v0.23.1" / "0.23.1" / "v0.1.0-beta.3" 같은 버전 글자를 "v"를 뗀 글자로 정리한다. 버전 모양이 아니면 null.
 // 새 런처의 베타 버전(-beta.3)도 읽을 수 있어야 런처 패치노트가 비지 않는다.
-function parseVersionText(text) {
+export function parseVersionText(text) {
   const match = /^v?(\d{1,6}(?:\.\d{1,6}){1,3}(?:-[a-z]{1,10}(?:\.\d{1,6})?)?)$/i.exec(typeof text === 'string' ? text.trim() : '');
   return match ? match[1] : null;
 }
@@ -12,7 +11,7 @@ function parseVersionText(text) {
 // 버전 두 개를 비교한다: 앞이 더 낮으면 음수, 같으면 0, 더 높으면 양수.
 // 숫자 부분은 숫자로 견준다 (0.23.1 > 0.9.0, 모자란 자리는 0: 1.0 = 1.0.0).
 // 같은 숫자면 정식 버전이 시험판보다 새 버전이다 (0.1.0 > 0.1.0-beta.3). 시험판끼리는 "." 단위로 견준다 (숫자는 숫자로, beta.10 > beta.9).
-function compareVersions(a, b) {
+export function compareVersions(a, b) {
   const split = (v) => {
     const text = String(v).trim().replace(/^v/i, '');
     const dash = text.indexOf('-');
@@ -55,6 +54,3 @@ function compareVersions(a, b) {
   return 0;
 }
 
-if (typeof module !== 'undefined') {
-  module.exports = { parseVersionText, compareVersions };
-}

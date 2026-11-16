@@ -19,8 +19,26 @@
   display: contents;
 }
 
-.mods-page .page-head .page-sub {
+.mods-page .page-head .mods-meta {
   grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* 인스턴스 이름 줄(14px)과 같은 크기·여백으로 맞춘다 */
+.mods-meta .instance-tag,
+.mods-meta .page-sub {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* 인스턴스 이름 줄이 있을 때만 두 글자 사이에 점을 넣는다 */
+.mods-meta .instance-tag + .page-sub::before {
+  content: '·';
+  margin-right: var(--space-2);
 }
 
 .mods-page .page-head-actions {
@@ -629,14 +647,9 @@
   font-weight: 600;
 }
 
-.status-ok .icon,
-.mod-lock {
+.status-ok .icon {
   width: auto;
   font-size: 16px;
-}
-
-.mod-lock {
-  color: var(--text-muted);
 }
 
 /* ---- 패널 안의 목록: 한 줄에 이름만 (설명은 오른쪽 상세 칸). 패치노트 목록처럼 묶음 제목은 작은 회색 글자, 줄은 둥근 칸 ---- */
@@ -741,7 +754,7 @@
   width: auto;
   color: var(--text-muted);
   font-size: 12px;
-  transition: transform 0.15s;
+  transition: transform 0.4s;
 }
 
 .section-toggle[aria-expanded='false'] .section-chev {

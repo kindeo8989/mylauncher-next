@@ -84,6 +84,7 @@ fn engine_for(game: &Path) -> Engine {
     }
     detect(game).map(|d| d.0).unwrap_or(Engine::Oculus)
 }
+#[cfg(test)]
 fn config_file(game: &Path) -> PathBuf {
     engine_for(game).config(game)
 }

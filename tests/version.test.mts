@@ -1,7 +1,7 @@
-// 화면 쪽 버전 규칙(public/legacy/version.js) 시험. Rust 쪽(src-tauri/src/core/version.rs)과 같은 규칙이어야 한다.
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { parseVersionText, compareVersions } = require('../public/legacy/version.js');
+// 화면 쪽 버전 규칙(src/legacy/version.ts) 시험. Rust 쪽(src-tauri/src/core/version.rs)과 같은 규칙이어야 한다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseVersionText, compareVersions } from '../src/legacy/version.ts';
 
 test('버전 글자 정리', () => {
   assert.equal(parseVersionText('v0.1.0-beta.3'), '0.1.0-beta.3');

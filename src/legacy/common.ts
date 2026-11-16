@@ -1,12 +1,12 @@
-// @ts-check
 // 화면 쪽 코드. src/bridge/launcher.ts가 열어 준 launcher 기능으로 Rust 쪽과 대화한다. (기존 Electron 런처의 js/common.js를 옮김)
-/** 화면 요소를 id로 찾는다. 요소 종류(버튼·입력칸 등)는 id마다 달라서 타입 검사에서는 any로 둔다. @type {(id: string) => any} */
-const $ = (id) => document.getElementById(id);
+/** 화면 요소를 id로 찾는다. 요소 종류(버튼·입력칸 등)는 id마다 달라서 타입 검사에서는 any로 둔다. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const $ = (id: string): any => document.getElementById(id);
 
-const v = window.launcher.versions;
+export const v = window.launcher.versions;
 $('versions').textContent = `Tauri ${v.tauri} · WebView2 ${v.webview} · Rust`; // Tauri판: 엔진 이름만 바뀜
 
-const logBox = $('log');
+export const logBox = $('log');
 const MAX_LINES = 500; // 로그가 너무 길어져 느려지지 않도록 최근 줄만 남긴다.
 
 // 맨 아래(최근 줄)를 보고 있는지. 조금(한두 줄) 떨어져 있어도 맨 아래로 본다.
@@ -40,15 +40,15 @@ function flushLog() {
 }
 
 // 로그가 비어 있으면 복사·지우기 버튼을 못 누르게 한다 (눌러도 아무 일이 없어서)
-function syncLogButtons() {
+export function syncLogButtons() {
   const empty = shownLogLines.length === 0;
-  const copy = /** @type {HTMLButtonElement | null} */ (document.getElementById('log-copy'));
-  const clear = /** @type {HTMLButtonElement | null} */ (document.getElementById('log-clear'));
+  const copy = (document.getElementById('log-copy') as HTMLButtonElement | null);
+  const clear = (document.getElementById('log-clear') as HTMLButtonElement | null);
   if (copy) copy.disabled = empty;
   if (clear) clear.disabled = empty;
 }
 
-function addLog(text) {
+export function addLog(text) {
   pendingLogLines.push(String(text));
   if (pendingLogLines.length > MAX_LINES) pendingLogLines = pendingLogLines.slice(-MAX_LINES); // 창이 가려져 그리지 못하는 동안에도 메모리가 늘지 않게
   if (logFlushQueued) return;
@@ -57,7 +57,7 @@ function addLog(text) {
 }
 
 // 로그 지우기 버튼용: 화면과 모아 둔 줄을 함께 비운다.
-function clearLog() {
+export function clearLog() {
   shownLogLines = [];
   pendingLogLines = [];
   logBox.textContent = '';
@@ -65,7 +65,7 @@ function clearLog() {
 }
 
 // 글자는 textContent로만 넣는다 (서버·공지의 내용에 HTML이 섞여도 실행되지 않게).
-function makeEl(tag, className, text) {
+export function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);
   if (className) el.className = className;
   if (text !== undefined) el.textContent = text;

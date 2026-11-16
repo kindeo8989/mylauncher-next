@@ -41,7 +41,7 @@ pub fn save_ready(r: &Ready) {
 }
 
 pub fn clear_ready() {
-    if let Some(r) = jsonfile::read_json::<Ready>(&file(READY_FILE)).ok() {
+    if let Ok(r) = jsonfile::read_json::<Ready>(&file(READY_FILE)) {
         let _ = std::fs::remove_file(&r.file);
     }
     let _ = std::fs::remove_file(file(READY_FILE));

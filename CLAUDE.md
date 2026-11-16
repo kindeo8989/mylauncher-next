@@ -35,8 +35,8 @@
 ## 구조
 - `src/` React + TypeScript
   - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/instances.css`.
-  - 그 밖의 `pages/`, `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 동작은 `public/legacy/*.js`가 붙인다 (memo로 한 번만 그림).
-  - `bridge/launcher.ts`: `window.launcher` 창구. `public/legacy/nav-bridge.js`의 `__legacyInstanceChanged`·`__legacyStartGame`이 인스턴스 화면과 기존 홈 화면을 잇는다.
+  - 그 밖의 `pages/`, `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 동작은 `src/legacy/*.ts`가 붙인다 (memo로 한 번만 그림).
+  - `bridge/launcher.ts`: `window.launcher` 창구. `src/legacy/nav-bridge.ts`의 `__legacyInstanceChanged`·`__legacyStartGame`이 인스턴스 화면과 기존 홈 화면을 잇는다.
   - `src/styles/css`, `theme.css`: 기존 CSS를 옮긴 것. 색은 `theme.css`의 변수에서만 정한다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 사진 위에 올라가는 홈 화면에만 쓴다.
 - `src-tauri/src/`
   - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
@@ -86,7 +86,7 @@
 ## 주의
 - 제목 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (31).
 - 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher`.
-- 옛 JS(`public/legacy`)는 `npm run typecheck`가 `tsconfig.legacy.json`으로 함께 검사한다. package.json에 `"type": "module"`을 넣지 않는다.
-- 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `public/legacy/play.js` 두 곳에 있다. 고칠 때 둘 다.
-- 버전 비교 규칙은 `public/legacy/version.js`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
+- 옛 화면 동작 코드는 `src/legacy/*.ts`(TypeScript 모듈, 켤 때 `src/legacy/index.ts`가 한 번 불러온다). 느슨한 설정 `tsconfig.legacy.json`으로 따로 검사하고(`npm run typecheck`가 둘 다 돌린다), 파일 사이 공유는 import/export로 한다. 켤 때 한 번 할 일은 각 파일의 `start…()` 함수에 두고 `index.ts`가 모든 파일을 불러온 뒤 부른다 (파일이 서로 돌려 불러서, 불리는 도중에 다른 파일의 변수를 건드리면 오류가 난다). 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
+- 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `src/legacy/play.ts` 두 곳에 있다. 고칠 때 둘 다.
+- 버전 비교 규칙은 `src/legacy/version.ts`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
 - 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 보안 패치를 겸하므로 실행 인자에서 빼지 않는다.

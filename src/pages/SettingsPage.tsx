@@ -1,4 +1,4 @@
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
+// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
 import { memo, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../app/AppContext';
@@ -64,7 +64,7 @@ function InstanceNotice({ active }: { active: boolean }) {
   return <>{slots.map((slot, i) => createPortal(line, slot, String(i)))}</>;
 }
 
-// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(public/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
+// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(src/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
   return (
     <>
@@ -706,7 +706,7 @@ const Body = memo(function Body() {
               </div>
             </div>
             {" "}
-            {/* 원하는 버전 골라 설치: 목록은 js/version-install.js가 GitHub 릴리스에서 불러온다 */}
+            {/* 원하는 버전 골라 설치: 목록은 src/legacy/version-install.ts가 GitHub 릴리스에서 불러온다 */}
             <div className="card">
               <div className="row">
                 <div className="row-text">

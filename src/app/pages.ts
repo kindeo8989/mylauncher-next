@@ -3,7 +3,7 @@ export const PAGES = ['home', 'instances', 'mods', 'screenshots', 'patchnotes', 
 export type PageName = (typeof PAGES)[number];
 
 // 뒤로/앞으로 기록. 기존 런처(nav.js)와 같은 규칙: 최대 50개, 뒤로 갔다가 새 화면을 열면 앞쪽 기록은 버린다.
-export const MAX_PAGE_HISTORY = 50;
+const MAX_PAGE_HISTORY = 50;
 
 export interface PageHistory {
   list: PageName[];

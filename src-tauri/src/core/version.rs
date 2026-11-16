@@ -1,4 +1,4 @@
-// 버전 글자 규칙 (기존 renderer/version.js를 Rust로 옮김. 화면 쪽 public/legacy/version.js와 같은 규칙).
+// 버전 글자 규칙 (기존 renderer/version.js를 Rust로 옮김. 화면 쪽 src/legacy/version.ts와 같은 규칙).
 use std::cmp::Ordering;
 
 // "v0.23.1" / "0.1.0-beta.3" 같은 글자를 "v"를 뗀 글자로 정리한다. 버전 모양이 아니면 None.

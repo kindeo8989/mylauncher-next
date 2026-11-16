@@ -1,8 +1,9 @@
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 public/legacy의 화면 코드가 붙인다.
+// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+import { usePresence } from '../lib/usePresence';
 
 // 홈에서 바로 인스턴스를 바꾸는 알약 (새로 만든 부분, React가 직접 그린다). 누르면 목록이 펼쳐진다.
 interface HomeInstance {
@@ -23,6 +24,7 @@ function InstancePill() {
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const { hidden, closing } = usePresence(open, menu); // 닫을 때도 부드럽게 접히도록, 애니메이션이 끝난 뒤에 숨긴다
 
   const reload = useCallback(async () => {
     if (!inTauri) return;
@@ -91,7 +93,7 @@ function InstancePill() {
           {''}
         </span>
       </button>
-      <div ref={menu} className="pop-menu net-menu home-inst-menu" role="menu" hidden={!open} onKeyDown={onMenuKeyDown}>
+      <div ref={menu} className={`pop-menu home-inst-menu${closing ? ' closing' : ''}`} role="menu" hidden={hidden} onKeyDown={onMenuKeyDown}>
         {list.map((i) => (
           <button key={i.id} type="button" role="menuitemradio" aria-checked={i.id === active} className={i.id === active ? 'home-inst-item selected' : 'home-inst-item'} onClick={() => pick(i.id)}>
             <span>{i.name}</span>
@@ -116,7 +118,7 @@ function InstancePill() {
   );
 }
 
-// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(public/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
+// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(src/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
   return (
     <>
@@ -152,7 +154,7 @@ const Body = memo(function Body() {
             <span className="server-players" id="server-players"></span>
           </span>
           {" "}
-          {/* 다른 인스턴스를 고른 동안: 서버로 바로 돌아가는 버튼 (js/play.js가 보이고 숨긴다) */}
+          {/* 다른 인스턴스를 고른 동안: 서버로 바로 돌아가는 버튼 (src/legacy/play.ts가 보이고 숨긴다) */}
           <button type="button" className="server-return" id="server-return" hidden>RPG 서버로 바꾸기</button>
         </div>
         {" "}
@@ -173,7 +175,7 @@ const Body = memo(function Body() {
           </div>
         </div>
         {" "}
-        {/* 런처 업데이트 알약: 새 런처를 받는 중이거나 설치 준비가 끝났을 때만 보인다 (js/play.js가 채운다) */}
+        {/* 런처 업데이트 알약: 새 런처를 받는 중이거나 설치 준비가 끝났을 때만 보인다 (src/legacy/play.ts가 채운다) */}
         <div className="update-pill" id="update-pill" aria-live="polite" hidden>
           <span className="icon" id="update-pill-icon" aria-hidden="true"></span>
           {" "}
@@ -212,7 +214,7 @@ const Body = memo(function Body() {
         <p className="versions" id="notice-status" hidden></p>
       </aside>
       {" "}
-      {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 (상태에 따라 js/play.js가 바꾼다) */}
+      {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 (상태에 따라 src/legacy/play.ts가 바꾼다) */}
       <footer className="play-bar">
         <div className="account-wrap">
           <button className="account-chip" id="account-chip" type="button" aria-haspopup="menu" aria-expanded="false">

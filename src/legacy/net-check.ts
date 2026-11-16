@@ -1,4 +1,5 @@
-// @ts-check
+import { $, addLog, makeEl } from './common';
+
 // ---- 연결 진단 ----
 // 메인 프로세스가 런처가 쓰는 곳(GitHub, Mojang, Forge, 마이크로소프트 로그인, 공지 서버)에 접속해 본 결과를
 // 세 곳에 보여 준다: 홈의 "연결 상태" 알약(점 + 펼치는 목록), 로그 화면의 "연결 진단" 버튼(로그 줄), 설정 → 정보의 연결 상태 카드.
@@ -99,5 +100,8 @@ $('log-net').addEventListener('click', async () => {
   $('log-net').disabled = false;
 });
 
-drawNetAll(false);
-runNetCheck();
+// 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다)
+export function startNetCheck() {
+  drawNetAll(false);
+  runNetCheck();
+}
