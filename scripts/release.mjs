@@ -57,7 +57,10 @@ if (!flags.has('--publish')) {
 }
 
 const tag = `v${version}`;
-const title = channel === 'stable' ? `MyLauncher ${version}` : `MyLauncher ${version} (시험판)`;
+// 릴리스 제목: "2.0.0 - 짧은 설명" (패치노트의 <!-- title: --> 줄). 앞에 런처 이름은 붙이지 않는다
+const noteTitle = /<!--\s*title:\s*(.+?)\s*-->/.exec(fs.readFileSync(notes, 'utf8'))?.[1];
+const base = noteTitle ? `${version} - ${noteTitle}` : version;
+const title = channel === 'stable' ? base : `${base} (시험판)`;
 const create = ['release', 'create', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
 if (channel !== 'stable') create.push('--prerelease');
 run(`버전 릴리스 올리기 (${tag})`, 'gh', create);
