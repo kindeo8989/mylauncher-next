@@ -1,7 +1,6 @@
-import { $, makeEl } from './common';
+import { $, makeEl, iconEl } from './common';
 import type { Json } from './types';
 import { closeDialog } from '../lib/ui';
-import { iconEl } from './mods';
 import { refreshNavButtons } from './nav-bridge';
 
 // ---- 홈: 소식 패널 ----

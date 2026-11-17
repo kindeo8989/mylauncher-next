@@ -2,7 +2,8 @@ import { refreshAccount, loginRunning, doLogin, doLogout } from './account';
 import { $, makeEl } from './common';
 import { addLog } from '../lib/logStore';
 import type { Json } from './types';
-import { iconEl, drawModsPill, loadModList } from './mods';
+import { iconEl } from './common';
+import { loadModList, onModResult, setDownloadState } from '../lib/modsStore';
 import { formatSize, patchDate } from '../lib/format';
 import { showPage, refreshNavButtons, pages } from './nav-bridge';
 import { closeDialog, topDialog } from '../lib/ui';
@@ -408,7 +409,8 @@ export function renderPlay() {
   $('play-progress-fill').style.transform = `scaleX(${(progress ?? 0) / 100})`;
   bar.setAttribute('aria-valuenow', String(progress ?? 0)); // 화면 읽기 프로그램용 진행률
   renderHomeUpdate(); // 게임 실행 여부에 따라 런처 설치 버튼을 막거나 푼다
-  drawModsPill(); // 모드 화면의 알약도 받는 중·진행률을 따라간다
+  // 모드 화면의 알약도 받는 중·진행률을 따라간다
+  setDownloadState({ running: Boolean(play.running), phase: String(play.phase ?? ''), stage: String(play.stage ?? ''), progress: play.progress ?? null });
 }
 
 // mode: 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사: 파일을 다 확인하고 게임은 켜지 않음)
@@ -655,6 +657,11 @@ function readPlayLog(text: string) {
 }
 
 $('play-error-log').addEventListener('click', () => showPage('log'));
+
+// 모드 목록 결과가 정해질 때마다 홈의 플레이 버튼과 사이드바 점도 같은 결과로 맞춘다 (lib/modsStore.ts)
+onModResult((result) => updateFromModList(result));
+// 모드 화면의 [모드 받기]: 홈의 [업데이트]처럼 받기만 하고 게임은 켜지 않는다 (로그인 없이도 된다)
+window.addEventListener('mylauncher:start-update', () => startGame('update'));
 
 window.launcher.onLog((text) => {
   addLog(text);

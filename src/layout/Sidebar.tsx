@@ -1,7 +1,16 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
+import { useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
+import { getMods, loadModList, subscribeMods } from '../lib/modsStore';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
+  const loading = useSyncExternalStore(subscribeMods, getMods).loading;
+  // 사이드바 아래의 새로고침: 서버 모드 목록과 런처 새 버전을 같이 확인한다 (설정까지 들어가지 않아도 되게).
+  // 런처 확인 결과는 홈의 알약과 설정 > 업데이트 화면에 상태로 나타난다. 못 해도 모드 확인은 그대로 한다.
+  const checkUpdates = () => {
+    window.launcher.checkUpdate().catch(() => {});
+    loadModList(true);
+  };
   // 지금 화면은 aria-current로도 알린다 (색만으로는 화면 읽기 프로그램이 알 수 없다)
   const item = (name: PageName) => ({
     className: name === page ? 'nav-item active' : 'nav-item',
@@ -42,7 +51,7 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
       </button>
       {" "}
       {/* 아래쪽: 모드 새 버전 확인(바뀐 게 있으면 빨간 점)과 설정. 아이콘은 새로고침(↻) 모양 */}
-      <button className="nav-item nav-bottom" id="nav-update" type="button" data-tip="업데이트 확인 (모드·런처)" aria-label="모드와 런처 업데이트 확인">
+      <button className="nav-item nav-bottom" id="nav-update" type="button" disabled={loading} onClick={checkUpdates} data-tip="업데이트 확인 (모드·런처)" aria-label="모드와 런처 업데이트 확인">
         <span className="icon" aria-hidden="true">{"\uE72C"}</span>
         {" "}
         <span className="nav-dot" id="nav-update-dot" hidden></span>

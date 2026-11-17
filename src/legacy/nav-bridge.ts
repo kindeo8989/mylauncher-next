@@ -1,8 +1,7 @@
 import { updateSkin } from './account';
 import { $ } from './common';
 import { refreshServerStatus } from './home-server';
-import { modsView, loadModList } from './mods';
-import { shaderView, loadShaders } from './shaders';
+import { loadModList } from '../lib/modsStore';
 import { closeDialog } from '../lib/ui';
 import { refreshNotices } from './news';
 import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
@@ -21,9 +20,6 @@ export function refreshNavButtons() {}
 
 // 화면이 바뀐 뒤 할 일 (기존 nav.js의 showPage 뒷부분과 같다)
 window.__legacyPageShown = (name) => {
-  if (name === 'mods') loadModList(false); // 모드 화면을 열 때마다 최신 상태로 다시 그린다
-  // 모드 화면이 가려진 지금, 조용히 다시 그리느라 꺼 둔 줄 등장 효과를 다시 켠다 (다음에 열 때 줄이 하나씩 떠오르게). 검색 중이면 그대로 끈다.
-  else if (!modsView.query.trim()) document.querySelector<HTMLElement>('.mods-page')?.classList.remove('no-stagger');
   if (name === 'settings') {
     updateSkin();
   }
@@ -33,7 +29,7 @@ window.__legacyPageShown = (name) => {
 window.__legacyRefresh = async (current) => {
   if (current === 'home') {
     await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
-  } else if (current === 'mods') await loadModList(true);
+  }
 };
 
 // 뒤로 가기: 열린 작은 메뉴가 있으면 먼저 닫는다 (play.ts의 popups). 닫았으면 true.
@@ -56,11 +52,8 @@ window.__legacyInstanceChanged = async () => {
   } catch {
     // 못 읽으면 예전 글자를 그대로 둔다
   }
-  // 셰이더 정보는 인스턴스마다 다르다: 옛 정보를 버리고, 셰이더 탭이 열려 있으면 바로 다시 읽는다
-  window.dispatchEvent(new Event('mylauncher:instance-changed')); // 패치노트(모드팩 탭)도 인스턴스마다 다르다 (React 패치노트 화면이 듣는다)
-  shaderView.data = null;
-  shaderView.detail = null;
-  if (modsView.filter === 'shader') loadShaders();
+  // 패치노트(모드팩 탭)와 셰이더 정보는 인스턴스마다 다르다 (React 화면들이 이 알림을 듣고 옛 정보를 버린다)
+  window.dispatchEvent(new Event('mylauncher:instance-changed'));
   await Promise.all([refreshInstalled(), loadModList(true)]);
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
   renderPlay();

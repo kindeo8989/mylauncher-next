@@ -6,6 +6,15 @@ export const $ = (id: string): any => document.getElementById(id);
 export const v = window.launcher.versions;
 $('versions').textContent = `Tauri ${v.tauri} · WebView2 ${v.webview} · Rust`; // Tauri판: 엔진 이름만 바뀜
 
+// 윈도우 아이콘 글꼴의 글자 하나를 아이콘으로 만든다.
+export function iconEl(glyph: string) {
+  const el = document.createElement('span');
+  el.className = 'icon';
+  el.textContent = glyph;
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
 // 글자는 textContent로만 넣는다 (서버·공지의 내용에 HTML이 섞여도 실행되지 않게).
 export function makeEl<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const el = document.createElement(tag);

@@ -68,7 +68,7 @@
 
 /* 계정 칩: 마우스를 올리면 바탕색만 바뀐다 (home.css). 떠오르기·그림자·얼굴 커짐 같은 움직임은 겹쳐서 쓰지 않는다 */
 
-/* 확인하는 동안 새로고침 아이콘이 돈다. 멈출 때는 src/legacy/mods.ts가 한 바퀴를 마저 돈 뒤 이 class를 뗀다. */
+/* 확인하는 동안 새로고침 아이콘이 돈다. 멈출 때는 lib/ui.ts의 stopSpin이 한 바퀴를 마저 돈 뒤 이 class를 뗀다. */
 .spinning .icon {
   animation: spin var(--motion-spin) linear infinite;
 }

@@ -1,7 +1,6 @@
 import { overlayUsable } from './account';
-import { $, makeEl } from './common';
+import { $, makeEl, iconEl } from './common';
 import type { Json } from './types';
-import { iconEl } from './mods';
 
 
 // ---- 홈: 서버 상태 알약 ----
