@@ -1,111 +1,16 @@
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
-import { $, makeEl } from './common';
 import { addLog } from '../lib/logStore';
 import type { Json } from './types';
 import { publishPlayView, registerPlayActions } from '../lib/playStore';
+import { backupRequests, memoryRequests, whatsNewRequests } from '../lib/playDialogs';
 import { loadModList, onModResult, setDownloadState } from '../lib/modsStore';
 import { formatSize, patchDate } from '../lib/format';
-import { showPage, refreshNavButtons, pages } from './nav-bridge';
-import { closeDialog, topDialog } from '../lib/ui';
+import { showPage, pages } from './nav-bridge';
+import { topDialog } from '../lib/ui';
 import { getInstalledModpack, setInstalledModpack } from '../lib/launcherInfo';
-import { getSettingsData, setSettingsData, getSettings, subscribeSettings, fillSettings, saveSettings, BACKUP_KEEP, type SettingsData } from '../lib/settingsStore';
+import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type SettingsData } from '../lib/settingsStore';
 import { formatRam } from '../lib/format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
-
-// ---- 비정상 종료 안내와 문제 보고 ----
-// 문제 보고 파일을 만들고 결과 글을 돌려준다 (안내 창과 로그 화면 버튼이 같이 쓴다). 파일은 메인이 저장하고 탐색기에서 보여 준다.
-async function makeProblemReport() {
-  try {
-    const result = await window.launcher.makeProblemReport();
-    return result.ok ? `저장했어요: ${result.fileName} (탐색기에서 열었어요)` : result.error;
-  } catch {
-    return '문제 보고 파일을 만들지 못했어요.';
-  }
-}
-
-const crashDialog = $('crash-dialog');
-let crashHasReport = false;
-let crashReportSaved = false; // 문제 보고 파일이 저장되어 있으면 "폴더 열기", 아니면 "만들기"
-
-function renderCrashReportButton() {
-  $('crash-report').textContent = crashReportSaved ? '보고 파일 폴더 열기' : '보고 파일 만들기';
-  // innerHTML은 쓰지 않는다 (보안상 쓰지 않는다). 굵은 글자는 태그를 직접 만들어 붙인다.
-  const bold = document.createElement('b');
-  bold.textContent = '문제 보고 파일';
-  $('crash-hint').replaceChildren(
-    bold,
-    crashReportSaved
-      ? '을 저장해 뒀어요. 친구나 관리자에게 이 파일을 보내 주세요. 로그와 오류 기록이 파일 하나에 들어 있어요.'
-      : '을 저장하지 못했어요. 아래 버튼으로 다시 만들어 친구나 관리자에게 보내 주세요.',
-  );
-}
-
-// 자동으로 찾은 흔한 원인을 안내 창에 보여 준다. 글자는 textContent로만 넣는다.
-function renderCrashCauses(causes: Json) {
-  const list = Array.isArray(causes) ? causes : [];
-  const box = $('crash-causes');
-  box.hidden = list.length === 0;
-  box.replaceChildren(
-    ...(list.length > 0 ? [makeEl('p', 'crash-causes-head', '가능성이 높은 원인 (자동 분석이라 틀릴 수 있어요)')] : []),
-    ...list.map((cause) => {
-      const item = makeEl('div', 'crash-cause');
-      item.append(makeEl('b', '', String(cause.title)), makeEl('span', '', String(cause.advice)));
-      return item;
-    }),
-  );
-}
-
-window.launcher.onGameCrashed(({ code, crashReport, reportSaved, causes }) => {
-  crashHasReport = Boolean(crashReport);
-  crashReportSaved = reportSaved === true;
-  renderCrashReportButton();
-  renderCrashCauses(causes);
-  const codeText = code === null ? '게임을 실행하지 못했어요' : `종료 코드 ${code}`;
-  $('crash-desc').textContent = crashHasReport
-    ? `오류 보고서가 만들어졌어요. (${codeText})`
-    : `오류 보고서는 없어요. 대신 게임 로그를 볼 수 있어요. (${codeText})`;
-  $('crash-open-label').textContent = crashHasReport ? '오류 보고서 열기' : '게임 로그 열기';
-  $('crash-copy-label').textContent = crashHasReport ? '오류 보고서 복사' : '게임 로그 복사';
-  $('crash-status').textContent = '';
-  if (!crashDialog.open) crashDialog.showModal();
-});
-
-$('crash-open').addEventListener('click', async () => {
-  const error = await window.launcher.openCrashReport();
-  $('crash-status').textContent = error ? error : '';
-});
-$('crash-copy').addEventListener('click', async () => {
-  const ok = await window.launcher.copyCrashReport();
-  $('crash-status').textContent = ok ? '복사했어요. 디스코드 등에 붙여 넣을 수 있어요.' : '복사할 내용이 없어요.';
-});
-$('crash-report').addEventListener('click', async () => {
-  $('crash-report').disabled = true;
-  if (crashReportSaved) {
-    const error = await window.launcher.showProblemReport().catch(() => '폴더를 열지 못했어요.');
-    $('crash-status').textContent = error || '탐색기에서 보고 파일을 열었어요.';
-  } else {
-    $('crash-status').textContent = '만드는 중…';
-    const text = await makeProblemReport();
-    $('crash-status').textContent = text;
-    crashReportSaved = text.startsWith('저장했어요');
-    renderCrashReportButton();
-  }
-  $('crash-report').disabled = false;
-});
-$('crash-close').addEventListener('click', () => closeDialog(crashDialog));
-
-// 로그 화면의 "문제 보고" 버튼: 게임이 꺼지지 않은 문제도 보낼 수 있게. 결과는 버튼 글자로 잠깐 알려 준다.
-const logReportLabel = $('log-report-label');
-let logReportTimer: Json = null;
-$('log-report').addEventListener('click', async () => {
-  $('log-report').disabled = true;
-  logReportLabel.textContent = '만드는 중…';
-  const text = await makeProblemReport();
-  $('log-report').disabled = false;
-  logReportLabel.textContent = text.startsWith('저장했어요') ? '저장했어요' : '만들지 못했어요';
-  clearTimeout(logReportTimer);
-  logReportTimer = setTimeout(() => (logReportLabel.textContent = '문제 보고'), 2500);
-});
 
 // ---- 홈: 하단 플레이 바 ----
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
@@ -381,7 +286,7 @@ export async function startGame(mode: string) {
   if (mode === 'play' && !play.account) return;
   // 모드팩 버전이 바뀌는 첫 업데이트인데 월드 백업이 꺼져 있으면, 시작하기 전에 한 번만 알려 준다. (처음 설치는 월드가 없어서 안 띄운다.)
   if (mode !== 'verify' && needsBackupNotice()) {
-    openBackupDialog(mode);
+    backupRequests.open({ mode, from: String(getInstalledModpack()), to: String(play.serverVersion) });
     return;
   }
   // 게임을 켤 때만: 최대 메모리가 모드팩 권장값보다 작으면 먼저 물어본다
@@ -395,54 +300,19 @@ export async function startGame(mode: string) {
     }
     memoryChecking = false;
     if (advice && memoryAdviceSkipped !== advice.recommended) {
-      openMemoryDialog(advice);
+      memoryRequests.open(advice);
       return;
     }
   }
   launchGame(mode);
 }
 
-// ---- 월드 백업 안내 창 ----
-// 백업은 기본이 꺼져 있어서, 켜는 걸 모르는 채 모드팩이 바뀌면 월드를 되돌릴 방법이 없다. 첫 업데이트 전에 한 번만 알려 주고, 어느 쪽을 고르든 다시 묻지 않는다.
-const backupDialog = $('backup-dialog');
-let backupNoticeMode: Json = null;
-
+// ---- 월드 백업 안내 ----
+// 백업은 기본이 꺼져 있어서, 켜는 걸 모르는 채 모드팩이 바뀌면 월드를 되돌릴 방법이 없다. 첫 업데이트 전에 한 번만 알려 준다. 창은 src/dialogs/BackupDialog.tsx.
 function needsBackupNotice() {
   const changing = Boolean(getInstalledModpack() && play.serverVersion && getInstalledModpack() !== play.serverVersion);
   return changing && play.update === 'new' && !play.backupWorlds && !play.backupNoticeSeen;
 }
-
-async function openBackupDialog(mode: string) {
-  backupNoticeMode = mode;
-  $('backup-desc').textContent = `모드팩이 ${getInstalledModpack()}에서 ${play.serverVersion}(으)로 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.`;
-  $('backup-keep').textContent = String(BACKUP_KEEP);
-  $('backup-where').textContent = '';
-  try {
-    const info = await window.launcher.getLibraryInfo();
-    $('backup-where').textContent = `백업 위치: ${info.root}\\game\\mylauncher-backups`;
-  } catch {
-    $('backup-where').textContent = '백업 위치: 게임 폴더의 mylauncher-backups';
-  }
-  backupDialog.showModal();
-}
-
-async function finishBackupDialog(turnOn: Json) {
-  $('backup-on').disabled = true;
-  $('backup-skip').disabled = true;
-  try {
-    fillSettings(await window.launcher.setSettings(turnOn ? { backupWorlds: true, backupNoticeSeen: true } : { backupNoticeSeen: true }));
-  } catch {
-    play.backupNoticeSeen = true; // 저장하지 못해도 이번에는 다시 묻지 않고 계속한다
-  }
-  $('backup-on').disabled = false;
-  $('backup-skip').disabled = false;
-  await closeDialog(backupDialog);
-  const mode = backupNoticeMode;
-  backupNoticeMode = null;
-  if (mode) startGame(mode);
-}
-$('backup-on').addEventListener('click', () => finishBackupDialog(true));
-$('backup-skip').addEventListener('click', () => finishBackupDialog(false));
 
 function launchGame(mode: string) {
   play.error = false;
@@ -450,42 +320,9 @@ function launchGame(mode: string) {
   window.launcher.startGame(mode);
 }
 
-// ---- 메모리 안내 창 ----
-// "그대로 시작"을 고르면 런처를 끌 때까지 같은 권장값으로는 다시 묻지 않는다.
-const memoryDialog = $('memory-dialog');
-let memoryAdviceSkipped: Json = null;
-let memoryAdviceShown: Json = null;
-
-function openMemoryDialog(advice: Json) {
-  memoryAdviceShown = advice;
-  const base = `모드팩 권장 메모리는 ${formatRam(advice.recommended)}인데, 지금 최대 메모리는 ${formatRam(advice.current)}예요.`;
-  $('memory-desc').textContent = advice.limited
-    ? `${base} 이 PC에서는 ${formatRam(advice.target)}까지 올릴 수 있어요. 부족하면 게임이 느려지거나 튕길 수 있어요.`
-    : `${base} 부족하면 게임이 느려지거나 튕길 수 있어요.`;
-  $('memory-apply').textContent = `${formatRam(advice.target)}로 바꾸고 시작`;
-  memoryDialog.showModal();
-}
-
-$('memory-keep').addEventListener('click', async () => {
-  memoryAdviceSkipped = memoryAdviceShown.recommended;
-  await closeDialog(memoryDialog);
-  launchGame('play');
-});
-$('memory-apply').addEventListener('click', async () => {
-  $('memory-apply').disabled = true;
-  try {
-    if (memoryAdviceShown.instanceId) {
-      // 모드팩 인스턴스(또는 메모리를 따로 정한 인스턴스): 이 인스턴스의 메모리만 바꾼다
-      await window.launcher.setInstanceMaxRam(memoryAdviceShown.instanceId, memoryAdviceShown.target);
-      applyInstanceInfo(await window.launcher.getSettings());
-    } else fillSettings(await window.launcher.setSettings({ maxRam: memoryAdviceShown.target }));
-  } catch {
-    // 저장하지 못하면 지금 설정 그대로 시작한다
-  }
-  $('memory-apply').disabled = false;
-  await closeDialog(memoryDialog);
-  launchGame('play');
-});
+// ---- 메모리 안내 ----
+// "그대로 시작"을 고르면 런처를 끌 때까지 같은 권장값으로는 다시 묻지 않는다. 창은 src/dialogs/MemoryDialog.tsx.
+let memoryAdviceSkipped: unknown = null;
 
 // 플레이 바의 큰 버튼
 function primaryAction() {
@@ -515,7 +352,19 @@ async function cancelGame() {
     renderPlay();
   }
 }
-registerPlayActions({ primary: primaryAction, startGame: (mode) => startGame(mode), cancel: cancelGame });
+registerPlayActions({
+  primary: primaryAction,
+  startGame: (mode) => startGame(mode),
+  cancel: cancelGame,
+  launch: launchGame,
+  skipMemoryAdvice: (recommended) => {
+    memoryAdviceSkipped = recommended;
+  },
+  applyInstanceInfo: (data) => applyInstanceInfo(data),
+  markBackupNoticeSeen: () => {
+    play.backupNoticeSeen = true;
+  },
+});
 
 // 설정은 창이 아니라 화면이라 닫기(X) 버튼이 없다. 왼쪽 메뉴나 Esc로 다른 화면에 간다.
 // Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(모드·스크린샷·패치노트·로그·설정)에서 홈으로 돌아간다.
@@ -590,17 +439,6 @@ window.launcher.onState((state) => {
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
 // 런처가 새 버전으로 바뀐 뒤 처음 켰을 때 딱 한 번, 그 버전의 패치노트를 팝업으로 보여 준다.
 // 마지막으로 보여 준 버전은 설정(lastSeenVersion)에 기억한다. 패치노트를 못 가져왔으면 기록하지 않고 다음에 다시 해 본다. (규칙은 whatsnew.ts)
-const whatsNewDialog = $('whatsnew-dialog');
-
-function openWhatsNew(entry: Json, version: string) {
-  $('whatsnew-title').textContent = `런처 ${version}`;
-  $('whatsnew-date').textContent = entry.date ? patchDate(entry.date, true) : '';
-  const notes = cleanWhatsNewNotes(entry.notes, version);
-  $('whatsnew-notes').replaceChildren(...(notes.length > 0 ? notes : ['바뀐 내용이 따로 적혀 있지 않아요.']).map((note) => makeEl('li', '', note)));
-  whatsNewDialog.showModal();
-  refreshNavButtons();
-}
-
 async function checkWhatsNew(settings: Json) {
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
   let result;
@@ -612,20 +450,14 @@ async function checkWhatsNew(settings: Json) {
   // 그 사이 게임을 받고 있거나 다른 창이 떠 있으면 방해하지 않는다 (기록하지 않았으니 다음에 다시 보여 준다)
   const decision = decideWhatsNew({ lastSeen: settings.lastSeenVersion, current, result });
   if (decision.action === 'mark') saveSettings({ lastSeenVersion: current });
-  if (decision.action !== 'show' || play.running || topDialog()) return;
+  if (decision.action !== 'show' || !decision.entry || play.running || topDialog()) return;
   saveSettings({ lastSeenVersion: current }); // 보여 주는 순간 기록해서, 어떻게 닫아도 한 번만 뜬다
-  openWhatsNew(decision.entry, current);
+  whatsNewRequests.open({
+    version: current,
+    date: typeof decision.entry.date === 'string' && decision.entry.date ? patchDate(decision.entry.date, true) : '',
+    notes: cleanWhatsNewNotes(decision.entry.notes, current),
+  });
 }
-
-$('whatsnew-ok').addEventListener('click', () => closeDialog(whatsNewDialog));
-$('whatsnew-all').addEventListener('click', async () => {
-  await closeDialog(whatsNewDialog);
-  showPage('patchnotes');
-  window.dispatchEvent(new CustomEvent('mylauncher:patch-tab', { detail: 'launcher' })); // 런처 탭으로 (React 패치노트 화면이 듣는다)
-});
-whatsNewDialog.addEventListener('click', (event: Event) => {
-  if (event.target === whatsNewDialog) closeDialog(whatsNewDialog);
-});
 
 // ---- 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다) ----
 export function startPlay() {

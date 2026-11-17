@@ -1,20 +1,31 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import InstanceTag from '../layout/InstanceTag';
 import { addLog, clearLog, getLogLines, subscribeLog } from '../lib/logStore';
+import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { runNetCheck } from '../lib/statusStores';
 
-// "문제 보고" 버튼: 눌렀을 때의 동작과 글자·잠금은 src/legacy/play.ts가 id로 찾아서 바꾼다. React가 다시 그리며 덮어쓰지 않게 한 번만 그린다.
-const LegacyButtons = memo(function LegacyButtons() {
+// "문제 보고" 버튼: 게임이 꺼지지 않은 문제도 보낼 수 있게. 결과는 버튼 글자로 잠깐 알려 준다.
+function ReportButton() {
+  const [label, setLabel] = useState('문제 보고');
+  const [busy, setBusy] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const run = async () => {
+    setBusy(true);
+    setLabel('만드는 중…');
+    const text = await makeProblemReport();
+    setBusy(false);
+    setLabel(reportSaved(text) ? '저장했어요' : '만들지 못했어요');
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setLabel('문제 보고'), 2500);
+  };
   return (
-    <>
-      <button className="outline-button" id="log-report" type="button" title="로그와 오류 기록을 텍스트 파일 하나로 묶어요">
-        <span className="icon" aria-hidden="true">{""}</span>
-        <span id="log-report-label">문제 보고</span>
-      </button>
-
-    </>
+    <button className="outline-button" id="log-report" type="button" title="로그와 오류 기록을 텍스트 파일 하나로 묶어요" disabled={busy} onClick={run}>
+      <span className="icon" aria-hidden="true">{""}</span>
+      <span id="log-report-label">{label}</span>
+    </button>
   );
-});
+}
 
 export default function LogPage({ active }: { active: boolean }) {
   const lines = useSyncExternalStore(subscribeLog, getLogLines);
@@ -88,7 +99,7 @@ export default function LogPage({ active }: { active: boolean }) {
         </div>
         {" "}
         <div className="page-head-actions">
-          <LegacyButtons />
+          <ReportButton />
           {" "}
           {/* 연결 진단: 결과를 로그 줄로 남긴다 (문제 보고 파일에도 들어간다). 확인하는 일은 홈의 연결 알약·설정 > 정보와 같은 것을 같이 쓴다 */}
           <button className="outline-button" id="log-net" type="button" title="GitHub·Mojang·Forge·로그인·공지 서버에 접속해 보고 결과를 로그에 남겨요" disabled={netBusy} onClick={diagnose}>

@@ -36,11 +36,16 @@ export interface PlayActions {
   primary: () => void; // 가운데 큰 버튼
   startGame: (mode: string) => void; // 'verify' = 게임 파일 검사하고 고치기
   cancel: () => void;
+  launch: (mode: string) => void; // 안내 창을 거치지 않고 바로 시작 (메모리 안내 창이 쓴다)
+  skipMemoryAdvice: (recommended: number) => void; // "그대로 시작": 같은 권장값으로는 다시 묻지 않는다
+  applyInstanceInfo: (data: unknown) => void; // 인스턴스 메모리를 바꾼 뒤 홈을 맞춘다
+  markBackupNoticeSeen: () => void; // 백업 안내를 봤다고 기억한다 (저장하지 못했을 때도 이번엔 다시 묻지 않게)
 }
 
 let view: PlayView | null = null;
 let update: UpdateState = { status: 'idle' };
-let actions: PlayActions = { primary: () => {}, startGame: () => {}, cancel: () => {} };
+const noop = () => {};
+let actions: PlayActions = { primary: noop, startGame: noop, cancel: noop, launch: noop, skipMemoryAdvice: noop, applyInstanceInfo: noop, markBackupNoticeSeen: noop };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
