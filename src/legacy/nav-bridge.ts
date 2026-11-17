@@ -1,10 +1,10 @@
 import { updateSkin } from './account';
 import { $ } from './common';
-import { refreshServerStatus } from './home-server';
+import { refreshServerStatus } from '../lib/statusStores';
 import { loadModList } from '../lib/modsStore';
 import { closeDialog } from '../lib/ui';
 import { refreshNotices } from '../lib/newsStore';
-import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
+import { isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
 
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,
 // 여기서는 다른 화면 코드가 부르던 이름(showPage, pages, refreshNavButtons, topDialog)과 "화면을 열 때 할 일"만 남긴다.
@@ -58,20 +58,6 @@ window.__legacyInstanceChanged = async () => {
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
   renderPlay();
 };
-
-// 홈 서버 상태 옆 "RPG 서버로 바꾸기": 다른 인스턴스를 고른 동안 서버 인스턴스로 바로 돌아간다.
-$('server-return').addEventListener('click', async () => {
-  if (play.running) return; // 게임을 받는 중·실행 중에는 바꾸지 않는다
-  const button = $('server-return');
-  button.disabled = true;
-  try {
-    const r = await window.launcher.selectInstance('rpg-server');
-    if (r && r.ok) await window.__legacyInstanceChanged?.();
-  } catch {
-    // 못 바꾸면 그대로 둔다. 인스턴스 버튼으로 다시 고를 수 있다
-  }
-  button.disabled = false;
-});
 
 // 인스턴스 화면의 "플레이": 홈의 플레이 버튼을 누른 것과 똑같이 동작한다 (로그인·받기·업데이트 판단을 그대로 쓴다).
 // mode가 'update'이면(서버 모드 업데이트 버튼) 로그인 없이 받기만 한다. 로그인 창을 띄우지 않는다.

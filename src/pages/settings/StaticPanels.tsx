@@ -89,23 +89,6 @@ export const VersionInstallCard = memo(function VersionInstallCard() {
   );
 });
 
-// 정보 탭의 "실행 환경" 줄과 연결 상태 카드: src/legacy/common.ts·net-check.ts가 채운다
-export const NetInfoCard = memo(function NetInfoCard() {
-  return (
-    <div className="card">
-      <div className="row">
-        <div className="row-text">
-          <h2>연결 상태</h2>
-          <p className="versions" id="net-info-sub">런처가 쓰는 곳에 접속해 볼 수 있어요</p>
-        </div>
-        <button className="outline-button" id="net-info-recheck" type="button">다시 확인</button>
-      </div>
-      <div className="card-line"></div>
-      <div id="net-info-list"></div>
-    </div>
-  );
-});
-
 // 정보 탭의 "실행 환경" 값 (src/legacy/common.ts가 채운다)
 export const RuntimeVersions = memo(function RuntimeVersions() {
   return (

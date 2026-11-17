@@ -1,4 +1,6 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
+import HeroSlides from '../components/HeroSlides';
+import { NetPill, ServerPill } from '../components/HomePills';
 import NewsPanel from '../components/NewsPanel';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
@@ -123,59 +125,15 @@ function InstancePill() {
 const Body = memo(function Body() {
   return (
     <>
-      <div className="hero" aria-hidden="true">
-        <img className="hero-slide" data-src="images/home/1.webp" alt="" draggable="false" />
-        {" "}
-        <img className="hero-slide" data-src="images/home/2.webp" alt="" draggable="false" />
-        {" "}
-        <img className="hero-slide" data-src="images/home/3.webp" alt="" draggable="false" />
-        {" "}
-        <img className="hero-slide" data-src="images/home/4.webp" alt="" draggable="false" />
-        {" "}
-        <img className="hero-slide" data-src="images/home/5.webp" alt="" draggable="false" />
-        {" "}
-        <img className="hero-slide" data-src="images/home/6.webp" alt="" draggable="false" />
-      </div>
+      <HeroSlides />
       {" "}
       <div className="home-pills">
         {/* 인스턴스 알약: 지금 고른 인스턴스. 누르면 바꿀 수 있다 */}
         <InstancePill />
-        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이고, src/legacy/home-server.ts가 실제 결과로 바꾼다. 어느 인스턴스를 골라도 늘 보인다 */}
-        {" "}
-        <div className="server-pill" id="server-pill" aria-live="polite">
-          <span className="dot" id="server-dot" aria-hidden="true"></span>
-          {" "}
-          <strong id="server-title">서버 확인 중…</strong>
-          {" "}
-          <span className="server-address" id="server-address"></span>
-          {" "}
-          <span className="server-players-box" id="server-players-box" hidden>
-            <span className="player-faces" id="player-faces" aria-hidden="true"></span>
-            {" "}
-            <span className="server-players" id="server-players"></span>
-          </span>
-          {" "}
-          {/* 다른 인스턴스를 고른 동안: 서버로 바로 돌아가는 버튼 (src/legacy/play.ts가 보이고 숨긴다) */}
-          <button type="button" className="server-return" id="server-return" hidden>RPG 서버로 바꾸기</button>
-        </div>
-        {" "}
-        {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 (src/legacy/net-check.ts가 채운다) */}
-        <div className="net-wrap" id="net-wrap" hidden>
-          <button className="server-pill net-pill" id="net-pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-live="polite">
-            <span className="dot" id="net-dot" aria-hidden="true"></span>
-            {" "}
-            <strong id="net-title">연결 확인 중…</strong>
-            {" "}
-            <span className="icon chev" aria-hidden="true">{"\uE70D"}</span>
-          </button>
-          {" "}
-          <div className="pop-menu net-menu" id="net-menu" role="menu" hidden>
-            <div id="net-list"></div>
-            {" "}
-            <button type="button" id="net-recheck">다시 확인</button>
-          </div>
-        </div>
-        {" "}
+        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이다. 어느 인스턴스를 골라도 늘 보인다 */}
+        <ServerPill />
+        {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 */}
+        <NetPill />
         {/* 런처 업데이트 알약: 새 런처를 받는 중이거나 설치 준비가 끝났을 때만 보인다 (src/legacy/play.ts가 채운다) */}
         <div className="update-pill" id="update-pill" aria-live="polite" hidden>
           <span className="icon" id="update-pill-icon" aria-hidden="true"></span>

@@ -9,7 +9,8 @@ import LookPanel from './settings/LookPanel';
 import MemoryPanel from './settings/MemoryPanel';
 import RunPanel from './settings/RunPanel';
 import { Switch } from './settings/parts';
-import { AccountChip, AccountPanel, NetInfoCard, RuntimeVersions, UpdateStatusCard, VersionInstallCard } from './settings/StaticPanels';
+import NetInfoCard from './settings/NetInfoCard';
+import { AccountChip, AccountPanel, RuntimeVersions, UpdateStatusCard, VersionInstallCard } from './settings/StaticPanels';
 import WindowPanel from './settings/WindowPanel';
 
 // 설정 화면 맨 위의 안내 칸 (새로 만든 부분): 아래 설정은 모든 인스턴스에 적용되고, 고른 인스턴스가 따로 정한 항목이 있으면 알려 준다.

@@ -1,8 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import InstanceTag from '../layout/InstanceTag';
-import { clearLog, getLogLines, subscribeLog } from '../lib/logStore';
+import { addLog, clearLog, getLogLines, subscribeLog } from '../lib/logStore';
+import { runNetCheck } from '../lib/statusStores';
 
-// "문제 보고"·"연결 진단" 버튼: 눌렀을 때의 동작과 글자·잠금은 src/legacy(play.ts, net-check.ts)가 id로 찾아서 바꾼다. React가 다시 그리며 덮어쓰지 않게 한 번만 그린다.
+// "문제 보고" 버튼: 눌렀을 때의 동작과 글자·잠금은 src/legacy/play.ts가 id로 찾아서 바꾼다. React가 다시 그리며 덮어쓰지 않게 한 번만 그린다.
 const LegacyButtons = memo(function LegacyButtons() {
   return (
     <>
@@ -10,11 +11,7 @@ const LegacyButtons = memo(function LegacyButtons() {
         <span className="icon" aria-hidden="true">{""}</span>
         <span id="log-report-label">문제 보고</span>
       </button>
-      {" "}
-      <button className="outline-button" id="log-net" type="button" title="GitHub·Mojang·Forge·로그인·공지 서버에 접속해 보고 결과를 로그에 남겨요">
-        <span className="icon" aria-hidden="true">{""}</span>
-        <span id="log-net-label">연결 진단</span>
-      </button>
+
     </>
   );
 });
@@ -24,6 +21,7 @@ export default function LogPage({ active }: { active: boolean }) {
   const box = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true); // 맨 아래(최근 줄)를 보고 있는지. 조금(한두 줄) 떨어져 있어도 맨 아래로 본다.
   const [copyLabel, setCopyLabel] = useState('복사');
+  const [netBusy, setNetBusy] = useState(false);
   const copyTimer = useRef<number | undefined>(undefined);
   const empty = lines.length === 0;
 
@@ -43,6 +41,19 @@ export default function LogPage({ active }: { active: boolean }) {
   }, [active]);
 
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
+
+  const diagnose = async () => {
+    setNetBusy(true);
+    addLog('연결 진단을 시작해요...');
+    const result = await runNetCheck();
+    if (result) {
+      result.lines.forEach((line: string) => addLog(`  ${line}`));
+      addLog(`연결 진단 결과: ${result.overall === 'ok' ? '모두 정상이에요.' : result.overall === 'warn' ? '일부 연결에 문제가 있어요.' : '모든 곳에 닿지 않아요.'}`);
+    } else {
+      addLog('연결 진단을 하지 못했어요.');
+    }
+    setNetBusy(false);
+  };
 
   const onScroll = () => {
     const el = box.current;
@@ -78,6 +89,12 @@ export default function LogPage({ active }: { active: boolean }) {
         {" "}
         <div className="page-head-actions">
           <LegacyButtons />
+          {" "}
+          {/* 연결 진단: 결과를 로그 줄로 남긴다 (문제 보고 파일에도 들어간다). 확인하는 일은 홈의 연결 알약·설정 > 정보와 같은 것을 같이 쓴다 */}
+          <button className="outline-button" id="log-net" type="button" title="GitHub·Mojang·Forge·로그인·공지 서버에 접속해 보고 결과를 로그에 남겨요" disabled={netBusy} onClick={diagnose}>
+            <span className="icon" aria-hidden="true">{""}</span>
+            <span id="log-net-label">{netBusy ? '확인 중…' : '연결 진단'}</span>
+          </button>
           {" "}
           {/* 로그가 비어 있으면 복사·지우기 버튼을 못 누르게 한다 (눌러도 아무 일이 없어서) */}
           <button className="outline-button" id="log-copy" type="button" disabled={empty} onClick={copy}>

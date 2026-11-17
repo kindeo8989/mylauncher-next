@@ -167,7 +167,6 @@ export async function applyInstanceInfo(data: Json) {
   // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
   document.querySelectorAll<HTMLElement>('[data-info="loader"]').forEach((el) => (el.textContent = `마인크래프트 ${info.minecraft} · ${info.forge}`));
   // 서버 상태는 늘 보인다. 다른 인스턴스를 고른 동안에는 서버로 돌아가는 버튼을 붙인다 (서버가 홈에서 사라지지 않게)
-  $('server-return').hidden = info.managed !== false;
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
   play.maxRam = info.maxRam || data.settings.maxRam;
   play.packUpdate = null;
@@ -565,7 +564,6 @@ $('play-cancel').addEventListener('click', async () => {
 export const popups = [
   { button: $('account-chip'), menu: $('account-menu') },
   { button: $('play-toggle'), menu: $('play-menu') },
-  { button: $('net-pill'), menu: $('net-menu') }, // 홈 위쪽 "연결 상태" 알약 (아래로 펼쳐진다)
 ];
 // 메뉴가 열려 있는지 (닫히는 애니메이션 중인 메뉴는 이미 닫힌 것으로 본다)
 export const isPopupOpen = (popup: Json) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
