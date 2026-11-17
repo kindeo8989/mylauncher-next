@@ -4,8 +4,8 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { listen } from '@tauri-apps/api/event';
 import './styles/theme.css';
-import './styles/splash.css';
-import './styles/tauri.css';
+import './styles/css/splash.css';
+import './styles/css/tauri.css';
 import { inTauri } from './lib/tauri';
 
 interface Status {

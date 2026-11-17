@@ -16,9 +16,9 @@ import './styles/css/settings.css';
 import './styles/css/glass.css';
 import './styles/css/motion.css';
 // Tauri에서만 필요한 것(직접 그리는 창 버튼 등)
-import './styles/tauri.css';
+import './styles/css/tauri.css';
 // 새로 만든 화면(인스턴스·모드팩)
-import './styles/instances.css';
+import './styles/css/instances.css';
 import App from './App';
 import { launcher } from './bridge/launcher';
 
