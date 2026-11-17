@@ -35,6 +35,8 @@
 ## 구조
 - `src/` React + TypeScript
   - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/css/instances.css`.
+    창·부품은 `pages/instances/`: `CreateDialog`(새 인스턴스), `PackDialog`(모드팩 찾기), `SettingsDialog`(인스턴스별 설정), `parts`(아이콘·⋯ 메뉴·진행 막대·확인 창), `types`(자료 모양).
+  - 모드 화면의 셰이더 탭은 `src/legacy/shaders.ts`, 나머지 모드 화면은 `src/legacy/mods.ts`.
   - 그 밖의 `pages/`, `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 동작은 `src/legacy/*.ts`가 붙인다 (memo로 한 번만 그림).
   - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`Dropdown.tsx`: 고르기 목록).
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `menuKeys.ts`(메뉴 키보드 조작), `usePresence.ts`(닫힐 때 애니메이션이 끝난 뒤 숨기기).

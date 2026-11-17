@@ -1,7 +1,8 @@
 import { updateSkin } from './account';
 import { $, logBox, clearLog } from './common';
 import { refreshServerStatus } from './home-server';
-import { modsView, shaderView, loadShaders, loadModList } from './mods';
+import { modsView, loadModList } from './mods';
+import { shaderView, loadShaders } from './shaders';
 import { closeDialog, refreshNotices } from './news';
 import { patchView, loadPatchNotes, positionTabSlider } from './patchnotes';
 import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
