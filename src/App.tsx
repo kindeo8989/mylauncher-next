@@ -18,6 +18,7 @@ import LogPage from './pages/LogPage';
 import SettingsPage from './pages/SettingsPage';
 import NewsDialogs from './dialogs/NewsDialogs';
 import { startNews } from './lib/newsStore';
+import { startUpdateWatch } from './lib/playStore';
 import { runNetCheck, startServerStatus } from './lib/statusStores';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
@@ -62,6 +63,8 @@ export default function App() {
 
   // 소식(공지)은 켤 때 바로 확인하고 10분마다 다시 확인한다
   useEffect(() => startNews(), []);
+  // 런처 자신의 업데이트 상태 (홈 알약·사이드바 점·설정 > 업데이트)
+  useEffect(() => startUpdateWatch(), []);
   // 서버 상태는 켤 때 바로 확인하고 30초마다 다시 확인한다. 연결 진단도 켤 때 한 번 한다 (그 뒤에는 누를 때만)
   useEffect(() => startServerStatus(), []);
   useEffect(() => {

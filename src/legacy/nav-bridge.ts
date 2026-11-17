@@ -1,10 +1,9 @@
-import { updateSkin } from './account';
 import { $ } from './common';
 import { refreshServerStatus } from '../lib/statusStores';
 import { loadModList } from '../lib/modsStore';
 import { closeDialog } from '../lib/ui';
 import { refreshNotices } from '../lib/newsStore';
-import { isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
+import { isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame } from './play';
 
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,
 // 여기서는 다른 화면 코드가 부르던 이름(showPage, pages, refreshNavButtons, topDialog)과 "화면을 열 때 할 일"만 남긴다.
@@ -19,11 +18,8 @@ export function showPage(name: string) {
 export function refreshNavButtons() {}
 
 // 화면이 바뀐 뒤 할 일 (기존 nav.js의 showPage 뒷부분과 같다)
-window.__legacyPageShown = (name) => {
-  if (name === 'settings') {
-    updateSkin();
-  }
-};
+// (설정 화면을 열 때 스킨을 다시 받는 일은 React 설정 화면이 한다)
+window.__legacyPageShown = () => {};
 
 // 제목 줄 새로고침(F5): 지금 보는 화면의 정보를 다시 불러온다 (기존 nav.js refreshCurrentPage의 화면별 부분).
 window.__legacyRefresh = async (current) => {
@@ -32,13 +28,11 @@ window.__legacyRefresh = async (current) => {
   }
 };
 
-// 뒤로 가기: 열린 작은 메뉴가 있으면 먼저 닫는다 (play.ts의 popups). 닫았으면 true.
+// 뒤로 가기: 열린 작은 메뉴(React)가 있으면 먼저 Esc로 닫는다. 닫았으면 true.
 window.__legacyClosePopup = () => {
-  if (typeof popups !== 'undefined' && popups.some(isPopupOpen)) {
-    closePopups();
-    return true;
-  }
-  return false;
+  if (!document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) return false;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  return true;
 };
 
 // 창 닫기는 기존 news.ts의 closeDialog(닫히는 애니메이션, 작업 중이면 안 닫힘)를 쓴다.

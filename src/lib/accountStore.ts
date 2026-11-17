@@ -1,0 +1,73 @@
+// 로그인한 계정 정보를 모아 두는 곳. 홈의 계정 칩·메뉴, 설정의 계정 탭·왼쪽 계정 카드, 로그아웃 확인 창(React)과
+// 옛 홈 코드(src/legacy/play.ts: 플레이 버튼이 로그인 여부를 본다)가 같이 쓴다. UUID는 비밀 값이 아니라 보여 줘도 된다.
+
+export interface AccountState {
+  name: string | null; // 로그인하지 않았으면 null
+  uuid: string | null;
+  skin: { img: HTMLImageElement; slim: boolean } | null; // 받아 온 스킨 그림 (없으면 사람 모양 아이콘)
+  loginRunning: boolean; // 로그인 창이 열려 있는 동안 어느 쪽 버튼도 또 누르지 않게 막는다
+  logoutSeq: number; // 로그아웃 확인 창을 열 때마다 올라간다
+}
+
+let state: AccountState = { name: null, uuid: null, skin: null, loginRunning: false, logoutSeq: 0 };
+const listeners = new Set<() => void>();
+function set(patch: Partial<AccountState>) {
+  state = { ...state, ...patch };
+  listeners.forEach((fn) => fn());
+}
+export function subscribeAccount(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+export const getAccount = () => state;
+
+let skinRequest = 0; // 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 번호를 붙인다
+// 스킨은 얼굴(홈·설정 카드)과 캐릭터(설정)에 쓰이므로 로그인 상태가 바뀔 때마다 새로 받는다.
+export async function updateSkin() {
+  const request = ++skinRequest;
+  if (!state.uuid) return set({ skin: null });
+  try {
+    const result = await window.launcher.getSkin();
+    if (request !== skinRequest) return;
+    // 메인 프로세스가 검사한 PNG(data URL)만 그린다.
+    if (!result.ok || typeof result.dataUrl !== 'string' || !result.dataUrl.startsWith('data:image/png;base64,')) return set({ skin: null });
+    const img = new Image();
+    img.onload = () => {
+      if (request === skinRequest) set({ skin: { img, slim: result.slim === true } });
+    };
+    img.onerror = () => {
+      if (request === skinRequest) set({ skin: null });
+    };
+    img.src = result.dataUrl;
+  } catch {
+    if (request === skinRequest) set({ skin: null });
+  }
+}
+
+export async function refreshAccount() {
+  const status = await window.launcher.authStatus();
+  const name: string | null = status.name || null;
+  set({ name, uuid: name ? status.id || null : null });
+  updateSkin();
+}
+
+export async function doLogin() {
+  if (state.loginRunning) return;
+  set({ loginRunning: true });
+  try {
+    await window.launcher.login();
+    await refreshAccount();
+  } finally {
+    set({ loginRunning: false });
+  }
+}
+
+// 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다 (창은 dialogs/LogoutDialog.tsx)
+export const requestLogout = () => set({ logoutSeq: state.logoutSeq + 1 });
+
+export async function logout(clearBrowserLogin: boolean) {
+  await window.launcher.logout(clearBrowserLogin);
+  await refreshAccount();
+}

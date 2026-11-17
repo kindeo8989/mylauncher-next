@@ -10,7 +10,10 @@ import MemoryPanel from './settings/MemoryPanel';
 import RunPanel from './settings/RunPanel';
 import { Switch } from './settings/parts';
 import NetInfoCard from './settings/NetInfoCard';
-import { AccountChip, AccountPanel, RuntimeVersions, UpdateStatusCard, VersionInstallCard } from './settings/StaticPanels';
+import { AccountChip, AccountPanel } from './settings/AccountPanel';
+import UpdateStatusCard from './settings/UpdateStatusCard';
+import { RuntimeVersions, VersionInstallCard } from './settings/StaticPanels';
+import { updateSkin } from '../lib/accountStore';
 import WindowPanel from './settings/WindowPanel';
 
 // 설정 화면 맨 위의 안내 칸 (새로 만든 부분): 아래 설정은 모든 인스턴스에 적용되고, 고른 인스턴스가 따로 정한 항목이 있으면 알려 준다.
@@ -102,6 +105,10 @@ export default function SettingsPage({ active }: { active: boolean }) {
     if (active) load();
   }, [active, load]);
   useEffect(() => registerRefresh('settings', load), [registerRefresh, load]);
+  // 설정 화면을 열 때마다 스킨도 새로 받는다 (설정 밖에서 바뀌었을 수 있다)
+  useEffect(() => {
+    if (active) updateSkin();
+  }, [active]);
 
   // 다른 화면이 "설정의 ○○ 탭으로"를 부탁하면 그 탭을 연다
   useEffect(() => {
@@ -144,7 +151,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
       </div>
       <div className="settings-layout">
         <nav className="settings-tabs" aria-label="설정 메뉴">
-          <AccountChipButton active={tab === 'account'} onOpen={() => setTab('account')} />
+          <AccountChip active={tab === 'account'} onOpen={() => setTab('account')} />
           {TABS.map((g) => (
             <GroupTabs key={g.group} group={g.group} tabs={g.tabs} tab={tab} setTab={setTab} />
           ))}
@@ -206,14 +213,6 @@ export default function SettingsPage({ active }: { active: boolean }) {
       <InstanceNotice active={active} />
     </section>
   );
-}
-
-// 왼쪽 메뉴의 계정 미니 카드 (이름·상태는 옛 코드가 채우므로 한 번만 그린다. 고른 탭 표시만 여기서 바꾼다)
-function AccountChipButton({ active, onOpen }: { active: boolean; onOpen: () => void }) {
-  useEffect(() => {
-    document.getElementById('settings-account-chip')?.classList.toggle('active', active);
-  }, [active]);
-  return <AccountChip onOpen={onOpen} />;
 }
 
 // 메뉴의 한 묶음: 제목과 탭 버튼들

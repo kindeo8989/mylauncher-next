@@ -3,10 +3,8 @@
 import './common';
 import './nav-bridge'; // 기존 nav.js 자리 (화면 이동은 React가 맡음)
 import './version-install';
-import { startAccount } from './account';
 import { startPlay } from './play';
 
 // 모든 파일이 다 불러와진 뒤, 시작할 때 한 번 할 일을 원래 <script> 순서대로 한다.
 // (파일끼리 서로 불러 쓰므로, 파일이 불리는 도중에 다른 파일의 변수를 건드리면 아직 준비되지 않았을 수 있다.)
-startAccount();
 startPlay();

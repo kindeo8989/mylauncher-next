@@ -1,14 +1,14 @@
-import { refreshAccount, loginRunning, doLogin, doLogout } from './account';
+import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
 import { $, makeEl } from './common';
 import { addLog } from '../lib/logStore';
 import type { Json } from './types';
-import { iconEl } from './common';
+import { publishPlayView, registerPlayActions } from '../lib/playStore';
 import { loadModList, onModResult, setDownloadState } from '../lib/modsStore';
 import { formatSize, patchDate } from '../lib/format';
 import { showPage, refreshNavButtons, pages } from './nav-bridge';
 import { closeDialog, topDialog } from '../lib/ui';
 import { getInstalledModpack, setInstalledModpack } from '../lib/launcherInfo';
-import { showSettingsTab, getSettingsData, setSettingsData, getSettings, subscribeSettings, fillSettings, saveSettings, BACKUP_KEEP, type SettingsData } from '../lib/settingsStore';
+import { getSettingsData, setSettingsData, getSettings, subscribeSettings, fillSettings, saveSettings, BACKUP_KEEP, type SettingsData } from '../lib/settingsStore';
 import { formatRam } from '../lib/format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
 
@@ -109,9 +109,6 @@ $('log-report').addEventListener('click', async () => {
 
 // ---- 홈: 하단 플레이 바 ----
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
-// 런처 자신의 새 버전이 설치 준비를 마쳤는지 (사이드바 점 표시용)
-let launcherUpdateReady = false;
-let lastUpdateState: any = { status: 'idle' }; // 마지막으로 받은 런처 업데이트 상태 (홈 알약을 다시 그릴 때 쓴다)
 export const play: Record<string, any> = {
   account: null, // 로그인한 이름 (없으면 null)
   running: false, // 게임 시작을 눌러서 끝날 때까지 true
@@ -147,11 +144,6 @@ subscribeSettings(() => {
   renderPlay();
 });
 
-// 사이드바 아래 점: 서버 모드가 바뀌었거나, 런처 새 버전이 준비됐거나, 고른 인스턴스의 모드팩에 새 버전이 있을 때
-function updateNavDot() {
-  $('nav-update-dot').hidden = play.update !== 'new' && !launcherUpdateReady && !play.packUpdate;
-}
-
 // 지금 고른 인스턴스가 서버 모드 목록으로 관리되는 기본 인스턴스인지 (정보를 아직 못 읽었으면 그렇다고 본다)
 export function isManagedInstance() {
   return !settingsMeta || settingsMeta.info.managed !== false;
@@ -170,7 +162,6 @@ export async function applyInstanceInfo(data: Json) {
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
   play.maxRam = info.maxRam || data.settings.maxRam;
   play.packUpdate = null;
-  updateNavDot();
   renderPlay();
   if (!info.pack) return;
   try {
@@ -180,7 +171,6 @@ export async function applyInstanceInfo(data: Json) {
   } catch {
     // 확인하지 못해도 플레이는 그대로 할 수 있다
   }
-  updateNavDot();
   renderPlay();
 }
 
@@ -243,23 +233,7 @@ export function updateFromModList(result: Json) {
     play.getCount = toGet.length;
     play.getBytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);
   }
-  updateNavDot();
   renderPlay();
-}
-
-// 한 번만 도는 CSS 애니메이션(class)을 처음부터 다시 돌린다. 끝나면 class를 뗀다.
-/** @param {HTMLElement} el @param {string} className */
-function replayClass(el: HTMLElement, className: string) {
-  el.classList.remove(className);
-  void el.offsetWidth;
-  el.classList.add(className);
-  /** @param {Event} event */
-  const done = (event: Event) => {
-    if (event.target !== el) return; // 안쪽 요소의 애니메이션이 끝난 것은 무시한다
-    el.classList.remove(className);
-    el.removeEventListener('animationend', done);
-  };
-  el.addEventListener('animationend', done);
 }
 
 export function renderPlay() {
@@ -375,39 +349,26 @@ export function renderPlay() {
 
   if (sub !== packSub) subAccent = ''; // 다른 상태(실행 중, 받는 중 등)의 문구에는 금색 부분을 붙이지 않는다
 
-  const split = $('play-split');
-  const main = $('play-main');
-  const markEl = $('play-mark');
-  // 상태 종류(최신·받아야 함·실행 중·오류 등)가 바뀌면 제목 글자만 옅게 시작해 또렷해진다(움직이지 않음). 진행률처럼 같은 종류 안에서 바뀌는 글자는 움직이지 않는다.
-  const markChanged = markEl.dataset.kind !== undefined && markEl.dataset.kind !== mark;
-  markEl.dataset.kind = mark;
-  markEl.className = `status-mark ${mark}`;
-  $('play-title').textContent = title;
-  $('play-title').title = title; // 좁은 창에서 "…"로 줄어도 전체 글을 볼 수 있게
-  if (markChanged) replayClass($('play-title'), 'status-swap');
-  const subEl = $('play-sub');
-  subEl.textContent = subAccent ? `${sub} · ` : sub;
-  if (subAccent) subEl.append(makeEl('span', 'sub-accent', subAccent));
-  $('play-error-log').hidden = !(play.error && !play.running); // 실패했을 때만 "로그 보기" 링크를 보인다
-  $('play-label').textContent = label;
-  $('play-icon').textContent = icon;
-  $('play-icon').hidden = busy;
-  // (받기가 끝나도 버튼을 반짝이지 않는다: 끝났다는 것은 상태 글이 알려 준다)
-  split.classList.toggle('busy', busy);
-  split.classList.toggle('playing', playing);
-  main.classList.toggle('progressing', busy && !playing && progress !== null);
-  main.style.setProperty('--p', `${progress ?? 0}%`);
-  main.disabled = busy || loginRunning;
-  $('play-toggle').disabled = busy;
-  // 받는 중에는 ⌄ 대신 취소(X) 버튼이 나온다
-  $('play-toggle').hidden = cancellable;
-  $('play-cancel').hidden = !cancellable;
-  $('play-cancel').disabled = play.cancelling;
-  const bar = $('play-progress');
-  bar.hidden = progress === null;
-  $('play-progress-fill').style.transform = `scaleX(${(progress ?? 0) / 100})`;
-  bar.setAttribute('aria-valuenow', String(progress ?? 0)); // 화면 읽기 프로그램용 진행률
-  renderHomeUpdate(); // 게임 실행 여부에 따라 런처 설치 버튼을 막거나 푼다
+  // 보여 줄 모양을 React 플레이 바(components/PlayBar.tsx)로 보낸다
+  publishPlayView({
+    mark,
+    title,
+    sub,
+    subAccent,
+    label,
+    icon,
+    busy,
+    playing,
+    progress,
+    cancellable,
+    cancelling: Boolean(play.cancelling),
+    errorLink: Boolean(play.error && !play.running),
+    mainDisabled: busy || getAccount().loginRunning,
+    running: Boolean(play.running),
+    phase: String(play.phase ?? ''),
+    update: String(play.update ?? ''),
+    packUpdate: play.packUpdate ?? null,
+  });
   // 모드 화면의 알약도 받는 중·진행률을 따라간다
   setDownloadState({ running: Boolean(play.running), phase: String(play.phase ?? ''), stage: String(play.stage ?? ''), progress: play.progress ?? null });
 }
@@ -415,7 +376,6 @@ export function renderPlay() {
 // mode: 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사: 파일을 다 확인하고 게임은 켜지 않음)
 let memoryChecking = false; // 메모리 안내를 확인하는 동안 플레이를 또 누르지 않게
 export async function startGame(mode: string) {
-  closePopups();
   if (play.running || memoryChecking) return;
   // 게임 실행은 로그인해야 한다 (메인 프로세스도 한 번 더 막는다). 업데이트만 하기는 게임을 켜지 않아서 로그인 없이도 된다.
   if (mode === 'play' && !play.account) return;
@@ -527,7 +487,8 @@ $('memory-apply').addEventListener('click', async () => {
   launchGame('play');
 });
 
-$('play-main').addEventListener('click', () => {
+// 플레이 바의 큰 버튼
+function primaryAction() {
   if (play.running) return;
   if (!play.account) {
     if (needsDownload())
@@ -537,14 +498,9 @@ $('play-main').addEventListener('click', () => {
   // 새 버전이 있으면 기본은 업데이트만 하고 게임은 켜지 않는다. 설정에서 "업데이트 후 바로 게임 시작"을 켰으면 받은 뒤 게임까지 켠다.
   else if (play.update === 'new' && !play.playAfterUpdate) startGame('update');
   else startGame('play');
-});
-$('start-verify').addEventListener('click', () => startGame('verify'));
-$('open-game-folder').addEventListener('click', () => {
-  closePopups();
-  window.launcher.openGameFolder();
-});
+}
 // 취소(X): 받는 중·준비 중인 게임 시작을 멈춘다. 이미 게임 창이 뜬 뒤에는 메인 프로세스가 받아들이지 않는다.
-$('play-cancel').addEventListener('click', async () => {
+async function cancelGame() {
   if (!play.running || play.phase !== 'prep' || play.cancelling) return;
   play.cancelling = true;
   renderPlay();
@@ -558,79 +514,21 @@ $('play-cancel').addEventListener('click', async () => {
     play.cancelling = false; // 받아들여지지 않았다 (이미 시작됐거나 끝났다)
     renderPlay();
   }
-});
-
-// 위로 펼쳐지는 작은 메뉴 두 개(계정, 다른 시작 방법): 버튼으로 열고, 바깥을 누르거나 Esc를 누르면 닫는다.
-export const popups = [
-  { button: $('account-chip'), menu: $('account-menu') },
-  { button: $('play-toggle'), menu: $('play-menu') },
-];
-// 메뉴가 열려 있는지 (닫히는 애니메이션 중인 메뉴는 이미 닫힌 것으로 본다)
-export const isPopupOpen = (popup: Json) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
-
-function showPopup(popup: Json) {
-  popup.token = (popup.token || 0) + 1; // 닫히는 중이었다면 그 닫기는 취소된다
-  popup.menu.classList.remove('closing');
-  popup.menu.hidden = false; // 나타나는 애니메이션(menu-in)은 CSS가 hidden이 풀릴 때 돌린다
-  popup.button.setAttribute('aria-expanded', 'true'); // 화살표(⌄)는 이 값을 보고 뒤집힌다
 }
+registerPlayActions({ primary: primaryAction, startGame: (mode) => startGame(mode), cancel: cancelGame });
 
-// 바로 숨기지 않고 사라지는 애니메이션(.closing)이 끝난 뒤에 숨긴다. 화살표는 바로 원래대로 돌아온다.
-async function hidePopup(popup: Json) {
-  popup.button.setAttribute('aria-expanded', 'false');
-  if (!isPopupOpen(popup)) return;
-  const token = (popup.token = (popup.token || 0) + 1);
-  popup.menu.classList.add('closing');
-  await Promise.all(popup.menu.getAnimations().map((animation: Json) => animation.finished.catch(() => {})));
-  if (popup.token !== token) return; // 그 사이에 다시 열렸다
-  popup.menu.classList.remove('closing');
-  popup.menu.hidden = true;
-}
-
-export function closePopups(except: (typeof popups)[number] | null = null) {
-  for (const popup of popups) {
-    if (popup !== except) hidePopup(popup);
-  }
-}
-popups.forEach((popup) => {
-  popup.button.addEventListener('click', (event: Event) => {
-    event.stopPropagation();
-    closePopups(popup);
-    if (isPopupOpen(popup)) hidePopup(popup);
-    else showPopup(popup);
-  });
-});
-document.addEventListener('click', (event) => {
-  if (!popups.some((popup) => popup.menu.contains(event.target))) closePopups();
-});
 // 설정은 창이 아니라 화면이라 닫기(X) 버튼이 없다. 왼쪽 메뉴나 Esc로 다른 화면에 간다.
 // Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(모드·스크린샷·패치노트·로그·설정)에서 홈으로 돌아간다.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
-  // React 화면의 열린 메뉴(인스턴스 ⋯, 홈 인스턴스 고르기)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
-  if (document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]:not(#account-chip):not(#play-toggle):not(#net-pill)')) return;
+  // 열린 작은 메뉴(React)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
+  if (document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')) return;
   const field = document.activeElement;
   // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
   if (field instanceof HTMLInputElement && field.value !== '') return;
-  const popupOpen = popups.some(isPopupOpen);
-  closePopups();
-  if (popupOpen || document.querySelector<HTMLElement>('dialog[open]')) return;
+  if (document.querySelector<HTMLElement>('dialog[open]')) return;
   const current = [...pages].find((page) => !page.hidden);
   if (current && current.dataset.page !== 'home') showPage('home');
-});
-
-$('account-menu-settings').addEventListener('click', () => {
-  closePopups();
-  showPage('settings');
-  showSettingsTab('account');
-});
-$('account-menu-login').addEventListener('click', () => {
-  closePopups();
-  doLogin();
-});
-$('account-menu-logout').addEventListener('click', () => {
-  closePopups();
-  doLogout();
 });
 
 // 게임 진행 상황은 로그 줄로 온다. 받는 중 %와 "게임 프로세스 시작" 줄에서 플레이 바 상태를 읽는다.
@@ -654,8 +552,15 @@ function readPlayLog(text: string) {
   renderPlay();
 }
 
-$('play-error-log').addEventListener('click', () => showPage('log'));
-
+// 로그인 상태가 바뀌면 플레이 버튼도 맞춘다 (로그인 여부, 로그인 창이 열려 있는 동안 막기)
+let lastAccount = getAccount();
+subscribeAccount(() => {
+  const a = getAccount();
+  if (a.name === lastAccount.name && a.loginRunning === lastAccount.loginRunning) return;
+  lastAccount = a;
+  play.account = a.name;
+  renderPlay();
+});
 // 모드 목록 결과가 정해질 때마다 홈의 플레이 버튼과 사이드바 점도 같은 결과로 맞춘다 (lib/modsStore.ts)
 onModResult((result) => updateFromModList(result));
 // 모드 화면의 [모드 받기]: 홈의 [업데이트]처럼 받기만 하고 게임은 켜지 않는다 (로그인 없이도 된다)
@@ -742,97 +647,3 @@ export function startPlay() {
   refreshInstalled();
   renderPlay();
 }
-
-// ---- 런처 업데이트 (설정 > 업데이트) ----
-// 메인 프로세스가 알려 주는 상태(status)에 맞춰 글자와 버튼을 바꾼다.
-function renderUpdate(state: Json) {
-  const button = $('update-check');
-  const title = $('update-title');
-  const detail = $('update-detail');
-  detail.textContent = '';
-  button.disabled = false;
-  button.dataset.mode = 'check';
-  button.textContent = '업데이트 확인';
-  button.classList.remove('spinning');
-  switch (state.status) {
-    case 'dev':
-      title.textContent = '설치한 런처에서만 업데이트할 수 있어요';
-      button.disabled = true;
-      break;
-    case 'checking':
-      title.textContent = '새 버전을 확인하는 중...';
-      button.disabled = true;
-      button.replaceChildren(iconEl(''), ' 확인하는 중');
-      button.classList.add('spinning');
-      break;
-    case 'none':
-      title.textContent = '최신 버전이에요';
-      break;
-    case 'downloading':
-      title.textContent = `새 버전 ${state.version} 받는 중... ${state.percent}%`;
-      button.disabled = true;
-      break;
-    case 'ready':
-      title.textContent = `새 버전 ${state.version} 준비가 끝났어요`;
-      detail.textContent = '다시 시작하면 바로 설치돼요.';
-      button.dataset.mode = 'install';
-      button.textContent = '다시 시작하고 설치';
-      break;
-    case 'error':
-      title.textContent = '업데이트를 확인하지 못했어요';
-      detail.textContent = state.error;
-      break;
-    default:
-      title.textContent = '업데이트를 확인해 보세요';
-  }
-  // 설치 준비가 끝났으면 사이드바 설정 버튼에 점을 보여 알려 준다 (모드 새 버전 점과 같이 쓴다).
-  launcherUpdateReady = state.status === 'ready';
-  updateNavDot();
-  lastUpdateState = state;
-  renderHomeUpdate();
-}
-
-// 게임을 받거나 하는 중에 설치하면 런처가 꺼지면서 게임도 멈출 수 있어서, 그동안은 설치를 막는다.
-function installBlockedReason() {
-  if (!play.running) return '';
-  return play.phase === 'playing' ? '게임을 끄면 설치할 수 있어요' : '게임 받기가 끝나면 설치할 수 있어요';
-}
-
-// 홈 왼쪽 위의 런처 업데이트 알약: 받는 중(진행률) / 준비 완료(설치 버튼)일 때만 보인다. 최신·확인 실패면 숨긴다.
-function renderHomeUpdate() {
-  const state = lastUpdateState;
-  const pill = $('update-pill');
-  const downloading = state.status === 'downloading';
-  const ready = state.status === 'ready';
-  pill.hidden = !downloading && !ready;
-  if (pill.hidden) return;
-  const version = state.version && state.version !== 'null' ? `${state.version} ` : '';
-  const blocked = ready ? installBlockedReason() : '';
-  pill.classList.toggle('ready', ready);
-  $('update-pill-icon').textContent = ready ? '' : ''; // 준비 완료: 업데이트 모양, 받는 중: 내려받기 모양
-  $('update-pill-text').textContent = ready ? `새 런처 ${version}준비 완료` : `새 런처 ${version}받는 중 ${state.percent || 0}%`;
-  $('update-pill-bar').hidden = !downloading;
-  $('update-pill-fill').style.transform = `scaleX(${(state.percent || 0) / 100})`;
-  $('update-pill-install').hidden = !ready || Boolean(blocked);
-  $('update-pill-note').hidden = !blocked;
-  $('update-pill-note').textContent = blocked;
-  // 설정 > 업데이트의 설치 버튼도 같은 이유로 막는다
-  if (ready) {
-    $('update-check').disabled = Boolean(blocked);
-    $('update-detail').textContent = blocked || '다시 시작하면 바로 설치돼요.';
-  }
-}
-
-$('update-pill-install').addEventListener('click', () => {
-  if (lastUpdateState.status === 'ready' && !installBlockedReason()) window.launcher.installUpdate();
-});
-$('update-check').addEventListener('click', () => {
-  if ($('update-check').dataset.mode === 'install') {
-    if (!installBlockedReason()) window.launcher.installUpdate();
-  } else window.launcher.checkUpdate();
-});
-window.launcher.onUpdateState(renderUpdate);
-window.launcher
-  .getUpdateState()
-  .then(renderUpdate)
-  .catch(() => {});

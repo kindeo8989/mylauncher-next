@@ -2,9 +2,12 @@
 import { useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
 import { getMods, loadModList, subscribeMods } from '../lib/modsStore';
+import { navDotVisible, subscribePlay } from '../lib/playStore';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
   const loading = useSyncExternalStore(subscribeMods, getMods).loading;
+  // 아래 점: 서버 모드가 바뀌었거나, 런처 새 버전이 준비됐거나, 고른 인스턴스의 모드팩에 새 버전이 있을 때
+  const dot = useSyncExternalStore(subscribePlay, navDotVisible);
   // 사이드바 아래의 새로고침: 서버 모드 목록과 런처 새 버전을 같이 확인한다 (설정까지 들어가지 않아도 되게).
   // 런처 확인 결과는 홈의 알약과 설정 > 업데이트 화면에 상태로 나타난다. 못 해도 모드 확인은 그대로 한다.
   const checkUpdates = () => {
@@ -54,7 +57,7 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
       <button className="nav-item nav-bottom" id="nav-update" type="button" disabled={loading} onClick={checkUpdates} data-tip="업데이트 확인 (모드·런처)" aria-label="모드와 런처 업데이트 확인">
         <span className="icon" aria-hidden="true">{"\uE72C"}</span>
         {" "}
-        <span className="nav-dot" id="nav-update-dot" hidden></span>
+        <span className="nav-dot" id="nav-update-dot" hidden={!dot}></span>
       </button>
       {" "}
       <button {...item('settings')} type="button" data-nav="settings" data-tip="설정" aria-label="설정">

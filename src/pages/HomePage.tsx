@@ -1,4 +1,6 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
+import PlayBar from '../components/PlayBar';
+import UpdatePill from '../components/UpdatePill';
 import HeroSlides from '../components/HeroSlides';
 import { NetPill, ServerPill } from '../components/HomePills';
 import NewsPanel from '../components/NewsPanel';
@@ -134,20 +136,8 @@ const Body = memo(function Body() {
         <ServerPill />
         {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 */}
         <NetPill />
-        {/* 런처 업데이트 알약: 새 런처를 받는 중이거나 설치 준비가 끝났을 때만 보인다 (src/legacy/play.ts가 채운다) */}
-        <div className="update-pill" id="update-pill" aria-live="polite" hidden>
-          <span className="icon" id="update-pill-icon" aria-hidden="true"></span>
-          {" "}
-          <span id="update-pill-text"></span>
-          {" "}
-          <span className="update-pill-bar" id="update-pill-bar" aria-hidden="true">
-            <span id="update-pill-fill"></span>
-          </span>
-          {" "}
-          <button type="button" className="update-pill-install" id="update-pill-install">다시 시작하고 설치</button>
-          {" "}
-          <span className="update-pill-note" id="update-pill-note"></span>
-        </div>
+        {/* 런처 업데이트 알약: 새 런처를 받는 중이거나 설치 준비가 끝났을 때만 보인다 */}
+        <UpdatePill />
       </div>
       {" "}
       {/* 큰 제목을 소식보다 먼저 둔다: 화면 읽기 프로그램이 h1(MyLauncher)을 h2(소식)보다 먼저 읽게. 둘 다 위치를 따로 정해서 보이는 자리는 같다 */}
@@ -162,73 +152,8 @@ const Body = memo(function Body() {
       {/* 소식: 첫 공지는 큰 카드, 나머지는 한 줄. 누르면 크게 본다 */}
       <NewsPanel />
       {" "}
-      {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 (상태에 따라 src/legacy/play.ts가 바꾼다) */}
-      <footer className="play-bar">
-        <div className="account-wrap">
-          <button className="account-chip" id="account-chip" type="button" aria-haspopup="menu" aria-expanded="false">
-            <span className="account-face" id="account-face-box">
-              <canvas id="account-face" width="8" height="8" aria-hidden="true"></canvas>
-              <span className="icon" id="account-face-icon" aria-hidden="true">{"\uE77B"}</span>
-            </span>
-            {" "}
-            <span className="account-text">
-              <strong id="account-name">로그인 안 함</strong>
-              {" "}
-              <span id="account-sub" hidden></span>
-            </span>
-            {" "}
-            <span className="icon chev" aria-hidden="true">{"\uE70D"}</span>
-          </button>
-          {" "}
-          <div className="pop-menu" id="account-menu" role="menu" hidden>
-            <button type="button" role="menuitem" id="account-menu-settings">계정 설정 열기</button>
-            {" "}
-            <button type="button" role="menuitem" id="account-menu-login">Microsoft로 로그인</button>
-            {" "}
-            <button type="button" role="menuitem" id="account-menu-logout">로그아웃</button>
-          </div>
-        </div>
-        {" "}
-        <div className="play-status" id="play-status">
-          <div className="status-line">
-            <span className="status-mark ok" id="play-mark" aria-hidden="true"></span>
-            {" "}
-            {/* 상태 제목이 바뀌면 화면 읽기 프로그램이 읽어 준다 ("게임 파일 받는 중", "받는 중에 멈췄어요" 등). 자주 바뀌는 속도 줄(play-sub)은 읽지 않는다 */}
-            <strong id="play-title" aria-live="polite">모두 최신이에요</strong>
-          </div>
-          {" "}
-          <div className="status-sub" id="play-sub">Forge 1.20.1</div>
-          {" "}
-          <button className="link-button error-log-link" id="play-error-log" type="button" hidden>로그 보기</button>
-          {" "}
-          <div className="progress" id="play-progress" role="progressbar" aria-label="받기 진행률" aria-valuemin={0} aria-valuemax={100} hidden>
-            <span id="play-progress-fill"></span>
-          </div>
-        </div>
-        {" "}
-        <div className="play-split" id="play-split">
-          <button className="play-main" id="play-main" type="button">
-            <span className="icon" id="play-icon" aria-hidden="true">{"\uE768"}</span>
-            {" "}
-            <span id="play-label">플레이</span>
-          </button>
-          {" "}
-          {/* 받는 중에만 보이는 취소 버튼 (⌄ 대신 나온다) */}
-          <button className="play-toggle play-cancel" id="play-cancel" type="button" hidden aria-label="받기 취소" title="받기 취소">
-            <span className="icon" aria-hidden="true">{"\uE711"}</span>
-          </button>
-          {" "}
-          <button className="play-toggle" id="play-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="다른 시작 방법" title="다른 시작 방법">
-            <span className="icon" aria-hidden="true">{"\uE70D"}</span>
-          </button>
-          {" "}
-          <div className="pop-menu play-menu" id="play-menu" role="menu" hidden>
-            <button type="button" role="menuitem" id="start-verify">게임 파일 검사하고 고치기</button>
-            {" "}
-            <button type="button" role="menuitem" id="open-game-folder">게임 폴더 열기</button>
-          </div>
-        </div>
-      </footer>
+      {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 */}
+      <PlayBar />
     </>
   );
 });
