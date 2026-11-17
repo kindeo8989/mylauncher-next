@@ -3,7 +3,7 @@ import type { Json } from './types';
 import { startSpin, stopSpin } from '../lib/ui';
 import { formatSize } from '../lib/format';
 import { play, updateFromModList, startGame } from './play';
-import { settingsMeta } from './settings';
+import { getSettingsData } from '../lib/settingsStore';
 import { drawShaders, loadShaders } from './shaders';
 
 // ---- 모드 화면 ----
@@ -503,7 +503,7 @@ export function drawModsPill() {
       // 서버 모드로 관리하지 않는 인스턴스는 폴더에 있는 모드 수만 보여 준다
       // 직접 관리하는 인스턴스: 개수는 아래 목록 제목("설치된 모드 N개")에 있으니 여기서는 관리 방식만
       text = result.unmanaged ? '직접 관리' : `서버와 같아요 · ${result.required.length + result.optional.length}개`;
-      sub = `Minecraft ${result.minecraft} · ${settingsMeta ? settingsMeta.info.forge : 'Forge 47.4.26'} · ${checked}`;
+      sub = `Minecraft ${result.minecraft} · ${getSettingsData() ? getSettingsData()!.info.forge : 'Forge 47.4.26'} · ${checked}`;
     } else {
       kind = 'new';
       const bytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);

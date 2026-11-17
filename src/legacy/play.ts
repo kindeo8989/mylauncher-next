@@ -7,7 +7,8 @@ import { formatSize, patchDate } from '../lib/format';
 import { showPage, refreshNavButtons, pages } from './nav-bridge';
 import { closeDialog, topDialog } from '../lib/ui';
 import { getInstalledModpack, setInstalledModpack } from '../lib/launcherInfo';
-import { showSettingsTab, settingsMeta, setSettingsMeta, setInfo, formatRam, fillSettings, saveSettings, BACKUP_KEEP } from './settings';
+import { showSettingsTab, getSettingsData, setSettingsData, getSettings, subscribeSettings, fillSettings, saveSettings, BACKUP_KEEP, type SettingsData } from '../lib/settingsStore';
+import { formatRam } from '../lib/format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
 
 // ---- 비정상 종료 안내와 문제 보고 ----
@@ -131,6 +132,20 @@ export const play: Record<string, any> = {
   packUpdate: null, // 고른 인스턴스의 모드팩(Modrinth·CurseForge·FTB)에 새 버전이 있으면 그 버전 이름
 };
 
+// 설정이 바뀌면 홈의 플레이 바도 맞춘다: 메모리 표시, 업데이트 버튼이 하는 일, 첫 업데이트 전 백업 안내를 띄울지
+let lastSettings = getSettings();
+subscribeSettings(() => {
+  settingsMeta = getSettingsData();
+  const s = getSettings();
+  if (!s || s === lastSettings) return;
+  lastSettings = s;
+  play.maxRam = s.maxRam;
+  play.playAfterUpdate = s.playAfterUpdate;
+  play.backupWorlds = s.backupWorlds;
+  play.backupNoticeSeen = s.backupNoticeSeen;
+  renderPlay();
+});
+
 // 사이드바 아래 점: 서버 모드가 바뀌었거나, 런처 새 버전이 준비됐거나, 고른 인스턴스의 모드팩에 새 버전이 있을 때
 function updateNavDot() {
   $('nav-update-dot').hidden = play.update !== 'new' && !launcherUpdateReady && !play.packUpdate;
@@ -141,12 +156,15 @@ export function isManagedInstance() {
   return !settingsMeta || settingsMeta.info.managed !== false;
 }
 
+// 설정 화면이 받아 둔 설정 정보 (설정 저장소가 바뀔 때마다 따라간다)
+let settingsMeta: SettingsData | null = getSettingsData();
+
 // 고른 인스턴스에 맞춰 홈 화면을 맞춘다: 버전 줄, 서버 상태 알약, 메모리, 모드팩 새 버전 확인.
 export async function applyInstanceInfo(data: Json) {
-  setSettingsMeta(data);
+  setSettingsData(data);
   const info = data.info;
   // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
-  setInfo('loader', `마인크래프트 ${info.minecraft} · ${info.forge}`);
+  document.querySelectorAll<HTMLElement>('[data-info="loader"]').forEach((el) => (el.textContent = `마인크래프트 ${info.minecraft} · ${info.forge}`));
   // 서버 상태는 늘 보인다. 다른 인스턴스를 고른 동안에는 서버로 돌아가는 버튼을 붙인다 (서버가 홈에서 사라지지 않게)
   $('server-return').hidden = info.managed !== false;
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다

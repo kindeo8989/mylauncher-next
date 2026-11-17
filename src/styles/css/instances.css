@@ -685,7 +685,7 @@
   background: var(--hover-strong);
 }
 
-/* popover(맨 위 층)로 띄우는 목록: 기본 popover 모양(여백·글자색)을 지우고 위치는 코드가 정한다 (components/Dropdown.tsx, src/legacy/dropdown.ts) */
+/* popover(맨 위 층)로 띄우는 목록: 기본 popover 모양(여백·글자색)을 지우고 위치는 코드가 정한다 (components/Dropdown.tsx) */
 .dd-list[popover] {
   margin: 0;
   color: var(--text);

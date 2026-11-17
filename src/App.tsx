@@ -20,11 +20,8 @@ import NoticeDialog from './dialogs/NoticeDialog';
 import NewsAllDialog from './dialogs/NewsAllDialog';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
-import LibraryDialog from './dialogs/LibraryDialog';
-import RestoreDialog from './dialogs/RestoreDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
-import PreviewDialog from './dialogs/PreviewDialog';
 import VersionDialog from './dialogs/VersionDialog';
 import CrashDialog from './dialogs/CrashDialog';
 
@@ -193,11 +190,11 @@ export default function App() {
       <NewsAllDialog />
       <WhatsnewDialog />
       <LogoutDialog />
-      <LibraryDialog />
-      <RestoreDialog />
+      
+      
       <MemoryDialog />
       <BackupDialog />
-      <PreviewDialog />
+      
       <VersionDialog />
       <CrashDialog />
     </AppContext.Provider>

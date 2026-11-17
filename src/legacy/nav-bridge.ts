@@ -6,7 +6,6 @@ import { shaderView, loadShaders } from './shaders';
 import { closeDialog } from '../lib/ui';
 import { refreshNotices } from './news';
 import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
-import { loadSettingsScreen } from './settings';
 
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,
 // 여기서는 다른 화면 코드가 부르던 이름(showPage, pages, refreshNavButtons, topDialog)과 "화면을 열 때 할 일"만 남긴다.
@@ -26,7 +25,6 @@ window.__legacyPageShown = (name) => {
   // 모드 화면이 가려진 지금, 조용히 다시 그리느라 꺼 둔 줄 등장 효과를 다시 켠다 (다음에 열 때 줄이 하나씩 떠오르게). 검색 중이면 그대로 끈다.
   else if (!modsView.query.trim()) document.querySelector<HTMLElement>('.mods-page')?.classList.remove('no-stagger');
   if (name === 'settings') {
-    loadSettingsScreen(); // 설정 화면을 열 때마다 저장된 값을 다시 읽는다
     updateSkin();
   }
 };
@@ -36,7 +34,6 @@ window.__legacyRefresh = async (current) => {
   if (current === 'home') {
     await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
   } else if (current === 'mods') await loadModList(true);
-  else if (current === 'settings') await loadSettingsScreen();
 };
 
 // 뒤로 가기: 열린 작은 메뉴가 있으면 먼저 닫는다 (play.ts의 popups). 닫았으면 true.

@@ -3,8 +3,6 @@
 import './common';
 import './nav-bridge'; // 기존 nav.js 자리 (화면 이동은 React가 맡음)
 import './mods';
-import './settings';
-import './dropdown';
 import './version-install';
 import { startHomeServer } from './home-server';
 import { startNetCheck } from './net-check';

@@ -1,5 +1,5 @@
 // 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서 직접 그린다 (.dd, styles/css/settings.css).
-// 옛 화면 코드의 <select>(설정·백업 복원 창)도 src/legacy/dropdown.ts가 이 부품으로 바꿔 보여 준다. 목록은 버튼 아래(자리가 모자라면 위)로 부드럽게 펼쳐지고 접힌다.
+// 설정·백업 복원 창의 목록도 이 부품을 쓴다 (field={false}, fit, liveKeys).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePresence } from '../lib/usePresence';
 

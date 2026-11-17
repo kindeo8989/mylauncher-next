@@ -1,7 +1,7 @@
 import { $ } from './common';
 import type { Json } from './types';
 import { closeDialog } from '../lib/ui';
-import { settingsMeta, currentSettings, saveSettings } from './settings';
+import { getSettingsData, getSettings, saveSettings } from '../lib/settingsStore';
 import { compareVersions } from './version';
 
 // 설정 > 업데이트 > "버전 골라서 설치": 릴리스 목록을 보여 주고, 고른 버전을 받아 설치한다 (받기·서명 확인은 메인 프로세스가 한다).
@@ -12,7 +12,7 @@ let launcherVersions: Json = null; // 불러온 목록 [{ version, date, prerele
 let versionBusy = false; // 받는 중이면 다른 버튼을 막는다
 let pendingVersion: { version: string; lower: boolean } | null = null;
 
-const currentLauncherVersion = () => (settingsMeta ? settingsMeta.info.launcherVersion : '');
+const currentLauncherVersion = () => getSettingsData()?.info.launcherVersion ?? '';
 
 function drawVersions() {
   versionList.replaceChildren();
@@ -91,7 +91,7 @@ $('version-dialog-ok').addEventListener('click', async () => {
   $('versions-load').disabled = true;
   drawVersions();
   versionStatus.textContent = `v${version} 받는 중… 0%`;
-  const previousAutoCheck = currentSettings ? currentSettings.autoCheckUpdate : true;
+  const previousAutoCheck = getSettings() ? getSettings()!.autoCheckUpdate : true;
   // 낮은 버전으로 내릴 때는 설치 전에 자동 업데이트를 끈다 (설치하면 런처가 바로 꺼지므로 먼저 저장한다)
   if (lower && previousAutoCheck) await saveSettings({ autoCheckUpdate: false });
   const result = await window.launcher.installLauncherVersion(version).catch((error) => ({ ok: false, error: String(error.message || error) }));

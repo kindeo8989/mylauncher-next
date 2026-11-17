@@ -14,3 +14,12 @@ export function patchDate(date: string | undefined, withYear: boolean) {
   const otherYear = Number(match[1]) !== new Date().getFullYear();
   return withYear || otherYear ? `${match[1]}년 ${monthDay}` : monthDay;
 }
+
+// 메모리 값(MB)을 "4GB", "1.5GB"처럼 보여 준다.
+export const gbNumber = (mb: number) => Number((mb / 1024).toFixed(1));
+export const formatRam = (mb: number) => `${gbNumber(mb)}GB`;
+
+// 폴더 용량: 1GB 이상은 GB, 그보다 작으면 MB (최소 1MB)
+export function formatBytes(bytes: number) {
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))}MB`;
+}

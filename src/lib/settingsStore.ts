@@ -1,0 +1,123 @@
+// 런처 설정을 모아 두는 곳. 설정 화면(React)과 옛 화면 코드(src/legacy/play.ts 등)가 같이 쓴다.
+// 저장은 saveSettings 한 곳으로만 한다: 메인 프로세스가 값을 검사해 돌려주면 그 값으로 화면을 다시 채운다.
+import { publishSettingsMeta, type SettingsMeta as ReactMeta } from './launcherInfo';
+
+export interface Settings {
+  closeOnLaunch: boolean;
+  hideToTray: boolean;
+  closeToTray: boolean;
+  fullScreen: boolean;
+  width: number;
+  height: number;
+  autoConnect: boolean;
+  playAfterUpdate: boolean;
+  backupWorlds: boolean;
+  backupNoticeSeen: boolean;
+  previewChannel: boolean;
+  maxRam: number;
+  minRam: number;
+  minRamAuto: boolean;
+  jvmArgs: string;
+  javaPath?: string;
+  autoCheckUpdate: boolean;
+  [key: string]: unknown;
+}
+
+// 설정 화면을 열 때 받아 둔 정보 (모양은 Rust 쪽 game/settings_cmd.rs가 정한다)
+export interface SettingsData {
+  settings: Settings;
+  totalRam: number;
+  ramStep: number;
+  ramFloor: number;
+  maxRamFloor: number;
+  ramCeiling: number;
+  recommendedRam: number;
+  defaultJvmArgs: string;
+  info: {
+    managed?: boolean; // false면 서버 인스턴스가 아니다
+    launcherVersion: string;
+    minecraft: string;
+    forge: string;
+    instance: string;
+    server: string;
+    dataFolder: string;
+    pack?: { provider?: string; title?: string; version?: string } | null;
+    [key: string]: unknown;
+  };
+}
+
+export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (Rust game/backup.rs의 KEEP_BACKUPS와 같다). 백업 안내 창(play.ts)도 쓴다.
+
+let meta: SettingsData | null = null;
+let current: Settings | null = null; // 마지막으로 저장된(검사를 거친) 설정
+let toast: { text: string; failed: boolean; seq: number } | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((fn) => fn());
+
+export function subscribeSettings(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+export const getSettingsData = () => meta;
+export const getSettings = () => current;
+export const getToast = () => toast;
+
+// 설정 화면 정보(메모리 범위, 기본 JVM 인자, 인스턴스 정보 …)를 새로 받았다
+export function setSettingsData(data: SettingsData) {
+  meta = data;
+  publishSettingsMeta(data as ReactMeta);
+  emit();
+}
+
+// 저장된 설정 값으로 바꾼다
+export function fillSettings(s: Settings) {
+  current = s;
+  emit();
+}
+
+// 저장 결과를 화면 위쪽에 잠깐 보여 준다 (바꿨는데 아무 표시가 없으면 저장됐는지 알 수 없어서)
+function showToast(text: string, failed = false) {
+  toast = { text, failed, seq: (toast?.seq ?? 0) + 1 };
+  emit();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(
+    () => {
+      toast = null;
+      emit();
+    },
+    failed ? 5000 : 1800,
+  );
+}
+
+// 함께 켤 수 없는 두 스위치: 하나를 켜면 메인 프로세스가 다른 하나를 끈다. 말없이 꺼지면 헷갈리니 알려 준다.
+const SWITCH_NAMES: Record<string, string> = { closeOnLaunch: '런처 닫기', hideToTray: '트레이로 숨기기' };
+
+export async function saveSettings(changes: Record<string, unknown>) {
+  const before = current;
+  try {
+    const saved: Settings = await window.launcher.setSettings(changes);
+    fillSettings(saved);
+    const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
+    showToast(flipped ? `저장됐어요 · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : '저장됐어요');
+  } catch {
+    // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.
+    fillSettings((await window.launcher.getSettings()).settings);
+    showToast('저장하지 못했어요. 원래 값으로 돌려놨어요. 다시 해 보세요.', true);
+  }
+}
+
+// 메인 프로세스에서 설정과 정보를 읽어 온다 (실패하면 던진다)
+export async function loadSettingsData() {
+  const data: SettingsData = await window.launcher.getSettings();
+  setSettingsData(data);
+  fillSettings(data.settings);
+  return data;
+}
+
+// 설정 화면의 탭을 바꿔 달라고 알린다 (다른 화면에서 "설정의 메모리 탭으로" 같은 이동을 할 때)
+export function showSettingsTab(name: string) {
+  window.dispatchEvent(new CustomEvent('mylauncher:settings-tab', { detail: name }));
+}

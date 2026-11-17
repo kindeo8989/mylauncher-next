@@ -1,5 +1,5 @@
 // 열고 닫는 메뉴가 닫힐 때 바로 사라지지 않고, 사라지는 애니메이션(.closing)이 끝난 뒤에 숨겨지게 한다.
-// (public/legacy의 play.ts·dropdown.ts가 하는 일과 같다. React로 그린 메뉴용.)
+// (src/legacy/play.ts가 하는 일과 같다. React로 그린 메뉴용.)
 // 돌려주는 값: hidden은 메뉴의 hidden 속성에, closing은 'closing' 클래스를 붙일지에 쓴다.
 import { useEffect, useState, type RefObject } from 'react';
 
