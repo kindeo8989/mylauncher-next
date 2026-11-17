@@ -1,9 +1,8 @@
 // 모드 화면이 같이 쓰는 상수와 작은 부품들
 import { formatSize } from '../../lib/format';
 
-// Rust가 보내 주는 값이라 모양은 Rust 쪽이 정한다 (src/lib/json.ts의 Json과 같다)
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Json = any;
+import type { Json } from '../../lib/json';
+export type { Json };
 
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
 export const MOD_STATUS: Record<string, [string, string]> = {

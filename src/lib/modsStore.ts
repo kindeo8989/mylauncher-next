@@ -1,9 +1,7 @@
+import type { Json } from './json';
 // 모드 목록 정보를 모아 두는 곳. 모드 화면(React), 사이드바의 새로고침, 옛 홈 화면 코드(src/lib/playFlow.ts)가 같이 쓴다.
 // 서버 모드 목록과 내 mods 폴더를 비교한 결과(result)와, 모드 jar 안에서 읽은 이름·설명·로고(meta)를 한 곳에서 받아 둔다.
 
-// Rust가 보내 주는 값이라 모양은 Rust 쪽(mods/list.rs 등)이 정한다
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = any;
 
 // 모드를 받는 동안의 홈 플레이 바 상태 (모드 화면의 알약이 받는 중·진행률을 따라가려고 옛 play.ts가 알려 준다)
 export interface DownloadState {

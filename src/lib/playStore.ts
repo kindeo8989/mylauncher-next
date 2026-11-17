@@ -1,3 +1,4 @@
+import type { SettingsData } from './settingsStore';
 // 홈 플레이 바와 런처 업데이트 알약이 보여 주는 정보를 모아 두는 곳.
 // 게임 시작·받기·안내 창 같은 "하는 일"은 아직 옛 코드(src/lib/playFlow.ts)가 맡고, 그 결과로 정해진 "보여 줄 모양"(PlayView)만 여기로 보낸다.
 // React 화면(플레이 바, 사이드바 점, 업데이트 알약, 설정 > 업데이트 칸)은 이 값을 그리기만 한다.
@@ -38,7 +39,7 @@ export interface PlayActions {
   cancel: () => void;
   launch: (mode: string) => void; // 안내 창을 거치지 않고 바로 시작 (메모리 안내 창이 쓴다)
   skipMemoryAdvice: (recommended: number) => void; // "그대로 시작": 같은 권장값으로는 다시 묻지 않는다
-  applyInstanceInfo: (data: unknown) => void; // 인스턴스 메모리를 바꾼 뒤 홈을 맞춘다
+  applyInstanceInfo: (data: SettingsData) => void; // 인스턴스 메모리를 바꾼 뒤 홈을 맞춘다
   markBackupNoticeSeen: () => void; // 백업 안내를 봤다고 기억한다 (저장하지 못했을 때도 이번엔 다시 묻지 않게)
 }
 

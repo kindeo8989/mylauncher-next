@@ -1,6 +1,20 @@
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
-import type { Json } from './json';
+
+// 모드 목록 결과(mods/list.rs가 만든다) 중 여기서 쓰는 부분만. 받아야 할 모드는 status가 'installed'가 아니거나 pending이 'download'다.
+interface ModRow {
+  status?: string;
+  pending?: string;
+  size?: number;
+}
+interface ModListResult {
+  ok: boolean;
+  installedVersion?: string | null;
+  version?: string | null;
+  required: ModRow[];
+  optional: ModRow[];
+  optionalPacks?: ModRow[];
+}
 import { publishPlayView, registerPlayActions } from './playStore';
 import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
@@ -9,7 +23,7 @@ import { refreshServerStatus } from './statusStores';
 import { refreshNotices } from './newsStore';
 import { topDialog } from './ui';
 import { getInstalledModpack, setInstalledModpack } from './launcherInfo';
-import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type SettingsData } from './settingsStore';
+import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type Settings, type SettingsData } from './settingsStore';
 import { formatRam } from './format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
 
@@ -62,7 +76,7 @@ export function isManagedInstance() {
 let settingsMeta: SettingsData | null = getSettingsData();
 
 // 고른 인스턴스에 맞춰 홈 화면을 맞춘다: 버전 줄, 서버 상태 알약, 메모리, 모드팩 새 버전 확인.
-export async function applyInstanceInfo(data: Json) {
+export async function applyInstanceInfo(data: SettingsData) {
   setSettingsData(data);
   const info = data.info;
   // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
@@ -123,21 +137,21 @@ export async function refreshInstalled() {
 }
 
 // 모드 목록 결과로 "새 버전 있음"을 판단한다: 필수 모드가 최신이 아니거나, 켜 둔 선택 모드를 아직 못 받았을 때.
-export function updateFromModList(result: Json) {
+export function updateFromModList(result: ModListResult) {
   if (!result.ok) play.update = 'failed';
   else {
     // 패치노트의 "내 버전" 표시도 같은 결과로 맞춘다
     setInstalledModpack(result.installedVersion || null);
     play.serverVersion = result.version || null; // 플레이 바의 "모드팩 내 버전 · 새 버전 사용 가능" 줄에 쓴다
-    const requiredChanged = result.required.some((mod: Json) => mod.status !== 'installed');
-    const optionalToGet = result.optional.some((mod: Json) => mod.pending === 'download');
-    const packsToGet = (result.optionalPacks || []).some((p: Json) => p.pending === 'download');
+    const requiredChanged = result.required.some((mod) => mod.status !== 'installed');
+    const optionalToGet = result.optional.some((mod) => mod.pending === 'download');
+    const packsToGet = (result.optionalPacks || []).some((p) => p.pending === 'download');
     play.update = requiredChanged || optionalToGet || packsToGet ? 'new' : 'ok';
     // 받을 서버 모드 개수와 크기: 홈 버튼·안내 줄에 보여 준다 (모드 화면의 '받을 모드 N개 · 크기'와 같은 계산)
     const toGet = [
-      ...result.required.filter((mod: Json) => mod.status !== 'installed'),
-      ...result.optional.filter((mod: Json) => mod.pending === 'download'),
-      ...(result.optionalPacks || []).filter((p: Json) => p.pending === 'download'),
+      ...result.required.filter((mod) => mod.status !== 'installed'),
+      ...result.optional.filter((mod) => mod.pending === 'download'),
+      ...(result.optionalPacks || []).filter((p) => p.pending === 'download'),
     ];
     play.getCount = toGet.length;
     play.getBytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);
@@ -446,7 +460,7 @@ function listenGame() {
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
 // 런처가 새 버전으로 바뀐 뒤 처음 켰을 때 딱 한 번, 그 버전의 패치노트를 팝업으로 보여 준다.
 // 마지막으로 보여 준 버전은 설정(lastSeenVersion)에 기억한다. 패치노트를 못 가져왔으면 기록하지 않고 다음에 다시 해 본다. (규칙은 whatsnew.ts)
-async function checkWhatsNew(settings: Json) {
+async function checkWhatsNew(settings: Settings) {
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
   let result;
   try {

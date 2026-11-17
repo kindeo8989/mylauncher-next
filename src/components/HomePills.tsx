@@ -1,3 +1,4 @@
+import type { Json } from '../lib/json';
 import { instanceChanged } from '../lib/playFlow';
 // 홈 위쪽의 알약들: 서버 상태 알약과 연결 상태 알약, 그리고 연결 진단 목록(설정 > 정보도 같이 쓴다).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -8,8 +9,6 @@ import { getSettingsData, subscribeSettings } from '../lib/settingsStore';
 import { getMods, subscribeMods } from '../lib/modsStore';
 import { usePresence } from '../lib/usePresence';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = any;
 
 // 못 간 이유를 마우스를 올리면 보이는 설명으로 보여 준다.
 const OFFLINE_REASONS: Record<string, string> = {

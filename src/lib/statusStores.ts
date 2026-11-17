@@ -1,9 +1,7 @@
+import type { Json } from './json';
 // 홈 위쪽 알약들이 보여 주는 서버 상태와 연결 진단 결과를 모아 두는 곳.
 // 서버 상태는 홈의 서버 알약이, 연결 진단은 홈의 연결 알약·로그 화면의 "연결 진단" 버튼·설정 > 정보의 연결 상태 카드가 나눠 쓴다.
 
-// 메인 프로세스(Rust)가 보내 주는 값이라 모양은 Rust 쪽(home/server.rs 등)이 정한다
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = any;
 
 function makeStore<S>(initial: S) {
   let state = initial;
