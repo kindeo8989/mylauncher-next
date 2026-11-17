@@ -1,10 +1,12 @@
 import { refreshAccount, loginRunning, doLogin, doLogout } from './account';
-import { $, addLog, makeEl } from './common';
+import { $, makeEl } from './common';
+import { addLog } from '../lib/logStore';
 import type { Json } from './types';
-import { formatSize, iconEl, drawModsPill, loadModList } from './mods';
+import { iconEl, drawModsPill, loadModList } from './mods';
+import { formatSize, patchDate } from '../lib/format';
 import { showPage, refreshNavButtons, pages } from './nav-bridge';
 import { closeDialog, topDialog } from '../lib/ui';
-import { patchView, installedModpack, setInstalledModpack, patchDate, drawPatchList, patchTabChips } from './patchnotes';
+import { getInstalledModpack, setInstalledModpack } from '../lib/launcherInfo';
 import { showSettingsTab, settingsMeta, setSettingsMeta, setInfo, formatRam, fillSettings, saveSettings, BACKUP_KEEP } from './settings';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
 
@@ -190,7 +192,7 @@ const SPEED_STAGES = ['Java 받는 중', '게임 파일 받는 중', '모드 받
 
 // 게임이 아직 안 깔려 있거나 모드팩을 한 번도 못 받았으면 "업데이트"가 아니라 "다운로드"다.
 function needsDownload() {
-  return play.installed === false || (play.update === 'new' && !installedModpack);
+  return play.installed === false || (play.update === 'new' && !getInstalledModpack());
 }
 
 // 게임이 깔려 있는지 메인 프로세스에 물어 둔다 (버튼 글자가 "다운로드"인지 "업데이트"인지 정하려고)
@@ -210,7 +212,6 @@ export function updateFromModList(result: Json) {
     // 패치노트의 "내 버전" 표시도 같은 결과로 맞춘다
     setInstalledModpack(result.installedVersion || null);
     play.serverVersion = result.version || null; // 플레이 바의 "모드팩 내 버전 · 새 버전 사용 가능" 줄에 쓴다
-    if (patchView.kind === 'mods' && patchView.entries.length > 0) drawPatchList();
     const requiredChanged = result.required.some((mod: Json) => mod.status !== 'installed');
     const optionalToGet = result.optional.some((mod: Json) => mod.pending === 'download');
     const packsToGet = (result.optionalPacks || []).some((p: Json) => p.pending === 'download');
@@ -254,7 +255,7 @@ export function renderPlay() {
   // 기본(서버) 인스턴스는 서버 모드와 맞는지를, 그 밖의 인스턴스는 바로 할 수 있는지를 알려 준다
   let title = managed ? '모두 최신이에요' : play.installed === false ? '처음 실행할 때 설치해요' : '플레이할 준비가 됐어요';
   // 기본 설명 줄: "모드팩 내버전 · 새버전 사용 가능" (새 버전이 있을 때만 금색 부분이 붙는다). 버전을 하나도 모르면 info를 쓴다.
-  const mine = installedModpack;
+  const mine = getInstalledModpack();
   const latest = play.serverVersion;
   const hasNewer = Boolean(mine && latest && mine !== latest);
   let sub = mine || latest ? `모드팩 ${hasNewer ? mine : mine || latest}` : info;
@@ -428,13 +429,13 @@ const backupDialog = $('backup-dialog');
 let backupNoticeMode: Json = null;
 
 function needsBackupNotice() {
-  const changing = Boolean(installedModpack && play.serverVersion && installedModpack !== play.serverVersion);
+  const changing = Boolean(getInstalledModpack() && play.serverVersion && getInstalledModpack() !== play.serverVersion);
   return changing && play.update === 'new' && !play.backupWorlds && !play.backupNoticeSeen;
 }
 
 async function openBackupDialog(mode: string) {
   backupNoticeMode = mode;
-  $('backup-desc').textContent = `모드팩이 ${installedModpack}에서 ${play.serverVersion}(으)로 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.`;
+  $('backup-desc').textContent = `모드팩이 ${getInstalledModpack()}에서 ${play.serverVersion}(으)로 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.`;
   $('backup-keep').textContent = String(BACKUP_KEEP);
   $('backup-where').textContent = '';
   try {
@@ -692,7 +693,7 @@ $('whatsnew-ok').addEventListener('click', () => closeDialog(whatsNewDialog));
 $('whatsnew-all').addEventListener('click', async () => {
   await closeDialog(whatsNewDialog);
   showPage('patchnotes');
-  patchTabChips.find((chip) => chip.dataset.patch === 'launcher')!.click(); // 런처 탭으로
+  window.dispatchEvent(new CustomEvent('mylauncher:patch-tab', { detail: 'launcher' })); // 런처 탭으로 (React 패치노트 화면이 듣는다)
 });
 whatsNewDialog.addEventListener('click', (event: Event) => {
   if (event.target === whatsNewDialog) closeDialog(whatsNewDialog);

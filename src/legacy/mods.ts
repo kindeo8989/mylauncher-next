@@ -1,6 +1,7 @@
 import { $, makeEl } from './common';
 import type { Json } from './types';
 import { startSpin, stopSpin } from '../lib/ui';
+import { formatSize } from '../lib/format';
 import { play, updateFromModList, startGame } from './play';
 import { settingsMeta } from './settings';
 import { drawShaders, loadShaders } from './shaders';
@@ -21,9 +22,6 @@ const MOD_PENDING: Record<string, string> = {
   overwrite: '다음 게임 시작 때 서버 내용으로 덮어써요',
   keep: '내 설정을 그대로 둬요',
 };
-export function formatSize(bytes: number) {
-  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
-}
 
 // 모드 화면의 현재 상태: 마지막 결과, 고른 종류, 검색어, 마지막으로 확인한 시각, 상세 칸에 고른 모드
 export const modsView: {

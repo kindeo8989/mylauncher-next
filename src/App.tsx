@@ -62,7 +62,7 @@ export default function App() {
       });
   }, [showPage]);
 
-  // 홈 등장 연출은 앱을 켤 때 한 번만: 다른 화면에 한 번 가면 표시를 붙여 둔다 (tauri.css "움직임 조정")
+  // 홈 등장 연출은 앱을 켤 때 한 번만: 다른 화면에 한 번 가면 표시를 붙여 둔다 (motion.css "움직임 조정" 층)
   useEffect(() => {
     if (page !== 'home') document.documentElement.classList.add('home-intro-done');
   }, [page]);

@@ -1,5 +1,6 @@
 import { $, makeEl } from './common';
 import type { Json } from './types';
+import { publishSettingsMeta } from '../lib/launcherInfo';
 import { closeDialog } from '../lib/ui';
 import { play, renderPlay } from './play';
 
@@ -72,8 +73,9 @@ settingsTabButtons.forEach((tab) => tab.addEventListener('click', () => showSett
 showSettingsTab('run');
 
 export let settingsMeta: Json = null;
-export function setSettingsMeta(value: string) {
+export function setSettingsMeta(value: Json) {
   settingsMeta = value;
+  publishSettingsMeta(value); // React 화면(패치노트의 "내 버전" 표시)도 알게 한다
 }
 // // 설정 화면을 열 때 받아 둔 { totalRam, ramStep, ramFloor, maxRamFloor, ramCeiling, recommendedRam, defaultJvmArgs, info }
 export let currentSettings: Json = null; // 마지막으로 저장된(검사를 거친) 설정

@@ -1,4 +1,5 @@
-import { $, addLog, makeEl } from './common';
+import { $, makeEl } from './common';
+import { addLog } from '../lib/logStore';
 import type { Json } from './types';
 
 // ---- 연결 진단 ----

@@ -22,40 +22,6 @@
 }
 
 /* 크기·간격·모서리·글자 크기는 여기 변수로만 정한다. 모양을 바꾸고 싶으면 이 숫자만 고치면 된다. */
-:root {
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
-
-  --radius-control: 6px; /* 메뉴·입력 같은 작은 부품 */
-  --radius-card: 8px; /* 목록 줄·테마 타일 */
-  --radius-panel: 10px; /* 카드 */
-  --radius-pill: 6px; /* 상태 표시·꼬리표·탭. 알약처럼 완전히 둥글게 하지 않는다 */
-
-  --font-hero-size: clamp(48px, min(7vw, 11vh), 104px); /* 홈의 큰 제목 하나만 쓰는 크기 (창 크기에 맞춰 줄어든다). 다른 글자는 아래 크기만 쓴다 */
-  --font-title: 34px;
-  --font-heading: 16px;
-  --font-body: 14px;
-  --font-small: 13px; /* 설명·보조 글자 */
-  --font-tiny: 12px;
-
-  /* 글꼴: 모든 글자를 Google Sans Flex로. 이 글꼴에 없는 글자(한글 등)는 다음 글꼴로 넘어간다. */
-  --font-ui: 'Google Sans Flex', 'Malgun Gothic', 'Segoe UI', sans-serif;
-  --font-display: var(--font-ui); /* 화면 제목 */
-  --font-hero: var(--font-ui); /* 홈의 큰 제목 */
-
-  --sidebar-width: 72px;
-  --playbar-height: 104px;
-
-  /* 움직임 속도. 애니메이션을 더 빠르게/느리게 하고 싶으면 이 숫자만 고치면 된다. */
-  --motion-fast: 0.45s; /* 버튼 색 바뀜·눌림, 창 닫힘 (tauri.css와 같은 값) */
-  --motion-normal: 0.9s; /* 화면·창이 나타날 때 */
-  --motion-spin: 1.2s; /* 새로고침 아이콘이 한 바퀴 도는 시간 */
-  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1); /* 곡선은 하나만 쓴다 (tauri.css의 --ease-enter와 같다) */
-}
 
 * {
   box-sizing: border-box;
@@ -78,6 +44,7 @@ body {
   overflow: hidden;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track); /* 모든 스크롤바의 색 (아래 칸들이 물려받는다) */
   user-select: none; /* 제목·카드·버튼 글자를 끌어서 파랗게 선택되는 것을 막는다 (앱 화면이라 웹 문서처럼 선택할 일이 없다) */
+  animation: fade-in var(--motion-normal) ease-out;
 }
 
 /* 그래도 복사할 일이 있는 곳은 선택할 수 있게 둔다: 입력 칸, 로그 창 */

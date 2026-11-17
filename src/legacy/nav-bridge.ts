@@ -1,13 +1,11 @@
 import { updateSkin } from './account';
-import { $, logBox, clearLog } from './common';
+import { $ } from './common';
 import { refreshServerStatus } from './home-server';
 import { modsView, loadModList } from './mods';
 import { shaderView, loadShaders } from './shaders';
 import { closeDialog } from '../lib/ui';
 import { refreshNotices } from './news';
-import { patchView, loadPatchNotes, positionTabSlider } from './patchnotes';
 import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
-import { loadScreenshots } from './screenshots';
 import { loadSettingsScreen } from './settings';
 
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,
@@ -31,12 +29,6 @@ window.__legacyPageShown = (name) => {
     loadSettingsScreen(); // 설정 화면을 열 때마다 저장된 값을 다시 읽는다
     updateSkin();
   }
-  if (name === 'log') logBox.scrollTop = logBox.scrollHeight; // 로그 화면을 열면 맨 아래(최근 줄)를 보여 준다
-  if (name === 'screenshots') loadScreenshots(); // 스크린샷은 열 때마다 폴더를 다시 읽는다
-  if (name === 'patchnotes') {
-    loadPatchNotes(); // 패치노트는 열 때마다 불러온다 (5분 안에는 기억해 둔 것을 쓴다)
-    positionTabSlider(false); // 화면이 보이게 된 지금에야 탭 크기를 알 수 있다
-  }
 };
 
 // 제목 줄 새로고침(F5): 지금 보는 화면의 정보를 다시 불러온다 (기존 nav.js refreshCurrentPage의 화면별 부분).
@@ -44,8 +36,6 @@ window.__legacyRefresh = async (current) => {
   if (current === 'home') {
     await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
   } else if (current === 'mods') await loadModList(true);
-  else if (current === 'screenshots') await loadScreenshots();
-  else if (current === 'patchnotes') await loadPatchNotes(true);
   else if (current === 'settings') await loadSettingsScreen();
 };
 
@@ -61,8 +51,6 @@ window.__legacyClosePopup = () => {
 // 창 닫기는 기존 news.ts의 closeDialog(닫히는 애니메이션, 작업 중이면 안 닫힘)를 쓴다.
 window.__legacyCloseDialog = (dialog) => closeDialog(dialog);
 
-$('log-clear').addEventListener('click', clearLog);
-
 // ---- 인스턴스 (React 인스턴스 화면이 부른다) ----
 // 고른 인스턴스가 바뀌었다: 홈의 버전 줄·설치 여부·모드 목록을 새 인스턴스 기준으로 다시 읽는다.
 window.__legacyInstanceChanged = async () => {
@@ -72,8 +60,7 @@ window.__legacyInstanceChanged = async () => {
     // 못 읽으면 예전 글자를 그대로 둔다
   }
   // 셰이더 정보는 인스턴스마다 다르다: 옛 정보를 버리고, 셰이더 탭이 열려 있으면 바로 다시 읽는다
-  patchView.entries = []; // 패치노트(모드팩 탭)도 인스턴스마다 다르다
-  patchView.selected = 0;
+  window.dispatchEvent(new Event('mylauncher:instance-changed')); // 패치노트(모드팩 탭)도 인스턴스마다 다르다 (React 패치노트 화면이 듣는다)
   shaderView.data = null;
   shaderView.detail = null;
   if (modsView.filter === 'shader') loadShaders();

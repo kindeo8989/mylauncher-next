@@ -65,8 +65,8 @@
 /* 처음 자리 잡을 때는 움직이지 않고, 탭을 바꿀 때만 미끄러진다 (넘치지 않고 부드럽게 멈춘다) */
 .tab-slider.glide {
   transition:
-    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1),
-    width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 1s var(--ease-enter),
+    width 1s var(--ease-enter);
 }
 
 /* 탭을 바꾸면 내용도 같은 방향으로 밀려 나가고(.leaving) 새 내용이 반대쪽에서 들어온다.
@@ -194,7 +194,7 @@
 
 .patch-item.active,
 .patch-item.active:hover {
-  background: var(--accent-soft);
+  background: var(--select-bg);
 }
 
 .patch-item-top {
@@ -259,27 +259,28 @@
   padding: 32px 40px;
 }
 
-/* 버전을 바꾸면 한 쪽이 바뀐 방향에서 미끄러져 들어오고, 바뀐 내용 줄들이 차례로 떠오른다. */
+/* 버전을 바꾸면 한 쪽이 바뀐 방향에서 미끄러져 들어오고, 바뀐 내용 줄들이 차례로 떠오른다.
+   칸이 옆으로 움직이는 거리는 작게(10px) 해서, 줄이 떠오르는 움직임이 주인공이 되게 한다. */
 @keyframes patch-page-next {
   from {
     opacity: 0;
-    transform: translateX(24px);
+    transform: translateX(10px);
   }
 }
 
 @keyframes patch-page-prev {
   from {
     opacity: 0;
-    transform: translateX(-24px);
+    transform: translateX(-10px);
   }
 }
 
 .patch-view-main[data-slide='next'] {
-  animation: patch-page-next 0.7s var(--motion-ease);
+  animation: patch-page-next 1s var(--ease-enter);
 }
 
 .patch-view-main[data-slide='prev'] {
-  animation: patch-page-prev 0.7s var(--motion-ease);
+  animation: patch-page-prev 1s var(--ease-enter);
 }
 
 .patch-view-main[data-slide] .patch-view-title {
@@ -287,12 +288,11 @@
 }
 
 .patch-view-main[data-slide] .patch-notes li {
-  --base: calc(140ms + var(--i, 0) * 60ms);
+  --base: calc(120ms + min(var(--i, 0), 8) * 40ms);
 }
 
 .patch-view-main[data-slide] .patch-notes li::before {
-  animation: fade-in 0.25s var(--motion-ease) backwards;
-  animation-delay: var(--base);
+  animation: none; /* 줄과 함께 움직인다 (motion.css의 줄 떠오름) */
 }
 
 .patch-view-head {

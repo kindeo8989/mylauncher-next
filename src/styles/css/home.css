@@ -267,13 +267,6 @@
 }
 
 /* 사진이 있는 큰 카드: 사진이 카드 전체를 채우고, 라벨·날짜·제목은 사진 아래쪽의 어두운 그라데이션 위에 올라간다 */
-.news-feature.has-photo {
-  position: relative;
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
 
 .news-photo {
   position: absolute;
@@ -570,6 +563,7 @@
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
   box-shadow: 0 12px 32px var(--glass-shadow);
+  transform-origin: bottom left;
 }
 
 .pop-menu button {
@@ -785,7 +779,7 @@
 
 
 /* 홈에서만 사이드바를 글래스로 바꾼다 (다른 화면은 원래 색 그대로). 오른쪽 가장자리는 선 대신 위아래로 사라지는 가는 빛으로 구분한다 */
-/* (흐림은 tauri.css가 홈에서만 켠다. 여기서 또 적지 않는다) */
+/* (흐림은 motion.css 아래쪽 층이 홈에서만 켠다. 여기서 또 적지 않는다) */
 .app:has(.page.home:not([hidden])) .sidebar {
   /* 제목 줄과 같은 한 가지 색(그라데이션 없음): 위아래 농도 차이 없이 "ㄱ"자 틀처럼 이어진다 */
   background: var(--glass-title);

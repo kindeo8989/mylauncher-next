@@ -2,7 +2,8 @@
 // 이 파일은 불러올 때 버튼에 동작만 붙이고, mods.ts의 값은 함수 안에서만 읽는다 (서로 불러 쓰므로 불리는 도중에 읽으면 안 된다).
 import { $, makeEl } from './common';
 import type { Json } from './types';
-import { modsView, formatSize, nameEl, fillList, loadModList, renderModList } from './mods';
+import { formatSize } from '../lib/format';
+import { modsView, nameEl, fillList, loadModList, renderModList } from './mods';
 
 // ---- 셰이더 탭 ----
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.

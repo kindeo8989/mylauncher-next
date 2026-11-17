@@ -10,6 +10,13 @@
   box-shadow: 0 24px 60px var(--shadow);
   color: var(--text);
   overflow: hidden;
+  flex-direction: column;
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  transition: opacity var(--motion-exit) var(--ease-exit),
+    transform var(--motion-exit) var(--ease-exit),
+    overlay var(--motion-exit) allow-discrete,
+    display var(--motion-exit) allow-discrete;
 }
 
 .notice-dialog[open] {

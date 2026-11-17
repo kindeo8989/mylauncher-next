@@ -39,7 +39,7 @@
 }
 
 .settings-tab.active {
-  background: var(--nav-active);
+  background: var(--glass-active);
   color: var(--text);
 }
 
@@ -156,6 +156,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  animation: fade-in var(--motion-normal) var(--motion-ease);
 }
 
 .tab-title {
@@ -924,6 +925,8 @@
 /* 세로 메뉴가 창보다 길면 칸이 눌려 37px까지 낮아졌다: 칸 높이는 그대로 두고 메뉴만 스크롤한다 */
 .settings-tab {
   flex-shrink: 0;
+  position: relative;
+  transition: background var(--motion-fast), color var(--motion-fast);
 }
 
 /* 좁은 창: 탭 이름이 이미 위 탭 줄에 있으니 큰 탭 제목은 숨기고, 아이콘을 빼서 8개 탭이 한 줄에 다 들어가게 한다 */

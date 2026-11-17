@@ -2,10 +2,7 @@
 // 이 파일은 React가 화면(모양)을 다 그린 뒤에 한 번만 불러온다 (src/bridge/loadLegacy.ts). 각 파일이 불려 올 때 화면 요소에 동작을 붙인다.
 import './common';
 import './nav-bridge'; // 기존 nav.js 자리 (화면 이동은 React가 맡음)
-import './log';
 import './mods';
-import './screenshots';
-import './patchnotes';
 import './settings';
 import './dropdown';
 import './version-install';

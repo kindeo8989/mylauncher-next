@@ -1,5 +1,5 @@
-// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서, 설정 > 테마의 목록(src/legacy/dropdown.ts)과
-// 같은 모양(.dd, styles/css/settings.css)으로 직접 그린다. 목록은 버튼 아래(자리가 모자라면 위)로 부드럽게 펼쳐지고 접힌다.
+// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서 직접 그린다 (.dd, styles/css/settings.css).
+// 옛 화면 코드의 <select>(설정·백업 복원 창)도 src/legacy/dropdown.ts가 이 부품으로 바꿔 보여 준다. 목록은 버튼 아래(자리가 모자라면 위)로 부드럽게 펼쳐지고 접힌다.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePresence } from '../lib/usePresence';
 
@@ -17,12 +17,18 @@ interface Props {
   labelledBy?: string;
   ariaLabel?: string;
   className?: string;
+  /** 입력 칸과 같은 높이·폭(36px, 가득)의 모양(.dd-field). 설정의 작은 목록은 false */
+  field?: boolean;
+  /** 목록 폭을 글자에 맞추고(긴 글자가 줄바꿈되지 않게), 버튼이 화면 오른쪽 절반이면 오른쪽 끝을 맞춘다 (설정·창 안의 목록) */
+  fit?: boolean;
+  /** ↑↓를 누르면 Enter 없이 바로 고른다 (테마처럼 바로 적용되는 목록) */
+  liveKeys?: boolean;
 }
 
-export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className }: Props) {
+export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className, field = true, fit = false, liveKeys = false }: Props) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
-  const [pos, setPos] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ left?: number; right?: number; width?: number; minWidth?: number; maxWidth?: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   const [active, setActive] = useState(0); // 키보드로 짚은 항목 (고르기 전)
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -42,13 +48,21 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
     const above = rect.top - 18;
     const flip = below < 160 && above > below;
     setUp(flip);
-    setPos({
-      left: rect.left,
-      width: rect.width,
+    const vertical = {
       top: flip ? undefined : rect.bottom + 6,
       bottom: flip ? window.innerHeight - rect.top + 6 : undefined,
       maxHeight: Math.max(120, Math.min(240, flip ? above : below)),
-    });
+    };
+    if (fit) {
+      const alignRight = rect.left + rect.width / 2 > window.innerWidth / 2;
+      setPos({
+        ...vertical,
+        left: alignRight ? undefined : rect.left,
+        right: alignRight ? window.innerWidth - rect.right : undefined,
+        minWidth: rect.width,
+        maxWidth: Math.min(420, window.innerWidth - 24),
+      });
+    } else setPos({ ...vertical, left: rect.left, width: rect.width });
     setActive(Math.max(0, selected));
     setOpen(true);
   };
@@ -116,7 +130,9 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!open) return openList();
-      setActive((a) => Math.max(0, Math.min(options.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))));
+      const next = Math.max(0, Math.min(options.length - 1, active + (e.key === 'ArrowDown' ? 1 : -1)));
+      setActive(next);
+      if (liveKeys && options[next] && options[next].value !== value) onChange(options[next].value); // 목록은 열어 둔다 (연달아 고를 수 있게)
     } else if (e.key === 'Home' || e.key === 'End') {
       if (!open) return;
       e.preventDefault();
@@ -130,7 +146,7 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
   };
 
   return (
-    <div ref={wrap} className={`dd dd-field${up ? ' dd-up' : ''}${className ? ` ${className}` : ''}`}>
+    <div ref={wrap} className={`dd${field ? ' dd-field' : ''}${up ? ' dd-up' : ''}${className ? ` ${className}` : ''}`}>
       <button
         ref={button}
         type="button"
@@ -152,7 +168,21 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
         className={`dd-list dd-scroll${closing ? ' closing' : ''}`}
         role="listbox"
         hidden={hidden}
-        style={pos ? { position: 'fixed', left: pos.left, width: pos.width, right: 'auto', top: pos.top ?? 'auto', bottom: pos.bottom ?? 'auto', maxHeight: pos.maxHeight } : undefined}
+        style={
+          pos
+            ? {
+                position: 'fixed',
+                left: pos.left ?? 'auto',
+                right: pos.right ?? 'auto',
+                width: pos.width ?? 'max-content',
+                minWidth: pos.minWidth,
+                maxWidth: pos.maxWidth,
+                top: pos.top ?? 'auto',
+                bottom: pos.bottom ?? 'auto',
+                maxHeight: pos.maxHeight,
+              }
+            : undefined
+        }
       >
         {options.map((o, i) => (
           <li

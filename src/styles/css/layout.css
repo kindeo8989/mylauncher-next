@@ -120,9 +120,9 @@
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity 0.12s ease-out,
-    transform 0.12s ease-out,
-    visibility 0s linear 0.12s;
+    opacity 0.45s var(--ease-enter),
+    transform 0.45s var(--ease-enter),
+    visibility 0s linear 0.45s;
 }
 
 /* 말풍선 몸통 */
@@ -181,6 +181,7 @@
   border-radius: 50%;
   background: var(--danger);
   border: 2px solid var(--sidebar-bg);
+  animation: dot-in 1.1s var(--ease-enter);
 }
 
 .icon {
