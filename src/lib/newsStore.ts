@@ -1,4 +1,3 @@
-import type { Json } from './json';
 // 홈의 소식(공지)을 모아 두는 곳. 홈의 소식 패널, 공지 크게보기 창, 전체 소식 창(React)이 같이 쓴다.
 // 메인 프로세스가 GitHub의 공지 이슈를 가져와 글자만 정리해서 보내 준다. 10분마다 다시 확인한다.
 
@@ -82,7 +81,7 @@ export async function refreshNotices(cachedOnly = false, force = false) {
   if (!cachedOnly) lastCheckAt = Date.now();
   running = true;
   try {
-    render((await window.launcher.getNotices(cachedOnly)) as Json);
+    render((await window.launcher.getNotices(cachedOnly)) as NoticeResult);
   } catch {
     render({ ok: false, error: '소식을 불러오는 중 문제가 생겼어요.', notices: [], fromCache: false });
   } finally {

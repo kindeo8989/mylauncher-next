@@ -1,9 +1,7 @@
 // 모드 화면이 같이 쓰는 상수와 작은 부품들
 import { formatSize } from '../../lib/format';
 
-import type { Json } from '../../lib/json';
 import type { LocalModItem, LocalModRow, ModListResult, ModMeta, ModRow } from '../../lib/modTypes';
-export type { Json };
 
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
 export const MOD_STATUS: Record<string, [string, string]> = {

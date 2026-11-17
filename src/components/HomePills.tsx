@@ -1,10 +1,9 @@
-import type { Json } from '../lib/json';
 import { instanceChanged } from '../lib/playFlow';
 // 홈 위쪽의 알약들: 서버 상태 알약과 연결 상태 알약, 그리고 연결 진단 목록(설정 > 정보도 같이 쓴다).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 import { overlayUsable } from '../lib/skin';
-import { getServer, getNet, runNetCheck, subscribeNet, subscribeServer } from '../lib/statusStores';
+import { type NetResult, getServer, getNet, runNetCheck, subscribeNet, subscribeServer } from '../lib/statusStores';
 import { getSettingsData, subscribeSettings } from '../lib/settingsStore';
 import { getMods, subscribeMods } from '../lib/modsStore';
 import { usePresence } from '../lib/usePresence';
@@ -94,8 +93,8 @@ export function ServerPill() {
   const latency = status && online && Number.isFinite(status.latencyMs) ? ` · ${status.latencyMs}ms` : '';
   // 인원 숫자를 못 받았으면 인원 칸은 숨긴다.
   const hasCount = Boolean(status && online && status.players !== null && status.maxPlayers !== null);
-  const shown: { id: string; name: string }[] = hasCount ? (status.sample || []).slice(0, MAX_FACES) : [];
-  const title = !status ? '' : online ? (status.version ? `서버 버전: ${status.version}` : '') : OFFLINE_REASONS[status.reason] || '서버에 연결하지 못했어요';
+  const shown: { id: string; name: string }[] = hasCount ? (status?.sample || []).slice(0, MAX_FACES) : [];
+  const title = !status ? '' : online ? (status.version ? `서버 버전: ${status.version}` : '') : OFFLINE_REASONS[status.reason ?? ''] || '서버에 연결하지 못했어요';
 
   return (
     <div className="server-pill" id="server-pill" aria-live="polite" title={title || undefined}>
@@ -108,7 +107,7 @@ export function ServerPill() {
             <Face key={p.id} uuid={p.id} />
           ))}
         </span>
-        <span className="server-players" id="server-players" title={hasCount ? `최대 ${status.maxPlayers}명` : undefined}>{hasCount ? `${status.players}명 접속 중` : ''}</span>
+        <span className="server-players" id="server-players" title={hasCount ? `최대 ${status?.maxPlayers}명` : undefined}>{hasCount ? `${status?.players}명 접속 중` : ''}</span>
       </span>
       <button type="button" className="server-return" id="server-return" hidden={!away} disabled={returning} onClick={returnToServer}>RPG 서버로 바꾸기</button>
     </div>
@@ -116,11 +115,11 @@ export function ServerPill() {
 }
 
 // ---- 연결 진단 목록 (항목 한 줄씩). 홈 알약의 메뉴와 설정 > 정보의 연결 상태 카드가 같이 쓴다 ----
-export function NetList({ result }: { result: Json }) {
+export function NetList({ result }: { result: NetResult | null }) {
   if (!result) return <p className="versions">아직 확인하지 못했어요.</p>;
   return (
     <>
-      {(result.items as Json[]).map((item, index) => (
+      {result.items.map((item, index) => (
         // --stagger-index: 메뉴가 열릴 때 위에서부터 하나씩 내려오는 순서 (motion.css)
         <div className="net-item" key={item.label} style={{ '--stagger-index': String(index) } as React.CSSProperties}>
           <span className={`dot ${item.ok ? 'online' : 'offline'}`}></span>
