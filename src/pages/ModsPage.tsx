@@ -11,7 +11,7 @@ const Body = memo(function Body() {
           <div className="mods-title">
             <h1>모드</h1>
             {" "}
-            {/* 상태 알약 (홈의 런처 업데이트 알약과 같은 모양): 받을 것이 있으면 금색과 [모두 받기], 받는 중이면 진행 막대, 서버와 같으면 청록 점, 목록을 못 받으면 빨간 점과 [다시 시도]. js/mods.js가 채운다 */}
+            {/* 상태 알약 (홈의 런처 업데이트 알약과 같은 모양): 받을 것이 있으면 금색과 [모두 받기], 받는 중이면 진행 막대, 서버와 같으면 청록 점, 목록을 못 받으면 빨간 점과 [다시 시도]. src/legacy/mods.ts가 채운다 */}
             <div className="mods-pill" id="mods-pill" data-kind="loading" role="status">
               <span className="mods-pill-dot" aria-hidden="true"></span>
               {" "}
@@ -61,7 +61,7 @@ const Body = memo(function Body() {
         </div>
       </div>
       {" "}
-      {/* 왼쪽은 검색칸 + 모드 목록이 든 패널(패치노트 목록처럼 패널 안에서만 스크롤), 오른쪽은 고른 모드의 작은 상세 칸 (js/mods.js가 채운다) */}
+      {/* 왼쪽은 검색칸 + 모드 목록이 든 패널(패치노트 목록처럼 패널 안에서만 스크롤), 오른쪽은 고른 모드의 작은 상세 칸 (src/legacy/mods.ts가 채운다) */}
       <div className="mods-body">
         <div className="mods-side">
           <div className="mods-lists">
@@ -74,7 +74,7 @@ const Body = memo(function Body() {
                 <input type="search" id="mods-search" placeholder="모드 이름으로 찾기" aria-label="모드 이름으로 찾기" autoComplete="off" />
               </label>
             </div>
-            {/* 모드 목록을 처음 받는 동안 보이는 빈 뼈대 줄 (js/mods.js가 목록을 받으면 숨긴다, 모양은 tauri.css) */}
+            {/* 모드 목록을 처음 받는 동안 보이는 빈 뼈대 줄 (src/legacy/mods.ts가 목록을 받으면 숨긴다, 모양은 tauri.css) */}
             <div className="skeleton mods-skeleton" id="mods-skeleton" aria-hidden="true">
               {[70, 55, 80, 45, 65, 50, 75, 60].map((w, i) => (
                 <div className="skeleton-row" key={i}>
@@ -98,7 +98,7 @@ const Body = memo(function Body() {
               </div>
             </section>
             {" "}
-            {/* 선택 리소스팩·셰이더팩: 서버 목록에서 선택(optional)으로 표시된 팩. 켠 팩만 다음 게임 시작 때 받는다 (js/mods.js) */}
+            {/* 선택 리소스팩·셰이더팩: 서버 목록에서 선택(optional)으로 표시된 팩. 켠 팩만 다음 게임 시작 때 받는다 (src/legacy/mods.ts) */}
             <section className="mods-section" id="mods-sec-packs" hidden>
               <div className="section-head">
                 <h2>선택 팩</h2>
@@ -113,7 +113,7 @@ const Body = memo(function Body() {
               </div>
             </section>
             {" "}
-            {/* 설정 파일: 서버 내용과 달라서 다음 게임 시작 때 덮어쓸 설정 파일. "내 설정 유지"를 켠 파일은 덮어쓰지 않는다 (js/mods.js) */}
+            {/* 설정 파일: 서버 내용과 달라서 다음 게임 시작 때 덮어쓸 설정 파일. "내 설정 유지"를 켠 파일은 덮어쓰지 않는다 (src/legacy/mods.ts) */}
             <section className="mods-section" id="mods-sec-configs" hidden>
               <div className="section-head">
                 <h2>설정 파일</h2>
@@ -143,7 +143,7 @@ const Body = memo(function Body() {
             </section>
             {" "}
             <section className="mods-section" id="mods-sec-required" hidden>
-              {/* 필수 모드는 개수가 많아서 제목 줄을 눌러 통째로 접었다 펼 수 있다 (js/mods.js) */}
+              {/* 필수 모드는 개수가 많아서 제목 줄을 눌러 통째로 접었다 펼 수 있다 (src/legacy/mods.ts) */}
               {" "}
               <div className="section-head section-head-toggle" id="mods-required-head">
                 <h2>
@@ -177,7 +177,7 @@ const Body = memo(function Body() {
               </div>
             </section>
             {" "}
-            {/* 셰이더 탭: 셰이더 사용 스위치(Oculus·Embeddium 선택 모드를 함께 켬) + 셰이더팩 하나 고르기 (js/mods.js) */}
+            {/* 셰이더 탭: 셰이더 사용 스위치(Oculus·Embeddium 선택 모드를 함께 켬) + 셰이더팩 하나 고르기 (src/legacy/mods.ts) */}
             <section className="mods-section" id="mods-sec-shader" hidden>
               <div className="mod-card">
                 <ul className="mod-list">
@@ -228,7 +228,7 @@ const Body = memo(function Body() {
           </div>
         </div>
         {" "}
-        {/* 고른 모드가 없을 때(찾는 모드가 없을 때 등) 오른쪽 칸이 통째로 사라지지 않게 빈 안내를 둔다 (js/mods.js가 보이고 숨긴다) */}
+        {/* 고른 모드가 없을 때(찾는 모드가 없을 때 등) 오른쪽 칸이 통째로 사라지지 않게 빈 안내를 둔다 (src/legacy/mods.ts가 보이고 숨긴다) */}
         <aside className="mod-detail mod-detail-empty" id="mod-detail-empty" aria-hidden="true" hidden>
           <p className="versions">왼쪽 목록에서 모드를 고르면 여기에 자세히 나와요.</p>
         </aside>

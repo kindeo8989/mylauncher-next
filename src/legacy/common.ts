@@ -1,4 +1,4 @@
-// 화면 쪽 코드. src/bridge/launcher.ts가 열어 준 launcher 기능으로 Rust 쪽과 대화한다. (기존 Electron 런처의 js/common.js를 옮김)
+// 화면 쪽 코드. src/bridge/launcher.ts가 열어 준 launcher 기능으로 Rust 쪽과 대화한다. (기존 Electron 런처의 src/legacy/common.ts를 옮김)
 /** 화면 요소를 id로 찾는다. 요소 종류(버튼·입력칸 등)는 id마다 달라서 타입 검사에서는 any로 둔다. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const $ = (id: string): any => document.getElementById(id);
@@ -15,8 +15,8 @@ function isLogAtBottom() {
 }
 
 // 화면에 있는 줄 목록과, 아직 화면에 넣지 않은 줄 목록. 줄이 쏟아져도 화면은 프레임마다 한 번만 고치려고 모아 둔다.
-let shownLogLines = [];
-let pendingLogLines = [];
+let shownLogLines: string[] = [];
+let pendingLogLines: string[] = [];
 let logFlushQueued = false;
 
 function flushLog() {
@@ -48,7 +48,7 @@ export function syncLogButtons() {
   if (clear) clear.disabled = empty;
 }
 
-export function addLog(text) {
+export function addLog(text: unknown) {
   pendingLogLines.push(String(text));
   if (pendingLogLines.length > MAX_LINES) pendingLogLines = pendingLogLines.slice(-MAX_LINES); // 창이 가려져 그리지 못하는 동안에도 메모리가 늘지 않게
   if (logFlushQueued) return;

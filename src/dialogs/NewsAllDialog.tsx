@@ -13,7 +13,7 @@ function NewsAllDialog() {
         {" "}
         <span className="section-count" id="news-all-count"></span>
         {" "}
-        {/* 소식 종류 필터: "전체"와 지금 소식에 있는 라벨만 js/news.js가 만든다 */}
+        {/* 소식 종류 필터: "전체"와 지금 소식에 있는 라벨만 src/legacy/news.ts가 만든다 */}
         <div className="news-all-filters" id="news-all-filters" role="group" aria-label="소식 종류"></div>
       </div>
       {" "}

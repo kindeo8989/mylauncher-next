@@ -1,22 +1,23 @@
 import { $, addLog, makeEl } from './common';
+import type { Json } from './types';
 
 // ---- 연결 진단 ----
 // 메인 프로세스가 런처가 쓰는 곳(GitHub, Mojang, Forge, 마이크로소프트 로그인, 공지 서버)에 접속해 본 결과를
 // 세 곳에 보여 준다: 홈의 "연결 상태" 알약(점 + 펼치는 목록), 로그 화면의 "연결 진단" 버튼(로그 줄), 설정 → 정보의 연결 상태 카드.
 // 확인하는 일은 하나(runNetCheck)이고, 세 곳이 같은 결과를 나눠 쓴다. 켤 때 한 번 확인하고, 그 뒤에는 누를 때만 다시 확인한다.
-let netResult = null;
-let netPending = null;
+let netResult: Json = null;
+let netPending: Json = null;
 
 const NET_TITLES = { ok: '연결 정상', warn: '일부 연결 문제', bad: '인터넷 연결 안 됨' };
 
 // 알약의 점 색: 모두 정상 = 초록, 일부만 문제 = 노랑, 모두 안 됨(인터넷 문제) = 빨강, 확인 중 = 회색
-function drawNetPill(checking) {
+function drawNetPill(checking: Json) {
   const dot = $('net-dot');
   dot.classList.toggle('online', !checking && netResult !== null && netResult.overall === 'ok');
   dot.classList.toggle('warn', !checking && netResult !== null && netResult.overall === 'warn');
   dot.classList.toggle('offline', !checking && netResult !== null && netResult.overall === 'bad');
   let title = '연결 확인 중…';
-  if (!checking && netResult) title = NET_TITLES[netResult.overall];
+  if (!checking && netResult) title = NET_TITLES[netResult.overall as keyof typeof NET_TITLES];
   else if (!checking) title = '연결 확인 못 함';
   $('net-title').textContent = title;
   // 홈의 연결 알약은 문제가 있거나 확인을 못 했을 때만 보인다 (확인 중·정상이면 숨김. 자세한 결과는 설정 > 정보와 로그 화면에 있다)
@@ -29,7 +30,7 @@ function drawNetPill(checking) {
 }
 
 // 항목 목록을 칸에 그린다 (구분 없이 한 줄씩).
-function fillNetList(container, result) {
+function fillNetList(container: Json, result: Json) {
   if (!result) {
     container.replaceChildren(makeEl('p', 'versions', '아직 확인하지 못했어요.'));
     return;
@@ -50,7 +51,7 @@ function fillNetList(container, result) {
   container.replaceChildren(...rows);
 }
 
-function drawNetAll(checking) {
+function drawNetAll(checking: Json) {
   drawNetPill(checking);
   fillNetList($('net-list'), netResult);
   fillNetList($('net-info-list'), netResult);
@@ -89,7 +90,7 @@ $('log-net').addEventListener('click', async () => {
   addLog('연결 진단을 시작해요...');
   const result = await runNetCheck();
   if (result) {
-    result.lines.forEach((line) => addLog(`  ${line}`));
+    result.lines.forEach((line: string) => addLog(`  ${line}`));
     addLog(
       `연결 진단 결과: ${result.overall === 'ok' ? '모두 정상이에요.' : result.overall === 'warn' ? '일부 연결에 문제가 있어요.' : '모든 곳에 닿지 않아요.'}`,
     );

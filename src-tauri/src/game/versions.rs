@@ -75,7 +75,7 @@ async fn loader_versions(loader: &str, mc: &str) -> Result<Vec<Value>, String> {
             let promos = cached(FORGE_PROMOS).await.unwrap_or(Value::Null);
             let rec = promos["promos"][format!("{mc}-recommended")].as_str().map(String::from);
             let mut out: Vec<&str> = list[mc].as_array().into_iter().flatten().filter_map(|v| forge_part(v.as_str()?, mc)).filter(|v| super::instance::safe_version(v)).collect();
-            out.sort_by(|a, b| version_key(b).cmp(&version_key(a)));
+            out.sort_by_key(|a| std::cmp::Reverse(version_key(a)));
             Ok(out.into_iter().map(|v| item(v, rec.as_deref() == Some(v))).collect())
         }
         "neoforge" => {
@@ -87,7 +87,7 @@ async fn loader_versions(loader: &str, mc: &str) -> Result<Vec<Value>, String> {
                 list["versions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter(|v| neoforge_mc(v).as_deref() == Some(mc)).map(String::from).collect()
             };
             out.retain(|v| super::instance::safe_version(v));
-            out.sort_by(|a, b| version_key(b).cmp(&version_key(a)));
+            out.sort_by_key(|a| std::cmp::Reverse(version_key(a)));
             // 시험판(-beta)이 아닌 가장 최신 버전에 '추천' 표시
             let rec = out.iter().find(|v| !v.contains("beta") && !v.contains("alpha")).cloned();
             Ok(out.iter().map(|v| item(v, rec.as_ref() == Some(v))).collect())
@@ -103,7 +103,7 @@ async fn loader_versions(loader: &str, mc: &str) -> Result<Vec<Value>, String> {
                 .filter(|(v, _)| super::instance::safe_version(v))
                 .collect();
             if loader == "quilt" {
-                all.sort_by(|a, b| version_key(&b.0).cmp(&version_key(&a.0))); // Quilt 목록은 순서가 뒤섞여 온다
+                all.sort_by_key(|a| std::cmp::Reverse(version_key(&a.0))); // Quilt 목록은 순서가 뒤섞여 온다
             }
             // Fabric은 안정판 표시가 있고, Quilt는 없어서 시험판(-beta)이 아닌 첫 버전을 추천한다 (목록은 최신 순으로 온다)
             let rec = all.iter().find(|(v, stable)| *stable || (loader == "quilt" && !v.contains('-'))).map(|(v, _)| v.clone());

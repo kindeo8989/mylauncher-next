@@ -1,4 +1,6 @@
 import { $, makeEl } from './common';
+import type { Json } from './types';
+import { closeDialog } from '../lib/ui';
 import { iconEl } from './mods';
 import { refreshNavButtons } from './nav-bridge';
 
@@ -14,21 +16,21 @@ const NOTICE_LABEL_KIND = { 공지: 'ok', 업데이트: 'warn', 이벤트: 'mute
 
 // 메인 프로세스가 검사하고 다시 만든 JPEG(data URL)만 사진으로 쓴다. 그 모양이 아니면 사진 없이 보여 준다.
 const PHOTO_PREFIX = 'data:image/jpeg;base64,';
-const hasNoticePhoto = (notice) => typeof notice.imageUrl === 'string' && notice.imageUrl.startsWith(PHOTO_PREFIX);
+const hasNoticePhoto = (notice: Json) => typeof notice.imageUrl === 'string' && notice.imageUrl.startsWith(PHOTO_PREFIX);
 
 // "2026-10-18" → "10월 18일" / "10.18"
-function dateParts(date) {
+function dateParts(date: string) {
   const [, month, day] = /^\d{4}-(\d{2})-(\d{2})$/.exec(date) || [];
   return month ? { long: `${Number(month)}월 ${Number(day)}일`, short: `${month}.${day}` } : { long: date, short: date };
 }
 
 // 누르거나 Enter/Space를 누르면 크게 본다.
-function makeClickable(el, notice) {
+function makeClickable(el: HTMLElement, notice: Json) {
   el.setAttribute('role', 'button');
   el.tabIndex = 0;
   el.setAttribute('aria-label', `${notice.title} 크게 보기`);
   el.addEventListener('click', () => openNotice(notice));
-  el.addEventListener('keydown', (event) => {
+  el.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openNotice(notice);
@@ -36,10 +38,10 @@ function makeClickable(el, notice) {
   });
 }
 
-const noticeChip = (notice) => makeEl('span', `chip ${NOTICE_LABEL_KIND[notice.label] || 'muted'}`, notice.label);
+const noticeChip = (notice: Json) => makeEl('span', `chip ${NOTICE_LABEL_KIND[notice.label as keyof typeof NOTICE_LABEL_KIND] || 'muted'}`, notice.label);
 
 // 첫 소식: 사진(있으면) + 라벨·날짜 + 제목
-function newsFeature(notice) {
+function newsFeature(notice: Json) {
   const card = makeEl('article', 'news-feature');
   makeClickable(card, notice);
   if (hasNoticePhoto(notice)) {
@@ -60,7 +62,7 @@ function newsFeature(notice) {
 }
 
 // 나머지 소식: 한 줄 (라벨, 제목, 날짜)
-function newsRow(notice) {
+function newsRow(notice: Json) {
   const row = makeEl('article', 'news-row');
   makeClickable(row, notice);
   const title = makeEl('span', 'news-row-title', notice.title);
@@ -72,14 +74,9 @@ function newsRow(notice) {
 // 창을 열면 포커스가 창 안 첫 버튼으로, 닫으면 창을 열었던 버튼으로 돌아간다 (브라우저 기본 동작).
 // 키보드 사용자가 제자리를 잃지 않게 이 동작을 막지 않는다. 마우스로 눌렀을 때는 :focus-visible이라 테두리가 보이지 않는다.
 
-// 창 닫기. 사라지는 움직임은 CSS가 맡는다 (tauri.css "움직임 조정": 닫힌 뒤에도 잠깐 그려 두며 흐려진다).
-export async function closeDialog(dialog) {
-  if (!dialog.open) return;
-  if (dialog.dataset.busy === 'true') return; // 복원처럼 끝나기 전에 닫으면 안 되는 작업 중에는 Esc·뒤로 가기로도 닫히지 않는다
-  dialog.close();
-}
+// 창 닫기는 lib/ui.ts의 closeDialog를 쓴다 (닫히는 움직임은 CSS가 맡는다).
 // Esc 키로 닫을 때도 같은 애니메이션을 쓴다
-document.querySelectorAll('dialog').forEach((dialog) =>
+document.querySelectorAll<HTMLDialogElement>('dialog').forEach((dialog) =>
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     closeDialog(dialog);
@@ -88,7 +85,7 @@ document.querySelectorAll('dialog').forEach((dialog) =>
 
 // 업데이트 소식의 한 줄("제목: 설명")을 목록 항목으로 만든다. 제목은 굵게 윗줄에, 설명은 그 아래에 둔다.
 // 콜론이 없거나 앞부분이 너무 길면 제목이 아닌 것으로 보고 한 줄 그대로 보여 준다.
-function updateNoteItem(line) {
+function updateNoteItem(line: string) {
   const item = makeEl('li', '');
   const colon = line.indexOf(':');
   if (colon > 0 && colon <= 40 && line.slice(colon + 1).trim()) {
@@ -101,7 +98,7 @@ function updateNoteItem(line) {
 
 // 공지 크게보기: 사진(있으면)과 제목, 라벨, 날짜, 전체 내용을 큰 창으로 보여 준다.
 const noticeDialog = $('notice-dialog');
-function openNotice(notice) {
+function openNotice(notice: Json) {
   const photo = $('notice-dialog-photo');
   const hasPhoto = hasNoticePhoto(notice);
   photo.hidden = !hasPhoto;
@@ -128,8 +125,8 @@ function openNotice(notice) {
 }
 $('notice-dialog-close').addEventListener('click', () => closeDialog(noticeDialog));
 // "자세히 보기": 주소는 보내지 않고 공지 번호만 보낸다 (주소는 메인 프로세스가 직접 찾아서 열고 검사한다). 못 열면 버튼 글자로 잠깐 알려 준다.
-let openedNoticeId = null;
-let noticeLinkTimer = null;
+let openedNoticeId: Json = null;
+let noticeLinkTimer: Json = null;
 $('notice-dialog-link').addEventListener('click', async () => {
   let error = '';
   try {
@@ -144,14 +141,14 @@ $('notice-dialog-link').addEventListener('click', async () => {
   noticeLinkTimer = setTimeout(() => (button.textContent = '자세히 보기 →'), 2500);
 });
 // 창 바깥(어두운 막)을 누르면 닫는다.
-noticeDialog.addEventListener('click', (event) => {
+noticeDialog.addEventListener('click', (event: Event) => {
   if (event.target === noticeDialog) closeDialog(noticeDialog);
 });
 
 // 공지가 없거나 아직 못 가져왔을 때 보여 주는 안내
-const newsMessage = (text) => makeEl('div', 'news-empty', text);
+const newsMessage = (text: string) => makeEl('div', 'news-empty', text);
 
-let lastNotices = [];
+let lastNotices: Json[] = [];
 // 홈의 소식 패널에는 처음 몇 개만 보인다 (큰 카드 1장 + 한 줄 2개).
 function drawNews() {
   const shown = lastNotices.slice(0, NEWS_COLLAPSED_COUNT);
@@ -160,7 +157,7 @@ function drawNews() {
 
 // 전체 소식 목록의 카드: 왼쪽 사진(없으면 확성기 아이콘이 든 빈 칸), 오른쪽에 라벨·날짜, 제목, 요약 두 줄
 const NEWS_STRIPE_LABELS = ['업데이트', '점검']; // 사진이 없을 때 줄무늬 빈 칸을 쓰는 라벨 (나머지는 그라데이션)
-function newsCard(notice) {
+function newsCard(notice: Json) {
   const card = makeEl('article', 'news-card');
   makeClickable(card, notice);
   let thumb;
@@ -197,7 +194,7 @@ function drawAllNews() {
   // 소식에 실제로 있는 라벨만 알약으로 만든다 (고른 라벨이 사라졌으면 전체로 돌아간다)
   const labels = Object.keys(NOTICE_LABEL_KIND).filter((label) => lastNotices.some((notice) => notice.label === label));
   if (newsAllFilter && !labels.includes(newsAllFilter)) newsAllFilter = '';
-  const makeFilter = (label, value) => {
+  const makeFilter = (label: string, value: string) => {
     const button = makeEl('button', `filter-chip news-filter${newsAllFilter === value ? ' active' : ''}`, label);
     button.type = 'button';
     button.setAttribute('aria-pressed', String(newsAllFilter === value));
@@ -221,12 +218,12 @@ function openAllNews() {
 }
 newsToggle.addEventListener('click', openAllNews);
 $('news-all-close').addEventListener('click', () => closeDialog(newsAllDialog));
-newsAllDialog.addEventListener('click', (event) => {
+newsAllDialog.addEventListener('click', (event: Event) => {
   if (event.target === newsAllDialog) closeDialog(newsAllDialog);
 });
 
 let lastNoticeJson = '';
-function renderNotices(result) {
+function renderNotices(result: Json) {
   // 내용이 그대로면 다시 그리지 않는다 (10분마다 확인해도 보던 위치가 튀지 않게).
   const json = JSON.stringify(result);
   if (json === lastNoticeJson) return;

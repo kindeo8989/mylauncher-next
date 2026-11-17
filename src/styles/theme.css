@@ -14,7 +14,6 @@
   /* 입력 칸·고르기 칸 테두리: 칸이 카드와 같은 색이라 테두리로만 보인다. 흐린 글자색을 섞어 어느 테마에서도 바탕과 3:1 이상 */
   --field-border: color-mix(in srgb, var(--text-muted) 75%, var(--card-bg));
   --log-bg: #100e0b; /* 입력 칸·로그 창 */
-  --playbar-bg: #14120e;
   --play-hover-bg: #eb9c55; /* 플레이 버튼(두 칸 모두)에 마우스를 올릴 때 */
   --tooltip-bg: #000000; /* 사이드바 아이콘 말풍선 (디스코드처럼 어떤 테마에서도 짙은 바탕에 흰 글자) */
   --tooltip-text: #f2f0f7;
@@ -82,8 +81,6 @@
   --photo-text-muted: rgba(255, 255, 255, 0.8);
   --photo-fade-strong: rgba(0, 0, 0, 0.9); /* 사진 위에 올리는 글 뒤의 어두운 그라데이션 (아래쪽) */
   --photo-fade-mid: rgba(0, 0, 0, 0.6);
-  --photo-scrim-strong: rgba(12, 9, 6, 0.88);
-  --photo-scrim-clear: rgba(12, 9, 6, 0.18);
   --scrim: rgba(8, 6, 4, 0.7); /* 크게보기 창 뒤를 덮는 막 */
   --shadow: rgba(0, 0, 0, 0.45);
 
@@ -92,7 +89,6 @@
   --skin-bg-bottom: #1b1814;
 
   /* 홈 배경 일러스트(밤하늘, 달, 성) */
-  --hero-sky-top: var(--titlebar-bg); /* 하늘 맨 위는 제목 줄과 같은 색이라 경계 없이 이어진다 */
   --hero-sky-bottom: #241a12;
   --hero-scrim: rgba(14, 10, 6, 0.72); /* 사진 위 글자가 잘 읽히게 하는 어두운 막 */
   --hero-title-text: #f3e7d2; /* 사진 위 큰 제목과 부제 (사진이 어두워서 두 테마 모두 밝은 글자) */
@@ -106,14 +102,12 @@
   --glass-panel-bottom: rgba(18, 14, 10, 0.52);
   --glass-hi: rgba(255, 255, 255, 0.07); /* 패널 윗면의 은은한 빛 */
   --glass-shadow: rgba(0, 0, 0, 0.45);
-  --glass-card: rgba(24, 20, 15, 0.72);
   --glass-dialog: rgba(24, 20, 15, 0.56); /* 공지·업데이트 안내 창 */
   --nav-glass-icon: #f1e9dc; /* 홈에서 사이드바 아이콘: 밝은 사진 위에서도 보이게 또렷하게 */
   --nav-glass-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   --glass-pill: rgba(18, 14, 10, 0.66); /* 서버·연결 상태 표시: 작은 글자라 칩보다 짙게 */
   --pill-muted: #d6cdbf; /* 상태 표시 안의 흐린 글자(주소, 화살표) */
   --glass-chip: rgba(26, 21, 16, 0.4);
-  --glass-input: rgba(8, 6, 4, 0.4); /* 검색칸처럼 안쪽으로 파인 칸 */
   --hero-text-shadow: 0 2px 28px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.55);
   --hero-vignette: rgba(6, 4, 2, 0.18);
 }
@@ -128,7 +122,6 @@
   --card-bg-soft: #e8e4db;
   --border: #bdb8aa;
   --log-bg: #f3f0e9;
-  --playbar-bg: #e2ded5;
   --play-hover-bg: #eb9c55; /* 밝은 테마에서도 올리면 더 밝아진다 (일반 버튼 올림 색은 어두워서 따로 둔다) */
   --tooltip-bg: #1f1b14;
   --tooltip-text: #ffffff;
@@ -183,7 +176,6 @@
   --skin-bg-top: #ecdcc8;
   --skin-bg-bottom: #d8d4ca;
 
-  --hero-sky-top: var(--titlebar-bg);
   --hero-sky-bottom: #e6d8c8;
   --hero-scrim: rgba(14, 10, 6, 0.72);
   --hero-title-text: #f3e7d2;
@@ -197,14 +189,12 @@
   --glass-panel-bottom: rgba(234, 226, 216, 0.74);
   --glass-hi: rgba(255, 255, 255, 0.5);
   --glass-shadow: rgba(70, 58, 36, 0.13); /* 밝은 배경에서 카드 그림자가 따로 놀지 않게 옅고 따뜻하게 */
-  --glass-card: rgba(238, 234, 225, 0.9);
   --glass-dialog: rgba(238, 234, 225, 0.76);
   --nav-glass-icon: #2c241b;
   --nav-glass-shadow: 0 1px 4px rgba(255, 255, 255, 0.5);
   --glass-pill: rgba(238, 234, 225, 0.76);
   --pill-muted: #4f4a42;
   --glass-chip: rgba(238, 234, 225, 0.62);
-  --glass-input: rgba(246, 243, 236, 0.6);
   --hero-text-shadow: 0 2px 28px rgba(0, 0, 0, 0.6), 0 1px 3px rgba(0, 0, 0, 0.55);
   --hero-vignette: rgba(6, 4, 2, 0.18);
 }
@@ -230,7 +220,6 @@
   --card-bg-soft: #131915;
   --border: #26302a;
   --log-bg: #0d110e;
-  --playbar-bg: #111713;
   --play-hover-bg: #86cc72;
   --titlebar-bg: #0f1411;
   --titlebar-text: #e6ebe4;
@@ -273,7 +262,6 @@
   --glass-title: rgba(14, 22, 17, 0.3);
   --glass-panel-top: rgba(24, 34, 27, 0.32);
   --glass-panel-bottom: rgba(10, 15, 12, 0.52);
-  --glass-card: rgba(16, 22, 18, 0.72);
   --glass-dialog: rgba(16, 22, 18, 0.56);
   --nav-glass-icon: #e9f0e6;
   --glass-pill: rgba(10, 16, 12, 0.66);
@@ -310,7 +298,6 @@
   --card-bg-soft: #171716;
   --border: #2b2a28;
   --log-bg: #101010;
-  --playbar-bg: #141413;
   --play-hover-bg: #e3b763;
   --titlebar-bg: #121212;
   --titlebar-text: #ebe7df;
@@ -353,7 +340,6 @@
   --glass-title: rgba(20, 20, 19, 0.3);
   --glass-panel-top: rgba(34, 33, 31, 0.32);
   --glass-panel-bottom: rgba(14, 14, 13, 0.52);
-  --glass-card: rgba(22, 22, 21, 0.72);
   --glass-dialog: rgba(22, 22, 21, 0.56);
   --nav-glass-icon: #eeeae2;
   --glass-pill: rgba(14, 14, 14, 0.66);

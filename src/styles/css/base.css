@@ -53,9 +53,7 @@
   /* 움직임 속도. 애니메이션을 더 빠르게/느리게 하고 싶으면 이 숫자만 고치면 된다. */
   --motion-fast: 0.45s; /* 버튼 색 바뀜·눌림, 창 닫힘 (tauri.css와 같은 값) */
   --motion-normal: 0.9s; /* 화면·창이 나타날 때 */
-  --motion-pop: 0.5s; /* 빨간 점이 나타날 때 */
   --motion-spin: 1.2s; /* 새로고침 아이콘이 한 바퀴 도는 시간 */
-  --motion-stagger: 60ms; /* 목록 줄이 차례로 나타날 때 줄 사이 간격 */
   --motion-ease: cubic-bezier(0.22, 1, 0.36, 1); /* 곡선은 하나만 쓴다 (tauri.css의 --ease-enter와 같다) */
 }
 

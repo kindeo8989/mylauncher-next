@@ -1,5 +1,6 @@
 import { overlayUsable } from './account';
 import { $, makeEl } from './common';
+import type { Json } from './types';
 import { iconEl } from './mods';
 
 
@@ -15,7 +16,7 @@ const OFFLINE_REASONS = {
   'invalid-response': '서버가 이해할 수 없는 응답을 보냈어요',
 };
 
-function showServerStatus(status) {
+function showServerStatus(status: Json) {
   const pill = $('server-pill'); // id로 찾는다 (.server-pill 첫 번째는 이제 옆의 인스턴스 버튼이다)
   serverDot.classList.toggle('online', status.online);
   serverDot.classList.toggle('offline', !status.online);
@@ -32,7 +33,7 @@ function showServerStatus(status) {
     players.title = `최대 ${status.maxPlayers}명`;
   }
   drawPlayerFaces(hasCount ? status.sample || [] : []);
-  pill.title = status.online ? (status.version ? `서버 버전: ${status.version}` : '') : OFFLINE_REASONS[status.reason] || '서버에 연결하지 못했어요';
+  pill.title = status.online ? (status.version ? `서버 버전: ${status.version}` : '') : OFFLINE_REASONS[status.reason as keyof typeof OFFLINE_REASONS] || '서버에 연결하지 못했어요';
 }
 
 // 접속자 얼굴: 서버가 알려 준 접속자(sample) 중 처음 3명의 스킨을 받아 8x8 얼굴로 그린다.
@@ -41,7 +42,7 @@ const MAX_FACES = 3;
 const faceCache = new Map(); // uuid → 스킨 그림(data URL) 또는 null(스킨 없음). 같은 사람을 다시 받지 않으려고 기억한다.
 let facesRequest = 0;
 
-async function loadFaceImage(uuid) {
+async function loadFaceImage(uuid: string) {
   if (!faceCache.has(uuid)) {
     let url = null;
     try {
@@ -64,7 +65,7 @@ async function loadFaceImage(uuid) {
   return img;
 }
 
-async function drawPlayerFaces(sample) {
+async function drawPlayerFaces(sample: { id: string; name: string }[]) {
   const request = ++facesRequest;
   const box = $('player-faces');
   const shown = sample.slice(0, MAX_FACES);
@@ -84,7 +85,7 @@ async function drawPlayerFaces(sample) {
     const canvas = document.createElement('canvas');
     canvas.width = 8;
     canvas.height = 8;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8); // 얼굴
     if (overlayUsable(img)) ctx.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8); // 모자(위층)

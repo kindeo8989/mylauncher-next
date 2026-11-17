@@ -5,24 +5,24 @@
 // 사진 6장(각 1920×1080)을 처음부터 모두 불러오면 메모리를 많이 쓰므로, 지금 사진과 다음 사진만 불러 둔다.
 // (index.html의 사진에는 src 대신 data-src가 있고, 여기서 필요할 때 src로 옮긴다.)
 (() => {
-  const slides = Array.from(document.querySelectorAll('.hero-slide'));
-  const homePage = document.querySelector('[data-page="home"]');
+  const slides = Array.from(document.querySelectorAll<HTMLImageElement>('.hero-slide'));
+  const homePage = document.querySelector<HTMLElement>('[data-page="home"]');
   if (slides.length < 2 || !homePage) return;
 
   const INTERVAL_MS = 12000;
   let current = Math.floor(Math.random() * slides.length); // 켤 때마다 다른 사진으로 시작
 
-  const load = (slide) => {
-    if (!slide.getAttribute('src')) slide.setAttribute('src', slide.dataset.src);
+  const load = (slide: HTMLImageElement) => {
+    if (!slide.getAttribute('src')) slide.setAttribute('src', slide.dataset.src ?? '');
   };
   // 지금 사진과 다음 사진만 남기고 나머지는 비운다 (비운 사진은 다시 필요할 때 불러온다)
-  const keepOnly = (...keep) => {
+  const keepOnly = (...keep: HTMLImageElement[]) => {
     slides.forEach((slide) => {
       if (keep.includes(slide)) load(slide);
       else if (slide.getAttribute('src')) slide.removeAttribute('src');
     });
   };
-  const nextOf = (index) => slides[(index + 1) % slides.length];
+  const nextOf = (index: number) => slides[(index + 1) % slides.length];
 
   load(slides[current]);
   slides[current].classList.add('is-active');

@@ -2,7 +2,7 @@
 // 선택 목록(<select>)을 우리 모양의 메뉴로 바꾼다: 설정 > 테마의 목록, 설정 > 최소 메모리, 백업에서 월드 복원 창의 목록.
 // 기본 <select>는 펼침·닫힘 애니메이션과 디자인을 바꿀 수 없어서, 진짜 <select>는 숨겨 두고(값은 계속 여기에 저장된다) 그 위에 버튼과 목록을 얹는다.
 // 목록(option)을 화면 코드가 나중에 바꿔도(replaceChildren) 지켜보다가 메뉴를 다시 만든다.
-(document.querySelectorAll('.look-rows select, #set-min-ram, #restore-backup-select, #restore-world-select') as NodeListOf<HTMLSelectElement>).forEach((select) => {
+(document.querySelectorAll<HTMLElement>('.look-rows select, #set-min-ram, #restore-backup-select, #restore-world-select') as NodeListOf<HTMLSelectElement>).forEach((select) => {
   const wrap = document.createElement('div');
   wrap.className = 'dd';
   const button = document.createElement('button');
@@ -18,8 +18,7 @@
   list.setAttribute('role', 'listbox');
   list.hidden = true;
 
-  /** @type {HTMLElement[]} */
-  let items = [];
+  let items: HTMLElement[] = [];
   // option을 읽어 목록 항목을 새로 만든다 (처음 한 번, 그리고 화면 코드가 option을 바꿀 때마다)
   const build = () => {
     items = [...select.options].map((option) => {
@@ -107,10 +106,10 @@
     if (list.matches(':popover-open')) list.hidePopover();
   }
 
-  function choose(value) {
+  function choose(value: string) {
     if (select.value !== value) {
       select.value = value;
-      select.dispatchEvent(new Event('change')); // settings.js가 이 신호를 듣고 바로 적용·저장한다
+      select.dispatchEvent(new Event('change')); // settings.ts가 이 신호를 듣고 바로 적용·저장한다
     }
     close();
   }
@@ -122,7 +121,7 @@
   });
   list.addEventListener('click', (event) => {
     const item = ((event.target as HTMLElement).closest('.dd-item') as HTMLElement | null);
-    if (item) choose(item.dataset.value);
+    if (item) choose(item.dataset.value ?? '');
   });
   document.addEventListener('click', (event) => {
     if (!wrap.contains((event.target as Node))) close();
@@ -156,7 +155,7 @@
       const next = items[Math.max(0, Math.min(items.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)))];
       if (!next) return;
       // 고른 뒤에도 목록은 열어 둔다 (연달아 고를 수 있게)
-      select.value = next.dataset.value;
+      select.value = next.dataset.value ?? '';
       select.dispatchEvent(new Event('change'));
       // 고른 항목이 목록 안에서 보이게 굴린다
       if (next.offsetTop < list.scrollTop) list.scrollTop = next.offsetTop - 8;

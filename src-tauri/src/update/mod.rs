@@ -316,8 +316,8 @@ async fn download_installer(version: &str, file: &Path, entry: Option<&manifest:
                 return Err("설치 파일이 너무 커서 멈췄어요.".to_string());
             }
             out.write_all(&chunk).await.map_err(|e| e.to_string())?;
-            if total > 0 {
-                on_progress(((got * 100) / total).min(100) as u8);
+            if let Some(percent) = (got * 100).checked_div(total) {
+                on_progress(percent.min(100) as u8);
             }
         }
         if entry.is_some_and(|e| e.size != got) {

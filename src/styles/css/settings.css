@@ -640,7 +640,7 @@
 }
 
 
-/* 테마 탭의 선택 메뉴 (js/dropdown.js): 둥근 글래스 목록이 버튼 아래에서 부드럽게 펼쳐지고, 닫을 때는 반대로 접힌다 */
+/* 테마 탭의 선택 메뉴 (src/legacy/dropdown.ts): 둥근 글래스 목록이 버튼 아래에서 부드럽게 펼쳐지고, 닫을 때는 반대로 접힌다 */
 .dd {
   position: relative;
   min-width: 190px;

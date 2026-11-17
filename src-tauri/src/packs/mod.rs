@@ -48,6 +48,9 @@ pub struct Plan {
     pub recommended_ram: Option<i64>, // 모드팩이 알려 준 권장 메모리(MB)
 }
 
+// 불러온 zip에서 읽은 것: (modrinth.index.json, manifest.json, 프리즘·MultiMC 계획)
+type ZipPlan = (Option<Value>, Option<Value>, Option<Plan>);
+
 pub fn is_sha1(s: &str) -> bool {
     s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
@@ -226,7 +229,7 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
             let zip_path = archive.file.path.clone();
             // 모드팩 종류를 알아내고 무엇을 받을지 정한다
             let zp = zip_path.clone();
-            let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<(Option<Value>, Option<Value>, Option<Plan>), String> {
+            let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<ZipPlan, String> {
                 Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?))
             })
             .await

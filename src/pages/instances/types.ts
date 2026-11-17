@@ -12,7 +12,7 @@ export const LOADERS: { id: Loader; label: string }[] = [
 
 export const loaderLabel = (id: string) => LOADERS.find((l) => l.id === id)?.label ?? id;
 
-export interface PackSource {
+interface PackSource {
   provider: string;
   projectId: string;
   versionId: string;

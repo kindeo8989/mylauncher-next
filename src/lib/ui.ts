@@ -1,4 +1,4 @@
-// 여러 화면이 같이 쓰는 작은 화면 도우미 (기존 런처 mods.js·news.js의 같은 이름 함수를 옮김)
+// 여러 화면이 같이 쓰는 작은 화면 도우미 (기존 런처 mods.ts·news.ts의 같은 이름 함수를 옮김)
 
 // 새로고침 아이콘 돌리기: 멈출 때는 한 바퀴를 마저 돌고 멈춘다.
 const spinTimers = new WeakMap<HTMLElement, number>();

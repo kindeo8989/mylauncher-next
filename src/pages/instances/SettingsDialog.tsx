@@ -5,7 +5,7 @@ import { useDialog } from './parts';
 
 // ---- 인스턴스별 설정 ----
 // 묶음마다 "이 인스턴스만 따로 정하기"를 켜야 값이 적용된다. 끄면 전체 설정(설정 화면)을 따른다.
-export interface Overrides {
+interface Overrides {
   maxRam?: number;
   minRam?: number;
   width?: number;
@@ -16,7 +16,7 @@ export interface Overrides {
   autoConnect?: string;
 }
 
-export interface SettingsInfo {
+interface SettingsInfo {
   ok: boolean;
   error?: string;
   name: string;

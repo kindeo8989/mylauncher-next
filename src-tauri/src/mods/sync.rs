@@ -272,7 +272,7 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
         return Err(format!("런처 업데이트가 필요해요. (모드 목록: 마인크래프트 {mmc}, Forge {mforge} / 런처: {MC}, {FORGE})"));
     }
     let version = m["version"].as_str().unwrap_or("");
-    log(&format!("모드 목록 {} {}", m["pack"].as_str().unwrap_or(""), format!("{version} 확인")));
+    log(&format!("모드 목록 {} {version} 확인", m["pack"].as_str().unwrap_or("")));
     if m["channel"] == "preview" {
         log("먼저 받아 보기: 시험판 모드 목록을 쓰고 있어요. 문제가 생기면 설정에서 끌 수 있어요.");
     } else if m["previewMissing"] == true {

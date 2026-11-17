@@ -1,5 +1,5 @@
 import { $ } from './common';
-import { closeDialog } from './news';
+import { closeDialog } from '../lib/ui';
 import { play, renderPlay } from './play';
 
 // ---- 계정과 스킨 ----
@@ -7,9 +7,9 @@ import { play, renderPlay } from './play';
 const settingsLogin = $('settings-login');
 const settingsLogout = $('settings-logout');
 
-let currentUuid = null; // 지금 로그인한 계정의 UUID (스킨을 받을 때 쓴다)
+let currentUuid: string | null = null; // 지금 로그인한 계정의 UUID (스킨을 받을 때 쓴다)
 
-function showAccount(name, uuid = null) {
+function showAccount(name: string, uuid: string | null = null) {
   currentUuid = name ? uuid : null;
   play.account = name || null;
   $('settings-account-name').textContent = name || '로그인 안 함';
@@ -44,25 +44,25 @@ const skinCanvas = $('skin-canvas');
 
 // 옛 형식(64x32) 스킨은 모자 층에 투명한 부분이 하나도 없으면 검은 바탕이 칠해진 것이라서, 마인크래프트 본편처럼 모자 층을 쓰지 않는다.
 // (그냥 겹쳐 그리면 얼굴이 통째로 까맣게 가려진다.) 새 형식(64x64)은 항상 쓴다.
-export function overlayUsable(img) {
+export function overlayUsable(img: HTMLImageElement) {
   if (img.height !== 32) return true;
   const probe = document.createElement('canvas');
   probe.width = 64;
   probe.height = 32;
-  const ctx = probe.getContext('2d', { willReadFrequently: true });
+  const ctx = probe.getContext('2d', { willReadFrequently: true })!;
   ctx.drawImage(img, 0, 0);
   const { data } = ctx.getImageData(32, 0, 32, 32);
   for (let i = 3; i < data.length; i += 4) if (data[i] < 128) return true;
   return false;
 }
 
-function drawSkin(img, slim) {
-  const ctx = skinCanvas.getContext('2d');
+function drawSkin(img: HTMLImageElement, slim: boolean) {
+  const ctx = skinCanvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, 16, 32);
   const legacy = img.height === 32;
   const arm = slim ? 3 : 4;
-  const part = (sx, sy, sw, sh, dx, dy, flip = false) => {
+  const part = (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, flip = false) => {
     ctx.save();
     if (flip) {
       ctx.translate(dx + sw, dy);
@@ -102,9 +102,9 @@ const FACE_SPOTS = [
   ['settings-face', 'settings-face-icon'],
 ];
 
-function drawFace(img) {
+function drawFace(img: HTMLImageElement) {
   for (const [canvasId] of FACE_SPOTS) {
-    const ctx = $(canvasId).getContext('2d');
+    const ctx = $(canvasId).getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, 8, 8);
     ctx.drawImage(img, 8, 8, 8, 8, 0, 0, 8, 8);
@@ -112,7 +112,7 @@ function drawFace(img) {
   }
 }
 
-function showFace(visible) {
+function showFace(visible: boolean) {
   for (const [canvasId, iconId] of FACE_SPOTS) {
     $(canvasId).hidden = !visible;
     $(iconId).hidden = visible;

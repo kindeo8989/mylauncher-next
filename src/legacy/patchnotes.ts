@@ -1,26 +1,27 @@
 import { $, makeEl } from './common';
+import type { Json } from './types';
 import { isManagedInstance } from './play';
 import { settingsMeta } from './settings';
 
 // ---- 패치노트 화면 ----
-// 모드팩 탭은 모드 저장소의 changelog.json, 런처 탭은 런처 저장소의 릴리스 설명이다 (가져오는 곳은 patchnotes.js).
+// 모드팩 탭은 모드 저장소의 changelog.tson, 런처 탭은 런처 저장소의 릴리스 설명이다 (가져오는 곳은 patchnotes.ts).
 const PATCH_LABEL = { mods: '모드팩', launcher: '런처' };
 // entries: 최신순 버전 목록, selected: 오른쪽에 보여 줄 버전의 순서 번호, query: 검색어
-export const patchView = { kind: 'mods', request: 0, entries: [], selected: 0, query: '' };
-export let installedModpack = null;
-export function setInstalledModpack(value) {
+export const patchView: { kind: string; request: number; entries: Json[]; selected: number; query: string } = { kind: 'mods', request: 0, entries: [], selected: 0, query: '' };
+export let installedModpack: string | null = null;
+export function setInstalledModpack(value: string) {
   installedModpack = value;
 }
 // // 마지막으로 끝까지 받은 모드팩 버전 (모드 목록에서 알려 준다. 모르면 null)
 
 // 런처 버전은 0으로 시작하는데 -beta가 안 붙어 있으면 "베타"를 붙여 보여 준다. 버전에 이미 -beta가 있으면 중복해서 붙이지 않는다.
-function patchTitle(kind, version) {
+function patchTitle(kind: string, version: string) {
   const needsBeta = kind === 'launcher' && version.startsWith('0.') && !version.includes('-');
-  return needsBeta ? `런처 베타 ${version}` : `${PATCH_LABEL[kind]} ${version}`;
+  return needsBeta ? `런처 베타 ${version}` : `${(PATCH_LABEL as Record<string, string>)[kind]} ${version}`;
 }
 
 // 지금 내 버전: 모드팩은 마지막으로 받은 버전, 런처는 실행 중인 런처 버전
-function myPatchVersion(kind) {
+function myPatchVersion(kind: string) {
   if (kind === 'mods') {
     // 서버 인스턴스는 마지막으로 받은 서버 모드팩 버전, 그 밖의 인스턴스는 모드팩으로 설치한 버전
     if (typeof isManagedInstance === 'function' && !isManagedInstance()) return (settingsMeta && settingsMeta.info.pack && settingsMeta.info.pack.version) || null;
@@ -32,7 +33,7 @@ function myPatchVersion(kind) {
 // 첫 줄에서 제목이 될 앞부분을 고른다 ("잠재능력 옵션이 늘었어요 — 장갑…" → "잠재능력 옵션이 늘었어요").
 // "(관리자) " 같은 앞 꼬리표는 뗀다. 깔끔하게 자를 곳이 없거나 너무 길면 null (문장 중간에서 끊긴 제목을 만들지 않으려고).
 const HEADLINE_MAX = 34;
-function noteHeadline(note) {
+function noteHeadline(note: Json) {
   const text = note.replace(/^\s*[([][^)\]]{1,12}[)\]]\s*/, '');
   const head = text.split(/ — | - | → |: |, |\. | \(/)[0].trim();
   // "전사"처럼 너무 짧은 앞부분은 제목으로 어색해서(4글자 미만) "모드팩 1.0 업데이트"로 대신한다
@@ -42,7 +43,7 @@ function noteHeadline(note) {
 // 일지 제목: changelog에 적은 제목(title)이 있으면 그대로 쓴다.
 // 없으면 첫 줄의 앞부분을 쓰고, 첫 줄로 못 만들면 "모드팩 0.55.1 업데이트".
 // withCount: 바뀐 점이 더 있으면 "외 N가지"를 붙인다 (오른쪽 큰 제목만. 왼쪽 목록은 좁아서 잘려 보인다).
-function patchHeadline(kind, entry, withCount?) {
+function patchHeadline(kind: string, entry: Json, withCount?: boolean) {
   // 제목이 버전 숫자와 같으면("1.0.0-beta") 바로 위의 버전과 같은 말이 두 번 나오므로 제목으로 쓰지 않는다
   if (entry.title && entry.title !== entry.version) return entry.title;
   const head = entry.notes.length > 0 ? noteHeadline(entry.notes[0]) : null;
@@ -50,12 +51,12 @@ function patchHeadline(kind, entry, withCount?) {
   return withCount && entry.notes.length > 1 ? `${head} 외 ${entry.notes.length - 1}가지` : head;
 }
 
-function patchMatches(entry, query) {
-  return entry.version.includes(query) || (entry.title || '').toLowerCase().includes(query) || entry.notes.some((note) => note.toLowerCase().includes(query));
+function patchMatches(entry: Json, query: string) {
+  return entry.version.includes(query) || (entry.title || '').toLowerCase().includes(query) || entry.notes.some((note: Json) => note.toLowerCase().includes(query));
 }
 
 // 글자 안의 검색어에 형광펜(<mark>)을 칠한다. 인터넷에서 온 글이라 HTML로 해석하지 않고 글자 조각으로만 넣는다.
-function appendHighlighted(el, text, query) {
+function appendHighlighted(el: HTMLElement, text: string, query: string) {
   if (!query) {
     el.append(text);
     return;
@@ -73,14 +74,14 @@ function appendHighlighted(el, text, query) {
 }
 
 // 내 버전이 목록에 있을 때만 그보다 새 버전을 "새로 받을 내용"으로 본다 (내 버전을 모르면 아무것도 표시하지 않는다).
-function patchMarks(kind) {
+function patchMarks(kind: string) {
   const mine = myPatchVersion(kind);
   const mineIndex = mine ? patchView.entries.findIndex((entry) => entry.version === mine) : -1;
-  return { mineIndex, isNew: (i) => mineIndex > 0 && i < mineIndex };
+  return { mineIndex, isNew: (i: number) => mineIndex > 0 && i < mineIndex };
 }
 
 // 날짜 글자 "2026-10-23"을 "10월 23일"(목록의 날짜 묶음) / "2026년 10월 23일"(오른쪽 위)로 바꾼다. 모양이 다르면 그대로.
-export function patchDate(date, withYear) {
+export function patchDate(date: string, withYear: Json) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date || '');
   if (!match) return date || '';
   const monthDay = `${Number(match[2])}월 ${Number(match[3])}일`;
@@ -132,11 +133,11 @@ export function drawPatchList() {
 
 // 다음에 그릴 오른쪽 한 쪽이 들어오는 방향: 'next'(더 새 버전, 오른쪽에서) / 'prev'(더 옛 버전, 왼쪽에서) / null(애니메이션 없음).
 // 버전을 골랐을 때만 정해 두고, 한 번 그리면 지운다 (검색 글자를 칠 때처럼 같은 버전을 다시 그릴 때는 움직이지 않는다).
-let patchSlide = null;
+let patchSlide: Json = null;
 
 // 오른쪽 일지 한 쪽: 위는 고른 버전의 제목·바뀐 내용(길면 칸 안에서 스크롤), 맨 아래 고정 줄에 이전/다음 버전 버튼.
 // 버튼 줄은 칸 높이와 상관없이 늘 같은 자리에 있어서, 계속 눌러 넘겨도 마우스를 움직이지 않아도 된다.
-function drawPatchView(shown, query, marks) {
+function drawPatchView(shown: Json, query: string, marks: Json) {
   const view = $('patch-view');
   // 찾는 내용이 없어도 오른쪽 칸은 남기고 빈 안내를 보여 준다 (칸이 사라지면 화면 2/3가 텅 빈다)
   view.hidden = false;
@@ -165,9 +166,9 @@ function drawPatchView(shown, query, marks) {
   } else {
     const list = makeEl('ul', 'patch-notes');
     list.append(
-      ...entry.notes.map((note, i) => {
+      ...entry.notes.map((note: Json, i: number) => {
         const li = makeEl('li');
-        li.style.setProperty('--i', i); // 줄마다 조금씩 늦게 나타나는 순서
+        li.style.setProperty('--i', String(i)); // 줄마다 조금씩 늦게 나타나는 순서
         appendHighlighted(li, note, query);
         return li;
       }),
@@ -184,8 +185,8 @@ function drawPatchView(shown, query, marks) {
   const nextButton = makeEl('button', 'secondary-button');
   prevButton.append(makeEl('span', 'icon', ''), older === undefined ? '이전 버전 없음' : `이전 버전 ${entries[older].version}`);
   nextButton.append(newer === undefined ? '다음 버전 없음' : `다음 버전 ${entries[newer].version}`, makeEl('span', 'icon', ''));
-  prevButton.querySelector('.icon').setAttribute('aria-hidden', 'true');
-  nextButton.querySelector('.icon').setAttribute('aria-hidden', 'true');
+  prevButton.querySelector<HTMLElement>('.icon')!.setAttribute('aria-hidden', 'true');
+  nextButton.querySelector<HTMLElement>('.icon')!.setAttribute('aria-hidden', 'true');
   prevButton.type = 'button';
   nextButton.type = 'button';
   prevButton.disabled = older === undefined;
@@ -205,7 +206,7 @@ function drawPatchView(shown, query, marks) {
 }
 
 // from: 'prev'/'next' 버튼으로 넘겼으면 다시 그린 뒤에도 같은 버튼에 키보드 초점을 둔다 (연달아 Enter로 넘길 수 있게)
-function selectPatch(index, from?) {
+function selectPatch(index: number, from?: string) {
   if (index === undefined) return;
   if (index !== patchView.selected) patchSlide = index < patchView.selected ? 'next' : 'prev'; // 번호가 작을수록 새 버전
   patchView.selected = index;
@@ -220,8 +221,8 @@ function selectPatch(index, from?) {
   }
 }
 
-$('patch-list').addEventListener('click', (event) => {
-  const item = event.target.closest('.patch-item');
+$('patch-list').addEventListener('click', (event: Event) => {
+  const item = (event.target as HTMLElement).closest<HTMLElement>('.patch-item');
   if (item) selectPatch(Number(item.dataset.index));
 });
 $('patch-search').addEventListener('input', () => {
@@ -229,8 +230,8 @@ $('patch-search').addEventListener('input', () => {
   drawPatchList();
 });
 
-function drawPatchNotes(kind, result) {
-  const label = PATCH_LABEL[kind];
+function drawPatchNotes(kind: string, result: Json) {
+  const label = (PATCH_LABEL as Record<string, string>)[kind];
   const failed = !result.ok;
   const hasEntries = result.entries.length > 0;
   $('patch-error').hidden = !(failed && !hasEntries);
@@ -238,7 +239,7 @@ function drawPatchNotes(kind, result) {
   // 다시 불러와도 보고 있던 버전을 유지한다 (없어졌으면 최신으로)
   const current = patchView.entries[patchView.selected];
   patchView.entries = result.entries;
-  const keep = current ? result.entries.findIndex((entry) => entry.version === current.version) : -1;
+  const keep = current ? result.entries.findIndex((entry: Json) => entry.version === current.version) : -1;
   patchView.selected = keep >= 0 ? keep : 0;
   $('patch-split').hidden = !hasEntries;
   $('patch-skeleton').hidden = true;
@@ -266,7 +267,7 @@ export async function loadPatchNotes(fresh = false) {
   const kind = patchView.kind;
   const request = ++patchView.request;
   // 처음 불러올 때만 "불러오는 중"을 보여 준다 (이미 목록이 있으면 조용히 새로 고친다)
-  $('patch-count').textContent = `${PATCH_LABEL[kind]} 패치노트를 불러오는 중…`;
+  $('patch-count').textContent = `${(PATCH_LABEL as Record<string, string>)[kind]} 패치노트를 불러오는 중…`;
   $('patch-count').hidden = patchView.entries.length > 0;
   $('patch-skeleton').hidden = patchView.entries.length > 0; // 처음 불러오는 동안 빈 뼈대 화면을 보여 준다
   $('patch-error').hidden = true;
@@ -281,8 +282,8 @@ export async function loadPatchNotes(fresh = false) {
 }
 
 // 고른 탭 밑의 금색 칸을 그 탭 자리로 옮긴다. animate=false면 움직임 없이 바로 놓는다 (화면을 처음 열 때, 창 크기·글꼴이 바뀔 때).
-export const patchTabChips = [...document.querySelectorAll('.patch-tabs .tab-chip')];
-export function positionTabSlider(animate) {
+export const patchTabChips = [...document.querySelectorAll<HTMLElement>('.patch-tabs .tab-chip')];
+export function positionTabSlider(animate: boolean) {
   const slider = $('tab-slider');
   const chip = patchTabChips.find((item) => item.classList.contains('active'));
   if (!chip || chip.offsetWidth === 0) return; // 화면이 가려져 있으면 크기를 알 수 없다
@@ -297,7 +298,7 @@ patchTabChips.forEach((chip) => {
   chip.addEventListener('click', async () => {
     if (chip.dataset.patch === patchView.kind) return;
     const dir = patchTabChips.indexOf(chip) > patchTabChips.findIndex((item) => item.dataset.patch === patchView.kind) ? 'next' : 'prev';
-    patchView.kind = chip.dataset.patch;
+    patchView.kind = chip.dataset.patch ?? 'mods';
     patchTabChips.forEach((other) => {
       other.classList.toggle('active', other === chip);
       other.setAttribute('aria-pressed', String(other === chip));
@@ -313,7 +314,7 @@ patchTabChips.forEach((chip) => {
     split.dataset.dir = dir;
     if (!split.hidden) {
       split.classList.add('leaving');
-      await Promise.all(split.getAnimations().map((animation) => animation.finished.catch(() => {})));
+      await Promise.all(split.getAnimations().map((animation: Json) => animation.finished.catch(() => {})));
       split.classList.remove('leaving');
     }
     // 탭을 바꾸면 검색어와 고른 버전을 처음 상태로 되돌린다

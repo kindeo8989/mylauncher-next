@@ -12,7 +12,7 @@ const Body = memo(function Body() {
         <h1>패치노트</h1>
         {" "}
         <div className="patch-tabs" role="group" aria-label="패치노트 종류">
-          {/* 고른 탭을 나타내는 금색 테두리 칸. 탭을 바꾸면 이 칸이 미끄러져 옮겨 간다 (js/patchnotes.js가 위치를 정한다) */}
+          {/* 고른 탭을 나타내는 금색 테두리 칸. 탭을 바꾸면 이 칸이 미끄러져 옮겨 간다 (src/legacy/patchnotes.ts가 위치를 정한다) */}
           {" "}
           <span className="tab-slider" id="tab-slider" aria-hidden="true"></span>
           {" "}
@@ -22,7 +22,7 @@ const Body = memo(function Body() {
         </div>
       </div>
       {" "}
-      {/* 모드팩 탭은 고른 인스턴스의 변경 내역이다: 어느 인스턴스인지 한 줄로 (런처 탭에서는 js/patchnotes.js가 숨긴다) */}
+      {/* 모드팩 탭은 고른 인스턴스의 변경 내역이다: 어느 인스턴스인지 한 줄로 (런처 탭에서는 src/legacy/patchnotes.ts가 숨긴다) */}
       <div className="patch-instance" id="patch-instance">
         <InstanceTag />
       </div>
@@ -30,7 +30,7 @@ const Body = memo(function Body() {
       <p className="versions" id="patch-count" role="status" hidden></p>
       {" "}
       <p className="error-box" id="patch-error" hidden></p>
-      {/* 처음 불러오는 동안 보이는 빈 뼈대 화면 (js/patchnotes.js가 켜고 끈다, 모양은 tauri.css) */}
+      {/* 처음 불러오는 동안 보이는 빈 뼈대 화면 (src/legacy/patchnotes.ts가 켜고 끈다, 모양은 tauri.css) */}
       {/* 실제 화면과 같은 두 판(왼쪽 검색+버전 목록, 오른쪽 내용)을 그대로 쓰고, 안만 빈 회색 칸으로 채운다 */}
       <div className="patch-split skeleton patch-skeleton" id="patch-skeleton" aria-hidden="true" hidden>
         <div className="patch-side skeleton-side">

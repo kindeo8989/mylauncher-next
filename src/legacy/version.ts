@@ -3,7 +3,7 @@
 
 // "v0.23.1" / "0.23.1" / "v0.1.0-beta.3" 같은 버전 글자를 "v"를 뗀 글자로 정리한다. 버전 모양이 아니면 null.
 // 새 런처의 베타 버전(-beta.3)도 읽을 수 있어야 런처 패치노트가 비지 않는다.
-export function parseVersionText(text) {
+export function parseVersionText(text: unknown): string | null {
   const match = /^v?(\d{1,6}(?:\.\d{1,6}){1,3}(?:-[a-z]{1,10}(?:\.\d{1,6})?)?)$/i.exec(typeof text === 'string' ? text.trim() : '');
   return match ? match[1] : null;
 }
@@ -11,8 +11,8 @@ export function parseVersionText(text) {
 // 버전 두 개를 비교한다: 앞이 더 낮으면 음수, 같으면 0, 더 높으면 양수.
 // 숫자 부분은 숫자로 견준다 (0.23.1 > 0.9.0, 모자란 자리는 0: 1.0 = 1.0.0).
 // 같은 숫자면 정식 버전이 시험판보다 새 버전이다 (0.1.0 > 0.1.0-beta.3). 시험판끼리는 "." 단위로 견준다 (숫자는 숫자로, beta.10 > beta.9).
-export function compareVersions(a, b) {
-  const split = (v) => {
+export function compareVersions(a: unknown, b: unknown): number {
+  const split = (v: unknown) => {
     const text = String(v).trim().replace(/^v/i, '');
     const dash = text.indexOf('-');
     const core = (dash === -1 ? text : text.slice(0, dash)).split('.').map(Number);

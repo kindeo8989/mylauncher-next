@@ -1,5 +1,6 @@
 import { $ } from './common';
-import { closeDialog } from './news';
+import type { Json } from './types';
+import { closeDialog } from '../lib/ui';
 import { settingsMeta, currentSettings, saveSettings } from './settings';
 import { compareVersions } from './version';
 
@@ -7,9 +8,9 @@ import { compareVersions } from './version';
 const versionList = $('version-list');
 const versionStatus = $('versions-status');
 const versionDialog = $('version-dialog');
-let launcherVersions = null; // 불러온 목록 [{ version, date, prerelease }]
+let launcherVersions: Json = null; // 불러온 목록 [{ version, date, prerelease }]
 let versionBusy = false; // 받는 중이면 다른 버튼을 막는다
-let pendingVersion = null;
+let pendingVersion: { version: string; lower: boolean } | null = null;
 
 const currentLauncherVersion = () => (settingsMeta ? settingsMeta.info.launcherVersion : '');
 
@@ -63,15 +64,15 @@ async function loadVersions() {
 }
 $('versions-load').addEventListener('click', loadVersions);
 // 업데이트 탭을 처음 열 때 한 번 자동으로 불러온다
-document.querySelector('.settings-tab[data-tab="update"]').addEventListener('click', () => {
+document.querySelector<HTMLElement>('.settings-tab[data-tab="update"]')?.addEventListener('click', () => {
   if (!launcherVersions && !versionBusy) loadVersions();
 });
 
 // "설치" 버튼: 확인 창을 먼저 띄운다 (낮은 버전이면 주의 글을 붙인다)
-versionList.addEventListener('click', (event) => {
-  const button = event.target.closest('.version-install');
+versionList.addEventListener('click', (event: MouseEvent) => {
+  const button = (event.target as HTMLElement).closest<HTMLButtonElement>('.version-install');
   if (!button || button.disabled || versionBusy) return;
-  const version = button.dataset.version;
+  const version = button.dataset.version ?? '';
   const lower = compareVersions(version, currentLauncherVersion()) < 0;
   pendingVersion = { version, lower };
   $('version-dialog-title').textContent = `v${version}을 설치할까요?`;
@@ -84,7 +85,7 @@ versionList.addEventListener('click', (event) => {
 $('version-dialog-cancel').addEventListener('click', () => closeDialog(versionDialog));
 
 $('version-dialog-ok').addEventListener('click', async () => {
-  const { version, lower } = pendingVersion;
+  const { version, lower } = pendingVersion!;
   await closeDialog(versionDialog);
   versionBusy = true;
   $('versions-load').disabled = true;

@@ -2,7 +2,7 @@
 // 인터넷에서 온 패치노트라서 글자는 항상 textContent로만 넣고(src/legacy/play.ts), 여기서는 줄만 골라낸다.
 
 // "v0.1.0-beta.3" 같은 글자에서 앞의 v를 뗀다.
-export function normalizeVersion(value) {
+export function normalizeVersion(value: unknown): string {
   return typeof value === 'string' ? value.trim().replace(/^v/i, '') : '';
 }
 
@@ -11,7 +11,13 @@ export function normalizeVersion(value) {
 //  - current: 지금 실행 중인 런처 버전
 //  - result: 런처 패치노트 가져오기 결과 { ok, entries: [{ version, date, notes }] }
 // 돌려주는 값 action: 'none'(할 일 없음) / 'show'(entry를 팝업으로) / 'mark'(보여 줄 내용은 없지만 이 버전은 확인한 것으로 기록) / 'retry'(못 가져왔으니 다음에 다시)
-export function decideWhatsNew({ lastSeen, current, result }) {
+// 런처 패치노트 가져오기 결과 { ok, entries: [{ version, date, notes }] }
+interface WhatsNewResult {
+  ok?: boolean;
+  entries?: { version?: unknown; date?: unknown; notes?: unknown }[];
+}
+
+export function decideWhatsNew({ lastSeen, current, result }: { lastSeen: unknown; current: unknown; result: WhatsNewResult | null | undefined }) {
   const version = normalizeVersion(current);
   if (!version || normalizeVersion(lastSeen) === version) return { action: 'none' };
   const entries = result && Array.isArray(result.entries) ? result.entries : [];
@@ -22,7 +28,7 @@ export function decideWhatsNew({ lastSeen, current, result }) {
 }
 
 // 릴리스 설명의 첫머리에는 제목 줄("MyLauncher 2.0.0" 등)과 "바뀐 점" 머리글이 있어서 팝업에서는 뺀다.
-export function cleanWhatsNewNotes(notes, version, max = 14) {
+export function cleanWhatsNewNotes(notes: unknown, version: unknown, max = 14): string[] {
   const v = normalizeVersion(version);
   return (Array.isArray(notes) ? notes : [])
     .filter((line) => typeof line === 'string' && line.trim() !== '')

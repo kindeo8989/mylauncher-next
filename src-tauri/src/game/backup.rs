@@ -192,7 +192,7 @@ pub fn list_backups(game: &Path) -> Vec<Value> {
         let at = parse_stamp_ms(&st);
         out.push((at, json!({ "name": name, "kind": kind, "from": v.as_ref().map(|c| c[1].to_string()), "to": v.as_ref().map(|c| c[2].to_string()), "at": at, "worlds": worlds })));
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|a| std::cmp::Reverse(a.0));
     out.into_iter().map(|(_, v)| v).collect()
 }
 

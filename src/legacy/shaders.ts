@@ -1,17 +1,18 @@
 // 모드 화면의 셰이더 탭 (mods.ts에서 떼어 냄). 탭을 그리는 것은 mods.ts의 drawMods()가 drawShaders()를 불러서 한다.
 // 이 파일은 불러올 때 버튼에 동작만 붙이고, mods.ts의 값은 함수 안에서만 읽는다 (서로 불러 쓰므로 불리는 도중에 읽으면 안 된다).
 import { $, makeEl } from './common';
+import type { Json } from './types';
 import { modsView, formatSize, nameEl, fillList, loadModList, renderModList } from './mods';
 
 // ---- 셰이더 탭 ----
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.
-// 셰이더팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (main/game/shaders.js).
+// 셰이더팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/shaders.rs).
 const SHADER_MODS = ['embeddium', 'oculus'];
-export const shaderView = { data: null, detail: null, busy: false, message: '' };
+export const shaderView: { data: Json; detail: string | null; busy: boolean; message: string } = { data: null, detail: null, busy: false, message: '' };
 
-const shaderMod = (id) => (modsView.result && modsView.result.ok ? modsView.result.optional.find((m) => m.id === id) : null);
+const shaderMod = (id: string) => (modsView.result && modsView.result.ok ? modsView.result.optional.find((m: Json) => m.id === id) : null);
 
-function showShaderMessage(text) {
+function showShaderMessage(text: string) {
   shaderView.message = text || '';
   $('shader-message').textContent = shaderView.message;
   $('shader-message').hidden = !shaderView.message;
@@ -52,7 +53,7 @@ function drawShaderToggle() {
 }
 
 // 셰이더팩 한 줄: 고르기 동그라미 + 이름 + (서버/직접 추가) + 크기. "끄기" 줄은 pack이 null이다.
-function shaderRow(pack, selected) {
+function shaderRow(pack: Json, selected: Json) {
   const row = makeEl('li', 'mod-row shader-row');
   row.tabIndex = 0;
   row.setAttribute('role', 'radio');
@@ -79,7 +80,7 @@ function shaderRow(pack, selected) {
 // 팩을 고르지 않았을 때(끄기)도 오른쪽 칸을 비워 두지 않고, 셰이더 전체 상태(사용 여부·팩 개수·폴더)를 보여 준다.
 function drawShaderDetail() {
   const data = shaderView.data;
-  const pack = data && data.packs.find((p) => p.name === shaderView.detail);
+  const pack = data && data.packs.find((p: Json) => p.name === shaderView.detail);
   $('shader-detail').hidden = modsView.filter !== 'shader' || !data;
   if (!data) return;
   const shaderOn = shaderIsOn();
@@ -121,8 +122,8 @@ export function drawShaders() {
   drawShaderToggle();
   const data = shaderView.data;
   const q = modsView.query.trim().toLowerCase();
-  const packs = data ? data.packs.filter((p) => !q || p.name.toLowerCase().includes(q)) : [];
-  const rows = [shaderRow(null, Boolean(data) && !data.selected), ...packs.map((p) => shaderRow(p, data.selected === p.name))];
+  const packs = data ? data.packs.filter((p: Json) => !q || p.name.toLowerCase().includes(q)) : [];
+  const rows = [shaderRow(null, Boolean(data) && !data.selected), ...packs.map((p: Json) => shaderRow(p, data.selected === p.name))];
   if (data && data.packs.length === 0) {
     rows.push(makeEl('li', 'mod-row mod-simple shader-empty', '추가한 셰이더팩이 없어요. [셰이더팩 추가]로 zip 파일을 넣어 주세요.'));
   }
@@ -132,10 +133,10 @@ export function drawShaders() {
 }
 
 // 메인 프로세스의 결과(셰이더팩 목록)를 받아 화면을 다시 그린다. 오류가 있으면 알려 준다.
-function applyShaderResult(data, okMessage = '') {
+function applyShaderResult(data: Json, okMessage = '') {
   shaderView.data = data;
   if (data.added) shaderView.detail = data.added;
-  if (!data.packs.some((p) => p.name === shaderView.detail)) shaderView.detail = data.selected;
+  if (!data.packs.some((p: Json) => p.name === shaderView.detail)) shaderView.detail = data.selected;
   showShaderMessage(data.error || (data.running ? '게임이 켜져 있는 동안에는 셰이더팩을 바꿀 수 없어요.' : okMessage));
   drawShaders();
 }
@@ -148,7 +149,7 @@ export async function loadShaders() {
   }
 }
 
-async function chooseShader(name) {
+async function chooseShader(name: string) {
   shaderView.detail = name;
   if (shaderView.busy || !shaderView.data || shaderView.data.selected === name) return drawShaders();
   shaderView.busy = true;

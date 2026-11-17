@@ -12,14 +12,14 @@ const thumbObserver = new IntersectionObserver(
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
       thumbObserver.unobserve(entry.target);
-      fillThumb(entry.target);
+      fillThumb(entry.target as HTMLElement);
     }
   },
-  { root: document.querySelector('.content'), rootMargin: '300px' },
+  { root: document.querySelector<HTMLElement>('.content'), rootMargin: '300px' },
 );
 
 // 미리보기 칸 하나를 메인 프로세스가 줄여 준 작은 JPEG로 채운다. 못 받으면 사진 아이콘이 그대로 남는다.
-async function fillThumb(box) {
+async function fillThumb(box: HTMLElement) {
   try {
     const url = await window.launcher.getScreenshotThumb(box.dataset.name);
     if (typeof url === 'string' && url.startsWith('data:image/jpeg;base64,') && box.isConnected) {
@@ -33,7 +33,7 @@ async function fillThumb(box) {
   }
 }
 
-function shotCard(shot) {
+function shotCard(shot: { name: string; mtimeMs: number; size: number }) {
   const card = makeEl('button', 'shot-card');
   card.type = 'button';
   card.title = '눌러서 사진 앱으로 크게 보기';

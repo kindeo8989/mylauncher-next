@@ -54,7 +54,7 @@
   top: var(--space-1);
   bottom: var(--space-1);
   left: 0;
-  width: 0; /* 처음 위치는 js/patchnotes.js가 정한다 */
+  width: 0; /* 처음 위치는 src/legacy/patchnotes.ts가 정한다 */
   box-sizing: border-box;
   border: 1px solid var(--select-border);
   border-radius: var(--radius-control);

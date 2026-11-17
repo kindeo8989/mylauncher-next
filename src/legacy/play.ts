@@ -1,8 +1,9 @@
 import { refreshAccount, loginRunning, doLogin, doLogout } from './account';
 import { $, addLog, makeEl } from './common';
+import type { Json } from './types';
 import { formatSize, iconEl, drawModsPill, loadModList } from './mods';
-import { showPage, refreshNavButtons, topDialog, pages } from './nav-bridge';
-import { closeDialog } from './news';
+import { showPage, refreshNavButtons, pages } from './nav-bridge';
+import { closeDialog, topDialog } from '../lib/ui';
 import { patchView, installedModpack, setInstalledModpack, patchDate, drawPatchList, patchTabChips } from './patchnotes';
 import { showSettingsTab, settingsMeta, setSettingsMeta, setInfo, formatRam, fillSettings, saveSettings, BACKUP_KEEP } from './settings';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
@@ -36,7 +37,7 @@ function renderCrashReportButton() {
 }
 
 // 자동으로 찾은 흔한 원인을 안내 창에 보여 준다. 글자는 textContent로만 넣는다.
-function renderCrashCauses(causes) {
+function renderCrashCauses(causes: Json) {
   const list = Array.isArray(causes) ? causes : [];
   const box = $('crash-causes');
   box.hidden = list.length === 0;
@@ -91,7 +92,7 @@ $('crash-close').addEventListener('click', () => closeDialog(crashDialog));
 
 // 로그 화면의 "문제 보고" 버튼: 게임이 꺼지지 않은 문제도 보낼 수 있게. 결과는 버튼 글자로 잠깐 알려 준다.
 const logReportLabel = $('log-report-label');
-let logReportTimer = null;
+let logReportTimer: Json = null;
 $('log-report').addEventListener('click', async () => {
   $('log-report').disabled = true;
   logReportLabel.textContent = '만드는 중…';
@@ -139,7 +140,7 @@ export function isManagedInstance() {
 }
 
 // 고른 인스턴스에 맞춰 홈 화면을 맞춘다: 버전 줄, 서버 상태 알약, 메모리, 모드팩 새 버전 확인.
-export async function applyInstanceInfo(data) {
+export async function applyInstanceInfo(data: Json) {
   setSettingsMeta(data);
   const info = data.info;
   // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
@@ -165,7 +166,7 @@ export async function applyInstanceInfo(data) {
 
 // 시작이 오류로 끝났을 때 이유를 쉬운 말로 바꾼다. retry는 "받다가 멈춘 것이라 다시 받으면 이어서 된다"는 뜻이다.
 // 이미 받은 정상 파일은 건너뛰고 깨졌거나 못 받은 파일만 받는 구조라서, 버튼을 다시 누르면 된다.
-function explainStartError(text) {
+function explainStartError(text: string) {
   const t = String(text || '').toLowerCase();
   if (/불안정|서버 응답 오류|\(5\d\d\)|\b50[234]\b/.test(t)) return { reason: '서버가 잠깐 불안정했어요', retry: true };
   if (/시간 초과|연결|dns|받기 실패|인터넷|끊/.test(t)) return { reason: '인터넷이 끊겼거나 느려요', retry: true };
@@ -203,22 +204,22 @@ export async function refreshInstalled() {
 }
 
 // 모드 목록 결과로 "새 버전 있음"을 판단한다: 필수 모드가 최신이 아니거나, 켜 둔 선택 모드를 아직 못 받았을 때.
-export function updateFromModList(result) {
+export function updateFromModList(result: Json) {
   if (!result.ok) play.update = 'failed';
   else {
     // 패치노트의 "내 버전" 표시도 같은 결과로 맞춘다
     setInstalledModpack(result.installedVersion || null);
     play.serverVersion = result.version || null; // 플레이 바의 "모드팩 내 버전 · 새 버전 사용 가능" 줄에 쓴다
     if (patchView.kind === 'mods' && patchView.entries.length > 0) drawPatchList();
-    const requiredChanged = result.required.some((mod) => mod.status !== 'installed');
-    const optionalToGet = result.optional.some((mod) => mod.pending === 'download');
-    const packsToGet = (result.optionalPacks || []).some((p) => p.pending === 'download');
+    const requiredChanged = result.required.some((mod: Json) => mod.status !== 'installed');
+    const optionalToGet = result.optional.some((mod: Json) => mod.pending === 'download');
+    const packsToGet = (result.optionalPacks || []).some((p: Json) => p.pending === 'download');
     play.update = requiredChanged || optionalToGet || packsToGet ? 'new' : 'ok';
     // 받을 서버 모드 개수와 크기: 홈 버튼·안내 줄에 보여 준다 (모드 화면의 '받을 모드 N개 · 크기'와 같은 계산)
     const toGet = [
-      ...result.required.filter((mod) => mod.status !== 'installed'),
-      ...result.optional.filter((mod) => mod.pending === 'download'),
-      ...(result.optionalPacks || []).filter((p) => p.pending === 'download'),
+      ...result.required.filter((mod: Json) => mod.status !== 'installed'),
+      ...result.optional.filter((mod: Json) => mod.pending === 'download'),
+      ...(result.optionalPacks || []).filter((p: Json) => p.pending === 'download'),
     ];
     play.getCount = toGet.length;
     play.getBytes = toGet.reduce((sum, mod) => sum + (mod.size || 0), 0);
@@ -229,12 +230,12 @@ export function updateFromModList(result) {
 
 // 한 번만 도는 CSS 애니메이션(class)을 처음부터 다시 돌린다. 끝나면 class를 뗀다.
 /** @param {HTMLElement} el @param {string} className */
-function replayClass(el, className) {
+function replayClass(el: HTMLElement, className: string) {
   el.classList.remove(className);
   void el.offsetWidth;
   el.classList.add(className);
   /** @param {Event} event */
-  const done = (event) => {
+  const done = (event: Event) => {
     if (event.target !== el) return; // 안쪽 요소의 애니메이션이 끝난 것은 무시한다
     el.classList.remove(className);
     el.removeEventListener('animationend', done);
@@ -289,7 +290,7 @@ export function renderPlay() {
       title = play.progress === null ? `${play.stage}…` : play.stage;
       // 받는 중에 속도 글자가 아직 없으면(받기 시작 직후 몇 초) "속도 계산 중…"을 보여 준다. Forge 설치는 속도를 재지 않으므로 원래 안내 문구를 쓴다.
       const measuresSpeed = SPEED_STAGES.includes(play.stage) && play.progress !== null;
-      sub = play.speed || (measuresSpeed ? '속도 계산 중…' : `${STAGE_HINT[play.stage] || modeNote}`);
+      sub = play.speed || (measuresSpeed ? '속도 계산 중…' : `${(STAGE_HINT as Record<string, string>)[play.stage] || modeNote}`);
       label = play.progress === null ? `${play.stage}…` : `${play.stage} ${play.progress}%`;
     } else {
       title = verifying ? '파일 검사 중…' : updateOnly ? `${fresh ? '게임 받기' : '모드 받기'} 준비 중…` : '준비하는 중…';
@@ -393,7 +394,7 @@ export function renderPlay() {
 
 // mode: 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사: 파일을 다 확인하고 게임은 켜지 않음)
 let memoryChecking = false; // 메모리 안내를 확인하는 동안 플레이를 또 누르지 않게
-export async function startGame(mode) {
+export async function startGame(mode: string) {
   closePopups();
   if (play.running || memoryChecking) return;
   // 게임 실행은 로그인해야 한다 (메인 프로세스도 한 번 더 막는다). 업데이트만 하기는 게임을 켜지 않아서 로그인 없이도 된다.
@@ -424,14 +425,14 @@ export async function startGame(mode) {
 // ---- 월드 백업 안내 창 ----
 // 백업은 기본이 꺼져 있어서, 켜는 걸 모르는 채 모드팩이 바뀌면 월드를 되돌릴 방법이 없다. 첫 업데이트 전에 한 번만 알려 주고, 어느 쪽을 고르든 다시 묻지 않는다.
 const backupDialog = $('backup-dialog');
-let backupNoticeMode = null;
+let backupNoticeMode: Json = null;
 
 function needsBackupNotice() {
   const changing = Boolean(installedModpack && play.serverVersion && installedModpack !== play.serverVersion);
   return changing && play.update === 'new' && !play.backupWorlds && !play.backupNoticeSeen;
 }
 
-async function openBackupDialog(mode) {
+async function openBackupDialog(mode: string) {
   backupNoticeMode = mode;
   $('backup-desc').textContent = `모드팩이 ${installedModpack}에서 ${play.serverVersion}(으)로 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.`;
   $('backup-keep').textContent = String(BACKUP_KEEP);
@@ -445,7 +446,7 @@ async function openBackupDialog(mode) {
   backupDialog.showModal();
 }
 
-async function finishBackupDialog(turnOn) {
+async function finishBackupDialog(turnOn: Json) {
   $('backup-on').disabled = true;
   $('backup-skip').disabled = true;
   try {
@@ -463,7 +464,7 @@ async function finishBackupDialog(turnOn) {
 $('backup-on').addEventListener('click', () => finishBackupDialog(true));
 $('backup-skip').addEventListener('click', () => finishBackupDialog(false));
 
-function launchGame(mode) {
+function launchGame(mode: string) {
   play.error = false;
   play.mode = mode;
   window.launcher.startGame(mode);
@@ -472,10 +473,10 @@ function launchGame(mode) {
 // ---- 메모리 안내 창 ----
 // "그대로 시작"을 고르면 런처를 끌 때까지 같은 권장값으로는 다시 묻지 않는다.
 const memoryDialog = $('memory-dialog');
-let memoryAdviceSkipped = null;
-let memoryAdviceShown = null;
+let memoryAdviceSkipped: Json = null;
+let memoryAdviceShown: Json = null;
 
-function openMemoryDialog(advice) {
+function openMemoryDialog(advice: Json) {
   memoryAdviceShown = advice;
   const base = `모드팩 권장 메모리는 ${formatRam(advice.recommended)}인데, 지금 최대 메모리는 ${formatRam(advice.current)}예요.`;
   $('memory-desc').textContent = advice.limited
@@ -546,9 +547,9 @@ export const popups = [
   { button: $('net-pill'), menu: $('net-menu') }, // 홈 위쪽 "연결 상태" 알약 (아래로 펼쳐진다)
 ];
 // 메뉴가 열려 있는지 (닫히는 애니메이션 중인 메뉴는 이미 닫힌 것으로 본다)
-export const isPopupOpen = (popup) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
+export const isPopupOpen = (popup: Json) => !popup.menu.hidden && !popup.menu.classList.contains('closing');
 
-function showPopup(popup) {
+function showPopup(popup: Json) {
   popup.token = (popup.token || 0) + 1; // 닫히는 중이었다면 그 닫기는 취소된다
   popup.menu.classList.remove('closing');
   popup.menu.hidden = false; // 나타나는 애니메이션(menu-in)은 CSS가 hidden이 풀릴 때 돌린다
@@ -556,24 +557,24 @@ function showPopup(popup) {
 }
 
 // 바로 숨기지 않고 사라지는 애니메이션(.closing)이 끝난 뒤에 숨긴다. 화살표는 바로 원래대로 돌아온다.
-async function hidePopup(popup) {
+async function hidePopup(popup: Json) {
   popup.button.setAttribute('aria-expanded', 'false');
   if (!isPopupOpen(popup)) return;
   const token = (popup.token = (popup.token || 0) + 1);
   popup.menu.classList.add('closing');
-  await Promise.all(popup.menu.getAnimations().map((animation) => animation.finished.catch(() => {})));
+  await Promise.all(popup.menu.getAnimations().map((animation: Json) => animation.finished.catch(() => {})));
   if (popup.token !== token) return; // 그 사이에 다시 열렸다
   popup.menu.classList.remove('closing');
   popup.menu.hidden = true;
 }
 
-export function closePopups(except = null) {
+export function closePopups(except: (typeof popups)[number] | null = null) {
   for (const popup of popups) {
     if (popup !== except) hidePopup(popup);
   }
 }
 popups.forEach((popup) => {
-  popup.button.addEventListener('click', (event) => {
+  popup.button.addEventListener('click', (event: Event) => {
     event.stopPropagation();
     closePopups(popup);
     if (isPopupOpen(popup)) hidePopup(popup);
@@ -588,13 +589,13 @@ document.addEventListener('click', (event) => {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   // React 화면의 열린 메뉴(인스턴스 ⋯, 홈 인스턴스 고르기)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
-  if (document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]:not(#account-chip):not(#play-toggle):not(#net-pill)')) return;
+  if (document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]:not(#account-chip):not(#play-toggle):not(#net-pill)')) return;
   const field = document.activeElement;
   // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
   if (field instanceof HTMLInputElement && field.value !== '') return;
   const popupOpen = popups.some(isPopupOpen);
   closePopups();
-  if (popupOpen || document.querySelector('dialog[open]')) return;
+  if (popupOpen || document.querySelector<HTMLElement>('dialog[open]')) return;
   const current = [...pages].find((page) => !page.hidden);
   if (current && current.dataset.page !== 'home') showPage('home');
 });
@@ -614,7 +615,7 @@ $('account-menu-logout').addEventListener('click', () => {
 });
 
 // 게임 진행 상황은 로그 줄로 온다. 받는 중 %와 "게임 프로세스 시작" 줄에서 플레이 바 상태를 읽는다.
-function readPlayLog(text) {
+function readPlayLog(text: string) {
   const step = /^단계: (.+)$/.exec(text); // 새 단계가 시작됐다
   const percent = /^(Java 받는 중|게임 파일 받는 중|모드 로더 설치 중|모드 받는 중|모드팩 받는 중)\.\.\. (\d{1,3})%(?: · (.+))?/.exec(text);
   if (step) {
@@ -643,7 +644,7 @@ window.launcher.onLog((text) => {
 window.launcher.onState((state) => {
   const running = state === 'running';
   play.running = running;
-  document.documentElement.classList.toggle('game-running', running); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.js, home.css)
+  document.documentElement.classList.toggle('game-running', running); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
   play.phase = 'prep';
   play.progress = null;
   play.speed = null;
@@ -659,10 +660,10 @@ window.launcher.onState((state) => {
 
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
 // 런처가 새 버전으로 바뀐 뒤 처음 켰을 때 딱 한 번, 그 버전의 패치노트를 팝업으로 보여 준다.
-// 마지막으로 보여 준 버전은 설정(lastSeenVersion)에 기억한다. 패치노트를 못 가져왔으면 기록하지 않고 다음에 다시 해 본다. (규칙은 whatsnew.js)
+// 마지막으로 보여 준 버전은 설정(lastSeenVersion)에 기억한다. 패치노트를 못 가져왔으면 기록하지 않고 다음에 다시 해 본다. (규칙은 whatsnew.ts)
 const whatsNewDialog = $('whatsnew-dialog');
 
-function openWhatsNew(entry, version) {
+function openWhatsNew(entry: Json, version: string) {
   $('whatsnew-title').textContent = `런처 ${version}`;
   $('whatsnew-date').textContent = entry.date ? patchDate(entry.date, true) : '';
   const notes = cleanWhatsNewNotes(entry.notes, version);
@@ -671,7 +672,7 @@ function openWhatsNew(entry, version) {
   refreshNavButtons();
 }
 
-async function checkWhatsNew(settings) {
+async function checkWhatsNew(settings: Json) {
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
   let result;
   try {
@@ -691,9 +692,9 @@ $('whatsnew-ok').addEventListener('click', () => closeDialog(whatsNewDialog));
 $('whatsnew-all').addEventListener('click', async () => {
   await closeDialog(whatsNewDialog);
   showPage('patchnotes');
-  patchTabChips.find((chip) => chip.dataset.patch === 'launcher').click(); // 런처 탭으로
+  patchTabChips.find((chip) => chip.dataset.patch === 'launcher')!.click(); // 런처 탭으로
 });
-whatsNewDialog.addEventListener('click', (event) => {
+whatsNewDialog.addEventListener('click', (event: Event) => {
   if (event.target === whatsNewDialog) closeDialog(whatsNewDialog);
 });
 
@@ -720,7 +721,7 @@ export function startPlay() {
 
 // ---- 런처 업데이트 (설정 > 업데이트) ----
 // 메인 프로세스가 알려 주는 상태(status)에 맞춰 글자와 버튼을 바꾼다.
-function renderUpdate(state) {
+function renderUpdate(state: Json) {
   const button = $('update-check');
   const title = $('update-title');
   const detail = $('update-detail');

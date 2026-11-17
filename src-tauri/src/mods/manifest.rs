@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(mod_id_from_file_name("geckolib-forge-1.20.1-4.4.9.jar"), "geckolib");
         let m = good();
         assert_eq!(select_wanted(&m, &[]).len(), 1);
-        assert_eq!(select_configs(&m)[0].overwrite, false);
+        assert!(!select_configs(&m)[0].overwrite);
         assert!(select_packs(&m, &[]).is_empty());
         assert_eq!(select_packs(&m, &["shaderpacks/BSL.zip".into()]).len(), 1);
         let d = find_duplicate_mods(&["geckolib-1.0.jar".into()], &["geckolib-forge-1.20.1-4.4.9.jar".into()]);

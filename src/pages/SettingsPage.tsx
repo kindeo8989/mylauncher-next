@@ -71,13 +71,13 @@ const Body = memo(function Body() {
       <div className="page-head">
         <h1>설정</h1>
         {" "}
-        {/* 바꾼 값이 저장됐는지 잠깐 알려 주는 한 줄 (js/settings.js의 saveSettings가 채운다) */}
+        {/* 바꾼 값이 저장됐는지 잠깐 알려 주는 한 줄 (src/legacy/settings.ts의 saveSettings가 채운다) */}
         <p className="settings-toast" id="settings-toast" role="status" aria-live="polite" hidden></p>
       </div>
       {" "}
       <div className="settings-layout">
         <nav className="settings-tabs" aria-label="설정 메뉴">
-          {/* 계정 미니 카드: 누르면 계정 메뉴로 간다. 이름과 상태는 js/account.js가 채운다 */}
+          {/* 계정 미니 카드: 누르면 계정 메뉴로 간다. 이름과 상태는 src/legacy/account.ts가 채운다 */}
           {" "}
           <button className="settings-account-chip" id="settings-account-chip" type="button" data-tab="account">
             {/* 스킨 얼굴(홈 계정 칩과 같은 그림). 스킨이 없으면 사람 아이콘을 보여 준다 */}
@@ -152,7 +152,7 @@ const Body = memo(function Body() {
             <div className="card" id="settings-account-card">
               <div className="row">
                 <div className="account-main">
-                  {/* 스킨(캐릭터) 정면 그림. 로그인했고 스킨을 받았을 때만 보인다 (js/account.js가 그린다) */}
+                  {/* 스킨(캐릭터) 정면 그림. 로그인했고 스킨을 받았을 때만 보인다 (src/legacy/account.ts가 그린다) */}
                   {" "}
                   <div className="skin-box" id="skin-box" hidden>
                     <canvas id="skin-canvas" width="16" height="32" role="img" aria-label="내 마인크래프트 캐릭터"></canvas>

@@ -25,7 +25,8 @@ const MAX_NOTE_CHARS: usize = 300;
 const MAX_TITLE_CHARS: usize = 60;
 const MEMORY: Duration = Duration::from_secs(5 * 60);
 
-static MEMO: Mutex<Option<HashMap<String, (Instant, Vec<Value>, Option<i64>)>>> = Mutex::new(None);
+type NotesMemo = HashMap<String, (Instant, Vec<Value>, Option<i64>)>;
+static MEMO: Mutex<Option<NotesMemo>> = Mutex::new(None);
 
 // 한 주소에서 받은 결과
 enum Fetched {

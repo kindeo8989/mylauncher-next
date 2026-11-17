@@ -1,9 +1,10 @@
 import { $, makeEl } from './common';
-import { closeDialog } from './news';
+import type { Json } from './types';
+import { closeDialog } from '../lib/ui';
 import { play, renderPlay } from './play';
 
 // 화면 테마 타일: 저장된 선택을 표시하고, 고르면 theme.js가 바로 적용·저장한다.
-(document.querySelectorAll('input[name="theme"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
+(document.querySelectorAll<HTMLElement>('input[name="theme"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
   radio.checked = radio.value === window.launcherTheme.get();
   radio.addEventListener('change', () => {
     if (radio.checked) window.launcherTheme.set(radio.value);
@@ -11,7 +12,7 @@ import { play, renderPlay } from './play';
 });
 
 // 포인트 색 타일(횃불·숲·금색): 테마 타일과 같은 방식이다.
-(document.querySelectorAll('input[name="palette"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
+(document.querySelectorAll<HTMLElement>('input[name="palette"]') as NodeListOf<HTMLInputElement>).forEach((radio) => {
   radio.checked = radio.value === window.launcherPalette.get();
   radio.addEventListener('change', () => {
     if (radio.checked) window.launcherPalette.set(radio.value);
@@ -26,15 +27,19 @@ const LOOK_SELECTS = [
   ['set-look-pills', 'launcherPills'],
   ['set-look-news', 'launcherNews'],
 ];
+// theme.js가 window에 만들어 두는 모양 고르기 창구들 (이름은 LOOK_SELECTS에 있다)
+const look = window as unknown as Record<string, { get(): string; set(value: string): void }>;
 LOOK_SELECTS.forEach(([id, api]) => {
-  $(id).value = window[api].get();
-  $(id).addEventListener('change', () => window[api].set($(id).value));
+  $(id).value = look[api].get();
+  $(id).addEventListener('change', () => look[api].set($(id).value));
 });
 // 다섯 가지를 처음 모양으로 되돌린다 (set에 빈 값을 주면 theme.js가 기본값으로 바꿔 준다).
 $('look-reset').addEventListener('click', () => {
-  LOOK_SELECTS.forEach(([id, api]) => {
-    window[api].set('');
-    $(id).value = window[api].get();
+  // theme.js가 window에 만들어 두는 모양 고르기 창구들 (이름은 LOOK_SELECTS에 있다)
+const look = window as unknown as Record<string, { get(): string; set(value: string): void }>;
+LOOK_SELECTS.forEach(([id, api]) => {
+    look[api].set('');
+    $(id).value = look[api].get();
     $(id).dispatchEvent(new Event('dd-sync')); // 바뀐 값을 메뉴 표시에 알린다
   });
 });
@@ -46,12 +51,12 @@ $('set-reduce-motion').addEventListener('change', () => window.launcherMotion.se
 // ---- 설정 화면 ----
 // 왼쪽 메뉴(게임: 실행/게임 창/메모리·Java, 런처: 모양/업데이트/저장 위치/계정, 정보) 전환.
 // 맨 위 계정 미니 카드도 계정 메뉴를 여는 버튼이다. 값을 바꾸면 바로 저장하고, 저장된 값(검사를 거친 값)으로 화면을 다시 채운다.
-const settingsTabButtons = document.querySelectorAll('.settings-tab, .settings-account-chip');
-const settingsPanels = document.querySelectorAll('[data-tab-panel]');
+const settingsTabButtons = document.querySelectorAll<HTMLElement>('.settings-tab, .settings-account-chip');
+const settingsPanels = document.querySelectorAll<HTMLElement>('[data-tab-panel]');
 
-export function showSettingsTab(name) {
+export function showSettingsTab(name: string) {
   // 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
-  const page = (document.querySelector('[data-page="settings"]') as HTMLElement | null);
+  const page = (document.querySelector<HTMLElement>('[data-page="settings"]') as HTMLElement | null);
   if (page) page.dataset.tab = name;
   settingsPanels.forEach((panel) => (panel.hidden = panel.dataset.tabPanel !== name));
   settingsTabButtons.forEach((tab) => {
@@ -63,25 +68,25 @@ export function showSettingsTab(name) {
   });
   if (name === 'folders') refreshLibraryUsage(); // 저장 위치 탭을 열 때마다 게임 폴더 용량을 자동으로 보여 준다
 }
-settingsTabButtons.forEach((tab) => tab.addEventListener('click', () => showSettingsTab(tab.dataset.tab)));
+settingsTabButtons.forEach((tab) => tab.addEventListener('click', () => showSettingsTab(tab.dataset.tab ?? '')));
 showSettingsTab('run');
 
-export let settingsMeta = null;
-export function setSettingsMeta(value) {
+export let settingsMeta: Json = null;
+export function setSettingsMeta(value: string) {
   settingsMeta = value;
 }
 // // 설정 화면을 열 때 받아 둔 { totalRam, ramStep, ramFloor, maxRamFloor, ramCeiling, recommendedRam, defaultJvmArgs, info }
-export let currentSettings = null; // 마지막으로 저장된(검사를 거친) 설정
-let javaInfo = null; // 마지막으로 확인한 Java 정보
+export let currentSettings: Json = null; // 마지막으로 저장된(검사를 거친) 설정
+let javaInfo: Json = null; // 마지막으로 확인한 Java 정보
 
 // 정보 탭의 칸을 채운다.
-export function setInfo(name, text) {
-  document.querySelectorAll(`[data-info="${name}"]`).forEach((el) => (el.textContent = text));
+export function setInfo(name: string, text: string) {
+  document.querySelectorAll<HTMLElement>(`[data-info="${name}"]`).forEach((el) => (el.textContent = text));
 }
 
 // 메모리 값(MB)을 "4GB", "1.5GB"처럼 보여 준다.
-const gbNumber = (mb) => Number((mb / 1024).toFixed(1));
-export function formatRam(mb) {
+const gbNumber = (mb: number) => Number((mb / 1024).toFixed(1));
+export function formatRam(mb: number) {
   return `${gbNumber(mb)}GB`;
 }
 
@@ -89,10 +94,10 @@ export function formatRam(mb) {
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 let sizeCustomOpen = false; // "직접 입력"을 눌러서 숫자 칸이 열려 있는지
 
-function drawSizeChips(s) {
+function drawSizeChips(s: Json) {
   const key = `${s.width}x${s.height}`;
   if (!SIZE_PRESETS.includes(key)) sizeCustomOpen = true; // 목록에 없는 크기면 직접 입력으로 보인다
-  document.querySelectorAll('.size-chip').forEach((chip) => {
+  document.querySelectorAll<HTMLElement>('.size-chip').forEach((chip) => {
     const isCustom = chip.dataset.size === 'custom';
     chip.classList.toggle('active', isCustom ? sizeCustomOpen : !sizeCustomOpen && chip.dataset.size === key);
     chip.setAttribute('aria-pressed', String(chip.classList.contains('active')));
@@ -102,7 +107,7 @@ function drawSizeChips(s) {
   $('set-height').value = s.height;
 }
 
-document.querySelectorAll('.size-chip').forEach((chip) => {
+document.querySelectorAll<HTMLElement>('.size-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
     if (chip.dataset.size === 'custom') {
       sizeCustomOpen = true;
@@ -110,7 +115,7 @@ document.querySelectorAll('.size-chip').forEach((chip) => {
       return;
     }
     sizeCustomOpen = false;
-    const [width, height] = chip.dataset.size.split('x').map(Number);
+    const [width, height] = chip.dataset.size!.split('x').map(Number);
     saveSettings({ width, height });
   });
 });
@@ -121,7 +126,7 @@ function ramHalf() {
   return Math.floor(settingsMeta.totalRam / 2 / settingsMeta.ramStep) * settingsMeta.ramStep;
 }
 
-function ramPercent(mb) {
+function ramPercent(mb: number) {
   const { maxRamFloor, ramCeiling } = settingsMeta;
   return ramCeiling > maxRamFloor ? ((mb - maxRamFloor) / (ramCeiling - maxRamFloor)) * 100 : 0;
 }
@@ -175,7 +180,7 @@ function buildRamTicks() {
 }
 
 // 슬라이더를 움직이는 동안(저장 전)에도 큰 숫자와 채움을 바로 바꿔 보여 준다.
-function drawRamValue(mb) {
+function drawRamValue(mb: number) {
   $('set-max-ram-number').textContent = String(gbNumber(mb));
   $('set-max-ram').style.setProperty('--fill', `${ramPercent(mb)}%`);
 }
@@ -183,7 +188,7 @@ function drawRamValue(mb) {
 // 최소 메모리 선택 칸: 맨 위는 "자동"(최대와 같게, 기본값), 그 아래는 1GB부터 1GB씩 최대 메모리(그리고 8GB)를 넘지 않는 값까지.
 // 직접 고른 값이 목록에 없으면(예: 1.5GB) 같이 넣는다. 최대 메모리를 넘는 값은 목록에 없고, 최대를 낮추면 저장할 때 같이 내려간다.
 const MIN_RAM_AUTO = 'auto';
-function fillMinRamOptions(maxRam, minRam, auto) {
+function fillMinRamOptions(maxRam: Json, minRam: Json, auto: Json) {
   const values = new Set(auto ? [] : [minRam]);
   for (let mb = 1024; mb <= Math.min(maxRam, 8192); mb += 1024) values.add(mb);
   const select = $('set-min-ram');
@@ -225,8 +230,8 @@ function drawAdvancedSummary() {
 // 고급 설정 칸이 펼쳐지고 접힐 때 높이·위아래 여백·투명도를 부드럽게 바꾼다 (모드 화면의 필수 모드 칸과 같은 방식).
 // "움직임 줄이기"나 윈도우의 동작 줄이기를 켠 사람에게는 바로 바꾼다. 움직이는 중에 다시 누르면 그 자리에서 반대로 간다.
 /** @type {Animation | null} */
-let advancedAnimation = null;
-async function setAdvancedOpen(open) {
+let advancedAnimation: Json = null;
+async function setAdvancedOpen(open: boolean) {
   const body = $('advanced-body');
   $('advanced-toggle').setAttribute('aria-expanded', String(open));
   if (advancedAnimation) advancedAnimation.cancel();
@@ -293,7 +298,7 @@ async function refreshJavaInfo() {
 }
 
 // 저장된 설정 값을 화면의 각 칸에 채운다. 홈의 플레이 바에 보이는 메모리도 같이 맞춘다.
-export function fillSettings(s) {
+export function fillSettings(s: Json) {
   currentSettings = s;
   $('set-close-on-launch').checked = s.closeOnLaunch;
   $('set-hide-to-tray').checked = s.hideToTray;
@@ -320,8 +325,8 @@ export function fillSettings(s) {
 }
 
 // 저장 결과를 화면 위쪽에 잠깐 보여 준다 (바꿨는데 아무 표시가 없으면 저장됐는지 알 수 없어서)
-let settingsToastTimer = null;
-function showSettingsToast(text, failed = false) {
+let settingsToastTimer: Json = null;
+function showSettingsToast(text: string, failed = false) {
   const toast = $('settings-toast');
   toast.textContent = text;
   toast.classList.toggle('failed', failed);
@@ -333,13 +338,13 @@ function showSettingsToast(text, failed = false) {
 // 함께 켤 수 없는 두 스위치: 하나를 켜면 메인 프로세스가 다른 하나를 끈다. 말없이 꺼지면 헷갈리니 알려 준다.
 const SWITCH_NAMES = { closeOnLaunch: '런처 닫기', hideToTray: '트레이로 숨기기' };
 
-export async function saveSettings(changes) {
+export async function saveSettings(changes: Json) {
   const before = currentSettings;
   try {
     const saved = await window.launcher.setSettings(changes);
     fillSettings(saved);
     const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
-    showSettingsToast(flipped ? `저장됐어요 · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : '저장됐어요');
+    showSettingsToast(flipped ? `저장됐어요 · '${(SWITCH_NAMES as Record<string, string>)[flipped]}'는 같이 켤 수 없어서 껐어요` : '저장됐어요');
   } catch {
     // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.
     fillSettings((await window.launcher.getSettings()).settings);
@@ -355,7 +360,7 @@ export async function loadSettingsScreen() {
     const managed = data.info.managed !== false;
     // "바로 접속" 설정은 RPG 서버 인스턴스용이다. 다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정한다.
     $('set-server-label').textContent = managed ? `${data.info.server}에 바로 들어가요` : '다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정해요.';
-    const serverValue = document.querySelector('[data-info="server"]');
+    const serverValue = document.querySelector<HTMLElement>('[data-info="server"]')!;
     serverValue.hidden = !managed;
     const serverLabel = (serverValue.previousElementSibling as HTMLElement | null);
     if (serverLabel) serverLabel.hidden = !managed; // "서버 주소" 줄 이름
@@ -471,16 +476,16 @@ $('open-data-folder').addEventListener('click', () => window.launcher.openDataFo
 const libraryDialog = $('library-dialog');
 let libraryMoving = false;
 
-function showLibraryMessage(text) {
+function showLibraryMessage(text: string) {
   $('library-message').textContent = text;
   $('library-message').hidden = !text;
 }
 
-function formatBytes(bytes) {
+function formatBytes(bytes: number) {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)}GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))}MB`;
 }
 
-export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (main/game/world-backup.js의 KEEP_BACKUPS와 같다). 백업 안내 창(play.js)도 쓴다.
+export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (Rust game/backup.rs의 KEEP_BACKUPS와 같다). 백업 안내 창(play.ts)도 쓴다.
 
 async function refreshLibraryInfo() {
   try {
@@ -504,20 +509,20 @@ $('open-backups-folder').addEventListener('click', () => window.launcher.openBac
 // 백업에서 월드 복원: 백업(날짜·버전)을 고르면 그 안의 월드 목록이 바뀌고, 월드를 골라 [복원]을 누르면 메인이 복원한다.
 // 화면은 이름 두 개만 보내고, 경로 검사와 안전 백업은 메인이 한다. 목록 글자는 textContent로만 넣는다.
 const restoreDialog = $('restore-dialog');
-let restoreList = [];
-const restoreDate = (ms) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
-function restoreLabel(b) {
+let restoreList: Json[] = [];
+const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
+function restoreLabel(b: Json) {
   return b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 모드팩 ${b.from} → ${b.to} 업데이트 전`;
 }
 function fillRestoreWorlds() {
   const backup = restoreList[$('restore-backup-select').selectedIndex];
-  $('restore-world-select').replaceChildren(...(backup ? backup.worlds : []).map((w) => new Option(w, w)));
+  $('restore-world-select').replaceChildren(...(backup ? backup.worlds : []).map((w: Json) => new Option(w, w)));
 }
 $('restore-backup').addEventListener('click', async () => {
   $('restore-message').hidden = true;
   $('restore-error').hidden = true;
   restoreList = await window.launcher.listBackups();
-  $('restore-backup-select').replaceChildren(...restoreList.map((b, i) => new Option(restoreLabel(b), String(i))));
+  $('restore-backup-select').replaceChildren(...restoreList.map((b: Json, i: number) => new Option(restoreLabel(b), String(i))));
   fillRestoreWorlds();
   const empty = restoreList.length === 0;
   $('restore-empty').hidden = !empty;
@@ -593,12 +598,12 @@ async function refreshLibraryUsage() {
     if (!result.ok) throw new Error(result.error);
     const { total, items, instances, shared, activeName } = result.usage;
     // 첫 줄: 전체와 인스턴스별, 둘째 줄: 고른 인스턴스의 세부
-    const perInstance = (instances || []).filter((i) => i.bytes > 0).sort((a, b) => b.bytes - a.bytes).map((i) => `${i.name} ${formatBytes(i.bytes)}`);
+    const perInstance = (instances || []).filter((i: Json) => i.bytes > 0).sort((a: Json, b: Json) => b.bytes - a.bytes).map((i: Json) => `${i.name} ${formatBytes(i.bytes)}`);
     const first = [`전체 ${formatBytes(total)}`, ...perInstance, shared > 0 ? `공용 게임 파일·Java ${formatBytes(shared)}` : ''].filter(Boolean).join(' · ');
-    const detail = items.filter((i) => i.bytes > 0 && i.key !== 'game' && i.key !== 'java').map((i) => `${i.label} ${formatBytes(i.bytes)}`).join(' · ');
+    const detail = items.filter((i: Json) => i.bytes > 0 && i.key !== 'game' && i.key !== 'java').map((i: Json) => `${i.label} ${formatBytes(i.bytes)}`).join(' · ');
     text.style.whiteSpace = 'pre-line';
     text.textContent = detail ? `${first}\n고른 인스턴스(${activeName || ''}): ${detail}` : first;
-    $('library-clean-btn').hidden = !((items.find((i) => i.key === 'logs') || {}).bytes > 0);
+    $('library-clean-btn').hidden = !((items.find((i: Json) => i.key === 'logs') || {}).bytes > 0);
   } catch {
     text.textContent = '용량을 계산하지 못했어요.';
   } finally {

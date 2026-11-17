@@ -5,7 +5,7 @@ use crate::core::{http, jsonfile};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,8 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 const MEMORY: Duration = Duration::from_secs(10 * 60); // 성공한 결과는 10분 동안 기억한다
 const PNG_PREFIX: &str = "data:image/png;base64,";
 
-static MEMO: Mutex<Option<HashMap<String, (Instant, String, bool)>>> = Mutex::new(None);
+type SkinMemo = HashMap<String, (Instant, String, bool)>;
+static MEMO: Mutex<Option<SkinMemo>> = Mutex::new(None);
 
 // UUID는 하이픈이 있든 없든 16진수 32자일 때만 쓴다. 소문자 32자로 바꿔 돌려준다.
 pub fn clean_uuid(v: &str) -> Option<String> {
@@ -62,7 +63,7 @@ fn data_url(png: &[u8]) -> String {
     format!("{PNG_PREFIX}{}", base64::engine::general_purpose::STANDARD.encode(png))
 }
 
-fn read_cache(file: &PathBuf) -> Option<(String, bool)> {
+fn read_cache(file: &Path) -> Option<(String, bool)> {
     let v = jsonfile::read_json_value(file)?;
     let png = base64::engine::general_purpose::STANDARD.decode(v["dataUrl"].as_str()?.strip_prefix(PNG_PREFIX)?).ok()?;
     is_valid_skin_png(&png).then(|| (data_url(&png), v["slim"] == true))

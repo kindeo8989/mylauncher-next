@@ -15,7 +15,7 @@ function NoticeDialog() {
         {" "}
         <ul className="patch-notes notice-dialog-list" id="notice-dialog-list" hidden></ul>
         {" "}
-        {/* 링크가 있는 공지에만 보이는 "자세히 보기" (js/news.js의 openNotice가 채운다) */}
+        {/* 링크가 있는 공지에만 보이는 "자세히 보기" (src/legacy/news.ts의 openNotice가 채운다) */}
         <div className="notice-dialog-foot" id="notice-dialog-foot" hidden>
           <button id="notice-dialog-link" type="button">자세히 보기 →</button>
         </div>

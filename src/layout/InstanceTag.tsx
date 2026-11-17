@@ -1,6 +1,6 @@
 // 화면 제목 아래의 조용한 한 줄: 이 화면이 어느 인스턴스를 보고 있는지 알려 준다 (모드·스크린샷·로그).
 // 이 화면들은 "지금 고른 인스턴스"의 폴더에 대해 동작하는데, 제목만으로는 그걸 알 수 없어서 붙인다.
-// 인스턴스를 바꾸면(play.js가 보내는 mylauncher:instance) 다시 읽는다.
+// 인스턴스를 바꾸면(play.ts가 보내는 mylauncher:instance) 다시 읽는다.
 import { useCallback, useEffect, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
 

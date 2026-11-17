@@ -139,7 +139,7 @@ const Body = memo(function Body() {
       <div className="home-pills">
         {/* 인스턴스 알약: 지금 고른 인스턴스. 누르면 바꿀 수 있다 */}
         <InstancePill />
-        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이고, js/home-server.js가 실제 결과로 바꾼다. 어느 인스턴스를 골라도 늘 보인다 */}
+        {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이고, src/legacy/home-server.ts가 실제 결과로 바꾼다. 어느 인스턴스를 골라도 늘 보인다 */}
         {" "}
         <div className="server-pill" id="server-pill" aria-live="polite">
           <span className="dot" id="server-dot" aria-hidden="true"></span>
@@ -158,7 +158,7 @@ const Body = memo(function Body() {
           <button type="button" className="server-return" id="server-return" hidden>RPG 서버로 바꾸기</button>
         </div>
         {" "}
-        {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 (js/net-check.js가 채운다) */}
+        {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 (src/legacy/net-check.ts가 채운다) */}
         <div className="net-wrap" id="net-wrap" hidden>
           <button className="server-pill net-pill" id="net-pill" type="button" aria-haspopup="menu" aria-expanded="false" aria-live="polite">
             <span className="dot" id="net-dot" aria-hidden="true"></span>

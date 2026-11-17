@@ -26,7 +26,7 @@ const Body = memo(function Body() {
       {" "}
       <div className="shot-grid stagger" id="shot-grid"></div>
       {" "}
-      {/* 스크린샷이 하나도 없을 때 빈 화면 대신 보이는 안내 (js/screenshots.js가 보이고 숨긴다) */}
+      {/* 스크린샷이 하나도 없을 때 빈 화면 대신 보이는 안내 (src/legacy/screenshots.ts가 보이고 숨긴다) */}
       <div className="empty-state" id="shots-empty" hidden>
         <span className="icon" aria-hidden="true">{"\uE722"}</span>
         {" "}

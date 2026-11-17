@@ -1,4 +1,4 @@
-// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서, 설정 > 테마의 목록(public/legacy/dropdown.js)과
+// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서, 설정 > 테마의 목록(src/legacy/dropdown.ts)과
 // 같은 모양(.dd, styles/css/settings.css)으로 직접 그린다. 목록은 버튼 아래(자리가 모자라면 위)로 부드럽게 펼쳐지고 접힌다.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { usePresence } from '../lib/usePresence';

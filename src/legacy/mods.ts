@@ -1,4 +1,6 @@
 import { $, makeEl } from './common';
+import type { Json } from './types';
+import { startSpin, stopSpin } from '../lib/ui';
 import { play, updateFromModList, startGame } from './play';
 import { settingsMeta } from './settings';
 import { drawShaders, loadShaders } from './shaders';
@@ -6,25 +8,34 @@ import { drawShaders, loadShaders } from './shaders';
 // ---- 모드 화면 ----
 // 서버 모드 목록과 내 mods 폴더를 비교한 결과를 필수·자작·선택 모드로 나눠 보여 준다.
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
-const MOD_STATUS = {
+const MOD_STATUS: Record<string, [string, string]> = {
   installed: ['최신', 'ok'],
   missing: ['받아야 함', 'warn'],
   update: ['업데이트 필요', 'warn'],
   changed: ['파일이 달라요', 'warn'],
 };
-const MOD_PENDING = {
+const MOD_PENDING: Record<string, string> = {
   download: '다음 게임 시작 때 받아요',
   delete: '다음 게임 시작 때 지워요',
   'own-file': '직접 넣은 파일이라 그대로 둬요',
   overwrite: '다음 게임 시작 때 서버 내용으로 덮어써요',
   keep: '내 설정을 그대로 둬요',
 };
-export function formatSize(bytes) {
+export function formatSize(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;
 }
 
 // 모드 화면의 현재 상태: 마지막 결과, 고른 종류, 검색어, 마지막으로 확인한 시각, 상세 칸에 고른 모드
-export const modsView = { meta: {}, quiet: false, result: null, filter: 'all', query: '', checkedAt: 0, selected: null, requiredOpen: false };
+export const modsView: {
+  meta: Record<string, Json>;
+  quiet: boolean;
+  result: Json;
+  filter: string;
+  query: string;
+  checkedAt: number;
+  selected: string | null;
+  requiredOpen: boolean;
+} = { meta: {}, quiet: false, result: null, filter: 'all', query: '', checkedAt: 0, selected: null, requiredOpen: false };
 
 // 필수 모드 묶음을 펼쳐 두었는지 기억한다 (처음에는 접힌 상태. 필수 모드는 끌 수 없고 개수가 많아서)
 const REQUIRED_OPEN_KEY = 'modsRequiredExpanded';
@@ -36,14 +47,14 @@ try {
 
 // 필수 모드 칸을 접거나 펼친다. "필수" 탭이거나 검색 중이면 늘 펼친다 (접기 화살표도 숨김).
 // 그 밖(전체 탭)에서는 사용자가 마지막으로 고른 상태를 쓴다.
-const requiredForcedOpen = (searching) => searching || modsView.filter === 'required';
+const requiredForcedOpen = (searching: Json) => searching || modsView.filter === 'required';
 
 // 필수 모드 칸이 펼쳐지고 접힐 때 높이와 투명도를 부드럽게 바꾼다. "움직임 줄이기"나 윈도우의 동작 줄이기를 켠 사람에게는 바로 바꾼다.
-let requiredAnimation = null;
+let requiredAnimation: Json = null;
 let requiredTarget = false; // 애니메이션이 가는 중이면 가고 있는 쪽(true=펼침)
 export const reducedMotion = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-async function animateRequiredCard(open) {
+async function animateRequiredCard(open: boolean) {
   const card = $('mods-required-card');
   if (requiredAnimation) requiredAnimation.cancel(); // 접히는 중에 다시 누르면 그 자리에서 이어서 반대로 간다
   const from = card.hidden ? 0 : card.offsetHeight;
@@ -68,7 +79,7 @@ async function animateRequiredCard(open) {
   animation.cancel();
 }
 
-function applyRequiredOpen(searching, animate = false) {
+function applyRequiredOpen(searching: Json, animate = false) {
   const forced = requiredForcedOpen(searching);
   const open = modsView.requiredOpen || forced;
   const card = $('mods-required-card');
@@ -84,31 +95,14 @@ function applyRequiredOpen(searching, animate = false) {
 }
 
 // 윈도우 아이콘 글꼴의 글자 하나를 아이콘으로 만든다.
-export function iconEl(glyph) {
+export function iconEl(glyph: Json) {
   const el = makeEl('span', 'icon', glyph);
   el.setAttribute('aria-hidden', 'true');
   return el;
 }
 
-// 새로고침 버튼의 아이콘 돌리기. 확인이 금방 끝나도 툭 끊기지 않게, 멈출 때는 돌던 한 바퀴를 마저 돈 뒤 멈춘다.
-function startSpin(button) {
-  clearTimeout(button.spinTimer);
-  button.classList.add('spinning');
-}
-function stopSpin(button) {
-  const animation = button.querySelector('.icon')?.getAnimations()[0];
-  // 화면에 안 보이거나 움직임을 끈 설정이면 돌고 있지 않으니 바로 뗀다
-  if (!animation) {
-    button.classList.remove('spinning');
-    return;
-  }
-  const lap = animation.effect.getTiming().duration;
-  const left = lap - (animation.currentTime % lap);
-  button.spinTimer = setTimeout(() => button.classList.remove('spinning'), left);
-}
-
 // 줄 오른쪽의 파일 상태: 최신이면 청록 ✓ 글자, 아니면 알약
-function modStatusEl(mod) {
+function modStatusEl(mod: Json) {
   const [label, kind] = MOD_STATUS[mod.status] || ['알 수 없음', 'muted'];
   if (mod.status === 'installed') {
     const ok = makeEl('span', 'status-ok');
@@ -120,13 +114,13 @@ function modStatusEl(mod) {
 
 // 모드 아이콘 칸: jar에서 읽은 로고가 있으면 그 그림, 없으면 주어진 글꼴 아이콘(자작은 별, 나머지는 상자). className은 'own' 같은 색 종류.
 // 목록 줄의 모드 이름: 길어서 "…"로 잘려도 마우스를 올리면 전체 이름이 보이게
-export function nameEl(text) {
+export function nameEl(text: string) {
   const el = makeEl('div', 'mod-name', text);
   el.title = text;
   return el;
 }
 
-function modIconBox(mod, className, glyph) {
+function modIconBox(mod: Json, className: string, glyph: Json) {
   const box = makeEl('div', `mod-icon ${className}`.trim());
   if (mod.icon) {
     const img = document.createElement('img');
@@ -142,7 +136,7 @@ function modIconBox(mod, className, glyph) {
 }
 
 // 모드 jar에서 읽은 정보를 목록의 모드에 합친다: 내가 적어 둔 이름·설명·제작자가 있으면 그것이 먼저고, 없는 칸만 jar의 값으로 채운다.
-function applyModMeta(result) {
+function applyModMeta(result: Json) {
   if (!result || !result.ok) return;
   for (const mod of [...result.required, ...result.optional]) {
     const meta = modsView.meta[mod.fileName];
@@ -161,19 +155,19 @@ function applyModMeta(result) {
 }
 
 // 목록 한 줄의 가운데: 모드 이름만 보여 준다. 설명·제작자·다음 시작 때 일어날 일은 오른쪽 상세 칸에서 보여 준다 (줄을 얇게 해서 많이 보이게).
-function modMain(mod) {
+function modMain(mod: Json) {
   const main = makeEl('div', 'mod-main');
   main.append(nameEl(mod.name));
   return main;
 }
 
 // 줄 오른쪽의 파일 크기 (작은 회색 글자)
-function modSizeEl(mod) {
+function modSizeEl(mod: Json) {
   return makeEl('span', 'mod-size', mod.size ? formatSize(mod.size) : '');
 }
 
 // 필수 모드: 번호 + 이름 + 크기 + 파일 상태
-function requiredRow(mod, index) {
+function requiredRow(mod: Json, index: number) {
   const row = makeEl('li', 'mod-row');
   const status = makeEl('div', 'mod-status');
   status.append(modSizeEl(mod), modStatusEl(mod));
@@ -182,7 +176,7 @@ function requiredRow(mod, index) {
 }
 
 // 자작 모드: 별 아이콘 + 이름 + 크기 + 파일 상태
-function ownRow(mod) {
+function ownRow(mod: Json) {
   const row = makeEl('li', 'mod-row');
   const icon = modIconBox(mod, 'own', '');
   const status = makeEl('div', 'mod-status');
@@ -192,7 +186,7 @@ function ownRow(mod) {
 }
 
 // 선택 모드: 상자 아이콘 + 이름 + 크기 + 켜기/끄기 스위치
-function optionalRow(mod) {
+function optionalRow(mod: Json) {
   const row = makeEl('li', 'mod-row');
   const icon = modIconBox(mod, 'opt', '');
   row.append(icon, modMain(mod), modSizeEl(mod));
@@ -208,7 +202,7 @@ function optionalRow(mod) {
     const wanted = input.checked;
     try {
       const result = await window.launcher.setOptionalMod(mod.id, wanted);
-      const updated = result.ok ? result.optional.find((m) => m.id === mod.id) : null;
+      const updated = result.ok ? result.optional.find((m: Json) => m.id === mod.id) : null;
       if (updated) {
         // 스위치만 바뀐 것이라 목록은 다시 그리지 않는다 (다시 그리면 모든 줄이 깜빡이고 등장 효과가 처음부터 다시 돈다)
         updateModListInPlace(result);
@@ -230,8 +224,8 @@ function optionalRow(mod) {
 }
 
 // 선택 리소스팩·셰이더팩: 아이콘 + 이름(아래에 다음 시작 때 일어날 일) + 종류 + 크기 + 켜기/끄기 스위치.
-const PACK_KIND = { resourcepack: ['리소스팩', '\uE91B'], shaderpack: ['셰이더팩', '\uE706'] };
-function packRow(pack) {
+const PACK_KIND: Record<string, [string, string]> = { resourcepack: ['리소스팩', '\uE91B'], shaderpack: ['셰이더팩', '\uE706'] };
+function packRow(pack: Json) {
   const row = makeEl('li', 'mod-row');
   const icon = makeEl('div', 'mod-icon opt');
   icon.append(iconEl(PACK_KIND[pack.kind][1]));
@@ -251,7 +245,7 @@ function packRow(pack) {
     input.disabled = true; // 저장하는 동안 또 누르지 않게 막는다
     try {
       const result = await window.launcher.setOptionalPack(pack.path, input.checked);
-      const updated = result.ok ? (result.optionalPacks || []).find((p) => p.path === pack.path) : null;
+      const updated = result.ok ? (result.optionalPacks || []).find((p: Json) => p.path === pack.path) : null;
       if (updated) {
         // 스위치만 바뀐 것이라 목록은 다시 그리지 않고, 이 줄의 안내 글자만 바꾼다
         updateModListInPlace(result);
@@ -273,7 +267,7 @@ function packRow(pack) {
 
 // 설정 파일: 아이콘 + 파일 경로(아래에 다음 시작 때 일어날 일) + 크기 + "내 설정 유지" 스위치.
 // 스위치를 켜면 다음 게임 시작 때 서버 내용으로 덮어쓰지 않는다.
-function configRow(config) {
+function configRow(config: Json) {
   const row = makeEl('li', 'mod-row');
   const icon = makeEl('div', 'mod-icon opt');
   icon.append(iconEl('\uE713')); // 설정 아이콘
@@ -293,7 +287,7 @@ function configRow(config) {
     input.disabled = true; // 저장하는 동안 또 누르지 않게 막는다
     try {
       const result = await window.launcher.setProtectedConfig(config.path, input.checked);
-      const updated = result.ok ? (result.configs || []).find((c) => c.path === config.path) : null;
+      const updated = result.ok ? (result.configs || []).find((c: Json) => c.path === config.path) : null;
       if (updated) {
         // 스위치만 바뀐 것이라 목록은 다시 그리지 않고, 이 줄의 안내 글자만 바꾼다
         updateModListInPlace(result);
@@ -314,10 +308,10 @@ function configRow(config) {
 }
 
 // 서버 모드로 관리하지 않는 인스턴스인가 (모드를 폴더에서 직접 관리한다)
-const isLocalList = (result) => Boolean(result && result.ok && result.unmanaged);
+const isLocalList = (result: Json) => Boolean(result && result.ok && result.unmanaged);
 
 // 폴더의 모드 하나를 목록·상세 칸이 쓰는 모양으로 만든다 (jar 안에서 읽은 이름·설명·제작자·아이콘을 합친다).
-function localMod(item) {
+function localMod(item: Json) {
   const meta = modsView.meta[item.file] || {};
   return {
     id: `file:${item.file}`,
@@ -336,12 +330,12 @@ function localMod(item) {
   };
 }
 
-function localMods(result) {
+function localMods(result: Json) {
   return isLocalList(result) ? (result.localMods || []).map(localMod).filter(modMatches) : [];
 }
 
 // 켜기/끄기·지우기 결과를 화면에 반영한다. 파일 이름이 바뀌므로 아이콘·이름 정보도 새 이름 쪽으로 옮겨 둔다.
-function applyLocalResult(result, oldFile, message) {
+function applyLocalResult(result: Json, oldFile: Json, message: string) {
   if (!result || !result.ok) {
     showOthersNote((result && result.error) || '바꾸지 못했어요.');
     return;
@@ -351,7 +345,7 @@ function applyLocalResult(result, oldFile, message) {
     delete modsView.meta[oldFile];
   }
   if (result.changed) modsView.selected = `file:${result.changed}`;
-  const list = document.querySelector('.mods-lists');
+  const list = document.querySelector<HTMLElement>('.mods-lists');
   const top = list ? list.scrollTop : 0;
   modsView.quiet = true; // 줄들이 다시 하나씩 떠오르지 않게
   renderModList(result);
@@ -360,7 +354,7 @@ function applyLocalResult(result, oldFile, message) {
   showOthersNote(result.localError || message);
 }
 
-function localRow(mod) {
+function localRow(mod: Json) {
   const row = makeSelectable(makeEl('li', mod.enabled ? 'mod-row' : 'mod-row mod-off'), mod);
   const main = makeEl('div', 'mod-main');
   main.append(nameEl(mod.name));
@@ -410,7 +404,7 @@ function localRow(mod) {
 }
 
 // 직접 넣은 모드: 서버 모드와 같은 모드면(dup) 경고와 "옮기기" 버튼을 붙인다. 아니면 파일 이름만.
-function otherRow(name, dup) {
+function otherRow(name: string, dup: Json) {
   if (!dup) {
     // jar에서 읽은 정보가 있으면 아이콘 + 이름 + 버전, 없으면 파일 이름만
     const meta = modsView.meta[name];
@@ -451,8 +445,8 @@ function otherRow(name, dup) {
 }
 
 // 직접 넣은 모드 칸의 안내 글 자리에 결과를 잠깐 보여 준다.
-let othersNoteTimer = null;
-function showOthersNote(text) {
+let othersNoteTimer: Json = null;
+function showOthersNote(text: string) {
   const note = $('mods-sec-others-note');
   note.textContent = text;
   note.classList.add('flash');
@@ -463,18 +457,18 @@ function showOthersNote(text) {
   }, 4000);
 }
 
-export function fillList(listId, rows) {
+export function fillList(listId: Json, rows: Json) {
   $(listId).replaceChildren(...rows);
 }
 
 // 검색어가 이름·파일 이름·설명 중 하나에 들어 있으면 보여 준다 (대소문자 무시)
-function modMatches(mod) {
+function modMatches(mod: Json) {
   const q = modsView.query.trim().toLowerCase();
   if (!q) return true;
   return [mod.name, mod.fileName, mod.description, mod.id].some((text) => text && text.toLowerCase().includes(q));
 }
 
-function relativeTime(at) {
+function relativeTime(at: Json) {
   const minutes = Math.floor((Date.now() - at) / 60_000);
   if (minutes < 1) return '방금 전';
   if (minutes < 60) return `${minutes}분 전`;
@@ -482,7 +476,7 @@ function relativeTime(at) {
 }
 
 // 제목 옆 상태 알약: 서버와 같으면 청록 점, 받을 게 있으면 금색과 [모두 받기], 받는 중이면 진행 막대, 목록을 못 받았으면 빨간 점과 [다시 시도].
-// 받는 중인지는 홈 플레이 바의 상태(play.js의 play)를 보고 정한다. 그래서 renderPlay()도 이 함수를 부른다.
+// 받는 중인지는 홈 플레이 바의 상태(play.ts의 play)를 보고 정한다. 그래서 renderPlay()도 이 함수를 부른다.
 export function drawModsPill() {
   const result = modsView.result;
   const downloading = typeof play !== 'undefined' && play.running && play.phase === 'prep';
@@ -502,9 +496,9 @@ export function drawModsPill() {
   } else if (result) {
     const checked = `마지막 확인 ${relativeTime(modsView.checkedAt)}`;
     const toGet = [
-      ...result.required.filter((mod) => mod.status !== 'installed'),
-      ...result.optional.filter((mod) => mod.pending === 'download'),
-      ...(result.optionalPacks || []).filter((p) => p.pending === 'download'),
+      ...result.required.filter((mod: Json) => mod.status !== 'installed'),
+      ...result.optional.filter((mod: Json) => mod.pending === 'download'),
+      ...(result.optionalPacks || []).filter((p: Json) => p.pending === 'download'),
     ];
     if (toGet.length === 0) {
       kind = 'ok';
@@ -551,10 +545,10 @@ function allServerMods() {
   const result = modsView.result;
   if (!result || !result.ok) return [];
   if (isLocalList(result)) return localMods(result);
-  const kinds = {
+  const kinds: Record<string, Json> = {
     optional: result.optional,
-    own: result.required.filter((m) => m.own),
-    required: result.required.filter((m) => !m.own),
+    own: result.required.filter((m: Json) => m.own),
+    required: result.required.filter((m: Json) => !m.own),
   };
   if (kinds[modsView.filter]) return kinds[modsView.filter];
   // 전체 탭에서 필수 모드 칸이 접혀 있으면 필수 모드는 안 보이므로 고르지 않는다 (검색 중에는 펼쳐져 있다)
@@ -564,18 +558,18 @@ function allServerMods() {
 
 function pickDefaultMod() {
   const mods = allServerMods();
-  const mod = mods.find((m) => (m.optional ? m.pending === 'download' : m.status !== 'installed')) || mods.find((m) => m.own) || mods[0];
+  const mod = mods.find((m: Json) => (m.optional ? m.pending === 'download' : m.status !== 'installed')) || mods.find((m: Json) => m.own) || mods[0];
   return mod ? mod.id : null;
 }
 
 // 고른 모드가 지금 탭에 없으면(탭을 바꿨을 때) 그 탭의 받을 모드 → 자작 모드 → 첫 모드 순서로 다시 고른다.
 function drawModDetail() {
   const mods = allServerMods();
-  if (!mods.some((m) => m.id === modsView.selected)) modsView.selected = pickDefaultMod();
-  const mod = mods.find((m) => m.id === modsView.selected);
+  if (!mods.some((m: Json) => m.id === modsView.selected)) modsView.selected = pickDefaultMod();
+  const mod = mods.find((m: Json) => m.id === modsView.selected);
   $('mod-detail').hidden = !mod || modsView.filter === 'shader'; // 셰이더 탭에서는 셰이더팩 상세 칸을 대신 보여 준다
   $('mod-detail-empty').hidden = Boolean(mod) || modsView.filter === 'shader'; // 고른 모드가 없으면 빈 안내
-  document.querySelectorAll('.mod-row[data-mod]').forEach((row) => row.classList.toggle('selected', row.dataset.mod === modsView.selected));
+  document.querySelectorAll<HTMLElement>('.mod-row[data-mod]').forEach((row) => row.classList.toggle('selected', row.dataset.mod === modsView.selected));
   if (!mod) return;
 
   const icon = $('mod-detail-icon');
@@ -622,14 +616,14 @@ function drawModDetail() {
 }
 
 // 줄을 누르거나(키보드는 Enter·Space) 고를 수 있게 한다. 줄 안의 스위치를 누를 때도 그 모드가 골라진다.
-function makeSelectable(row, mod) {
+function makeSelectable(row: HTMLElement, mod: Json) {
   row.dataset.mod = mod.id;
   row.tabIndex = 0;
   row.addEventListener('click', () => {
     modsView.selected = mod.id;
     drawModDetail();
   });
-  row.addEventListener('keydown', (event) => {
+  row.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.target !== row || (event.key !== 'Enter' && event.key !== ' ')) return;
     event.preventDefault();
     row.click();
@@ -651,7 +645,7 @@ $('mod-detail-link').addEventListener('click', async () => {
 });
 
 // 섹션 하나를 보이거나 숨기고 "N개"를 적는다. 보일 줄이 하나도 없으면 섹션 전체를 숨긴다.
-function showSection(sectionId, count, allowed) {
+function showSection(sectionId: Json, count: number, allowed: Json) {
   $(sectionId).hidden = !allowed || count === 0;
   $(`${sectionId}-count`).textContent = `${count}개`;
   return allowed && count > 0;
@@ -663,18 +657,18 @@ export function drawMods() {
   const filter = modsView.filter;
   const searching = modsView.query.trim() !== '';
   const listOk = Boolean(result && result.ok);
-  document.querySelector('.mods-page').classList.toggle('no-stagger', searching || modsView.quiet);
+  document.querySelector<HTMLElement>('.mods-page')!.classList.toggle('no-stagger', searching || modsView.quiet);
   // 서버 목록이 없으면 검색칸과 종류 탭은 쓸 곳이 없다
   $('mods-search').closest('.mods-tools').hidden = !listOk;
-  document.querySelector('.mods-tabs').hidden = !listOk;
+  document.querySelector<HTMLElement>('.mods-tabs')!.hidden = !listOk;
   // 선택·자작·필수 탭은 서버 모드 목록이 있는 인스턴스에서만 쓴다
   const localOnly = isLocalList(result);
-  document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
-    chip.hidden = localOnly && ['optional', 'own', 'required'].includes(chip.dataset.filter);
+  document.querySelectorAll<HTMLElement>('.mods-tabs .filter-chip').forEach((chip) => {
+    chip.hidden = localOnly && ['optional', 'own', 'required'].includes(chip.dataset.filter ?? '');
   });
   if (localOnly && ['optional', 'own', 'required'].includes(modsView.filter)) {
     modsView.filter = 'all';
-    document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
+    document.querySelectorAll<HTMLElement>('.mods-tabs .filter-chip').forEach((chip) => {
       chip.classList.toggle('active', chip.dataset.filter === 'all');
       chip.setAttribute('aria-pressed', String(chip.dataset.filter === 'all'));
     });
@@ -683,26 +677,26 @@ export function drawMods() {
   let anyShown = false;
   if (listOk) {
     // 자작 모드는 서버가 필수로 정한 모드 중에서 따로 모아 보여 준다.
-    const own = result.required.filter((mod) => mod.own && modMatches(mod));
-    const required = result.required.filter((mod) => !mod.own && modMatches(mod));
+    const own = result.required.filter((mod: Json) => mod.own && modMatches(mod));
+    const required = result.required.filter((mod: Json) => !mod.own && modMatches(mod));
     const optional = result.optional.filter(modMatches);
 
     fillList(
       'mods-required',
-      required.map((mod, i) => makeSelectable(requiredRow(mod, i + 1), mod)),
+      required.map((mod: Json, i: number) => makeSelectable(requiredRow(mod, i + 1), mod)),
     );
     applyRequiredOpen(searching);
     anyShown = showSection('mods-sec-required', required.length, filter === 'all' || filter === 'required') || anyShown;
 
     fillList(
       'mods-own',
-      own.map((mod) => makeSelectable(ownRow(mod), mod)),
+      own.map((mod: Json) => makeSelectable(ownRow(mod), mod)),
     );
     anyShown = showSection('mods-sec-own', own.length, filter === 'all' || filter === 'own') || anyShown;
 
     fillList(
       'mods-optional',
-      optional.map((mod) => makeSelectable(optionalRow(mod), mod)),
+      optional.map((mod: Json) => makeSelectable(optionalRow(mod), mod)),
     );
     anyShown = showSection('mods-sec-optional', optional.length, filter === 'all' || filter === 'optional') || anyShown;
 
@@ -710,7 +704,7 @@ export function drawMods() {
     fillList('mods-packs', packs.map(packRow));
     anyShown = showSection('mods-sec-packs', packs.length, filter === 'all' || filter === 'optional') || anyShown;
 
-    const configs = (result.configs || []).filter((c) => !searching || c.name.toLowerCase().includes(modsView.query.trim().toLowerCase()));
+    const configs = (result.configs || []).filter((c: Json) => !searching || c.name.toLowerCase().includes(modsView.query.trim().toLowerCase()));
     fillList('mods-configs', configs.map(configRow));
     anyShown = showSection('mods-sec-configs', configs.length, filter === 'all') || anyShown;
   } else {
@@ -721,14 +715,14 @@ export function drawMods() {
   const q = modsView.query.trim().toLowerCase();
   // 검색은 파일 이름과 jar 안의 모드 이름 둘 다 본다
   const localList = localMods(result);
-  const others = ((result && result.others) || []).filter((name) => {
+  const others = ((result && result.others) || []).filter((name: string) => {
     const meta = modsView.meta[name];
     return !q || name.toLowerCase().includes(q) || Boolean(meta && meta.name && meta.name.toLowerCase().includes(q));
   });
-  const dupByFile = new Map(((result && result.duplicates) || []).map((d) => [d.file, d]));
+  const dupByFile = new Map(((result && result.duplicates) || []).map((d: Json) => [d.file, d]));
   // 같은 모드가 두 개인 파일을 맨 위로
-  others.sort((x, y) => Number(dupByFile.has(y)) - Number(dupByFile.has(x)));
-  fillList('mods-others', isLocalList(result) ? localList.map(localRow) : others.map((name) => otherRow(name, dupByFile.get(name))));
+  others.sort((x: Json, y: Json) => Number(dupByFile.has(y)) - Number(dupByFile.has(x)));
+  fillList('mods-others', isLocalList(result) ? localList.map(localRow) : others.map((name: string) => otherRow(name, dupByFile.get(name))));
   if (!$('mods-sec-others-note').classList.contains('flash'))
     $('mods-sec-others-note').textContent = listOk
       ? '런처가 관리하지 않아요. 지우거나 바꾸지 않고 그대로 둬요.'
@@ -746,7 +740,7 @@ export function drawMods() {
   drawModDetail();
 }
 
-export function renderModList(result) {
+export function renderModList(result: Json) {
   updateFromModList(result); // 홈의 플레이 버튼과 사이드바 점도 같은 결과로 맞춘다
   applyModMeta(result);
   modsView.result = result;
@@ -757,7 +751,7 @@ export function renderModList(result) {
 }
 
 // 선택 모드 스위치처럼 목록의 줄은 그대로이고 상태만 바뀔 때: 줄을 다시 그리지 않고 홈·알약·상세 칸만 새 결과로 맞춘다.
-function updateModListInPlace(result) {
+function updateModListInPlace(result: Json) {
   updateFromModList(result);
   applyModMeta(result);
   modsView.result = result;
@@ -767,7 +761,7 @@ function updateModListInPlace(result) {
 }
 
 // 두 모드 정보 묶음이 같은지 (바뀐 것이 없으면 다시 그리지 않으려고 비교한다)
-function modMetaEqual(a, b) {
+function modMetaEqual(a: Json, b: Json) {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
   return keys.every((key) => {
@@ -793,7 +787,7 @@ async function fetchModMeta() {
 }
 
 let modListLoading = false;
-export async function loadModList(forceRefresh) {
+export async function loadModList(forceRefresh: Json) {
   if (modListLoading) return;
   modListLoading = true;
   const refreshButton = $('mods-refresh');
@@ -810,13 +804,13 @@ export async function loadModList(forceRefresh) {
     // 화면을 열 때마다 하는 조용한 확인: 줄들이 한 줄씩 떠오르는 중에 같은 목록을 또 그리면 "두 번 불러오는" 것처럼 끊겨 보였다.
     // 그래서 목록이 그대로면 다시 그리지 않고, 바뀌었으면 떠오르기가 끝난 뒤 조용히(줄 효과 없이) 다시 그린다.
     const prev = modsView.result;
-    const shown = !document.querySelector('[data-page="mods"]').hidden;
+    const shown = !document.querySelector<HTMLElement>('[data-page="mods"]')!.hidden;
     if (list.ok) applyModMeta(list); // 그려 둔 목록에는 모드 정보(아이콘 등)가 붙어 있으니, 새 목록에도 붙여서 비교한다
     if (!forceRefresh && prev && prev.ok && list.ok && JSON.stringify(prev) === JSON.stringify(list)) {
       modsView.checkedAt = Date.now();
       drawModsPill();
     } else if (!forceRefresh && shown && prev && prev.ok) {
-      const rows = [...document.querySelectorAll('.mods-page .stagger > *')];
+      const rows = [...document.querySelectorAll<HTMLElement>('.mods-page .stagger > *')];
       await Promise.all(rows.flatMap((row) => row.getAnimations()).map((animation) => animation.finished.catch(() => {})));
       modsView.quiet = true;
       renderModList(list);
@@ -850,7 +844,7 @@ $('nav-update').addEventListener('click', () => {
 
 // 모드 폴더 열기: 탐색기로 mods 폴더를 연다. 열지 못하면 버튼 글자로 잠깐 알려 준다.
 const openFolderButton = $('mods-open-folder');
-let openFolderTimer = null;
+let openFolderTimer: Json = null;
 openFolderButton.addEventListener('click', async () => {
   let failed = false;
   try {
@@ -883,16 +877,16 @@ $('mods-required-head').addEventListener('click', () => {
 // 검색과 종류 필터
 
 // 글자마다 330줄을 다시 그리면 타자가 밀려서, 입력이 0.12초 멈췄을 때 한 번만 그린다
-let modsSearchTimer = null;
+let modsSearchTimer: Json = null;
 $('mods-search').addEventListener('input', () => {
   modsView.query = $('mods-search').value;
   clearTimeout(modsSearchTimer);
   modsSearchTimer = setTimeout(drawMods, 120);
 });
-document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
+document.querySelectorAll<HTMLElement>('.mods-tabs .filter-chip').forEach((chip) => {
   chip.addEventListener('click', () => {
-    modsView.filter = chip.dataset.filter;
-    document.querySelectorAll('.mods-tabs .filter-chip').forEach((other) => {
+    modsView.filter = chip.dataset.filter ?? 'all';
+    document.querySelectorAll<HTMLElement>('.mods-tabs .filter-chip').forEach((other) => {
       other.classList.toggle('active', other === chip);
       other.setAttribute('aria-pressed', String(other === chip));
     });
@@ -906,5 +900,5 @@ document.querySelectorAll('.mods-tabs .filter-chip').forEach((chip) => {
 });
 // "마지막 확인 N분 전" 글자가 오래되지 않게 30초마다 다시 쓴다 (모드 화면이 열려 있을 때만)
 setInterval(() => {
-  if (!document.querySelector('[data-page="mods"]').hidden) drawModsPill();
+  if (!document.querySelector<HTMLElement>('[data-page="mods"]')!.hidden) drawModsPill();
 }, 30_000);

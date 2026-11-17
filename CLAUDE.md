@@ -90,7 +90,7 @@
 ## 주의
 - 제목 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (31).
 - 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher`.
-- 옛 화면 동작 코드는 `src/legacy/*.ts`(TypeScript 모듈, 켤 때 `src/legacy/index.ts`가 한 번 불러온다). 느슨한 설정 `tsconfig.legacy.json`으로 따로 검사하고(`npm run typecheck`가 둘 다 돌린다), 파일 사이 공유는 import/export로 한다. 켤 때 한 번 할 일은 각 파일의 `start…()` 함수에 두고 `index.ts`가 모든 파일을 불러온 뒤 부른다 (파일이 서로 돌려 불러서, 불리는 도중에 다른 파일의 변수를 건드리면 오류가 난다). 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
+- 옛 화면 동작 코드는 `src/legacy/*.ts`(TypeScript 모듈, 켤 때 `src/legacy/index.ts`가 한 번 불러온다). 다른 코드와 같은 엄격한 설정(`tsconfig.json`)으로 검사하고, 파일 사이 공유는 import/export로 한다. Rust가 JSON으로 보내는 값의 타입은 `src/legacy/types.ts`의 `Json`(any)로 둔다. 켤 때 한 번 할 일은 각 파일의 `start…()` 함수에 두고 `index.ts`가 모든 파일을 불러온 뒤 부른다 (파일이 서로 돌려 불러서, 불리는 도중에 다른 파일의 변수를 건드리면 오류가 난다). 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
 - 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `src/legacy/play.ts` 두 곳에 있다. 고칠 때 둘 다.
 - 버전 비교 규칙은 `src/legacy/version.ts`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
 - 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 보안 패치를 겸하므로 실행 인자에서 빼지 않는다.
