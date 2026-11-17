@@ -1,5 +1,6 @@
+import { instanceChanged } from '../lib/playFlow';
 // 인스턴스 화면: 인스턴스 목록, 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
-// 이 화면은 처음부터 React로 만들었다 (기존 화면 코드 src/legacy를 쓰지 않는다).
+// 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
@@ -54,7 +55,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
   const lastCurrent = useRef('');
   useEffect(() => {
-    if (lastCurrent.current && current && lastCurrent.current !== current) window.__legacyInstanceChanged?.();
+    if (lastCurrent.current && current && lastCurrent.current !== current) instanceChanged();
     if (current) lastCurrent.current = current;
   }, [current]);
   useEffect(() => {
@@ -89,7 +90,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
         if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, note: '' });
         setUpdates({});
         reload().then(() => setNote(doneNote)); // 목록을 다시 읽으면 안내 글이 지워지므로, 읽은 뒤에 보여 준다
-        window.__legacyInstanceChanged?.(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
+        instanceChanged(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
       }
     });
     return () => {
@@ -147,7 +148,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     apply(r);
     if (!r.ok) return;
     showPage('home');
-    window.__legacyInstanceChanged?.();
+    instanceChanged();
   };
 
   const remove = async (i: Instance) => {

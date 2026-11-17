@@ -1,3 +1,4 @@
+import { instanceChanged } from '../lib/playFlow';
 // 홈 위쪽의 알약들: 서버 상태 알약과 연결 상태 알약, 그리고 연결 진단 목록(설정 > 정보도 같이 쓴다).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
@@ -82,7 +83,7 @@ export function ServerPill() {
     setReturning(true);
     try {
       const r = await window.launcher.selectInstance('rpg-server');
-      if (r && r.ok) await window.__legacyInstanceChanged?.();
+      if (r && r.ok) await instanceChanged();
     } catch {
       // 못 바꾸면 그대로 둔다. 인스턴스 버튼으로 다시 고를 수 있다
     }

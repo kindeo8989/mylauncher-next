@@ -12,7 +12,7 @@ import { Switch } from './settings/parts';
 import NetInfoCard from './settings/NetInfoCard';
 import { AccountChip, AccountPanel } from './settings/AccountPanel';
 import UpdateStatusCard from './settings/UpdateStatusCard';
-import { RuntimeVersions, VersionInstallCard } from './settings/StaticPanels';
+import { RuntimeVersions, VersionInstallCard } from './settings/VersionInstallCard';
 import { updateSkin } from '../lib/accountStore';
 import WindowPanel from './settings/WindowPanel';
 
@@ -182,7 +182,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
                 <Switch id="set-auto-check" label="런처 업데이트 자동 확인" checked={settings?.autoCheckUpdate ?? false} onChange={(v) => saveSettings({ autoCheckUpdate: v })} />
               </div>
             </div>
-            <VersionInstallCard />
+            <VersionInstallCard shown={tab === 'update' && active} currentVersion={version} />
           </div>
           {/* 정보 */}
           <div className="settings-panel" data-tab-panel="info" hidden={hide('info')}>

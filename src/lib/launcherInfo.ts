@@ -1,4 +1,4 @@
-// 옛 화면 코드(src/legacy)가 알게 된 런처 정보를 React 화면에 알려 주는 곳.
+// 게임 시작 코드(lib/playFlow.ts)가 알게 된 런처 정보를 React 화면에 알려 주는 곳.
 // 패치노트 화면의 "내 버전" 표시처럼, 값은 옛 코드가 만들고 React가 읽는다.
 
 // 설정 화면을 열 때 받아 둔 정보 중 React가 쓰는 부분 (모양은 Rust 쪽 game/settings_cmd.rs가 정한다)

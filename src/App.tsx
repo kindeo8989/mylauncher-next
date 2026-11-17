@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContext, type AppApi } from './app/AppContext';
 import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
-import { loadLegacyScripts } from './bridge/loadLegacy';
+import { startPlay, refreshHome } from './lib/playFlow';
 import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
 import { closeDialog, sleep, startSpin, stopSpin, topDialog } from './lib/ui';
@@ -24,7 +24,6 @@ import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
-import VersionDialog from './dialogs/VersionDialog';
 import CrashDialog from './dialogs/CrashDialog';
 
 export default function App() {
@@ -53,7 +52,8 @@ export default function App() {
   // 기존 화면 코드가 부르는 showPage를 React 화면 이동으로 잇고, 화면 모양이 다 그려진 뒤 기존 화면 코드를 불러온다.
   useEffect(() => {
     window.__reactNav = { showPage: (name) => (PAGES as readonly string[]).includes(name) && showPage(name as PageName) };
-    loadLegacyScripts()
+    Promise.resolve()
+      .then(startPlay)
       .catch((e) => console.error(e))
       .finally(() => {
         // 화면이 다 그려졌다: 켤 때 업데이트 시작 창이 떠 있으면 닫게 한다
@@ -94,7 +94,6 @@ export default function App() {
       firstPage.current = false;
       return;
     }
-    window.__legacyPageShown?.(page);
   }, [page]);
 
   // 창(dialog)이 열리고 닫힐 때 뒤로/앞으로 버튼 상태를 다시 계산한다.
@@ -107,10 +106,14 @@ export default function App() {
 
   // 뒤로: 열린 작은 메뉴나 창이 있으면 그것부터 닫고(Esc와 같다), 없으면 이전 화면으로.
   const goBack = useCallback(() => {
-    if (window.__legacyClosePopup?.()) return;
+    // 열린 작은 메뉴(React)가 있으면 먼저 Esc로 닫는다
+    if (document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]')) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return;
+    }
     const dialog = topDialog();
     if (dialog) {
-      (window.__legacyCloseDialog ?? closeDialog)(dialog);
+      closeDialog(dialog);
       return;
     }
     setHistory((h) => (h.index > 0 ? { ...h, index: h.index - 1 } : h));
@@ -129,7 +132,7 @@ export default function App() {
     const startedAt = Date.now();
     try {
       await refreshers.current.get(pageRef.current)?.();
-      await window.__legacyRefresh?.(pageRef.current);
+      if (pageRef.current === 'home') await refreshHome();
       // 다시 불러올 것이 없는 화면도 눌렀다는 느낌은 주려고 아이콘을 잠깐 돌린다
       const rest = 500 - (Date.now() - startedAt);
       if (rest > 0) await sleep(rest);
@@ -217,7 +220,6 @@ export default function App() {
       <MemoryDialog />
       <BackupDialog />
       
-      <VersionDialog />
       <CrashDialog />
     </AppContext.Provider>
   );

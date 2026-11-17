@@ -787,7 +787,7 @@
   }
 }
 
-/* 업데이트 탭의 "버전 골라서 설치" 목록 (src/legacy/version-install.ts) */
+/* 업데이트 탭의 "버전 골라서 설치" 목록 (pages/settings/VersionInstallCard.tsx) */
 .version-list {
   display: flex;
   flex-direction: column;

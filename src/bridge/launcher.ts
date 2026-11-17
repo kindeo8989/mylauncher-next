@@ -1,5 +1,5 @@
 // 기존 Electron 런처의 preload.js 자리: 화면 코드가 쓰는 window.launcher 창구를 Rust 명령(invoke)과 알림(event)으로 이어 준다.
-// 이름과 인자 모양은 기존과 똑같이 둬서, 옮겨 온 화면 코드(src/legacy)를 고치지 않고 쓸 수 있다.
+// 이름과 인자 모양은 기존과 똑같이 둬서, 옛 런처의 화면 코드를 고치지 않고 옮겨 쓸 수 있도록 했다.
 // 화면에서 받은 값은 여기서도 모양을 한 번 정리해서 보낸다 (Rust 쪽에서도 다시 검사한다).
 import { invoke as tauriInvoke } from '../lib/tauri';
 import { listen } from '@tauri-apps/api/event';
@@ -114,11 +114,5 @@ declare global {
   interface Window {
     launcher: typeof launcher;
     __reactNav: { showPage: (name: string) => void };
-    __legacyPageShown?: (name: string) => void;
-    __legacyRefresh?: (name: string) => Promise<void>;
-    __legacyClosePopup?: () => boolean;
-    __legacyCloseDialog?: (d: HTMLDialogElement) => Promise<void>;
-    __legacyInstanceChanged?: () => Promise<void>;
-    __legacyStartGame?: (mode?: string) => Promise<void>;
   }
 }

@@ -1,5 +1,5 @@
 // 게임 시작 전후에 뜨는 안내 창(월드 백업, 메모리, 런처 바뀐 점)을 "열어 달라"고 요청하는 곳.
-// 언제 띄울지는 옛 코드(src/legacy/play.ts)가 정하고, 여기에 요청을 남기면 해당 창(src/dialogs/*)이 열린다.
+// 언제 띄울지는 옛 코드(src/lib/playFlow.ts)가 정하고, 여기에 요청을 남기면 해당 창(src/dialogs/*)이 열린다.
 // seq는 요청마다 하나씩 늘어서, 같은 창을 연달아 열어도 React가 새 요청으로 알아본다.
 
 export interface Request<T> {

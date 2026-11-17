@@ -1,16 +1,20 @@
-import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
-import { addLog } from '../lib/logStore';
-import type { Json } from './types';
-import { publishPlayView, registerPlayActions } from '../lib/playStore';
-import { backupRequests, memoryRequests, whatsNewRequests } from '../lib/playDialogs';
-import { loadModList, onModResult, setDownloadState } from '../lib/modsStore';
-import { formatSize, patchDate } from '../lib/format';
-import { showPage, pages } from './nav-bridge';
-import { topDialog } from '../lib/ui';
-import { getInstalledModpack, setInstalledModpack } from '../lib/launcherInfo';
-import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type SettingsData } from '../lib/settingsStore';
-import { formatRam } from '../lib/format';
+import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
+import { addLog } from './logStore';
+import type { Json } from './json';
+import { publishPlayView, registerPlayActions } from './playStore';
+import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
+import { loadModList, onModResult, setDownloadState } from './modsStore';
+import { formatSize, patchDate } from './format';
+import { refreshServerStatus } from './statusStores';
+import { refreshNotices } from './newsStore';
+import { topDialog } from './ui';
+import { getInstalledModpack, setInstalledModpack } from './launcherInfo';
+import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type SettingsData } from './settingsStore';
+import { formatRam } from './format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
+
+// 화면 이동은 React(App.tsx)가 맡는다
+const showPage = (name: string) => window.__reactNav.showPage(name);
 
 // ---- 홈: 하단 플레이 바 ----
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
@@ -376,7 +380,7 @@ document.addEventListener('keydown', (event) => {
   // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
   if (field instanceof HTMLInputElement && field.value !== '') return;
   if (document.querySelector<HTMLElement>('dialog[open]')) return;
-  const current = [...pages].find((page) => !page.hidden);
+  const current = [...document.querySelectorAll<HTMLElement>('.page')].find((page) => !page.hidden);
   if (current && current.dataset.page !== 'home') showPage('home');
 });
 
@@ -415,26 +419,29 @@ onModResult((result) => updateFromModList(result));
 // 모드 화면의 [모드 받기]: 홈의 [업데이트]처럼 받기만 하고 게임은 켜지 않는다 (로그인 없이도 된다)
 window.addEventListener('mylauncher:start-update', () => startGame('update'));
 
-window.launcher.onLog((text) => {
-  addLog(text);
-  readPlayLog(text);
-});
-window.launcher.onState((state) => {
-  const running = state === 'running';
-  play.running = running;
-  document.documentElement.classList.toggle('game-running', running); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
-  play.phase = 'prep';
-  play.progress = null;
-  play.speed = null;
-  play.stage = null;
-  play.cancelling = false;
-  renderPlay();
-  // 게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
-  if (!running) {
-    refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
-    loadModList(true);
-  }
-});
+// 게임 로그·상태 이벤트 듣기 (window.launcher는 모듈을 불러올 때는 아직 없어서 startPlay에서 붙인다)
+function listenGame() {
+  window.launcher.onLog((text) => {
+    addLog(text);
+    readPlayLog(text);
+  });
+  window.launcher.onState((state) => {
+    const running = state === 'running';
+    play.running = running;
+    document.documentElement.classList.toggle('game-running', running); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
+    play.phase = 'prep';
+    play.progress = null;
+    play.speed = null;
+    play.stage = null;
+    play.cancelling = false;
+    renderPlay();
+    // 게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
+    if (!running) {
+      refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
+      loadModList(true);
+    }
+  });
+}
 
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
 // 런처가 새 버전으로 바뀐 뒤 처음 켰을 때 딱 한 번, 그 버전의 패치노트를 팝업으로 보여 준다.
@@ -459,8 +466,12 @@ async function checkWhatsNew(settings: Json) {
   });
 }
 
-// ---- 시작할 때 한 번 (src/legacy/index.ts가 모든 파일을 불러온 뒤에 부른다) ----
+// ---- 시작할 때 한 번 (App.tsx가 화면을 그린 뒤 한 번 부른다) ----
+let started = false;
 export function startPlay() {
+  if (started) return; // 개발 중 효과가 두 번 불려도 한 번만 한다
+  started = true;
+  listenGame();
   showPage('home');
   refreshAccount();
   // 설정(메모리, Minecraft 버전)을 미리 읽어 플레이 바에 보이게 하고, 모드 목록으로 새 버전 여부를 확인한다.
@@ -479,3 +490,24 @@ export function startPlay() {
   refreshInstalled();
   renderPlay();
 }
+
+// ---- 홈 새로고침과 인스턴스 (App.tsx·React 화면들이 부른다) ----
+// 제목 줄 새로고침(F5): 홈이면 서버 상태·소식·런처 업데이트를 다시 확인한다.
+export async function refreshHome() {
+  await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
+}
+
+// 고른 인스턴스가 바뀌었다: 홈의 버전 줄·설치 여부·모드 목록을 새 인스턴스 기준으로 다시 읽는다.
+export async function instanceChanged() {
+  try {
+    applyInstanceInfo(await window.launcher.getSettings()); // 모드팩 새 버전 확인은 뒤에서 이어진다
+  } catch {
+    // 못 읽으면 예전 글자를 그대로 둔다
+  }
+  // 패치노트(모드팩 탭)와 셰이더 정보는 인스턴스마다 다르다 (React 화면들이 이 알림을 듣고 옛 정보를 버린다)
+  window.dispatchEvent(new Event('mylauncher:instance-changed'));
+  await Promise.all([refreshInstalled(), loadModList(true)]);
+  if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
+  renderPlay();
+}
+

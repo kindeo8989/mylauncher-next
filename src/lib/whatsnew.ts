@@ -1,5 +1,5 @@
-// "런처 업데이트 후 처음 켰을 때 바뀐 점 팝업"을 보여 줄지 정하는 규칙. 화면 쪽 src/legacy/play.ts가 쓰고, node --test에서도 불러올 수 있게 내보낸다.
-// 인터넷에서 온 패치노트라서 글자는 항상 textContent로만 넣고(src/legacy/play.ts), 여기서는 줄만 골라낸다.
+// "런처 업데이트 후 처음 켰을 때 바뀐 점 팝업"을 보여 줄지 정하는 규칙. 화면 쪽 src/lib/playFlow.ts가 쓰고, node --test에서도 불러올 수 있게 내보낸다.
+// 인터넷에서 온 패치노트라서 글자는 항상 textContent로만 넣고(src/lib/playFlow.ts), 여기서는 줄만 골라낸다.
 
 // "v0.1.0-beta.3" 같은 글자에서 앞의 v를 뗀다.
 export function normalizeVersion(value: unknown): string {

@@ -37,11 +37,11 @@
   - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/css/instances.css`.
     창·부품은 `pages/instances/`: `CreateDialog`(새 인스턴스), `PackDialog`(모드팩 찾기), `SettingsDialog`(인스턴스별 설정), `parts`(아이콘·⋯ 메뉴·진행 막대·확인 창), `types`(자료 모양).
   - 모드 화면: `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭), 목록 정보는 `lib/modsStore.ts`.
-  - `pages/LogPage.tsx`·`ScreenshotsPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`, 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 옛 `legacy/play.ts`가 정한다), "내 버전" 정보는 옛 코드가 `lib/launcherInfo.ts`로 알려 준다). 설정 화면의 "버전 골라서 설치" 칸(`settings/StaticPanels.tsx`)은 아직 옛 코드(`legacy/version-install.ts`)가 채운다.
-  - 그 밖의 `pages/`(홈), `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 React가 그리고, 언제 띄울지는 옛 `legacy/play.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"(`lib/problemReport.ts`)도 React. 나머지 동작은 `src/legacy/*.ts`가 붙인다 (memo로 한 번만 그림).
+  - `pages/LogPage.tsx`·`ScreenshotsPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`, 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.ts`)가 채운다.
+  - 그 밖의 `pages/`(홈), `dialogs/`, `layout/`: 기존 런처 화면을 React로 옮긴 것. 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"(`lib/problemReport.ts`)도 React.
   - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`Dropdown.tsx`: 고르기 목록, `NewsPanel.tsx`: 홈의 소식 패널, `HomePills.tsx`: 서버 상태·연결 상태 알약, `HeroSlides.tsx`: 홈 배경 슬라이드, `AccountMenu.tsx`: 홈의 계정 칩·메뉴, `PlayBar.tsx`: 홈 하단 플레이 바, `UpdatePill.tsx`: 런처 업데이트 알약). 공지 크게보기·전체 소식 창은 `dialogs/NewsDialogs.tsx`, 공지 정보는 `lib/newsStore.ts`.
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`(크기·날짜·메모리 글자), `logStore.ts`(로그 줄), `settingsStore.ts`(설정 값·저장), `launcherInfo.ts`(옛 코드 → React 정보), `menuKeys.ts`(메뉴 키보드 조작), `usePresence.ts`(닫힐 때 애니메이션이 끝난 뒤 숨기기).
-  - `bridge/launcher.ts`: `window.launcher` 창구. `src/legacy/nav-bridge.ts`의 `__legacyInstanceChanged`·`__legacyStartGame`이 인스턴스 화면과 기존 홈 화면을 잇는다.
+  - `bridge/launcher.ts`: `window.launcher` 창구. 인스턴스 화면·홈이 `lib/playFlow.ts`의 `instanceChanged()`를 불러 홈의 버전 줄·플레이 버튼·모드 목록을 맞춘다.
   - `src/styles/theme.css`(색·글자 변수) + `src/styles/css/*.css`(화면 모양, 불러오는 순서는 `main.tsx`). 움직임은 `motion.css`(위쪽은 기본, 아래쪽 "움직임 조정" 층이 그 위를 덮는다), `tauri.css`는 직접 그리는 제목 줄 버튼만. 색은 `theme.css`의 변수에서만 정한다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 사진 위에 올라가는 홈 화면에만 쓴다.
 - `src-tauri/src/`
   - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
@@ -91,7 +91,7 @@
 ## 주의
 - 제목 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (31).
 - 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher`.
-- 옛 화면 동작 코드는 `src/legacy/*.ts`(TypeScript 모듈, 켤 때 `src/legacy/index.ts`가 한 번 불러온다). 다른 코드와 같은 엄격한 설정(`tsconfig.json`)으로 검사하고, 파일 사이 공유는 import/export로 한다. Rust가 JSON으로 보내는 값의 타입은 `src/legacy/types.ts`의 `Json`(any)로 둔다. 켤 때 한 번 할 일은 각 파일의 `start…()` 함수에 두고 `index.ts`가 모든 파일을 불러온 뒤 부른다 (파일이 서로 돌려 불러서, 불리는 도중에 다른 파일의 변수를 건드리면 오류가 난다). 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
-- 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `src/legacy/play.ts` 두 곳에 있다. 고칠 때 둘 다.
-- 버전 비교 규칙은 `src/legacy/version.ts`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
+- 게임 시작·받기 흐름과 인스턴스 바뀜 처리는 `src/lib/playFlow.ts`(TypeScript, 다른 코드와 같은 엄격한 설정). Rust가 JSON으로 보내는 값의 타입은 `src/lib/json.ts`의 `Json`(any)로 둔다. 켤 때 한 번 할 일은 `startPlay()`에 두고 App.tsx가 화면을 그린 뒤 부른다. 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
+- 진행률 줄의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `src/lib/playFlow.ts` 두 곳에 있다. 고칠 때 둘 다.
+- 버전 비교 규칙은 `src/lib/version.ts`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
 - 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 보안 패치를 겸하므로 실행 인자에서 빼지 않는다.

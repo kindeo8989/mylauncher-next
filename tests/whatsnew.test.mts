@@ -1,7 +1,7 @@
 // whatsnew.js 자동 시험: 런처 업데이트 뒤 "바뀐 점" 팝업을 언제 띄우는지 확인한다. 실행: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from '../src/legacy/whatsnew.ts';
+import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from '../src/lib/whatsnew.ts';
 
 const entry = (version, notes = ['첫째']) => ({ version, date: '2026-10-24', notes });
 

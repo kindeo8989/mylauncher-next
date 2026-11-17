@@ -1,4 +1,4 @@
-// 로그 화면이 보여 주는 줄들을 모아 두는 곳. 화면 코드(src/legacy)와 React 로그 화면(pages/LogPage.tsx)이 같이 쓴다.
+// 로그 화면이 보여 주는 줄들을 모아 두는 곳. 게임 시작 코드(lib/playFlow.ts)와 React 로그 화면(pages/LogPage.tsx)이 같이 쓴다.
 // 줄이 쏟아져도 화면은 프레임마다 한 번만 고치려고, 새 줄은 잠깐 모았다가 한꺼번에 넣는다.
 export const MAX_LOG_LINES = 500; // 로그가 너무 길어져 느려지지 않도록 최근 줄만 남긴다.
 

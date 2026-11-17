@@ -15,7 +15,7 @@
   background: var(--hero-sky-bottom); /* 사진이 올라오기 전 잠깐 보이는 바탕 */
 }
 
-/* 사진은 모두 겹쳐 두고 한 장씩 서서히 나타난다. 보이는 동안은 천천히 확대된다 (src/legacy/hero-slideshow.ts가 클래스를 바꾼다) */
+/* 사진은 모두 겹쳐 두고 한 장씩 서서히 나타난다. 보이는 동안은 천천히 확대된다 (components/HeroSlides.tsx가 클래스를 바꾼다) */
 .hero-slide {
   position: absolute;
   inset: 0;

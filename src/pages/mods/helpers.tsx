@@ -1,7 +1,7 @@
 // 모드 화면이 같이 쓰는 상수와 작은 부품들
 import { formatSize } from '../../lib/format';
 
-// Rust가 보내 주는 값이라 모양은 Rust 쪽이 정한다 (src/legacy/types.ts의 Json과 같다)
+// Rust가 보내 주는 값이라 모양은 Rust 쪽이 정한다 (src/lib/json.ts의 Json과 같다)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Json = any;
 

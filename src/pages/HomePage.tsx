@@ -1,4 +1,5 @@
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
+import { instanceChanged } from '../lib/playFlow';
+// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 
 import PlayBar from '../components/PlayBar';
 import UpdatePill from '../components/UpdatePill';
 import HeroSlides from '../components/HeroSlides';
@@ -83,7 +84,7 @@ function InstancePill() {
     if (!r.ok) return setError(r.error ?? '바꾸지 못했어요.');
     setActive(id);
     setOpen(false);
-    window.__legacyInstanceChanged?.(); // 홈의 버전 줄·플레이 버튼·모드 목록을 새 인스턴스로 맞춘다
+    instanceChanged(); // 홈의 버전 줄·플레이 버튼·모드 목록을 새 인스턴스로 맞춘다
   };
 
   const current = list.find((i) => i.id === active);
@@ -123,7 +124,7 @@ function InstancePill() {
   );
 }
 
-// 화면 안쪽 내용은 처음 한 번만 그린다. 기존 화면 코드(src/legacy)가 글자·목록을 직접 바꾸므로, React가 다시 그리며 덮어쓰지 않게 한다.
+// 화면 안쪽 내용은 처음 한 번만 그린다. 옛 방식으로 그린 부분이 남아 있어서, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
   return (
     <>
