@@ -7,7 +7,8 @@ import { formatSize } from '../lib/format';
 import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/modsStore';
 import { getSettingsData } from '../lib/settingsStore';
 import { startSpin, stopSpin } from '../lib/ui';
-import { GLYPH, Icon, isLocalList, localMod, MOD_PENDING, modMatches, relativeTime, StatusEl, type Json } from './mods/helpers';
+import type { DuplicateRow, LocalModRow, ModActionResult, ModRow } from '../lib/modTypes';
+import { GLYPH, Icon, isLocalList, localMod, MOD_PENDING, modMatches, relativeTime, StatusEl } from './mods/helpers';
 import { applyLocalMeta, ConfigRow, LocalRow, OptionalRow, OtherRow, OwnRow, PackRow, RequiredRow } from './mods/rows';
 import { ShaderDetail, ShaderSection, useShaders } from './mods/shaders';
 
@@ -103,7 +104,7 @@ export default function ModsPage({ active }: { active: boolean }) {
     noteTimer.current = window.setTimeout(() => setNote(''), 4000);
   };
   // 켜기/끄기·지우기 결과를 화면에 반영한다. 파일 이름이 바뀌므로 아이콘·이름 정보도 새 이름 쪽으로 옮겨 둔다.
-  const applyLocal = (res: Json, oldFile: string, message: string) => {
+  const applyLocal = (res: ModActionResult | null, oldFile: string, message: string) => {
     if (!res || !res.ok) return showNote((res && res.error) || '바꾸지 못했어요.');
     applyLocalMeta(res, oldFile);
     if (res.changed) setSelectedId(`file:${res.changed}`);
@@ -112,18 +113,19 @@ export default function ModsPage({ active }: { active: boolean }) {
   };
 
   // ---- 보이는 것 정하기 ----
-  const listOk = Boolean(result && result.ok);
+  const list = result && result.ok ? result : null; // 목록을 가져왔을 때만
+  const listOk = list !== null;
   const localOnly = isLocalList(result);
   // 선택·자작·필수 탭은 서버 모드 목록이 있는 인스턴스에서만 쓴다
   const shownFilter = localOnly && ['optional', 'own', 'required'].includes(filter) ? 'all' : filter;
   const searching = q.trim() !== '';
-  const own: Json[] = listOk ? result.required.filter((m: Json) => m.own && modMatches(m, q)) : [];
-  const required: Json[] = listOk ? result.required.filter((m: Json) => !m.own && modMatches(m, q)) : [];
-  const optional: Json[] = listOk ? result.optional.filter((m: Json) => modMatches(m, q)) : [];
-  const packs: Json[] = listOk ? (result.optionalPacks || []).filter((p: Json) => modMatches(p, q)) : [];
-  const configs: Json[] = listOk ? (result.configs || []).filter((c: Json) => !searching || c.name.toLowerCase().includes(q.trim().toLowerCase())) : [];
-  const localList: Json[] = localOnly ? (result.localMods || []).map((item: Json) => localMod(item, meta)).filter((m: Json) => modMatches(m, q)) : [];
-  const dupByFile = new Map<string, Json>(((result && result.duplicates) || []).map((d: Json) => [d.file, d]));
+  const own = list ? list.required.filter((m) => m.own && modMatches(m, q)) : [];
+  const required = list ? list.required.filter((m) => !m.own && modMatches(m, q)) : [];
+  const optional = list ? list.optional.filter((m) => modMatches(m, q)) : [];
+  const packs = list ? (list.optionalPacks || []).filter((p) => modMatches(p, q)) : [];
+  const configs = list ? (list.configs || []).filter((c) => !searching || c.name.toLowerCase().includes(q.trim().toLowerCase())) : [];
+  const localList = localOnly && list ? (list.localMods || []).map((item) => localMod(item, meta)).filter((m) => modMatches(m, q)) : [];
+  const dupByFile = new Map<string, DuplicateRow>(((list && list.duplicates) || []).map((d) => [d.file, d]));
   // 직접 넣은 모드(서버 목록에 없는 파일): 검색은 파일 이름과 jar 안의 모드 이름 둘 다 본다. 같은 모드가 두 개인 파일을 맨 위로
   const others: string[] = ((result && result.others) || [])
     .filter((name: string) => {
@@ -134,12 +136,12 @@ export default function ModsPage({ active }: { active: boolean }) {
     .sort((x: string, y: string) => Number(dupByFile.has(y)) - Number(dupByFile.has(x)));
 
   // 오른쪽 상세 칸은 지금 고른 탭에 보이는 서버 모드만 (전체 탭이면 모두) 안에서 고른다.
-  const kinds: Record<string, Json[]> = {
-    optional: listOk ? result.optional : [],
-    own: listOk ? result.required.filter((m: Json) => m.own) : [],
-    required: listOk ? result.required.filter((m: Json) => !m.own) : [],
+  const kinds: Record<string, ModRow[]> = {
+    optional: list ? list.optional : [],
+    own: list ? list.required.filter((m) => m.own) : [],
+    required: list ? list.required.filter((m) => !m.own) : [],
   };
-  let selectable: Json[] = [];
+  let selectable: (ModRow | LocalModRow)[] = [];
   if (listOk) {
     if (localOnly) selectable = localList;
     else if (kinds[shownFilter]) selectable = kinds[shownFilter];
@@ -243,10 +245,10 @@ export default function ModsPage({ active }: { active: boolean }) {
     sub = result.error;
   } else if (result) {
     const checked = `마지막 확인 ${relativeTime(checkedAt)}`;
-    const toGet: Json[] = [
-      ...result.required.filter((m: Json) => m.status !== 'installed'),
-      ...result.optional.filter((m: Json) => m.pending === 'download'),
-      ...(result.optionalPacks || []).filter((p: Json) => p.pending === 'download'),
+    const toGet: { size?: number }[] = [
+      ...result.required.filter((m) => m.status !== 'installed'),
+      ...result.optional.filter((m) => m.pending === 'download'),
+      ...(result.optionalPacks || []).filter((p) => p.pending === 'download'),
     ];
     if (toGet.length === 0) {
       kind = 'ok';
@@ -268,8 +270,8 @@ export default function ModsPage({ active }: { active: boolean }) {
   if (localOnly) sub = '';
 
   // ---- 직접 넣은 모드 칸의 제목·안내 ----
-  const othersTitle = result && result.unmanaged ? '설치된 모드' : listOk ? '직접 넣은 모드' : '내 PC에 있는 모드 파일';
-  const othersNote = note || (result && result.unmanaged ? '이 인스턴스의 mods 폴더에 있는 모드예요.' : listOk ? '런처가 관리하지 않아요. 지우거나 바꾸지 않고 그대로 둬요.' : '서버 목록과 비교하지 못해서 파일 이름만 보여 줘요.');
+  const othersTitle = list?.unmanaged ? '설치된 모드' : listOk ? '직접 넣은 모드' : '내 PC에 있는 모드 파일';
+  const othersNote = note || (list?.unmanaged ? '이 인스턴스의 mods 폴더에 있는 모드예요.' : listOk ? '런처가 관리하지 않아요. 지우거나 바꾸지 않고 그대로 둬요.' : '서버 목록과 비교하지 못해서 파일 이름만 보여 줘요.');
 
   const searchLabel = filter === 'shader' ? '셰이더팩 이름으로 찾기' : '모드 이름으로 찾기';
   const isShader = shownFilter === 'shader';
@@ -283,7 +285,7 @@ export default function ModsPage({ active }: { active: boolean }) {
   const openLink = async () => {
     let message = '';
     try {
-      message = await window.launcher.openModLink(mod.fileName);
+      message = await window.launcher.openModLink(mod?.fileName ?? '');
     } catch {
       message = '링크를 열지 못했어요.';
     }
@@ -488,7 +490,7 @@ export default function ModsPage({ active }: { active: boolean }) {
           <p className="versions" id="mod-detail-author" hidden={!detailAuthor}>{detailAuthor}</p>
           <div className="mod-detail-state" id="mod-detail-state" hidden={!showStatus && !showPending}>
             {showStatus && mod && <StatusEl mod={mod} />}
-            {showPending && mod && <span className="mod-pending">{MOD_PENDING[mod.pending]}</span>}
+            {showPending && mod && <span className="mod-pending">{(mod.pending && MOD_PENDING[mod.pending]) || ''}</span>}
           </div>
           <dl className="mod-detail-info">
             <dt>파일</dt>

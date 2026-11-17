@@ -1,4 +1,4 @@
-import type { Json } from './json';
+import type { ModListResult, ModMeta } from './modTypes';
 // 모드 목록 정보를 모아 두는 곳. 모드 화면(React), 사이드바의 새로고침, 옛 홈 화면 코드(src/lib/playFlow.ts)가 같이 쓴다.
 // 서버 모드 목록과 내 mods 폴더를 비교한 결과(result)와, 모드 jar 안에서 읽은 이름·설명·로고(meta)를 한 곳에서 받아 둔다.
 
@@ -12,8 +12,8 @@ export interface DownloadState {
 }
 
 export interface ModsState {
-  result: Json; // 마지막 목록 결과 (아직 못 받았으면 null)
-  meta: Record<string, Json>; // 파일 이름 → jar에서 읽은 정보
+  result: ModListResult | null; // 마지막 목록 결과 (아직 못 받았으면 null)
+  meta: Record<string, ModMeta>; // 파일 이름 → jar에서 읽은 정보
   version: number; // 결과나 정보가 바뀔 때마다 올라간다 (result 객체를 그 자리에서 고치므로 바뀐 것을 알리는 용도)
   checkedAt: number; // 마지막으로 확인한 시각
   loading: boolean;
@@ -31,7 +31,7 @@ let state: ModsState = {
   download: { running: false, phase: '', stage: '', progress: null },
 };
 const listeners = new Set<() => void>();
-const resultListeners = new Set<(result: Json) => void>();
+const resultListeners = new Set<(result: ModListResult) => void>();
 
 function set(patch: Partial<ModsState>) {
   state = { ...state, ...patch };
@@ -47,7 +47,7 @@ export function subscribeMods(fn: () => void) {
 export const getMods = () => state;
 
 // 목록 결과가 새로 정해질 때마다 알려 준다 (옛 play.ts가 홈의 플레이 버튼과 사이드바 점을 같은 결과로 맞추려고 듣는다)
-export function onModResult(fn: (result: Json) => void) {
+export function onModResult(fn: (result: ModListResult) => void) {
   resultListeners.add(fn);
   return () => {
     resultListeners.delete(fn);
@@ -61,7 +61,7 @@ export function setDownloadState(download: DownloadState) {
 }
 
 // 모드 jar에서 읽은 정보를 목록의 모드에 합친다: 내가 적어 둔 이름·설명·제작자가 있으면 그것이 먼저고, 없는 칸만 jar의 값으로 채운다.
-function applyModMeta(result: Json) {
+function applyModMeta(result: ModListResult | null) {
   if (!result || !result.ok) return;
   for (const mod of [...result.required, ...result.optional]) {
     const meta = state.meta[mod.fileName];
@@ -80,7 +80,7 @@ function applyModMeta(result: Json) {
 }
 
 // 새 목록 결과를 받아 화면에 알린다 (선택 모드 스위치처럼 줄은 그대로이고 상태만 바뀐 경우에도 같다: React가 같은 줄을 다시 쓴다)
-export function commitModResult(result: Json) {
+export function commitModResult(result: ModListResult) {
   resultListeners.forEach((fn) => fn(result)); // 홈의 플레이 버튼과 사이드바 점도 같은 결과로 맞춘다
   applyModMeta(result);
   set({ result, checkedAt: Date.now(), version: state.version + 1 });
@@ -95,7 +95,7 @@ export function renameModMeta(oldFile: string, newFile: string) {
 }
 
 // 두 모드 정보 묶음이 같은지 (바뀐 것이 없으면 다시 그리지 않으려고 비교한다)
-function modMetaEqual(a: Record<string, Json>, b: Record<string, Json>) {
+function modMetaEqual(a: Record<string, ModMeta>, b: Record<string, ModMeta>) {
   const keys = Object.keys(a);
   if (keys.length !== Object.keys(b).length) return false;
   return keys.every((key) => {
@@ -128,7 +128,7 @@ export async function loadModList(forceRefresh = false) {
     // 모드 정보(로고·설명)는 같이 가져온다. 이미 기억해 둔 것이면 금방 오니 잠깐(0.3초)만 기다려서 목록을 한 번에 그리고,
     // 처음이라 오래 걸리면 목록을 먼저 그린 뒤 도착했을 때 조용히 다시 그린다.
     const metaDone = fetchModMeta();
-    const list: Json = await window.launcher.getModList(forceRefresh);
+    const list = (await window.launcher.getModList(forceRefresh)) as ModListResult;
     await Promise.race([metaDone, new Promise((resolve) => setTimeout(resolve, 300))]);
     const prev = state.result;
     if (list.ok) applyModMeta(list); // 그려 둔 목록에는 모드 정보(아이콘 등)가 붙어 있으니, 새 목록에도 붙여서 비교한다

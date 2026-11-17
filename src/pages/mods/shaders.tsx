@@ -4,29 +4,30 @@
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';
 import { commitModResult, loadModList } from '../../lib/modsStore';
-import { GLYPH, Icon, NameEl, type Json } from './helpers';
+import { GLYPH, Icon, NameEl } from './helpers';
+import type { ModListResult, ShaderData, ShaderPack } from '../../lib/modTypes';
 
 const SHADER_MODS = ['embeddium', 'oculus'];
 
 export interface ShaderState {
-  data: Json; // 메인이 알려 준 셰이더팩 목록 결과 (아직 못 읽었으면 null)
+  data: ShaderData | null; // 메인이 알려 준 셰이더팩 목록 결과 (아직 못 읽었으면 null)
   detail: string | null; // 오른쪽 상세 칸에 보여 줄 팩 이름
   busy: boolean;
   message: string;
 }
 
-export function useShaders(result: Json) {
+export function useShaders(result: ModListResult | null) {
   const [state, setState] = useState<ShaderState>({ data: null, detail: null, busy: false, message: '' });
   const patch = useCallback((p: Partial<ShaderState>) => setState((s) => ({ ...s, ...p })), []);
 
-  const shaderMod = (id: string) => (result && result.ok ? result.optional.find((m: Json) => m.id === id) : null);
+  const shaderMod = (id: string) => (result && result.ok ? result.optional.find((m) => m.id === id) : null);
 
   // 메인 프로세스의 결과(셰이더팩 목록)를 받아 화면을 다시 그린다. 오류가 있으면 알려 준다.
-  const apply = useCallback((data: Json, okMessage = '') => {
+  const apply = useCallback((data: ShaderData, okMessage = '') => {
     setState((s) => {
       let detail = s.detail;
       if (data.added) detail = data.added;
-      if (!data.packs.some((p: Json) => p.name === detail)) detail = data.selected;
+      if (!data.packs.some((p) => p.name === detail)) detail = data.selected;
       return { ...s, data, detail, message: data.error || (data.running ? '게임이 켜져 있는 동안에는 셰이더팩을 바꿀 수 없어요.' : okMessage) };
     });
   }, []);
@@ -74,10 +75,10 @@ export function useShaders(result: Json) {
     try {
       let current = result;
       for (const id of on ? SHADER_MODS : ['oculus']) {
-        const mod = current && current.ok ? current.optional.find((m: Json) => m.id === id) : null;
+        const mod = current && current.ok ? current.optional.find((m) => m.id === id) : null;
         if (mod && mod.enabled !== on) {
-          current = await window.launcher.setOptionalMod(id, on);
-          commitModResult(current);
+          current = (await window.launcher.setOptionalMod(id, on)) as ModListResult;
+          if (current) commitModResult(current);
         }
       }
     } catch {
@@ -123,7 +124,7 @@ export function useShaders(result: Json) {
 export type Shaders = ReturnType<typeof useShaders>;
 
 // 셰이더 탭: 셰이더 사용 스위치(Oculus·Embeddium 선택 모드를 함께 켬) + 셰이더팩 하나 고르기
-export function ShaderSection({ shaders, result, query, hidden }: { shaders: Shaders; result: Json; query: string; hidden: boolean }) {
+export function ShaderSection({ shaders, result, query, hidden }: { shaders: Shaders; result: ModListResult | null; query: string; hidden: boolean }) {
   const { state, oculus } = shaders;
   const data = state.data;
 
@@ -150,8 +151,8 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
   }
 
   const q = query.trim().toLowerCase();
-  const packs: Json[] = data ? data.packs.filter((p: Json) => !q || p.name.toLowerCase().includes(q)) : [];
-  const row = (pack: Json | null, selected: boolean) => (
+  const packs: ShaderPack[] = data ? data.packs.filter((p) => !q || p.name.toLowerCase().includes(q)) : [];
+  const row = (pack: ShaderPack | null, selected: boolean) => (
     <li
       key={pack ? pack.name : '__off'}
       className={`mod-row shader-row${selected ? ' selected' : ''}${pack ? '' : ' shader-off'}`}
@@ -213,8 +214,8 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
       <p className="shader-message" id="shader-message" role="status" hidden={!state.message}>{state.message}</p>
       <div className="mod-card">
         <ul className="mod-list" id="shader-list" role="radiogroup" aria-label="셰이더팩">
-          {row(null, Boolean(data) && !data.selected)}
-          {packs.map((p) => row(p, data.selected === p.name))}
+          {row(null, data !== null && !data.selected)}
+          {packs.map((p) => row(p, data?.selected === p.name))}
           {data && data.packs.length === 0 && <li className="mod-row mod-simple shader-empty">추가한 셰이더팩이 없어요. [셰이더팩 추가]로 zip 파일을 넣어 주세요.</li>}
         </ul>
       </div>
@@ -227,7 +228,7 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
 export function ShaderDetail({ shaders, hidden }: { shaders: Shaders; hidden: boolean }) {
   const { state, isOn } = shaders;
   const data = state.data;
-  const pack = data && data.packs.find((p: Json) => p.name === state.detail);
+  const pack = data && data.packs.find((p) => p.name === state.detail);
   const chosen = Boolean(pack && data.selected === pack.name);
 
   return (

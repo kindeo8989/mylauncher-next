@@ -1,10 +1,11 @@
 // 모드 목록의 줄들. 줄을 바꾸는 일(켜기·끄기·지우기·옮기기)의 결과는 모드 저장소(lib/modsStore.ts)로 보내서 화면 전체가 같은 결과로 맞춰진다.
 import { useState, type ReactNode } from 'react';
 import { commitModResult, renameModMeta } from '../../lib/modsStore';
-import { GLYPH, Icon, MOD_PENDING, ModIconBox, NameEl, PACK_KIND, RowSwitch, SizeEl, StatusEl, type Json } from './helpers';
+import { GLYPH, Icon, MOD_PENDING, ModIconBox, NameEl, PACK_KIND, RowSwitch, SizeEl, StatusEl } from './helpers';
+import type { ModActionResult, ConfigRowData, DuplicateRow, LocalModRow, ModMeta, ModRow, PackRow as PackRowData } from '../../lib/modTypes';
 
 // 줄을 누르거나(키보드는 Enter·Space) 고를 수 있게 한다. 줄 안의 스위치를 누를 때도 그 모드가 골라진다.
-export function SelectableRow({ mod, selected, onSelect, className = 'mod-row', children }: { mod: Json; selected: boolean; onSelect: (id: string) => void; className?: string; children: ReactNode }) {
+export function SelectableRow({ mod, selected, onSelect, className = 'mod-row', children }: { mod: Pick<ModRow, 'id'>; selected: boolean; onSelect: (id: string) => void; className?: string; children: ReactNode }) {
   return (
     <li
       className={`${className}${selected ? ' selected' : ''}`}
@@ -23,14 +24,14 @@ export function SelectableRow({ mod, selected, onSelect, className = 'mod-row', 
 }
 
 // 목록 한 줄의 가운데: 모드 이름만 보여 준다. 설명·제작자·다음 시작 때 일어날 일은 오른쪽 상세 칸에서 보여 준다 (줄을 얇게 해서 많이 보이게).
-const Main = ({ mod }: { mod: Json }) => (
+const Main = ({ mod }: { mod: Pick<ModRow, 'name'> }) => (
   <div className="mod-main">
     <NameEl text={mod.name} />
   </div>
 );
 
 // 필수 모드: 번호 + 이름 + 크기 + 파일 상태
-export function RequiredRow({ mod, index, selected, onSelect }: { mod: Json; index: number; selected: boolean; onSelect: (id: string) => void }) {
+export function RequiredRow({ mod, index, selected, onSelect }: { mod: ModRow; index: number; selected: boolean; onSelect: (id: string) => void }) {
   return (
     <SelectableRow mod={mod} selected={selected} onSelect={onSelect}>
       {mod.icon ? <ModIconBox mod={mod} className="" glyph="" /> : <div className="mod-index">{index}</div>}
@@ -44,7 +45,7 @@ export function RequiredRow({ mod, index, selected, onSelect }: { mod: Json; ind
 }
 
 // 자작 모드: 별 아이콘 + 이름 + 크기 + 파일 상태
-export function OwnRow({ mod, selected, onSelect }: { mod: Json; selected: boolean; onSelect: (id: string) => void }) {
+export function OwnRow({ mod, selected, onSelect }: { mod: ModRow; selected: boolean; onSelect: (id: string) => void }) {
   return (
     <SelectableRow mod={mod} selected={selected} onSelect={onSelect}>
       <ModIconBox mod={mod} className="own" glyph={GLYPH.star} />
@@ -64,8 +65,8 @@ function useSaveSwitch(current: boolean) {
 }
 
 // 선택 모드: 상자 아이콘 + 이름 + 크기 + 켜기/끄기 스위치
-export function OptionalRow({ mod, selected, onSelect }: { mod: Json; selected: boolean; onSelect: (id: string) => void }) {
-  const sw = useSaveSwitch(mod.enabled);
+export function OptionalRow({ mod, selected, onSelect }: { mod: ModRow; selected: boolean; onSelect: (id: string) => void }) {
+  const sw = useSaveSwitch(mod.enabled === true);
   const change = async (want: boolean) => {
     sw.start(want);
     try {
@@ -86,7 +87,7 @@ export function OptionalRow({ mod, selected, onSelect }: { mod: Json; selected: 
 }
 
 // 선택 리소스팩·셰이더팩: 아이콘 + 이름(아래에 다음 시작 때 일어날 일) + 종류 + 크기 + 켜기/끄기 스위치.
-export function PackRow({ pack }: { pack: Json }) {
+export function PackRow({ pack }: { pack: PackRowData }) {
   const sw = useSaveSwitch(pack.enabled);
   const change = async (want: boolean) => {
     sw.start(want);
@@ -105,7 +106,7 @@ export function PackRow({ pack }: { pack: Json }) {
       </div>
       <div className="mod-main">
         <NameEl text={pack.name} />
-        <div className="mod-desc">{MOD_PENDING[pack.pending] || ''}</div>
+        <div className="mod-desc">{(pack.pending && MOD_PENDING[pack.pending]) || ''}</div>
       </div>
       <span className="chip muted">{kindLabel}</span>
       <SizeEl mod={pack} />
@@ -116,7 +117,7 @@ export function PackRow({ pack }: { pack: Json }) {
 
 // 설정 파일: 아이콘 + 파일 경로(아래에 다음 시작 때 일어날 일) + 크기 + "내 설정 유지" 스위치.
 // 스위치를 켜면 다음 게임 시작 때 서버 내용으로 덮어쓰지 않는다.
-export function ConfigRow({ config }: { config: Json }) {
+export function ConfigRow({ config }: { config: ConfigRowData }) {
   const sw = useSaveSwitch(config.protected);
   const change = async (want: boolean) => {
     sw.start(want);
@@ -144,12 +145,12 @@ export function ConfigRow({ config }: { config: Json }) {
 }
 
 // 서버 모드로 관리하지 않는 인스턴스의 모드 한 줄: 이름 + 버전 + 크기 + 켜기/끄기 스위치 + 휴지통
-export function LocalRow({ mod, selected, onSelect, onApplied }: { mod: Json; selected: boolean; onSelect: (id: string) => void; onApplied: (result: Json, oldFile: string, message: string) => void }) {
-  const sw = useSaveSwitch(mod.enabled);
+export function LocalRow({ mod, selected, onSelect, onApplied }: { mod: LocalModRow; selected: boolean; onSelect: (id: string) => void; onApplied: (result: ModActionResult | null, oldFile: string, message: string) => void }) {
+  const sw = useSaveSwitch(mod.enabled === true);
   const [deleting, setDeleting] = useState(false);
   const change = async (want: boolean) => {
     sw.start(want); // 바꾸는 동안 또 누르지 않게 막는다
-    let result: Json = null;
+    let result: ModActionResult | null = null;
     try {
       result = await window.launcher.setModEnabled(mod.fileName, want);
     } catch {
@@ -160,7 +161,7 @@ export function LocalRow({ mod, selected, onSelect, onApplied }: { mod: Json; se
   };
   const remove = async () => {
     setDeleting(true);
-    let result: Json = null;
+    let result: ModActionResult | null = null;
     try {
       result = await window.launcher.deleteMod(mod.fileName);
     } catch {
@@ -196,7 +197,7 @@ export function LocalRow({ mod, selected, onSelect, onApplied }: { mod: Json; se
 }
 
 // 직접 넣은 모드: 서버 모드와 같은 모드면(dup) 경고와 "옮기기" 버튼을 붙인다. 아니면 파일 이름만.
-export function OtherRow({ name, dup, meta, onNote }: { name: string; dup: Json; meta: Json; onNote: (text: string) => void }) {
+export function OtherRow({ name, dup, meta, onNote }: { name: string; dup: DuplicateRow | undefined; meta: ModMeta | undefined; onNote: (text: string) => void }) {
   const [moving, setMoving] = useState(false);
   if (!dup) {
     // jar에서 읽은 정보가 있으면 아이콘 + 이름 + 버전, 없으면 파일 이름만
@@ -215,7 +216,7 @@ export function OtherRow({ name, dup, meta, onNote }: { name: string; dup: Json;
   }
   const move = async () => {
     setMoving(true);
-    let result: Json;
+    let result: ModActionResult | null;
     try {
       result = await window.launcher.moveDuplicateMod(name);
     } catch {
@@ -223,7 +224,7 @@ export function OtherRow({ name, dup, meta, onNote }: { name: string; dup: Json;
     }
     if (result) commitModResult(result);
     else setMoving(false);
-    onNote(!result ? '파일을 옮기지 못했어요.' : result.moveError || `${name}을(를) mods-disabled 폴더로 옮겼어요.`);
+    onNote(!result ? '파일을 옮기지 못했어요.' : ('moveError' in result ? result.moveError : undefined) || `${name}을(를) mods-disabled 폴더로 옮겼어요.`);
   };
   return (
     <li className="mod-row mod-dup">
@@ -243,6 +244,6 @@ export function OtherRow({ name, dup, meta, onNote }: { name: string; dup: Json;
 }
 
 // 켜기/끄기·지우기 결과를 화면에 반영한다. 파일 이름이 바뀌므로 아이콘·이름 정보도 새 이름 쪽으로 옮겨 둔다.
-export function applyLocalMeta(result: Json, oldFile: string) {
+export function applyLocalMeta(result: ModActionResult | null, oldFile: string) {
   if (result && result.ok && result.changed) renameModMeta(oldFile, result.changed);
 }

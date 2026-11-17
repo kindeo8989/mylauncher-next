@@ -1,22 +1,9 @@
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
 
-// 모드 목록 결과(mods/list.rs가 만든다) 중 여기서 쓰는 부분만. 받아야 할 모드는 status가 'installed'가 아니거나 pending이 'download'다.
-interface ModRow {
-  status?: string;
-  pending?: string;
-  size?: number;
-}
-interface ModListResult {
-  ok: boolean;
-  installedVersion?: string | null;
-  version?: string | null;
-  required: ModRow[];
-  optional: ModRow[];
-  optionalPacks?: ModRow[];
-}
 import { publishPlayView, registerPlayActions } from './playStore';
 import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
+import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
 import { formatSize, patchDate } from './format';
 import { refreshServerStatus } from './statusStores';
