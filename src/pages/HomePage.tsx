@@ -1,4 +1,5 @@
 // 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 동작은 src/legacy의 화면 코드가 붙인다.
+import NewsPanel from '../components/NewsPanel';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
@@ -201,18 +202,7 @@ const Body = memo(function Body() {
       </div>
       {" "}
       {/* 소식: 첫 공지는 큰 카드, 나머지는 한 줄. 누르면 크게 본다 */}
-      <aside className="news" aria-label="소식">
-        <div className="news-head">
-          <h2>소식</h2>
-          {" "}
-          <button className="link-button" id="news-toggle" type="button">전체 보기 →</button>
-        </div>
-        {" "}
-        <div className="news-list stagger" id="news-list"></div>
-        {" "}
-        {/* 공지를 가져오지 못했을 때만 이유를 보여 준다 */}
-        <p className="versions" id="notice-status" hidden></p>
-      </aside>
+      <NewsPanel />
       {" "}
       {/* 하단 플레이 바: 계정, 상태 문구, 플레이 버튼 (상태에 따라 src/legacy/play.ts가 바꾼다) */}
       <footer className="play-bar">

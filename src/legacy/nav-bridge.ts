@@ -3,7 +3,7 @@ import { $ } from './common';
 import { refreshServerStatus } from './home-server';
 import { loadModList } from '../lib/modsStore';
 import { closeDialog } from '../lib/ui';
-import { refreshNotices } from './news';
+import { refreshNotices } from '../lib/newsStore';
 import { play, isManagedInstance, applyInstanceInfo, refreshInstalled, renderPlay, startGame, popups, isPopupOpen, closePopups } from './play';
 
 // 기존 런처의 js/nav.js 자리. 화면 이동(뒤로/앞으로 기록, 사이드바 표시)은 React(App.tsx)가 맡고,

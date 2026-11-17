@@ -16,8 +16,8 @@ import ScreenshotsPage from './pages/ScreenshotsPage';
 import PatchnotesPage from './pages/PatchnotesPage';
 import LogPage from './pages/LogPage';
 import SettingsPage from './pages/SettingsPage';
-import NoticeDialog from './dialogs/NoticeDialog';
-import NewsAllDialog from './dialogs/NewsAllDialog';
+import NewsDialogs from './dialogs/NewsDialogs';
+import { startNews } from './lib/newsStore';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
@@ -58,6 +58,20 @@ export default function App() {
         if (inTauri) emit('main-ready').catch(() => {});
       });
   }, [showPage]);
+
+  // 소식(공지)은 켤 때 바로 확인하고 10분마다 다시 확인한다
+  useEffect(() => startNews(), []);
+
+  // Esc 키로 창을 닫을 때도 닫히는 움직임을 쓴다 (브라우저 기본 동작은 바로 닫아 버린다). 나중에 생긴 창도 같다.
+  useEffect(() => {
+    const onCancel = (event: Event) => {
+      if (!(event.target instanceof HTMLDialogElement)) return;
+      event.preventDefault();
+      closeDialog(event.target);
+    };
+    document.addEventListener('cancel', onCancel, true);
+    return () => document.removeEventListener('cancel', onCancel, true);
+  }, []);
 
   // 홈 등장 연출은 앱을 켤 때 한 번만: 다른 화면에 한 번 가면 표시를 붙여 둔다 (motion.css "움직임 조정" 층)
   useEffect(() => {
@@ -186,8 +200,7 @@ export default function App() {
           <SettingsPage active={page === 'settings'} />
         </main>
       </div>
-      <NoticeDialog />
-      <NewsAllDialog />
+      <NewsDialogs />
       <WhatsnewDialog />
       <LogoutDialog />
       
