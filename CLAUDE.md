@@ -36,6 +36,8 @@
 - `src/` React + TypeScript
   - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/instances.css`.
   - 그 밖의 `pages/`, `dialogs/`, `layout/`: 기존 런처 화면을 옮긴 것. 동작은 `src/legacy/*.ts`가 붙인다 (memo로 한 번만 그림).
+  - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`Dropdown.tsx`: 고르기 목록).
+  - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `menuKeys.ts`(메뉴 키보드 조작), `usePresence.ts`(닫힐 때 애니메이션이 끝난 뒤 숨기기).
   - `bridge/launcher.ts`: `window.launcher` 창구. `src/legacy/nav-bridge.ts`의 `__legacyInstanceChanged`·`__legacyStartGame`이 인스턴스 화면과 기존 홈 화면을 잇는다.
   - `src/styles/css`, `theme.css`: 기존 CSS를 옮긴 것. 색은 `theme.css`의 변수에서만 정한다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 사진 위에 올라가는 홈 화면에만 쓴다.
 - `src-tauri/src/`

@@ -19,3 +19,6 @@ auth-config.json
 
 # CurseForge API 열쇠
 curseforge-api-key.txt
+
+# 디자인 검토 기록 (impeccable)
+.impeccable/
