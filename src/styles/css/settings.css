@@ -722,6 +722,10 @@
   color: var(--text);
   font-weight: 500;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .dd-item:hover {
@@ -729,12 +733,6 @@
 }
 
 /* 지금 고른 항목: 옅은 회색 바탕에 조금 굵은 글자, 오른쪽에 금색 체크 표시 */
-.dd-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
 
 .dd-item[aria-selected='true'] {
   background: var(--glass-active);

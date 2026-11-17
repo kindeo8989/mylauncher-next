@@ -30,13 +30,11 @@
   border-radius: var(--radius-control);
   color: var(--text-muted);
   font-size: var(--font-body);
-}
-
-/* 고른 탭의 금색 칸은 .tab-slider가 그리고, 버튼 자체는 글자색만 바꾼다 */
-.patch-tabs .tab-chip {
   position: relative;
   z-index: 1;
 }
+
+/* 고른 탭의 금색 칸은 .tab-slider가 그리고, 버튼 자체는 글자색만 바꾼다 */
 
 .patch-tabs .tab-chip.active,
 .patch-tabs .tab-chip.active:hover:not(:disabled) {
