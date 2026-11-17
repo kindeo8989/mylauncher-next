@@ -149,12 +149,6 @@
 }
 
 /* ---- 화면 위쪽 제목 줄 (모드·로그 화면) ---- */
-.page-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
 
 .page-sub {
   margin: 8px 0 0;
@@ -172,11 +166,6 @@
 .instance-tag strong {
   color: var(--text);
   font-weight: 600;
-}
-
-.page-head-actions {
-  display: flex;
-  gap: var(--space-3);
 }
 
 /* 테두리만 있는 큰 버튼 (지금 확인, 모드 폴더 열기) */
@@ -347,12 +336,6 @@
   color: var(--text-title);
 }
 
-.news-all-head h2,
-.news-all-head .section-count {
-  flex: none;
-  white-space: nowrap; /* 폭이 좁아도 제목·개수가 줄바꿈되지 않게 */
-}
-
 .news-all-head .section-count {
   margin: 0;
 }
@@ -360,6 +343,9 @@
 /* "소식"·"3개" 글자가 ← 보다 아래로 처져 보여서 살짝 올린다 */
 .news-all-head h2,
 .news-all-head .section-count {
+  flex: none;
+  white-space: nowrap;
+  /* 폭이 좁아도 제목·개수가 줄바꿈되지 않게 */;
   transform: translateY(-3px);
 }
 
@@ -495,7 +481,6 @@
   overflow: hidden;
 }
 
-
 .news-card-thumb.empty .icon {
   width: auto;
   font-size: 24px;
@@ -504,9 +489,15 @@
 
 /* 화면 위쪽 버튼 줄: 좁은 창에서 버튼 글자가 두 줄로 꺾이지 않게. 자리가 모자라면 버튼 줄이 제목 아래로 내려간다 */
 .page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
   flex-wrap: wrap;
 }
 .page-head-actions {
+  display: flex;
+  gap: var(--space-3);
   flex-wrap: wrap;
 }
 .page-head-actions .outline-button {

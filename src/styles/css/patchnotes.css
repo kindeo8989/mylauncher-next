@@ -14,14 +14,6 @@
 }
 
 /* 모드팩/런처 탭: 테두리 안에 붙은 두 버튼 */
-.patch-tabs {
-  display: inline-flex;
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-}
 
 .patch-tabs .tab-chip {
   height: 40px;
@@ -44,6 +36,12 @@
 }
 
 .patch-tabs {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
   position: relative;
 }
 
@@ -406,7 +404,6 @@ mark {
     font-size: 24px;
   }
 }
-
 
 .patch-instance {
   flex: none;

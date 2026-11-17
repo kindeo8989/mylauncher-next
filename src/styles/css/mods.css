@@ -166,34 +166,8 @@
 }
 
 /* 검색칸: 목록 칸 안의 맨 위에 붙어 있어서 스크롤해도 그대로 보이고, 아래 줄들과 같은 폭을 쓴다 */
-.mods-lists .mods-tools {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  flex: none;
-  padding: var(--space-3) 0 var(--space-2);
-  background: var(--card-bg);
-}
 
-.mods-side .search-box {
-  height: 44px;
-  padding: 0 16px;
-  background: var(--log-bg);
-}
 
-.mods-lists {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable; /* 스크롤바 자리를 늘 비워 둬서, 목록 길이가 바뀔 때(검색·탭) 폭이 줄었다 늘었다 하지 않게 한다 */
-  margin: 0 4px 4px 0; /* 스크롤바 아래 화살표가 패널의 둥근 모서리에 겹쳐 잘리지 않게 (패치노트 목록과 같다) */
-  /* 오른쪽은 스크롤바 자리(약 15px)와 바깥 여백(5px)이 이미 있으니, 왼쪽을 그만큼 더 띄워 양쪽 여백을 같게 한다 */
-  padding: 0 4px var(--space-3) 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
 
 /* 오른쪽 상세 칸: 내용만큼만 높이를 차지하는 작은 패널. 아래 줄에 버튼 */
 .mod-detail {
@@ -654,6 +628,15 @@
 
 /* ---- 패널 안의 목록: 한 줄에 이름만 (설명은 오른쪽 상세 칸). 패치노트 목록처럼 묶음 제목은 작은 회색 글자, 줄은 둥근 칸 ---- */
 .mods-lists {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  /* 스크롤바 자리를 늘 비워 둬서, 목록 길이가 바뀔 때(검색·탭) 폭이 줄었다 늘었다 하지 않게 한다 */ margin: 0 4px 4px 0;
+  /* 스크롤바 아래 화살표가 패널의 둥근 모서리에 겹쳐 잘리지 않게 (패치노트 목록과 같다) */ /* 오른쪽은 스크롤바 자리(약 15px)와 바깥 여백(5px)이 이미 있으니, 왼쪽을 그만큼 더 띄워 양쪽 여백을 같게 한다 */ padding: 0 4px var(--space-3) 24px;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-2);
 }
 
@@ -687,13 +670,6 @@
   border-radius: 0;
   background: transparent;
   overflow: visible;
-}
-
-.mods-lists .mod-row {
-  gap: 16px;
-  padding: 8px 12px;
-  border-top: 0;
-  border-radius: var(--radius-control);
 }
 
 .mods-lists .mod-row .mod-index,
@@ -775,9 +751,6 @@
 }
 
 /* 고른 줄: 패치노트 목록처럼 옅은 금색 바탕 + 금색 이름 */
-.mods-lists .mod-row[data-mod].selected {
-  background: var(--select-bg);
-}
 
 .mods-lists .mod-row[data-mod].selected .mod-name {
   color: var(--accent-ink);
@@ -818,7 +791,6 @@
   text-align: center;
 }
 
-
 /* ---- 모드 화면: 사진이 없으니 단색 패널 + 얇은 선, 고른 줄은 회색 바탕 + 금 막대 ---- */
 .mods-side,
 .mod-detail {
@@ -829,14 +801,20 @@
 
 /* 검색칸 줄: 스크롤하는 목록 위에 패널과 같은 단색으로 덮는다 (유리·흐림 효과는 사진 위인 홈에만 쓴다) */
 .mods-lists .mods-tools {
-  /* 목록의 안쪽 여백(왼쪽 24px, 오른쪽 4px)까지 흐림 칸을 넓혀서 양끝에도 흐림이 걸리게 한다. 검색칸 위치는 안쪽 여백으로 그대로 유지 */
-  margin: 0 -4px 0 -24px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  padding: var(--space-3) 0 var(--space-2);
+  /* 목록의 안쪽 여백(왼쪽 24px, 오른쪽 4px)까지 흐림 칸을 넓혀서 양끝에도 흐림이 걸리게 한다. 검색칸 위치는 안쪽 여백으로 그대로 유지 */ margin: 0 -4px 0 -24px;
   padding-left: 24px;
   padding-right: 4px;
   background: var(--card-bg);
 }
 
 .mods-side .search-box {
+  height: 44px;
+  padding: 0 16px;
   border-color: var(--border);
   background: var(--card-bg-soft);
 }
@@ -872,11 +850,7 @@
 
 /* 모드 줄의 휴지통: 330줄에 다 보이면 지우기가 화면에서 가장 시끄럽다.
    마우스를 올린 줄, 고른 줄, 키보드로 들어온 줄에서만 보인다 (자리는 그대로라 줄이 흔들리지 않는다). */
-.mods-lists .mod-row > .icon-button {
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity var(--motion-fast) var(--motion-ease);
-}
+
 .mods-lists .mod-row:hover > .icon-button,
 .mods-lists .mod-row.selected > .icon-button,
 .mods-lists .mod-row:focus-within > .icon-button {
@@ -898,6 +872,9 @@
   margin-top: var(--space-3);
 }
 .mods-lists .mod-row > .icon-button {
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--motion-ease);
   border-color: transparent;
   background: none;
 }
@@ -911,6 +888,10 @@
 
 /* 긴 모드 목록(수백 줄): 화면 밖 줄은 브라우저가 그리기를 미룬다. 줄 높이(약 52px)를 미리 알려 줘서 스크롤 막대가 흔들리지 않게 */
 .mods-lists .mod-row {
+  gap: 16px;
+  padding: 8px 12px;
+  border-top: 0;
+  border-radius: var(--radius-control);
   content-visibility: auto;
   contain-intrinsic-size: auto 52px;
 }

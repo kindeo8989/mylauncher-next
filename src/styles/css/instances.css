@@ -15,14 +15,6 @@
   margin: 0;
 }
 
-.inst-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); /* 카드가 적으면 빈 칸 없이 줄을 채운다 */
-  gap: 16px;
-  margin-top: 8px;
-  padding-bottom: 24px;
-}
-
 .inst-card {
   display: flex;
   flex-direction: column;
@@ -342,21 +334,7 @@
 #server-pill[hidden] {
   display: none;
 }
-.home-inst-menu {
-  min-width: 260px;
-  max-height: 50vh;
-  overflow-y: auto;
-}
-.home-inst-item {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-}
-.home-inst-item small {
-  font-size: 12px;
-  color: var(--text-muted);
-}
+
 .home-inst-item.selected span {
   color: var(--accent-ink);
 }
@@ -364,9 +342,6 @@
   margin: 4px 8px;
   font-size: 12px;
   color: var(--danger);
-}
-.home-inst-menu {
-  overflow-x: hidden;
 }
 
 /* 모드 화면: 꺼 둔 모드는 흐리게, 줄 끝 지우기 버튼 */
@@ -501,6 +476,10 @@
 
 /* 홈 인스턴스 목록: 고른 인스턴스는 색만이 아니라 오른쪽 체크 표시로도 알린다 */
 .home-inst-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   position: relative;
   padding-right: 36px;
 }
@@ -516,6 +495,9 @@
 /* 인스턴스가 몇 개 안 될 때는 스크롤바를 그리지 않는다 (소수점 높이 반올림으로 1px 넘쳐 스크롤바가 생기던 것).
    항목이 많을 때(9개 이상)만 50vh 안에서 스크롤한다 */
 .home-inst-menu {
+  min-width: 260px;
+  max-height: 50vh;
+  overflow-x: hidden;
   overflow-y: hidden;
 }
 .home-inst-menu:has(> :nth-child(9)) {
@@ -525,6 +507,10 @@
 /* 인스턴스 카드 배치: 서버 카드는 한 줄 전체, 나머지는 한 줄에 두 장씩 같은 폭으로.
    (격자의 auto-fit은 서버 카드가 모든 칸을 차지해서 빈 셋째 칸을 없애지 못하고, 좁은 카드에서는 아이콘 줄이 두 줄로 꺾였다) */
 .inst-grid {
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  /* 카드가 적으면 빈 칸 없이 줄을 채운다 */ gap: 16px;
+  margin-top: 8px;
+  padding-bottom: 24px;
   display: flex;
   flex-wrap: wrap;
 }
@@ -552,35 +538,7 @@
   position: relative;
   display: flex;
 }
-.inst-menu {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + var(--space-1));
-  right: 0;
-  min-width: 160px;
-  padding: var(--space-1);
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  box-shadow: 0 8px 24px var(--shadow);
-}
-.inst-menu button {
-  padding: 8px 12px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--font-small);
-  text-align: left;
-  cursor: pointer;
-}
-.inst-menu button:hover:not(:disabled),
-.inst-menu button:focus-visible {
-  background: var(--hover-strong);
-}
+
 .inst-menu button.danger {
   color: var(--danger);
 }
@@ -608,6 +566,8 @@
   line-height: 20px;
 }
 .home-inst-item small {
+  font-size: 12px;
+  color: var(--text-muted);
   line-height: 16px;
 }
 
@@ -619,10 +579,27 @@
 
 /* "⋯" 메뉴를 홈의 메뉴(.pop-menu)와 같은 크기로: 바깥 여백 8px, 항목 14px 글자·12px 16px 여백·굵기 500 */
 .inst-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + var(--space-1));
+  right: 0;
+  min-width: 160px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
   padding: var(--space-2);
   box-shadow: 0 12px 32px var(--shadow);
 }
 .inst-menu button {
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
   padding: 12px 16px;
   font-size: var(--font-body);
   font-weight: 500;

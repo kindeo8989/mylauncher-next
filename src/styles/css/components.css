@@ -28,13 +28,6 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-.secondary-button {
-  padding: 8px var(--space-4);
-  border: 1px solid var(--border);
-  background: var(--secondary-bg);
-  color: var(--text);
-}
-
 .secondary-button:hover:not(:disabled) {
   background: var(--hover-strong);
 }
@@ -324,7 +317,6 @@ button:focus-visible {
   color: var(--text-muted);
 }
 
-
 /* 못 쓰게 된 입력 칸·고르기 칸: 쓸 수 있는 칸과 똑같아 보이면 왜 안 되는지 모른다 (인스턴스 설정의 체크 안 한 묶음 등) */
 .text-input:disabled,
 select:disabled {
@@ -335,5 +327,9 @@ select:disabled {
 
 /* 보조 버튼의 높이를 화면마다 같게 (글자 줄 높이를 정해 두면 36px로 맞는다) */
 .secondary-button {
+  padding: 8px var(--space-4);
+  border: 1px solid var(--border);
+  background: var(--secondary-bg);
+  color: var(--text);
   line-height: 18px;
 }

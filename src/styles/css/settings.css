@@ -13,25 +13,6 @@
   align-items: stretch;
 }
 
-.settings-tabs {
-  width: 170px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  overflow-y: auto; /* 창이 아주 낮을 때만 메뉴도 따로 스크롤된다 */
-}
-
-.settings-tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: 40px;
-  padding: 0 var(--space-3);
-  background: transparent;
-  color: var(--text-muted);
-  text-align: left;
-}
 
 .settings-tab:hover:not(:disabled) {
   background: var(--nav-hover);
@@ -133,25 +114,6 @@
   font-size: var(--font-small);
 }
 
-.settings-body {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable; /* 스크롤바 자리를 늘 비워 둬서, 고급 설정을 펼칠 때 카드 폭이 줄었다 늘었다 하지 않게 한다 */
-  padding-right: var(--space-2); /* 스크롤바가 카드 테두리에 붙지 않게 */
-  /* 카드 그림자가 스크롤 칸 가장자리에서 딱 잘리지 않게 사방에 여백을 주고(밖으로는 음수 여백으로 상쇄해 위치는 그대로),
-     위·아래 끝은 서서히 사라지게 한다 (마스크는 투명도만 쓰므로 색 값이 아니다) */
-  padding-top: 12px;
-  padding-bottom: 32px;
-  padding-left: 20px;
-  margin-top: -12px;
-  margin-bottom: -4px;
-  margin-left: -20px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
-}
-
 .settings-panel {
   display: flex;
   flex-direction: column;
@@ -165,10 +127,6 @@
   font-size: 24px;
   font-weight: 600;
   color: var(--text-title);
-}
-
-.settings-panel .card {
-  max-width: 680px;
 }
 
 .account-main {
@@ -299,17 +257,30 @@
 
 /* ---- 설정 화면 (시안 3단계) ---- */
 .settings-tabs {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  /* 창이 아주 낮을 때만 메뉴도 따로 스크롤된다 */;
   width: 240px;
 }
 
-.settings-tab {
-  height: 48px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-card);
-  font-size: 16px;
-}
-
 .settings-body {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  /* 스크롤바 자리를 늘 비워 둬서, 고급 설정을 펼칠 때 카드 폭이 줄었다 늘었다 하지 않게 한다 */ padding-right: var(--space-2);
+  /* 스크롤바가 카드 테두리에 붙지 않게 */ /* 카드 그림자가 스크롤 칸 가장자리에서 딱 잘리지 않게 사방에 여백을 주고(밖으로는 음수 여백으로 상쇄해 위치는 그대로), 위·아래 끝은 서서히 사라지게 한다 (마스크는 투명도만 쓰므로 색 값이 아니다) */ padding-top: 12px;
+  padding-bottom: 32px;
+  padding-left: 20px;
+  margin-top: -12px;
+  margin-bottom: -4px;
+  margin-left: -20px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 28px), transparent 100%);
   max-width: 960px;
 }
 
@@ -548,12 +519,6 @@
   color: var(--danger);
 }
 
-.jvm-box {
-  width: 100%;
-  line-height: 1.5;
-  resize: vertical;
-}
-
 /* 기본 고르기 칸(최소 메모리 등): 테마 탭의 고르기 버튼(.dd-button)과 같은 바탕·굵기·화살표로 맞춘다.
    화살표는 그림 파일 대신 두 개의 비스듬한 색 띠로 그려서 테마 색을 따른다 */
 .select-box {
@@ -602,7 +567,6 @@
   }
 }
 
-
 /* 게임 폴더를 찾을 수 없을 때의 경고 */
 .library-missing {
   color: var(--danger);
@@ -639,7 +603,6 @@
 .look-rows > .row .sub-title {
   margin: 0;
 }
-
 
 /* 테마 탭의 선택 메뉴 (components/Dropdown.tsx): 둥근 글래스 목록이 버튼 아래에서 부드럽게 펼쳐지고, 닫을 때는 반대로 접힌다 */
 .dd {
@@ -786,10 +749,6 @@
 }
 
 /* 업데이트 탭의 "버전 골라서 설치" 목록 (pages/settings/VersionInstallCard.tsx) */
-.version-list {
-  display: flex;
-  flex-direction: column;
-}
 
 .version-row {
   padding: var(--space-2) 0;
@@ -817,6 +776,8 @@
 
 /* 버전이 많아도 카드가 끝없이 길어지지 않게 목록만 스크롤하고, 이름·종류 칸 폭을 맞춰 날짜 줄이 가지런하게 한다 */
 .version-list {
+  display: flex;
+  flex-direction: column;
   max-height: 340px;
   overflow-y: auto;
 }
@@ -888,9 +849,7 @@
 }
 
 /* 저장 알림: 제목 옆에 잠깐 떠 있다가 사라진다. 실패는 빨간 글자로 더 오래 */
-.page[data-page='settings'] .page-head {
-  align-items: center;
-}
+
 .settings-toast {
   margin: 0;
   padding: 4px 12px;
@@ -917,11 +876,22 @@
   white-space: nowrap;
 }
 .page[data-page='settings'] .page-head {
+  align-items: center;
   justify-content: flex-start;
 }
 
 /* 세로 메뉴가 창보다 길면 칸이 눌려 37px까지 낮아졌다: 칸 높이는 그대로 두고 메뉴만 스크롤한다 */
 .settings-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  height: 48px;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-card);
+  font-size: 16px;
   flex-shrink: 0;
   position: relative;
   transition: background var(--motion-fast), color var(--motion-fast);
@@ -969,6 +939,9 @@
 
 /* JVM 옵션: 긴 -XX: 옵션을 읽기 쉽게 고정폭 글꼴로 */
 .jvm-box {
+  width: 100%;
+  line-height: 1.5;
+  resize: vertical;
   font-family: Consolas, 'Malgun Gothic', monospace;
 }
 
