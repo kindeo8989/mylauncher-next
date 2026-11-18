@@ -1,0 +1,108 @@
+// 관리 화면의 "스크린샷" 탭: 이 인스턴스의 screenshots 폴더 사진을 최신순 카드로 보여 준다. 미리보기는 카드가 화면에 보일 때 하나씩 받아 온다.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { invoke } from '../../lib/tauri';
+import { formatSize } from '../../lib/format';
+import { GLYPH, Icon } from '../mods/helpers';
+import type { InstShot, InstShotsResult, Instance } from './types';
+
+function ShotCard({ id, shot, disabled, onOpen, onDelete }: { id: string; shot: InstShot; disabled: boolean; onOpen: (name: string) => void; onDelete: (name: string) => void }) {
+  const thumb = useRef<HTMLSpanElement>(null);
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const el = thumb.current;
+    if (!el) return;
+    let alive = true;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        observer.disconnect();
+        invoke<string | null>('inst_shots_thumb', { id, name: shot.name })
+          .then((data) => {
+            if (alive && typeof data === 'string' && data.startsWith('data:image/jpeg;base64,')) setUrl(data);
+          })
+          .catch(() => {
+            // 미리보기를 못 만들어도 카드는 눌러서 열 수 있다
+          });
+      },
+      { rootMargin: '300px' },
+    );
+    observer.observe(el);
+    return () => {
+      alive = false;
+      observer.disconnect();
+    };
+  }, [id, shot.name]);
+
+  return (
+    <div className="inst-shot">
+      <button className="shot-card" type="button" title="눌러서 사진 앱으로 크게 보기" onClick={() => onOpen(shot.name)}>
+        <span className="shot-thumb" ref={thumb}>
+          {url ? <img src={url} alt="" /> : <Icon glyph={GLYPH.box} />}
+        </span>
+        <span className="shot-name">{shot.name}</span>
+        <span className="shot-info">{`${new Date(shot.mtimeMs).toLocaleString('ko-KR')} · ${formatSize(shot.size)}`}</span>
+      </button>
+      <button className="icon-button inst-shot-delete" type="button" title="휴지통으로 보내기" aria-label={`${shot.name} 지우기`} disabled={disabled} onClick={() => onDelete(shot.name)}>
+        <Icon glyph={GLYPH.trash} />
+      </button>
+    </div>
+  );
+}
+
+export function ShotsTab({ inst }: { inst: Instance }) {
+  const [shots, setShots] = useState<InstShot[] | null>(null);
+  const [note, setNote] = useState('');
+  const [working, setWorking] = useState(false);
+  const id = inst.id;
+
+  const apply = useCallback((r: InstShotsResult, okNote?: string) => {
+    if (!r.ok) return setNote(r.error ?? '바꾸지 못했어요.');
+    setShots(r.shots ?? []);
+    setNote(okNote ?? '');
+  }, []);
+
+  useEffect(() => {
+    let stale = false;
+    invoke<InstShotsResult>('inst_shots_list', { id })
+      .then((r) => !stale && apply(r))
+      .catch((e) => !stale && setNote(String(e)));
+    return () => {
+      stale = true;
+    };
+  }, [id, apply]);
+
+  const open = async (name: string) => {
+    const error = await invoke<string>('inst_shots_open', { id, name }).catch(() => '알 수 없는 문제가 생겼어요.');
+    if (error) setNote(`사진을 열지 못했어요: ${error}`);
+  };
+  const remove = async (name: string) => {
+    setWorking(true);
+    try {
+      apply(await invoke<InstShotsResult>('inst_shots_delete', { id, name }), '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.');
+    } catch (e) {
+      setNote(String(e));
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  return (
+    <div className="inst-panel inst-mods">
+      <div className="inst-pack-tools">
+        <button className="outline-button" type="button" onClick={() => invoke('inst_shots_open_folder', { id })}>
+          폴더 열기
+        </button>
+      </div>
+      <p className="versions inst-note" role="status">
+        {note || (shots ? `${shots.length}장` : '스크린샷을 읽는 중...')}
+      </p>
+      {shots && shots.length === 0 && <p className="versions">아직 찍은 스크린샷이 없어요. 게임 중에 F2를 누르면 찍혀요.</p>}
+      <div className="shot-grid inst-shot-grid">
+        {(shots ?? []).map((s) => (
+          <ShotCard key={s.name} id={id} shot={s} disabled={working} onOpen={open} onDelete={remove} />
+        ))}
+      </div>
+    </div>
+  );
+}

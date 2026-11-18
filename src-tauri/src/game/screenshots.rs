@@ -51,7 +51,7 @@ pub fn resolve(dir: &Path, name: &str) -> Option<PathBuf> {
 
 static THUMBS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 
-fn make_thumb(file: &Path) -> Option<String> {
+pub(super) fn make_thumb(file: &Path) -> Option<String> {
     let img = image::open(file).ok()?;
     let small = if img.width() > THUMB_WIDTH { img.resize(THUMB_WIDTH, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
     let mut out = std::io::Cursor::new(vec![]);
@@ -67,10 +67,15 @@ pub fn screenshots_list() -> Vec<Value> {
 // 미리보기: 가로 320px 작은 JPEG(data URL). 같은 파일은 다시 만들지 않으려고 최근 300장을 기억한다.
 #[tauri::command]
 pub async fn screenshots_thumb(name: String) -> Option<String> {
-    let file = resolve(&dir(), &name)?;
+    thumb_in(dir(), name).await
+}
+
+// 폴더를 지정해서 미리보기를 만든다 (인스턴스 관리 화면의 스크린샷 탭도 쓴다)
+pub(super) async fn thumb_in(dir: PathBuf, name: String) -> Option<String> {
+    let file = resolve(&dir, &name)?;
     let m = std::fs::metadata(&file).ok()?;
     let mt = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
-    let key = format!("{name}:{}:{mt}", m.len());
+    let key = format!("{}:{name}:{}:{mt}", dir.display(), m.len());
     if let Some((_, url)) = THUMBS.lock().unwrap().iter().find(|(k, _)| *k == key) {
         return Some(url.clone());
     }

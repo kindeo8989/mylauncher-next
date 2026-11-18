@@ -1,0 +1,132 @@
+// 마인크래프트 버전 + 모드 로더 + 로더 버전 고르기. 새 인스턴스 창과 관리 화면의 "버전" 탭이 같이 쓴다.
+import { useEffect, useId, useMemo, useState } from 'react';
+import { invoke } from '../../lib/tauri';
+import { Dropdown } from '../../components/Dropdown';
+import { LOADERS, loaderLabel, type Loader, type LoaderVersion, type McVersion } from './types';
+
+export interface VersionChoice {
+  mc: string;
+  loader: Loader;
+  lv: string;
+}
+
+// active가 true인 동안 목록을 받는다. initial을 주면 그 값으로 시작한다(같은 버전·로더면 로더 버전도 그대로 둔다).
+export function useVersionPicker(active: boolean, initial?: VersionChoice) {
+  const [versions, setVersions] = useState<McVersion[]>([]);
+  const [snapshots, setSnapshots] = useState(false);
+  const [query, setQuery] = useState(''); // 버전 찾기 칸 (목록이 100개가 넘어서)
+  const [mc, setMc] = useState(initial?.mc ?? '');
+  const [loader, setLoader] = useState<Loader>(initial?.loader ?? 'vanilla');
+  const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([]);
+  const [lv, setLv] = useState(initial?.lv ?? '');
+  const [note, setNote] = useState(''); // 마인크래프트 버전 목록 안내
+  const [loaderNote, setLoaderNote] = useState(''); // 모드 로더 버전 목록 안내 (바닐라로 돌아오면 지운다)
+
+  // 마인크래프트 버전 목록
+  useEffect(() => {
+    if (!active || versions.length) return;
+    setNote('버전 목록을 받는 중...');
+    invoke<{ ok: boolean; error?: string; versions?: McVersion[]; latest?: { release: string } }>('versions_minecraft')
+      .then((r) => {
+        if (!r.ok || !r.versions) return setNote(r.error ?? '버전 목록을 받지 못했어요.');
+        setVersions(r.versions);
+        setMc((cur) => cur || r.latest?.release || r.versions?.[0]?.id || '');
+        setNote('');
+      })
+      .catch((e) => setNote(String(e)));
+  }, [active, versions.length]);
+
+  // 마인크래프트 버전이나 로더를 바꾸면 로더 버전 목록을 다시 받는다
+  const initMc = initial?.mc;
+  const initLoader = initial?.loader;
+  const initLv = initial?.lv;
+  useEffect(() => {
+    setLoaderVersions([]);
+    setLv('');
+    setLoaderNote('');
+    if (!active || loader === 'vanilla' || !mc) return;
+    let stale = false;
+    setLoaderNote(`${loaderLabel(loader)} 버전 목록을 받는 중...`);
+    invoke<{ ok: boolean; error?: string; versions?: LoaderVersion[] }>('versions_loader', { loader, mcVersion: mc })
+      .then((r) => {
+        if (stale) return;
+        if (!r.ok || !r.versions) return setLoaderNote(r.error ?? '목록을 받지 못했어요.');
+        setLoaderVersions(r.versions);
+        const keep = mc === initMc && loader === initLoader ? initLv : undefined; // 처음 값과 같은 조합이면 지금 쓰는 로더 버전을 그대로
+        setLv((r.versions.find((v) => v.version === keep) ?? r.versions.find((v) => v.recommended) ?? r.versions[0])?.version ?? '');
+        setLoaderNote(r.versions.length ? '' : `마인크래프트 ${mc}에서 쓸 수 있는 ${loaderLabel(loader)} 버전이 없어요.`);
+      })
+      .catch((e) => !stale && setLoaderNote(String(e)));
+    return () => {
+      stale = true;
+    };
+  }, [active, loader, mc, initMc, initLoader, initLv]);
+
+  // 버전 찾기에 맞는 버전이 있으면 그중 첫 번째(가장 새것)를 바로 고른다 (지금 고른 버전이 이미 맞으면 그대로)
+  useEffect(() => {
+    const q = query.trim();
+    if (!q || mc.includes(q)) return;
+    const first = versions.find((v) => (v.type === 'release' || (snapshots && v.type === 'snapshot')) && v.id.includes(q));
+    if (first) setMc(first.id);
+  }, [query, versions, snapshots, mc]);
+
+  const shown = useMemo(() => {
+    const q = query.trim();
+    return versions.filter((v) => v.id === mc || ((v.type === 'release' || (snapshots && v.type === 'snapshot')) && (!q || v.id.includes(q))));
+  }, [versions, snapshots, mc, query]);
+
+  const complete = mc !== '' && (loader === 'vanilla' || lv !== '');
+  // 고르지 못한 이유 한 줄 (받는 중 안내가 있으면 그것을 먼저)
+  const status = note || loaderNote || (mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '');
+  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote };
+}
+
+export type VersionPickerState = ReturnType<typeof useVersionPicker>;
+
+export function VersionFields({ p }: { p: VersionPickerState }) {
+  const uid = useId();
+  const mcLabel = `${uid}-mc`;
+  const lvLabel = `${uid}-lv`;
+  return (
+    <>
+      <div className="inst-field">
+        <span id={mcLabel}>마인크래프트 버전</span>
+        {/* 고른 버전(왼쪽)과 목록을 줄이는 찾기 칸(오른쪽, 돋보기)을 한 줄에 둔다. 두 칸이 위아래로 있으면 입력 칸이 두 개처럼 보여 헷갈린다 */}
+        <div className="inst-version-row">
+          <Dropdown value={p.mc} onChange={p.setMc} labelledBy={mcLabel} options={p.shown.map((v) => ({ value: v.id, label: `${v.id}${v.type === 'snapshot' ? ' (테스트 버전)' : ''}` }))} />
+          <label className="search-box inst-version-search">
+            <span className="icon" aria-hidden="true">
+              {'\uE721'}
+            </span>
+            <input type="search" value={p.query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => p.setQuery(e.target.value)} />
+          </label>
+        </div>
+      </div>
+      <label className="inst-check">
+        <input type="checkbox" checked={p.snapshots} onChange={(e) => p.setSnapshots(e.target.checked)} />
+        <span>테스트 버전도 보기</span>
+      </label>
+      <div className="inst-field">
+        <span>모드 로더</span>
+        <div className="filter-chips inst-loaders" role="group" aria-label="모드 로더">
+          {LOADERS.map((l) => (
+            <button key={l.id} type="button" className={l.id === p.loader ? 'filter-chip active' : 'filter-chip'} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
+              {l.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {/* 바닐라일 때도 자리는 그대로 두고 보이지만 않게 한다 (높이가 들쭉날쭉하지 않게) */}
+      <div className="inst-field" style={p.loader === 'vanilla' ? { visibility: 'hidden' } : undefined} aria-hidden={p.loader === 'vanilla'}>
+        <span id={lvLabel}>{p.loader === 'vanilla' ? '모드 로더 버전' : `${loaderLabel(p.loader)} 버전`}</span>
+        <Dropdown
+          value={p.lv}
+          onChange={p.setLv}
+          labelledBy={lvLabel}
+          disabled={p.loader === 'vanilla' || !p.loaderVersions.length}
+          options={p.loaderVersions.map((v) => ({ value: v.version, label: `${v.version}${v.recommended ? ' (추천)' : ''}` }))}
+        />
+      </div>
+    </>
+  );
+}

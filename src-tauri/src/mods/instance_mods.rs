@@ -1,0 +1,219 @@
+// 인스턴스 관리 화면의 "모드" 탭: 고른 인스턴스와 상관없이 id로 지정한 인스턴스의 mods 폴더를 다룬다.
+// 서버 모드로 관리하는 인스턴스(기본 인스턴스)는 서버 목록이 정하므로 여기서 바꾸지 않는다 (모드 화면에서 본다).
+// 켜기·끄기는 파일 이름 끝의 .disabled, 지우기는 휴지통, 추가는 jar 복사. 게임이 켜져 있는 동안에는 바꾸지 않는다.
+use super::list::{list_local_mods, local_mod_name, rename_local_mod};
+use super::meta::load_mod_meta;
+use crate::core::{paths, system};
+use crate::game::instance;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use tauri::AppHandle;
+
+const MAX_MOD_BYTES: u64 = 512 * 1024 * 1024; // 모드 jar 하나의 상한 (이보다 크면 모드가 아닌 파일일 가능성이 크다)
+const MAX_ADD: usize = 200; // 한 번에 추가할 수 있는 파일 수
+
+fn fail(e: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": e.into() })
+}
+
+// 인스턴스의 mods 폴더. 서버 모드로 관리하는 인스턴스는 (None)으로 알린다.
+fn mods_dir_of(id: &str) -> Result<Option<PathBuf>, String> {
+    let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    Ok(inst.managed.is_none().then(|| instance::dir_of(&inst.id).join("mods")))
+}
+
+// 바꾸는 명령용: 서버 인스턴스·게임 실행 중이면 막는다.
+fn editable_dir(id: &str) -> Result<PathBuf, String> {
+    let dir = mods_dir_of(id)?.ok_or("서버 모드는 여기서 바꿀 수 없어요. 서버 목록이 정해요.")?;
+    if crate::game::is_running() {
+        return Err("게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into());
+    }
+    Ok(dir)
+}
+
+// 목록 한 줄: 파일 정보 + jar 안에서 읽은 이름·버전·설명·제작자·아이콘
+fn view(id: &str, mods: &Path) -> Value {
+    let cache = paths::user_data().join("mod-meta").join(format!("{id}.json"));
+    let meta = load_mod_meta(mods, &cache);
+    let mods_list: Vec<Value> = list_local_mods(mods)
+        .into_iter()
+        .map(|mut item| {
+            if let Some(m) = item["file"].as_str().and_then(|f| meta.get(f)) {
+                for k in ["name", "version", "description", "authors", "icon"] {
+                    item[k] = m[k].clone();
+                }
+            }
+            item
+        })
+        .collect();
+    json!({ "ok": true, "managed": false, "mods": mods_list })
+}
+
+pub(super) async fn view_async(id: String, mods: PathBuf) -> Value {
+    tauri::async_runtime::spawn_blocking(move || view(&id, &mods)).await.unwrap_or_else(|_| fail("모드 목록을 읽지 못했어요."))
+}
+
+#[tauri::command]
+pub async fn inst_mods_list(id: String) -> Value {
+    match mods_dir_of(&id) {
+        Err(e) => fail(e),
+        Ok(None) => json!({ "ok": true, "managed": true, "mods": [] }),
+        Ok(Some(dir)) => view_async(id, dir).await,
+    }
+}
+
+#[tauri::command]
+pub async fn inst_mod_set_enabled(id: String, file_name: String, enabled: bool) -> Value {
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    // rename_local_mod는 게임 폴더(= mods의 부모)를 받는다
+    if let Err(msg) = rename_local_mod(dir.parent().unwrap_or(&dir), &file_name, enabled) {
+        return fail(msg);
+    }
+    view_async(id, dir).await
+}
+
+#[tauri::command]
+pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    if local_mod_name(&file_name).is_none() {
+        return fail("지울 수 없는 파일 이름이에요.");
+    }
+    let path = dir.join(&file_name);
+    if !path.is_file() {
+        return fail("모드 파일을 찾지 못했어요.");
+    }
+    if system::move_to_trash(&path).is_err() {
+        return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
+    }
+    view_async(id, dir).await
+}
+
+// 고른 jar 파일들을 mods 폴더로 복사한다. 이미 같은 이름(꺼 둔 것 포함)이 있으면 덮어쓰지 않고 건너뛴다.
+// 돌려주는 값: (넣은 파일 이름들, 건너뛴 파일 "이름: 이유"들)
+pub fn add_files(mods: &Path, sources: &[PathBuf]) -> (Vec<String>, Vec<String>) {
+    let (mut added, mut skipped) = (vec![], vec![]);
+    for src in sources.iter().take(MAX_ADD) {
+        let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        match local_mod_name(&name) {
+            Some((base, false)) if base == name => {}
+            _ => {
+                skipped.push(format!("{name}: 모드(.jar) 파일이 아니에요."));
+                continue;
+            }
+        }
+        let size = match std::fs::metadata(src) {
+            Ok(m) if m.is_file() => m.len(),
+            _ => {
+                skipped.push(format!("{name}: 파일을 읽지 못했어요."));
+                continue;
+            }
+        };
+        if size > MAX_MOD_BYTES {
+            skipped.push(format!("{name}: 파일이 너무 커요."));
+            continue;
+        }
+        let (dest, off) = (mods.join(&name), mods.join(format!("{name}.disabled")));
+        if dest.exists() || off.exists() {
+            skipped.push(format!("{name}: 같은 이름의 모드가 이미 있어요."));
+            continue;
+        }
+        let tmp = mods.join(format!("{name}.part"));
+        let copied = std::fs::create_dir_all(mods).and_then(|_| std::fs::copy(src, &tmp)).and_then(|_| std::fs::rename(&tmp, &dest));
+        match copied {
+            Ok(()) => added.push(name),
+            Err(_) => {
+                let _ = std::fs::remove_file(&tmp);
+                skipped.push(format!("{name}: 복사하지 못했어요."));
+            }
+        }
+    }
+    if sources.len() > MAX_ADD {
+        skipped.push(format!("한 번에 {MAX_ADD}개까지만 넣을 수 있어요."));
+    }
+    (added, skipped)
+}
+
+async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value {
+    let d = dir.clone();
+    let (added, skipped) = tauri::async_runtime::spawn_blocking(move || add_files(&d, &sources)).await.unwrap_or_default();
+    let mut v = view_async(id, dir).await;
+    v["added"] = json!(added);
+    v["skipped"] = json!(skipped);
+    v
+}
+
+// "파일 추가" 버튼: 파일 고르기 창에서 jar를 여러 개 고른다.
+#[tauri::command]
+pub async fn inst_mods_add(app: AppHandle, id: String) -> Value {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dlg = app.dialog().file().set_title("추가할 모드 선택 (.jar)").add_filter("모드", &["jar"]);
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.pick_files(move |f| {
+        let _ = tx.send(f);
+    });
+    let picked: Vec<PathBuf> = rx.await.ok().flatten().unwrap_or_default().into_iter().filter_map(|f| f.into_path().ok()).collect();
+    if picked.is_empty() {
+        return json!({ "ok": false, "canceled": true });
+    }
+    add_and_view(id, dir, picked).await
+}
+
+// 끌어다 놓기: 화면이 알려 준 경로 중 파일만, 같은 규칙으로 복사한다.
+#[tauri::command]
+pub async fn inst_mods_add_paths(id: String, files: Vec<String>) -> Value {
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    add_and_view(id, dir, files.into_iter().map(PathBuf::from).collect()).await
+}
+
+#[tauri::command]
+pub fn inst_mods_open_folder(app: AppHandle, id: String) -> String {
+    let dir = match mods_dir_of(&id) {
+        Ok(Some(d)) => d,
+        Ok(None) => instance::dir_of(&id).join("mods"),
+        Err(e) => return e,
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    system::open_path(&app, &dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_only_new_jars() {
+        let root = std::env::temp_dir().join(format!("mln-addmods-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (src, mods) = (root.join("src"), root.join("mods"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&mods).unwrap();
+        for n in ["a.jar", "b.jar", "c.txt", "d.jar.disabled"] {
+            std::fs::write(src.join(n), b"x").unwrap();
+        }
+        std::fs::write(mods.join("b.jar.disabled"), b"old").unwrap(); // 꺼 둔 같은 모드
+        let files: Vec<PathBuf> = ["a.jar", "b.jar", "c.txt", "d.jar.disabled", "missing.jar"].iter().map(|n| src.join(n)).collect();
+        let (added, skipped) = add_files(&mods, &files);
+        assert_eq!(added, vec!["a.jar"]);
+        assert_eq!(skipped.len(), 4);
+        assert_eq!(std::fs::read(mods.join("b.jar.disabled")).unwrap(), b"old"); // 덮어쓰지 않는다
+        assert!(!mods.join("a.jar.part").exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
+}

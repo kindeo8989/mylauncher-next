@@ -231,8 +231,8 @@ pub fn make_id(name: &str, exists: &dyn Fn(&str) -> bool) -> String {
     (2..).map(|n| format!("{base}-{n}")).find(|c| !exists(c)).unwrap()
 }
 
-pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, source: Option<PackSource>, icon: Option<String>) -> Result<Instance, String> {
-    let name = clean_name(name).ok_or("이름을 입력해 주세요.")?;
+// 마인크래프트 버전·모드 로더·로더 버전이 올바른 글자인지 (만들기와 버전 바꾸기가 같이 쓴다)
+pub fn check_version(mc_version: &str, loader: &str, loader_version: &str) -> Result<(), String> {
     if !LOADERS.contains(&loader) {
         return Err("모드 로더를 다시 골라 주세요.".into());
     }
@@ -242,6 +242,12 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
     if loader != "vanilla" && !safe_version(loader_version) {
         return Err("모드 로더 버전을 다시 골라 주세요.".into());
     }
+    Ok(())
+}
+
+pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, source: Option<PackSource>, icon: Option<String>) -> Result<Instance, String> {
+    let name = clean_name(name).ok_or("이름을 입력해 주세요.")?;
+    check_version(mc_version, loader, loader_version)?;
     if list().len() >= MAX_INSTANCES {
         return Err("인스턴스가 너무 많아요. 쓰지 않는 것을 지운 뒤 다시 해 주세요.".into());
     }
@@ -351,6 +357,34 @@ pub async fn instance_delete(id: String) -> Value {
     }
 }
 
+// 인스턴스의 마인크래프트 버전·모드 로더 바꾸기. 설치한 기록(version_id)을 지워서 다음에 켤 때 새 버전을 받게 한다.
+// 모드·월드 파일은 건드리지 않는다 (새 버전과 안 맞을 수 있다는 안내는 화면이 한다). 서버 인스턴스는 서버 목록이 버전을 정하므로 바꿀 수 없다.
+#[tauri::command]
+pub fn instance_change_version(id: String, mc_version: String, loader: String, loader_version: String) -> Value {
+    if super::is_running() {
+        return fail("게임이 켜져 있거나 받는 중에는 버전을 바꿀 수 없어요.");
+    }
+    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    if i.id == SERVER_ID || i.managed.is_some() {
+        return fail("서버 인스턴스의 버전은 서버가 정해요. 바꿀 수 없어요.");
+    }
+    if let Err(e) = check_version(&mc_version, &loader, &loader_version) {
+        return fail(e);
+    }
+    let loader_version = if loader == "vanilla" { String::new() } else { loader_version };
+    if i.mc_version == mc_version && i.loader == loader && i.loader_version == loader_version {
+        return view_all(); // 바뀐 게 없다
+    }
+    i.mc_version = mc_version;
+    i.loader = loader;
+    i.loader_version = loader_version;
+    i.version_id = None;
+    match write(&i) {
+        Ok(()) => view_all(),
+        Err(e) => fail(e),
+    }
+}
+
 // 인스턴스 설정 창: 인스턴스만의 값(overrides)과, 비교해 보여 줄 전체 설정 값.
 #[tauri::command]
 pub fn instance_settings_get(id: String) -> Value {
@@ -446,6 +480,12 @@ mod tests {
         }
         // 저장한 모양에는 정한 항목만 남는다
         assert_eq!(serde_json::to_value(&m).unwrap(), json!({ "maxRam": 2048 }));
+    }
+
+    #[test]
+    fn version_check() {
+        assert!(check_version("1.20.1", "forge", "47.4.26").is_ok() && check_version("1.21", "vanilla", "").is_ok());
+        assert!(check_version("1.20.1", "forge", "").is_err() && check_version("../x", "vanilla", "").is_err() && check_version("1.20.1", "bad", "1").is_err());
     }
 
     #[test]

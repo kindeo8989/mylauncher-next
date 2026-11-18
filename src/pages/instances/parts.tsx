@@ -143,7 +143,7 @@ export function AskDialog({ ask, onDone }: { ask: Ask | null; onDone: () => void
         }}
       >
         <h2 id="inst-ask-title">{a?.title}</h2>
-        {a?.text && <p className="versions">{a.text}</p>}
+        {a?.text && <p className="versions inst-ask-text">{a.text}</p>}
         {a?.input !== undefined && (
           <input className="text-input" value={value} maxLength={60} aria-label={a.title} autoFocus onChange={(e) => setValue(e.target.value)} />
         )}

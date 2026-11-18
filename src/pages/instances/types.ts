@@ -110,3 +110,91 @@ export interface UpdateInfo {
 export const count = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
 
 export const PROVIDER_LABEL: Record<string, string> = { modrinth: 'Modrinth', curseforge: 'CurseForge', ftb: 'FTB' };
+
+// 모드 찾기 창에서 고를 수 있는 모드 버전 한 줄 (Rust mods/modrinth_find.rs의 version_row)
+export interface ModVersion {
+  id: string;
+  name: string;
+  number: string;
+  type: string; // release | beta | alpha
+  date: string;
+  mc: string[];
+}
+
+// 관리 화면 "세계" 탭 (Rust game/instance_files.rs가 보낸다)
+export interface InstWorld {
+  name: string;
+  size: number;
+  playedMs: number;
+  icon: string | null;
+}
+
+export interface InstWorldsResult {
+  ok: boolean;
+  error?: string;
+  worlds?: InstWorld[];
+  backup?: string;
+}
+
+// 관리 화면 "스크린샷" 탭
+export interface InstShot {
+  name: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface InstShotsResult {
+  ok: boolean;
+  error?: string;
+  shots?: InstShot[];
+}
+
+// 업데이트 확인 결과: 파일 하나의 새 버전 (Rust mods/modrinth_find.rs의 inst_mods_check_updates)
+export interface ModUpdate {
+  file: string;
+  versionId: string;
+  number: string;
+  type: string; // release | beta | alpha
+  size: number | null;
+}
+
+// 관리 화면 "모드" 탭의 모드 한 줄 (Rust mods/instance_mods.rs가 보낸다). 이름·버전 등은 jar 안에서 읽은 값이라 없을 수 있다.
+export interface InstMod {
+  file: string;
+  size: number;
+  enabled: boolean;
+  name?: string | null;
+  version?: string | null;
+  description?: string | null;
+  authors?: string | null;
+  icon?: string | null;
+}
+
+// 관리 화면 "리소스 팩"·"셰이더 팩" 탭 (Rust mods/instance_packs.rs가 보낸다). folder는 zip이 아니라 폴더로 둔 팩.
+export type PackFolder = 'resourcepacks' | 'shaderpacks';
+
+export interface InstPack {
+  name: string;
+  size: number;
+  folder: boolean;
+}
+
+export interface InstPacksResult {
+  ok: boolean;
+  error?: string;
+  canceled?: boolean;
+  managed?: boolean;
+  packs?: InstPack[];
+  added?: string[];
+  skipped?: string[];
+}
+
+export interface InstModsResult {
+  ok: boolean;
+  error?: string;
+  canceled?: boolean;
+  managed?: boolean; // 서버 모드로 관리하는 인스턴스 (여기서는 바꾸지 않는다)
+  mods?: InstMod[];
+  added?: string[];
+  skipped?: string[];
+}

@@ -9,7 +9,7 @@ import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListR
 import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
 import { PackDialog } from './instances/PackDialog';
-import { SettingsDialog } from './instances/SettingsDialog';
+import { ManageView, type ManageTab } from './instances/ManageView';
 
 // ---- 화면 ----
 export default function InstancesPage({ active }: { active: boolean }) {
@@ -19,7 +19,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [note, setNote] = useState('');
   const [creating, setCreating] = useState(false);
   const [finding, setFinding] = useState(false);
-  const [settingsOf, setSettingsOf] = useState<string | null>(null); // 설정 창을 연 인스턴스
+  const [manageId, setManageId] = useState<string | null>(null); // 관리 화면을 연 인스턴스 (없으면 목록)
+  const [manageTab, setManageTab] = useState<ManageTab>('version');
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -48,7 +49,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
   useEffect(() => registerRefresh('instances', reload), [registerRefresh, reload]);
   // 설정 화면의 "인스턴스 설정 열기"가 보낸다
   useEffect(() => {
-    const open = (e: Event) => setSettingsOf((e as CustomEvent<string>).detail);
+    const open = (e: Event) => {
+      setManageTab('settings');
+      setManageId((e as CustomEvent<string>).detail);
+    };
     window.addEventListener('mylauncher:open-instance-settings', open);
     return () => window.removeEventListener('mylauncher:open-instance-settings', open);
   }, []);
@@ -182,8 +186,15 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (!r.ok && !r.canceled) setNote(r.error ?? '불러오지 못했어요.');
   };
 
+  const managedInst = manageId ? list.find((i) => i.id === manageId) : undefined; // 지워졌으면 목록으로 돌아간다
+  const openManage = (id: string, tab: ManageTab) => {
+    setManageTab(tab);
+    setManageId(id);
+  };
+
   return (
     <section className="page inst-page" data-page="instances" hidden={!active}>
+      {!managedInst && (<>
       <div className="page-head">
         <div>
           <h1>인스턴스</h1>
@@ -267,6 +278,9 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <button className={i.managed ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 바꾸고 홈으로 가요" onClick={() => playWith(i.id)} disabled={busy}>
                   플레이
                 </button>
+                <button className="outline-button" type="button" title="버전·설정 등을 관리해요" onClick={() => openManage(i.id, 'version')}>
+                  관리
+                </button>
                 {up?.hasUpdate && !i.managed && up.latest && (
                   <button className="outline-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
                     모드팩 업데이트
@@ -286,7 +300,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                       </span>
                     </button>
                   )}
-                  <button className="icon-button" type="button" title="이 인스턴스 설정" aria-label="이 인스턴스 설정" onClick={() => setSettingsOf(i.id)}>
+                  <button className="icon-button" type="button" title="이 인스턴스 설정" aria-label="이 인스턴스 설정" onClick={() => openManage(i.id, 'settings')}>
                     <span className="icon" aria-hidden="true">
                       {''}
                     </span>
@@ -350,9 +364,24 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </button>
         </div>
       </section>
+      </>)}
+      {managedInst && (
+        <ManageView
+          inst={managedInst}
+          tab={manageTab}
+          onTab={setManageTab}
+          onBack={() => setManageId(null)}
+          busy={busy}
+          askUser={askUser}
+          onChanged={(r) => {
+            apply(r);
+            if (managedInst.id === current) instanceChanged(); // 고른 인스턴스의 버전이 바뀌었으니 홈의 버전 줄도 맞춘다
+          }}
+        />
+      )}
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
       <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
-      <SettingsDialog id={settingsOf} onClose={() => setSettingsOf(null)} />
+
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
     </section>
   );

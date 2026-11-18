@@ -136,12 +136,14 @@
   overflow-y: auto;
 }
 /* 모드 로더 고르기: 창이 좁으면 다음 줄로 넘긴다 (글자는 한 줄로) */
-.inst-dialog .filter-chips {
+.inst-dialog .filter-chips,
+.inst-manage .filter-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.inst-dialog .filter-chip {
+.inst-dialog .filter-chip,
+.inst-manage .filter-chip {
   flex: none;
   white-space: nowrap;
 }
@@ -162,12 +164,14 @@
 }
 
 /* 모드 로더 고르기: 다섯 개가 한 줄에 같은 폭으로 (줄이 넘어가 하나만 남지 않게) */
-.inst-dialog .filter-chips.inst-loaders {
+.inst-dialog .filter-chips.inst-loaders,
+.inst-manage .filter-chips.inst-loaders {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 4px;
 }
-.inst-dialog .inst-loaders .filter-chip {
+.inst-dialog .inst-loaders .filter-chip,
+.inst-manage .inst-loaders .filter-chip {
   min-width: 0;
   height: 40px;
   padding: 0 4px;
@@ -175,7 +179,8 @@
   text-align: center;
 }
 /* 창 안의 안내 줄과 버튼 줄 사이를 좁혀서 빈 공간이 생기지 않게 */
-.inst-dialog .inst-note {
+.inst-dialog .inst-note,
+.inst-manage .inst-note {
   min-height: 20px; /* 안내가 생겼다 사라져도 창 높이가 변하지 않게 한 줄 자리를 늘 둔다 */
   margin: 0;
 }
@@ -477,7 +482,8 @@
   display: flex;
   gap: 8px;
 }
-.inst-dialog .inst-version-search {
+.inst-dialog .inst-version-search,
+.inst-manage .inst-version-search {
   flex: 0 0 176px;
   height: 36px;
   padding: 0 12px;
@@ -485,7 +491,8 @@
   border-radius: var(--radius-card);
   background: var(--log-bg);
 }
-.inst-dialog .inst-version-search input {
+.inst-dialog .inst-version-search input,
+.inst-manage .inst-version-search input {
   font-size: 13px;
 }
 
@@ -689,4 +696,75 @@
 .dd-list[popover] {
   margin: 0;
   color: var(--text);
+}
+
+/* 인스턴스 관리 화면: 위에 이름 줄, 아래는 설정 화면과 같은 왼쪽 탭 + 오른쪽 내용 */
+.inst-ask-text {
+  white-space: pre-line;
+}
+.inst-manage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.inst-manage-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inst-manage-head .inst-card-title {
+  flex: 1;
+  min-width: 0;
+}
+.inst-manage-layout {
+  flex: none;
+}
+.inst-manage-tabs {
+  width: 160px;
+}
+.inst-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+}
+.inst-manage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.inst-manage-now {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text);
+}
+@media (max-width: 1100px) {
+  .inst-manage-tabs {
+    width: 100%;
+  }
+}
+
+/* 모드 탭: 파일을 끌어다 놓는 동안 목록 둘레를 강조한다 */
+.inst-panel.inst-mods {
+  max-width: none;
+  border-radius: var(--radius-panel);
+  outline: 2px dashed transparent;
+  outline-offset: 4px;
+}
+.inst-panel.inst-mods.dragging {
+  outline-color: var(--select-border);
+}
+
+/* 스크린샷 탭: 카드 오른쪽 위에 지우기 버튼 */
+.inst-shot {
+  position: relative;
+}
+.inst-shot .inst-shot-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--card-bg);
+}
+.inst-shot-grid {
+  margin-top: 4px;
 }

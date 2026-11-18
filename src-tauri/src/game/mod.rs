@@ -4,6 +4,7 @@ pub mod control;
 pub mod download;
 pub mod install;
 pub mod instance;
+pub mod instance_files;
 pub mod java;
 pub mod launch;
 pub mod layout_upgrade;
