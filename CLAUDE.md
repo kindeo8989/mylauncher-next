@@ -84,6 +84,7 @@
 - 실제 서버 확인 시험(평소엔 건너뜀): `cd src-tauri && cargo test live_ -- --ignored --nocapture` (버전 목록·Modrinth·CurseForge·업데이트 목록)
 - 개발용 빌드에서만: `MYLAUNCHER_TEST_OFFLINE=이름`이면 로그인 없이 시험용 계정으로 게임 실행을 확인한다.
 - 시험용 화면 조작: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`로 켜고 CDP로 붙는다.
+- 버전 이름 규칙: 시험판은 `2.1.0-beta.N`(채널 test), 정식은 숫자만 `2.1.0`(채널 stable). 같은 숫자로 시험판·정식을 따로 만들면 자동 업데이트가 건너뛰므로 `release.mjs`가 어긋나면 멈춘다. 시험판 파일을 그대로 정식으로 낼 때는 숫자만 쓰고 stable로 낸다. 실제 구별은 GitHub "시험판" 표시가 아니라 latest.json의 channel이다. 시험판은 Supabase에 설치 파일을 올리지 않는다.
 - 릴리스: `docs/release-notes/release-notes-<버전>.md`를 쓴 뒤 `npm run release -- <비밀키.pem> [stable|test]` → 파일 확인 → 같은 명령에 `--publish`.
   (비밀키는 이 PC에서만 쓴다. GitHub Actions에는 넣지 않는다.)
 - 버전 올리기: `npm run version:set -- <새 버전>` (허락 전에는 바꾸지 않는다)

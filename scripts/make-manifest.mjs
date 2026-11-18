@@ -29,6 +29,9 @@ if (!keyFile || !version) {
 if (!VERSION_PATTERN.test(version)) throw new Error(`버전 모양이 올바르지 않아요: ${version}`);
 if (!['stable', 'test'].includes(channel)) throw new Error('채널은 stable 또는 test만 쓸 수 있어요.');
 
+if (channel === 'stable' && version.includes('-')) throw new Error(`정식(stable)은 숫자만 써야 해요: ${version}`);
+if (channel === 'test' && !/-beta\.\d+$/.test(version)) throw new Error(`시험판(test)은 버전 끝에 -beta.N이 필요해요: ${version}`);
+
 const projectDir = path.resolve(import.meta.dirname, '..');
 const distDir = path.join(projectDir, 'dist-release');
 const installer = path.join(distDir, INSTALLER_NAME);
@@ -55,9 +58,13 @@ if (/^https:/.test(BASE_URL)) {
 if (base.schema !== 1) throw new Error('지난 목록의 형식(schema)이 1이 아니에요.');
 
 const SUPABASE_BASE = 'https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases';
-const mirrors = [`https://github.com/${REPO}/releases/download/v${version}/${INSTALLER_NAME}`, `${SUPABASE_BASE}/${INSTALLER_NAME}`, ...(process.env.MANIFEST_EXTRA_MIRRORS || '').split(',').map((s) => s.trim()).filter(Boolean)];
+// Supabase 예비 주소는 한 파일 이름에 덮어쓰는 방식이라 정식만 쓴다 (시험판 파일이 정식 예비 주소를 덮어쓰지 않게).
+const mirrors = [`https://github.com/${REPO}/releases/download/v${version}/${INSTALLER_NAME}`, ...(channel === 'stable' ? [`${SUPABASE_BASE}/${INSTALLER_NAME}`] : []), ...(process.env.MANIFEST_EXTRA_MIRRORS || '').split(',').map((s) => s.trim()).filter(Boolean)];
 const entry = { version, channel, date: new Date().toISOString().slice(0, 10), size: data.length, sha512, sig, mirrors };
-const versions = [entry, ...(base.versions || []).filter((v) => v.version !== version)].slice(0, MAX_ENTRIES);
+// MANIFEST_REMOVE=2.0.0,… 로 지난 목록에서 뺄 버전을 적을 수 있다 (잘못 올린 시험판을 거둘 때).
+const remove = new Set((process.env.MANIFEST_REMOVE || '').split(',').map((s) => s.trim()).filter(Boolean));
+const versions = [entry, ...(base.versions || []).filter((v) => v.version !== version && !remove.has(v.version))].slice(0, MAX_ENTRIES);
+if (remove.size) console.log(`목록에서 뺀 버전: ${[...remove].join(', ')}`);
 const manifest = { schema: 1, seq: (base.seq || 0) + 1, updated: new Date().toISOString(), versions };
 const body = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
@@ -69,5 +76,6 @@ if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, message, crypto.createPublicK
 fs.writeFileSync(path.join(distDir, 'latest.json'), body);
 fs.writeFileSync(path.join(distDir, 'latest.json.sig'), `${signature.toString('base64')}\n`);
 console.log(`latest.json 만듦: 번호 ${manifest.seq}, 버전 ${versions.length}개, 이번 버전 ${version} (${channel}). 서명 확인 완료.`);
-console.log('Supabase 버킷 releases에도 올리세요 (같은 이름으로 덮어쓰기): ' + [INSTALLER_NAME, 'latest.json', 'latest.json.sig'].join(', '));
+if (channel === 'stable') console.log('Supabase 버킷 releases에도 올리세요 (같은 이름으로 덮어쓰기): ' + [INSTALLER_NAME, 'latest.json', 'latest.json.sig'].join(', '));
+else console.log('시험판이라 Supabase에는 설치 파일을 올리지 마세요 (latest.json, latest.json.sig만 올리세요).');
 console.log(`고정 릴리스에 올리기: gh release upload update-manifest dist-release/latest.json dist-release/latest.json.sig --clobber -R ${REPO}`);

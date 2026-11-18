@@ -24,6 +24,9 @@ if (!keyFile || !fs.existsSync(keyFile)) fail('사용법: npm run release -- <�
 if (!['stable', 'test'].includes(channel)) fail(`채널은 stable 또는 test만 됩니다: ${channel}`);
 
 const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+// 시험판은 -beta.N, 정식은 숫자만. 숫자가 같으면 자동 업데이트가 "같은 버전"으로 보고 건너뛰기 때문이다.
+if (channel === 'stable' && version.includes('-')) fail(`정식(stable)은 숫자만 써야 해요: ${version}. 시험판이면 채널을 test로 하세요.`);
+if (channel === 'test' && !/-beta\.\d+$/.test(version)) fail(`시험판(test)은 버전 끝에 -beta.N이 필요해요 (예: 2.1.0-beta.1): ${version}`);
 const notes = path.join(root, 'docs', 'release-notes', `release-notes-${version}.md`);
 if (!fs.existsSync(notes)) fail(`패치노트 파일이 없어요. 먼저 써 주세요: ${notes}`);
 
