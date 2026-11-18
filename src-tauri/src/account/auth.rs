@@ -366,6 +366,11 @@ fn store_path() -> std::path::PathBuf {
 fn electron_store_path() -> std::path::PathBuf {
     paths::user_data().join("account.bin")
 }
+// 로그아웃한 뒤에는 옛 런처(Electron)의 로그인을 다시 가져오지 않게 하는 표시 파일.
+// (이 표시가 없으면, 저장 파일을 지우자마자 옛 로그인을 또 가져와서 로그아웃이 안 먹는 것처럼 보인다)
+fn import_off_path() -> std::path::PathBuf {
+    paths::user_data().join("account-import-off")
+}
 
 pub fn save(data: &Saved) -> Result<(), String> {
     let text = serde_json::to_vec(data).map_err(|e| e.to_string())?;
@@ -378,7 +383,10 @@ pub fn load() -> Option<Saved> {
         // 깨졌거나 다른 PC의 파일이면 없는 것으로 보고 다시 로그인하게 한다.
         return dpapi::unprotect(&bytes).ok().and_then(|b| serde_json::from_slice(&b).ok());
     }
-    // 기존 Electron 런처에서 로그인해 둔 것이 있으면 한 번 옮겨 온다 (원본은 그대로 둔다).
+    // 기존 Electron 런처에서 로그인해 둔 것이 있으면 한 번 옮겨 온다 (원본은 그대로 둔다). 로그아웃한 적이 있으면 옮겨 오지 않는다.
+    if import_off_path().exists() {
+        return None;
+    }
     let bytes = std::fs::read(electron_store_path()).ok()?;
     let text = dpapi::decrypt_electron_safe_storage(&paths::user_data(), &bytes)?;
     let saved: Saved = serde_json::from_str(&text).ok()?;
@@ -388,6 +396,8 @@ pub fn load() -> Option<Saved> {
 
 pub fn clear() {
     let _ = std::fs::remove_file(store_path());
+    // 옛 런처의 로그인 파일은 건드리지 않고, 다시 가져오지만 않게 표시해 둔다
+    let _ = std::fs::write(import_off_path(), b"1");
 }
 
 // 저장된 열쇠는 저장할 때 쓴 방식에서만 유효하다.

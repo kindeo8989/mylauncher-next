@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
+import { usePresence } from '../../lib/usePresence';
 import type { Installing } from './types';
 
 // 그림이 있으면 그 그림, 서버 인스턴스는 서버 사진, 그 밖에는 아무것도 그리지 않는다
@@ -25,6 +26,7 @@ export function CardMenu({ items }: { items: { label: string; danger?: boolean; 
   const wrap = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const { hidden, closing } = usePresence(open, menu); // 닫을 때도 부드럽게 사라지도록, 애니메이션이 끝난 뒤에 숨긴다
   useEffect(() => {
     if (!open) return;
     focusFirstItem(menu.current); // 열리면 첫 항목으로 (화살표로 옮겨 다닐 수 있게)
@@ -50,25 +52,23 @@ export function CardMenu({ items }: { items: { label: string; danger?: boolean; 
           {''}
         </span>
       </button>
-      {open && (
-        <div ref={menu} className="inst-menu" role="menu" onKeyDown={onMenuKeyDown}>
-          {items.map((it) => (
-            <button
-              key={it.label}
-              type="button"
-              role="menuitem"
-              className={it.danger ? 'danger' : undefined}
-              disabled={it.disabled}
-              onClick={() => {
-                setOpen(false);
-                it.onClick();
-              }}
-            >
-              {it.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div ref={menu} className={`inst-menu${closing ? ' closing' : ''}`} role="menu" hidden={hidden} onKeyDown={onMenuKeyDown}>
+        {items.map((it) => (
+          <button
+            key={it.label}
+            type="button"
+            role="menuitem"
+            className={it.danger ? 'danger' : undefined}
+            disabled={it.disabled}
+            onClick={() => {
+              setOpen(false);
+              it.onClick();
+            }}
+          >
+            {it.label}
+          </button>
+        ))}
+      </div>
     </span>
   );
 }
@@ -120,34 +120,39 @@ export interface Ask {
 export function AskDialog({ ask, onDone }: { ask: Ask | null; onDone: () => void }) {
   const ref = useDialog(ask !== null);
   const [value, setValue] = useState('');
+  // 닫히는 동안(흐려지는 동안)에도 마지막 질문을 그대로 보여 준다. 비우면 글자 없는 빈 상자가 잔상처럼 남는다
+  const [shown, setShown] = useState<Ask | null>(null);
   useEffect(() => {
-    if (ask) setValue(ask.input ?? '');
+    if (!ask) return;
+    setShown(ask);
+    setValue(ask.input ?? '');
   }, [ask]);
+  const a = ask ?? shown;
   const finish = (result: string | null) => {
     ask?.resolve(result);
     onDone();
   };
-  const okDisabled = ask?.input !== undefined && value.trim() === '';
+  const okDisabled = a?.input !== undefined && value.trim() === '';
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog inst-ask" aria-labelledby="inst-ask-title" onClose={() => ask && finish(null)}>
       <form
         className="notice-dialog-body"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!okDisabled) finish(ask?.input !== undefined ? value.trim() : '');
+          if (!okDisabled && ask) finish(ask.input !== undefined ? value.trim() : '');
         }}
       >
-        <h2 id="inst-ask-title">{ask?.title}</h2>
-        {ask?.text && <p className="versions">{ask.text}</p>}
-        {ask?.input !== undefined && (
-          <input className="text-input" value={value} maxLength={60} aria-label={ask.title} autoFocus onChange={(e) => setValue(e.target.value)} />
+        <h2 id="inst-ask-title">{a?.title}</h2>
+        {a?.text && <p className="versions">{a.text}</p>}
+        {a?.input !== undefined && (
+          <input className="text-input" value={value} maxLength={60} aria-label={a.title} autoFocus onChange={(e) => setValue(e.target.value)} />
         )}
         <div className="logout-foot">
           <button className="secondary-button" type="button" onClick={() => finish(null)}>
             취소
           </button>
-          <button className={ask?.danger ? 'danger-button' : 'outline-button inst-primary'} type="submit" disabled={okDisabled}>
-            {ask?.okLabel}
+          <button className={a?.danger ? 'danger-button' : 'outline-button inst-primary'} type="submit" disabled={okDisabled}>
+            {a?.okLabel}
           </button>
         </div>
       </form>

@@ -323,7 +323,8 @@ pub fn instance_rename(id: String, name: String) -> Value {
     }
 }
 
-// 인스턴스 지우기: 폴더를 휴지통으로 보낸다 (월드가 들어 있으므로 영구 삭제하지 않는다). 기본 인스턴스는 지울 수 없다.
+// 인스턴스 지우기: 폴더를 영구 삭제한다 (휴지통을 거치지 않아 되돌릴 수 없다. 화면이 그렇게 알리고 확인을 받는다). 기본 인스턴스는 지울 수 없다.
+// id는 read()가 검사해서 인스턴스 폴더 밖의 경로는 올 수 없다.
 #[tauri::command]
 pub async fn instance_delete(id: String) -> Value {
     if id == SERVER_ID {
@@ -336,7 +337,8 @@ pub async fn instance_delete(id: String) -> Value {
         return fail("인스턴스를 찾지 못했어요.");
     }
     let dir = dir_of(&id);
-    match tauri::async_runtime::spawn_blocking(move || system::move_to_trash(&dir)).await.unwrap_or_else(|e| Err(e.to_string())) {
+    let removed = tauri::async_runtime::spawn_blocking(move || std::fs::remove_dir_all(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})"))).await.unwrap_or_else(|e| Err(e.to_string()));
+    match removed {
         Ok(()) => {
             if active_id() == id {
                 let _ = set_active(SERVER_ID);

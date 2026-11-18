@@ -112,6 +112,21 @@
 .inst-dialog-wide {
   width: min(760px, 94vw);
 }
+/* 모드팩 찾기: 결과 개수나 목록↔상세 전환으로 창 높이가 변하지 않게 높이를 고정하고, 안쪽 목록만 스크롤한다 */
+.inst-dialog-wide .notice-dialog-body {
+  height: min(660px, calc(100vh - 48px));
+  max-height: none;
+}
+.inst-dialog-wide .inst-pack-list {
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none;
+}
+.inst-dialog-wide .inst-pack-detail {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
 .inst-dialog .notice-dialog-body {
   display: flex;
   flex-direction: column;
@@ -161,7 +176,7 @@
 }
 /* 창 안의 안내 줄과 버튼 줄 사이를 좁혀서 빈 공간이 생기지 않게 */
 .inst-dialog .inst-note {
-  min-height: 0;
+  min-height: 20px; /* 안내가 생겼다 사라져도 창 높이가 변하지 않게 한 줄 자리를 늘 둔다 */
   margin: 0;
 }
 .inst-dialog .logout-foot {
@@ -539,6 +554,17 @@
   display: flex;
 }
 
+/* ⋯ 메뉴: 홈의 인스턴스 메뉴·선택 목록과 같은 움직임으로 열고 닫힌다 (닫힌 뒤에 숨김: lib/usePresence.ts) */
+.inst-menu[hidden] {
+  display: none;
+}
+.inst-menu:not([hidden]) {
+  transform-origin: top right;
+  animation: dd-in var(--motion-fast) var(--motion-ease);
+}
+.inst-menu.closing {
+  animation: dd-out 0.4s ease-in forwards;
+}
 .inst-menu button.danger {
   color: var(--danger);
 }

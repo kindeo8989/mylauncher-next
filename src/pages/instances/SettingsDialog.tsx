@@ -40,9 +40,9 @@ export function SettingsDialog({ id, onClose }: { id: string | null; onClose: ()
   }, [note]);
 
   useEffect(() => {
+    if (!id) return; // 닫히는 동안(흐려지는 동안)은 내용을 그대로 둔다. 비우면 빈 상자가 잔상처럼 남는다
     setInfo(null);
     setNote('');
-    if (!id) return;
     invoke<SettingsInfo>('instance_settings_get', { id })
       .then((r) => {
         if (!r.ok) return setNote(r.error ?? '설정을 읽지 못했어요.');

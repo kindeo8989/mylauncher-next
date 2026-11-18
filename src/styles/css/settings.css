@@ -607,7 +607,7 @@
 /* 테마 탭의 선택 메뉴 (components/Dropdown.tsx): 둥근 글래스 목록이 버튼 아래에서 부드럽게 펼쳐지고, 닫을 때는 반대로 접힌다 */
 .dd {
   position: relative;
-  min-width: 190px;
+  min-width: 240px; /* 고른 글자가 길든 짧든 버튼 폭이 변하지 않게 */
 }
 
 .dd-button {
@@ -697,19 +697,25 @@
 
 /* 지금 고른 항목: 옅은 회색 바탕에 조금 굵은 글자, 오른쪽에 금색 체크 표시 */
 
-.dd-item[aria-selected='true'] {
-  background: var(--glass-active);
-  font-weight: 600;
-}
-
-.dd-item[aria-selected='true']::after {
+/* 체크 표시 자리는 모든 항목에 두고(보이지 않게), 고른 항목만 색을 입힌다. 그래서 무엇을 골라도 목록 폭이 같다 */
+.dd-item::after {
   content: '';
+  flex: none;
   width: 5px;
   height: 10px;
   margin-top: -4px;
-  border-right: 2px solid var(--accent);
-  border-bottom: 2px solid var(--accent);
+  border-right: 2px solid transparent;
+  border-bottom: 2px solid transparent;
   transform: rotate(45deg);
+}
+
+.dd-item[aria-selected='true'] {
+  background: var(--glass-active);
+}
+
+.dd-item[aria-selected='true']::after {
+  border-right-color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 @keyframes dd-in {

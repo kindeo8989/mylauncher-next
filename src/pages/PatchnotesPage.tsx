@@ -174,7 +174,8 @@ export default function PatchnotesPage({ active }: { active: boolean }) {
       const mine = ++request.current;
       // 처음 불러올 때만 "불러오는 중"을 보여 준다 (이미 목록이 있으면 조용히 새로 고친다)
       const first = latest.current.entries.length === 0;
-      setNotice(first ? `${LABEL[forKind]} 패치노트를 불러오는 중…` : '');
+      // "불러오는 중" 글은 띄우지 않는다: 글 한 줄이 생겼다 사라지면 아래 내용이 36px 아래에 있다가 위로 올라오는 것처럼 보였다 (빈 뼈대가 대신 보인다)
+      setNotice('');
       setSkeleton(first); // 처음 불러오는 동안 빈 뼈대 화면을 보여 준다
       setError('');
       let result: Result;

@@ -16,7 +16,8 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   const [loader, setLoader] = useState<Loader>('vanilla');
   const [loaderVersions, setLoaderVersions] = useState<LoaderVersion[]>([]);
   const [lv, setLv] = useState('');
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(''); // 마인크래프트 버전 목록·만들기 안내
+  const [loaderNote, setLoaderNote] = useState(''); // 모드 로더 버전 목록 안내 (바닐라로 돌아오면 지운다)
   const [busy, setBusy] = useState(false);
 
   // 열 때 마인크래프트 버전 목록을 받는다
@@ -37,18 +38,19 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   useEffect(() => {
     setLoaderVersions([]);
     setLv('');
+    setLoaderNote('');
     if (!open || loader === 'vanilla' || !mc) return;
     let stale = false;
-    setNote(`${loaderLabel(loader)} 버전 목록을 받는 중...`);
+    setLoaderNote(`${loaderLabel(loader)} 버전 목록을 받는 중...`);
     invoke<{ ok: boolean; error?: string; versions?: LoaderVersion[] }>('versions_loader', { loader, mcVersion: mc })
       .then((r) => {
         if (stale) return;
-        if (!r.ok || !r.versions) return setNote(r.error ?? '목록을 받지 못했어요.');
+        if (!r.ok || !r.versions) return setLoaderNote(r.error ?? '목록을 받지 못했어요.');
         setLoaderVersions(r.versions);
         setLv((r.versions.find((v) => v.recommended) ?? r.versions[0])?.version ?? '');
-        setNote(r.versions.length ? '' : `마인크래프트 ${mc}에서 쓸 수 있는 ${loaderLabel(loader)} 버전이 없어요.`);
+        setLoaderNote(r.versions.length ? '' : `마인크래프트 ${mc}에서 쓸 수 있는 ${loaderLabel(loader)} 버전이 없어요.`);
       })
-      .catch((e) => !stale && setNote(String(e)));
+      .catch((e) => !stale && setLoaderNote(String(e)));
     return () => {
       stale = true;
     };
@@ -69,7 +71,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   const ready = name.trim() !== '' && mc !== '' && (loader === 'vanilla' || lv !== '') && !busy;
   // 만들기가 왜 안 눌리는지 한 줄로 알려 준다 (받는 중 안내가 있으면 그것을 먼저 보여 준다)
   const why = busy ? '' : name.trim() === '' ? '이름을 적으면 만들 수 있어요.' : mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '';
-  const status = note || why;
+  const status = note || loaderNote || why;
 
   const create = async () => {
     setBusy(true);
@@ -124,19 +126,20 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             ))}
           </div>
         </div>
-        {loader !== 'vanilla' && (
-          <div className="inst-field">
-            <span id="inst-lv-label">{loaderLabel(loader)} 버전</span>
+        {/* 바닐라일 때도 자리는 그대로 두고 보이지만 않게 한다 (창 높이가 들쭉날쭉하지 않게) */}
+        {(
+          <div className="inst-field" style={loader === 'vanilla' ? { visibility: 'hidden' } : undefined} aria-hidden={loader === 'vanilla'}>
+            <span id="inst-lv-label">{loader === 'vanilla' ? '모드 로더 버전' : `${loaderLabel(loader)} 버전`}</span>
             <Dropdown
               value={lv}
               onChange={setLv}
               labelledBy="inst-lv-label"
-              disabled={!loaderVersions.length}
+              disabled={loader === 'vanilla' || !loaderVersions.length}
               options={loaderVersions.map((v) => ({ value: v.version, label: `${v.version}${v.recommended ? ' (추천)' : ''}` }))}
             />
           </div>
         )}
-        <p className="versions inst-note" role="status" hidden={!status}>
+        <p className="versions inst-note" role="status">
           {status}
         </p>
         <div className="logout-foot">

@@ -152,7 +152,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   };
 
   const remove = async (i: Instance) => {
-    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '월드·모드·스크린샷이 함께 휴지통으로 가요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더가 영구 삭제돼요. 월드·모드·스크린샷도 함께 사라지고, 휴지통에도 남지 않아 되돌릴 수 없어요.', okLabel: '영구 삭제', danger: true });
     if (ok === null) return;
     apply(await invoke<ListResult>('instance_delete', { id: i.id }));
   };
