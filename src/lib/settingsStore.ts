@@ -18,7 +18,8 @@ export interface Settings {
   minRam: number;
   minRamAuto: boolean;
   jvmArgs: string;
-  javaPath?: string;
+  javaPath?: string; // 예전에 고른 Java (모든 버전용)
+  javaPaths?: Record<string, string>; // 버전별 Java: 칸(8·17·21·25) → 경로
   autoCheckUpdate: boolean;
   [key: string]: unknown;
 }

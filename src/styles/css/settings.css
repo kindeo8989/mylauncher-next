@@ -979,3 +979,24 @@
   font-size: inherit;
   font-weight: 500;
 }
+
+/* 버전별 Java 칸: 이름 · 경로 · 되돌리기 · 파일 고르기 */
+.java-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.java-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.java-slot-label {
+  flex: 0 0 96px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.java-slot-path {
+  flex: 1;
+  min-width: 0;
+}

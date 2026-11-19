@@ -182,7 +182,7 @@ pub fn game_start(app: AppHandle, mode: String) {
 
 // 인스턴스의 게임을 받는다: 마인크래프트 본체 → 필요한 Java → 모드 로더. 이미 깔려 있으면 건너뛴다 (verify면 파일을 다시 확인한다).
 // 게임을 켤 때(start)와 모드팩을 받을 때(packs) 같이 쓴다. 로그인은 필요 없다. 돌려주는 값: (쓸 Java, 실행할 버전 이름)
-pub async fn install_game(inst: &mut instance::Instance, verify: bool, java_path: Option<&str>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
+pub async fn install_game(inst: &mut instance::Instance, verify: bool, java: &settings::JavaPrefs, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
     let meta = library::meta_dir();
     std::fs::create_dir_all(&meta).map_err(|e| e.to_string())?;
     let installed = !verify && install::is_installed(&meta, inst);
@@ -191,7 +191,7 @@ pub async fn install_game(inst: &mut instance::Instance, verify: bool, java_path
     let version = install::ensure_version_json(&meta, &inst.mc_version, verify, &control.token(), log).await?;
     control.check()?;
     let (component, need) = install::java_requirement(&version);
-    let choice = java::ensure_java(java_path, &component, need, verify, control.token(), log).await?;
+    let choice = java::ensure_java(java.for_need(need).as_deref(), &component, need, verify, control.token(), log).await?;
     control.check()?;
     log(&format!("Java {} 확인{}", choice.major, if choice.bundled { " (런처 전용 Java)" } else { " (직접 고른 Java 또는 컴퓨터의 Java)" }));
     if !java::java_ok(need, choice.major) {
@@ -251,7 +251,8 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
     std::fs::create_dir_all(&game).map_err(|e| e.to_string())?;
     log(&format!("게임 폴더: {}", game.display()));
     // 마인크래프트 본체·모드 로더·Java: 이미 깔려 있으면 건너뛴다 (모드팩을 받을 때도 같은 함수로 미리 받아 둔다)
-    let (choice, fid) = install_game(&mut inst, verify, s["javaPath"].as_str(), control, log).await?;
+    let java_prefs = settings::JavaPrefs::new(&settings::load(), inst.settings.java_path.clone());
+    let (choice, fid) = install_game(&mut inst, verify, &java_prefs, control, log).await?;
 
     if managed {
         log("단계: 모드 확인 중");

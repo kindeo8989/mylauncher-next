@@ -336,8 +336,8 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
     instance::write(&inst)?;
     log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
     // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
-    let java_path = crate::game::instance::effective_settings(&crate::game::settings::load(), &inst.settings)["javaPath"].as_str().map(String::from);
-    let game_note = match crate::game::install_game(&mut inst, false, java_path.as_deref(), control, log).await {
+    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
+    let game_note = match crate::game::install_game(&mut inst, false, &java, control, log).await {
         Ok(_) => {
             log("게임도 받았어요. 바로 플레이할 수 있어요.");
             None

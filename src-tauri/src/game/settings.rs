@@ -21,7 +21,7 @@ pub fn defaults() -> Value {
         "width": 854, "height": 480, "fullScreen": false, "autoConnect": false,
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
-        "javaPath": null, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
+        "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
         "autoCheckUpdate": true, "lastSeenVersion": null
     })
 }
@@ -94,6 +94,52 @@ pub fn normalize_java_path(v: &Value) -> Option<String> {
     }
     let base = s.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
     matches!(base.as_str(), "java" | "javaw" | "java.exe" | "javaw.exe").then(|| s.to_string())
+}
+
+// 버전별 Java 칸: 마인크래프트가 필요로 하는 Java 버전이 8·17·21·25 중 어느 칸에 드는지 (8 이하 → 8, 17 이하 → 17, 21 이하 → 21, 그 위 → 25)
+pub const JAVA_SLOTS: [u32; 4] = [8, 17, 21, 25];
+
+pub fn java_slot(need: u32) -> u32 {
+    match need {
+        0..=8 => 8,
+        9..=17 => 17,
+        18..=21 => 21,
+        _ => 25,
+    }
+}
+
+// 칸 목록 {"8": 경로, ...}: 모르는 칸·이상한 경로는 버린다
+fn normalize_java_paths(v: &Value) -> Value {
+    let mut out = Map::new();
+    if let Some(o) = v.as_object() {
+        for slot in JAVA_SLOTS {
+            if let Some(p) = o.get(&slot.to_string()).and_then(|p| normalize_java_path(p)) {
+                out.insert(slot.to_string(), Value::String(p));
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+// 게임에 쓸 Java를 고르는 재료. 순서: 인스턴스 설정에서 따로 고른 Java → 필요한 버전의 칸 → 예전에 고른 Java(모든 버전용).
+// 아무것도 없거나 맞지 않으면 쓰는 쪽(java::ensure_java)이 런처 전용 Java로 넘어간다.
+#[derive(Default, Clone)]
+pub struct JavaPrefs {
+    pub instance: Option<String>,
+    pub slots: std::collections::BTreeMap<u32, String>,
+    pub legacy: Option<String>,
+}
+
+impl JavaPrefs {
+    // global은 settings::load()의 결과, instance는 인스턴스 설정의 Java 경로
+    pub fn new(global: &Value, instance: Option<String>) -> JavaPrefs {
+        let slots = JAVA_SLOTS.iter().filter_map(|s| Some((*s, global["javaPaths"][s.to_string()].as_str()?.to_string()))).collect();
+        JavaPrefs { instance: instance.and_then(|p| normalize_java_path(&Value::String(p))), slots, legacy: global["javaPath"].as_str().map(String::from) }
+    }
+
+    pub fn for_need(&self, need: u32) -> Option<String> {
+        self.instance.clone().or_else(|| self.slots.get(&java_slot(need)).cloned()).or_else(|| self.legacy.clone())
+    }
 }
 
 const BLOCKED_JVM: [&str; 10] = [
@@ -176,6 +222,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "minRamAuto": min_ram_auto,
         "minRam": min_ram,
         "javaPath": normalize_java_path(&g("javaPath")),
+        "javaPaths": normalize_java_paths(&g("javaPaths")),
         "jvmArgs": jvm,
         "previewChannel": t("previewChannel"),
         "autoCheckUpdate": match s.get("autoCheckUpdate") { None | Some(Value::Null) => true, Some(v) => v == &Value::Bool(true) },
@@ -196,6 +243,7 @@ pub fn apply_changes(current: &Value, changes: &Value, total: i64) -> Value {
         }
     }
     merged.insert("javaPath".into(), current["javaPath"].clone());
+    merged.insert("javaPaths".into(), current["javaPaths"].clone());
     normalize(&Value::Object(merged), total)
 }
 
@@ -237,6 +285,22 @@ mod tests {
         assert!(normalize_java_path(&json!("C:\\Java\\bin\\javaw.exe")).is_some());
         assert!(normalize_java_path(&json!("\\Java\\bin\\java.exe")).is_none());
         assert!(normalize_java_path(&json!("C:\\evil\\calc.exe")).is_none());
+    }
+
+    #[test]
+    fn java_slots_and_choice() {
+        assert_eq!([8, 16, 17, 18, 21, 22, 25, 30].map(java_slot), [8, 17, 17, 21, 21, 25, 25, 25]);
+        let s = normalize(&json!({ "javaPath": "C:\\old\\javaw.exe", "javaPaths": { "17": "C:\\j17\\bin\\javaw.exe", "21": "\\\\pc\\java.exe", "99": "C:\\j99\\java.exe", "8": "C:\\evil\\calc.exe" } }), 16384);
+        assert_eq!(s["javaPaths"], json!({ "17": "C:\\j17\\bin\\javaw.exe" })); // 네트워크 경로·모르는 칸·java가 아닌 파일은 버린다
+        let p = JavaPrefs::new(&s, None);
+        assert_eq!(p.for_need(17).as_deref(), Some("C:\\j17\\bin\\javaw.exe")); // 맞는 칸
+        assert_eq!(p.for_need(21).as_deref(), Some("C:\\old\\javaw.exe")); // 칸이 없으면 예전에 고른 Java
+        let p = JavaPrefs::new(&s, Some("C:\\inst\\java.exe".into()));
+        assert_eq!(p.for_need(17).as_deref(), Some("C:\\inst\\java.exe")); // 인스턴스에서 따로 고른 것이 먼저
+        assert_eq!(JavaPrefs::new(&normalize(&json!({}), 16384), None).for_need(8), None);
+        // 화면이 보내도 Java 칸은 "고르기"로만 바뀐다
+        let next = apply_changes(&s, &json!({ "javaPaths": { "8": "C:\\x\\java.exe" } }), 16384);
+        assert_eq!(next["javaPaths"], s["javaPaths"]);
     }
 
     #[test]

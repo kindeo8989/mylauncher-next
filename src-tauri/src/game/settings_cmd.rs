@@ -97,21 +97,33 @@ pub fn settings_set(app: AppHandle, changes: Value) -> Value {
     merged
 }
 
+// Java 되돌리기: slot(8·17·21·25)을 주면 그 칸만 비우고(런처 기본으로), 안 주면 예전에 고른 Java(모든 버전용)를 지운다.
 #[tauri::command]
-pub fn settings_reset_java(app: AppHandle) -> Value {
+pub fn settings_reset_java(app: AppHandle, slot: Option<u32>) -> Value {
     let mut cur = settings::load();
-    cur["javaPath"] = Value::Null;
+    match slot {
+        Some(s) if settings::JAVA_SLOTS.contains(&s) => {
+            if let Some(o) = cur["javaPaths"].as_object_mut() {
+                o.remove(&s.to_string());
+            }
+        }
+        Some(_) => return cur,
+        None => cur["javaPath"] = Value::Null,
+    }
     let merged = settings::normalize(&cur, settings::total_ram());
     save_or_report(&app, &merged);
     merged
 }
 
-// Java 실행 파일 고르기. 고른 파일을 실제로 실행해 Java 17 이상인지 확인한 뒤에만 저장한다.
+// Java 실행 파일 고르기(칸 하나): 고른 파일을 실제로 실행해 그 칸의 Java 버전과 같은지 확인한 뒤에만 저장한다.
 #[tauri::command]
-pub async fn settings_pick_java(app: AppHandle) -> Value {
+pub async fn settings_pick_java(app: AppHandle, slot: u32) -> Value {
     use tauri_plugin_dialog::DialogExt;
+    if !settings::JAVA_SLOTS.contains(&slot) {
+        return json!({ "ok": false, "error": "Java 칸이 올바르지 않아요.", "settings": settings::load() });
+    }
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dlg = app.dialog().file().set_title("Java 실행 파일 선택 (javaw.exe)").add_filter("Java", &["exe"]);
+    let mut dlg = app.dialog().file().set_title(format!("Java {slot} 실행 파일 선택 (javaw.exe)")).add_filter("Java", &["exe"]);
     if let Some(w) = app.get_webview_window("main") {
         dlg = dlg.set_parent(&w);
     }
@@ -125,10 +137,10 @@ pub async fn settings_pick_java(app: AppHandle) -> Value {
     };
     match java::detect_java(&java::resolve_java(&norm)).await {
         Err(_) => json!({ "ok": false, "error": "이 파일은 Java로 실행되지 않아요.", "settings": settings::load() }),
-        Ok((major, _)) if major < 8 => json!({ "ok": false, "error": format!("Java 8 이상이 필요해요. (고른 파일은 Java {major})"), "settings": settings::load() }),
+        Ok((major, _)) if major != slot => json!({ "ok": false, "error": format!("Java {slot} 칸에는 Java {slot}을(를) 골라 주세요. (고른 파일은 Java {major})"), "settings": settings::load() }),
         Ok(_) => {
             let mut cur = settings::load();
-            cur["javaPath"] = Value::String(norm);
+            cur["javaPaths"][slot.to_string()] = Value::String(norm);
             let merged = settings::normalize(&cur, settings::total_ram());
             save_or_report(&app, &merged);
             json!({ "ok": true, "settings": merged })
@@ -136,17 +148,17 @@ pub async fn settings_pick_java(app: AppHandle) -> Value {
     }
 }
 
-// 지금 게임에 쓰일 Java 확인 (직접 고른 Java가 있으면 그것, 없으면 런처 전용 Java).
+// 지금 게임에 쓰일 Java 확인 (고른 인스턴스 기준: 인스턴스에서 고른 Java → 필요한 버전의 칸 → 예전에 고른 Java → 런처 전용 Java).
 #[tauri::command]
 pub async fn settings_java_info() -> Value {
-    let jp = settings::load()["javaPath"].as_str().map(String::from);
-    let (component, _) = java::active_requirement();
+    let (component, need) = java::active_requirement();
+    let jp = settings::JavaPrefs::new(&settings::load(), super::instance::active().settings.java_path).for_need(need);
     if jp.is_none() && !java::bundled_exe(&component).exists() {
         return json!({ "ok": true, "pending": true, "custom": false });
     }
     let exe = jp.as_deref().map(java::resolve_java).unwrap_or_else(|| java::bundled_exe(&component));
     match java::detect_java(&exe).await {
-        Ok((major, is64)) => json!({ "ok": true, "major": major, "is64": is64, "custom": jp.is_some(), "bundled": jp.is_none() }),
+        Ok((major, is64)) => json!({ "ok": true, "major": major, "is64": is64, "custom": jp.is_some(), "bundled": jp.is_none(), "need": need, "slot": settings::java_slot(need) }),
         Err(e) => json!({ "ok": false, "error": e, "custom": jp.is_some() }),
     }
 }
