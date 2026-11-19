@@ -447,7 +447,23 @@ function listenGame() {
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
 // 런처가 새 버전으로 바뀐 뒤 처음 켰을 때 딱 한 번, 그 버전의 패치노트를 팝업으로 보여 준다.
 // 마지막으로 보여 준 버전은 설정(lastSeenVersion)에 기억한다. 패치노트를 못 가져왔으면 기록하지 않고 다음에 다시 해 본다. (규칙은 whatsnew.ts)
+// 처음 켤 때 설정 화면(SetupWizard)이 떠 있으면 팝업을 미뤘다가, 설정을 끝낸 뒤 띄운다 (App.tsx가 알려 준다).
+let setupShowing = false;
+let whatsNewWaiting: Settings | null = null;
+export function setSetupShowing(showing: boolean) {
+  setupShowing = showing;
+  if (!showing && whatsNewWaiting) {
+    const s = whatsNewWaiting;
+    whatsNewWaiting = null;
+    setTimeout(() => checkWhatsNew(s), 600);
+  }
+}
+
 async function checkWhatsNew(settings: Settings) {
+  if (setupShowing) {
+    whatsNewWaiting = settings;
+    return;
+  }
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
   let result;
   try {

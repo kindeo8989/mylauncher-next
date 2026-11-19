@@ -18,12 +18,13 @@ const LOOKS: { api: string; title: string; desc: string; options: { value: strin
   { api: 'launcherNews', title: '소식 카드', desc: '오른쪽 소식 줄', options: [{ value: 'glass', label: '기본(반투명)' }, { value: 'clear', label: '배경 없음' }] },
 ];
 
-const THEMES = [
+// 처음 켤 때 설정 화면(SetupWizard)도 같은 목록을 쓴다
+export const THEMES = [
   { value: 'light', icon: '', name: '밝게' },
   { value: 'dark', icon: '', name: '어둡게' },
   { value: 'system', icon: '', name: '시스템 따르기' },
 ];
-const PALETTES = [
+export const PALETTES = [
   { value: 'torch', name: '횃불' },
   { value: 'forest', name: '숲' },
   { value: 'gold', name: '금색' },

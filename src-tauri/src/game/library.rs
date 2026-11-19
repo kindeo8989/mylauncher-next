@@ -71,7 +71,7 @@ pub fn resolve(user_data: &Path, new_root: &Path) -> Resolved {
     }
 }
 
-fn default_new_root() -> PathBuf {
+pub fn default_new_root() -> PathBuf {
     if paths::is_custom_user_data() {
         return paths::user_data().join("library"); // 시험 중에는 실제 게임 폴더를 건드리지 않는다
     }

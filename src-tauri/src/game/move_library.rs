@@ -233,7 +233,18 @@ fn busy_error(app: &AppHandle) -> Option<&'static str> {
 #[tauri::command]
 pub fn library_info(app: AppHandle) -> Value {
     let root = library::root();
-    json!({ "root": root.to_string_lossy(), "missing": !root.exists(), "moving": app.state::<Flags>().library_moving.load(Ordering::SeqCst) })
+    let default = library::default_new_root();
+    // 처음 켤 때 설정 화면의 용량 막대·"기본 위치로" 버튼에 쓴다
+    let (free, total) = system::disk_space(&root).unwrap_or((0, 0));
+    json!({
+        "root": root.to_string_lossy(),
+        "missing": !root.exists(),
+        "moving": app.state::<Flags>().library_moving.load(Ordering::SeqCst),
+        "defaultRoot": default.to_string_lossy(),
+        "isDefault": norm(&root) == norm(&default),
+        "freeBytes": free,
+        "totalBytes": total,
+    })
 }
 
 #[tauri::command]
@@ -251,6 +262,20 @@ pub async fn library_pick(app: AppHandle) -> Value {
         let _ = tx.send(f);
     });
     let Some(picked) = rx.await.ok().flatten().and_then(|f| f.into_path().ok()) else { return json!({ "ok": false, "canceled": true }) };
+    prepare(picked).await
+}
+
+// 처음 켤 때 설정 화면의 "기본 위치로": 기본 게임 폴더를 고른 것처럼 검사하고 기억한다 (옮기기는 library_move).
+#[tauri::command]
+pub async fn library_pick_default(app: AppHandle) -> Value {
+    if let Some(e) = busy_error(&app) {
+        return json!({ "ok": false, "error": e });
+    }
+    prepare(library::default_new_root()).await
+}
+
+// 고른 폴더를 검사하고, 통과하면 "옮기기"에서 쓰도록 기억한다.
+async fn prepare(picked: PathBuf) -> Value {
     let current = library::root();
     let r = tauri::async_runtime::spawn_blocking(move || {
         let bytes = library_bytes(&current)?;

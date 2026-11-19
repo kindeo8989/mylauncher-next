@@ -19,6 +19,7 @@ import './styles/css/motion.css';
 import './styles/css/tauri.css';
 // 새로 만든 화면(인스턴스·모드팩)
 import './styles/css/instances.css';
+import './styles/css/setup.css';
 import App from './App';
 import { launcher } from './bridge/launcher';
 

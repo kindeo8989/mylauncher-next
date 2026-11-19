@@ -124,6 +124,10 @@ fn main() {
                 crash_log::write(&h2, "panic", &info.to_string());
                 default_hook(info);
             }));
+            // 처음 켤 때 설정 화면을 보일지 정한다. 게임 폴더·설정 파일이 생기기 전에 해야 처음 쓰는 사람을 알아본다.
+            if let Some(e) = core::first_run::init() {
+                crash_log::write(&handle, "first-run", &e);
+            }
             // 게임 폴더 위치를 정한다. 옛 위치에 파일이 있으면 새 위치로 한 번 옮긴다.
             for note in game::library::init() {
                 crash_log::write(&handle, "library-location", &note);
@@ -283,6 +287,9 @@ fn main() {
             game::backups_restore,
             game::move_library::library_info,
             game::move_library::library_pick,
+            game::move_library::library_pick_default,
+            core::first_run::setup_status,
+            core::first_run::setup_finish,
             game::move_library::library_move,
             game::move_library::library_cancel,
             game::usage::library_usage,

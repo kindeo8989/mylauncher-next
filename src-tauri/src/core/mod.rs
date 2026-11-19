@@ -10,6 +10,7 @@ macro_rules! re {
 // 여러 기능이 같이 쓰는 기본 부품
 pub mod crash_log;
 pub mod dpapi;
+pub mod first_run;
 pub mod http;
 pub mod jsonfile;
 pub mod logbus;

@@ -1,0 +1,331 @@
+/* ---- 처음 켤 때 설정 화면 (pages/SetupWizard.tsx) ----
+   제목 줄 아래 전체를 덮는다. 위: 단계 표시, 가운데: 카드, 아래: 이전·다음 */
+.setup {
+  position: fixed;
+  inset: 0;
+  padding-top: var(--titlebar-height); /* 제목 줄 높이만큼 비워 둔다: 배경은 맨 위까지, 내용은 그 아래부터 */
+  box-sizing: border-box;
+  z-index: 45; /* 사이드바·내용 위, 제목 줄(50) 아래: 제목 줄의 버튼은 그대로 눌린다 */
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  animation: setup-in var(--motion-normal) var(--ease-enter) both;
+}
+
+.setup.closing {
+  animation: setup-out 200ms var(--ease-exit) both;
+}
+
+@keyframes setup-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes setup-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* 단계 표시 줄 (components/StepProgress.tsx): 점이 줄 위에 있고 이름은 아래. 줄과 점은 스프링으로 움직인다. */
+.setup-top {
+  padding: var(--space-4) var(--space-6) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.step-progress {
+  width: 100%;
+  padding: 0 var(--space-5);
+  box-sizing: border-box;
+}
+
+.sp-track {
+  position: relative;
+  height: 32px;
+  margin: 0 var(--space-4);
+}
+
+.sp-track::before {
+  content: '';
+  position: absolute;
+  top: 14px;
+  right: 0;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.sp-bar {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  width: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  will-change: width;
+}
+
+.sp-dots {
+  position: absolute;
+  inset: 0;
+}
+
+.sp-dot {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  border-radius: 50%;
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  font-weight: 600;
+  will-change: transform;
+}
+
+.sp-dot b {
+  position: absolute;
+  font-weight: inherit;
+}
+
+.sp-dot svg {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sp-names {
+  position: relative;
+  height: 20px;
+  margin: var(--space-2) var(--space-4) 0;
+}
+
+.sp-names span {
+  position: absolute;
+  top: 0;
+  color: var(--text-muted);
+  font-size: var(--font-tiny);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  transition: color 0.3s;
+}
+
+.sp-names span.on {
+  color: var(--text);
+}
+
+.setup-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-5) var(--space-6);
+}
+
+.setup-card {
+  max-width: 720px;
+  margin: 0 auto;
+  animation: setup-in var(--motion-normal) var(--ease-enter) both;
+}
+
+.setup-card .sub-title {
+  margin: var(--space-3) 0 0;
+  font-size: var(--font-body);
+  font-weight: 600;
+}
+
+.setup-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 1px solid var(--border);
+}
+
+.setup-foot-gap {
+  flex: 1;
+}
+
+.setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.setup-message {
+  color: var(--warn);
+}
+
+/* 게임 폴더: "현재 경로 + 버튼" 줄, 그 아래 드라이브 카드(아이콘·이름·사용량 막대·남은 공간) */
+.setup-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+
+.setup-current-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* 버튼은 항상 한 줄 (경로가 길어도 경로 쪽이 줄어든다) */
+.setup-current .setup-row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.setup-label {
+  margin-top: var(--space-2);
+  font-size: var(--font-small);
+  font-weight: 600;
+}
+
+.setup-current .setup-label {
+  margin-top: 0;
+}
+
+.setup-path {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--font-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 줄 안의 작은 주 버튼 (보조 버튼과 높이를 맞춘다) */
+.setup-small {
+  padding: 8px var(--space-4);
+  line-height: 18px;
+}
+
+.setup-drive {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--select-border);
+  border-radius: var(--radius-card);
+  background: var(--select-bg);
+}
+
+.setup-drive-icon {
+  flex: none;
+  color: var(--text);
+}
+
+.setup-drive-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.setup-drive-main strong {
+  font-size: var(--font-heading);
+  font-weight: 600;
+}
+
+.setup-drive-stats {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-muted);
+  font-size: var(--font-small);
+}
+
+.setup-bar {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+  overflow: hidden;
+}
+
+.setup-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform var(--motion-normal) var(--ease-enter);
+}
+
+/* 계정: 얼굴 + 이름 + 로그인 버튼 */
+.setup-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+
+.setup-face {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  overflow: hidden;
+}
+
+.setup-face canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+}
+
+.setup-face .icon {
+  font-size: 24px;
+}
+
+.setup-account-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.setup-account-text strong {
+  font-size: var(--font-heading);
+  font-weight: 600;
+}
+
+/* 움직임 줄이기를 켰으면 나타나고 사라지는 움직임도 없앤다 */
+:root.reduce-motion .setup,
+:root.reduce-motion .setup-card {
+  animation: none;
+}
+
+/* 이 화면이 떠 있는 동안(<html class="setup-open">)만: 제목 줄의 글래스·바탕을 비워서 설정 화면 배경이 맨 위까지 이어진다.
+   뒤로·앞으로·새로고침·창 버튼은 그대로 남는다. */
+html.setup-open body .titlebar,
+html.setup-open body:has(.page.home:not([hidden])) .titlebar {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.setup-open body .titlebar::before {
+  opacity: 0;
+}

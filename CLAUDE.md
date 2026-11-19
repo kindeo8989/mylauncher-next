@@ -37,6 +37,8 @@
   - `pages/InstancesPage.tsx`: **새로 만든 화면** (인스턴스 목록·만들기, 모드팩 찾기·불러오기). 모양은 `styles/css/instances.css`.
     창·부품은 `pages/instances/`: `CreateDialog`(새 인스턴스), `PackDialog`(모드팩 찾기: 정렬·필터), `parts`(아이콘·⋯ 메뉴·진행 막대·확인 창), `types`(자료 모양).
     인스턴스 카드의 "관리"로 여는 **관리 화면**(아래 "인스턴스 관리 화면")도 여기: `ManageView`(탭 틀 + 버전 탭), `VersionPicker`(버전·로더 고르기, 새 인스턴스 창과 같이 씀), `ModsTab`, `PacksTab`(리소스 팩·셰이더 팩), `WorldsTab`, `ShotsTab`, `SettingsPanel`(인스턴스별 설정), `FindDialog`(찾아서 받기), `useFileDrop`(끌어다 놓기).
+  - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
+    무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
   - 모드 화면: `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭), 목록 정보는 `lib/modsStore.ts`.
   - `pages/LogPage.tsx`·`ScreenshotsPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`(결과 모양은 `lib/modTypes.ts`: Rust `mods/list.rs`·`shaders.rs`가 보내는 모양과 같이 고친다), 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.
   - 그 밖의 `pages/`(홈), `dialogs/`, `layout/`: 기존 런처 화면을 React로 옮긴 것. 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"(`lib/problemReport.ts`)도 React.
@@ -55,6 +57,10 @@
   - `home/`: 소식·패치노트·서버 상태
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
 - `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
+- `installer/`: 처음 설치용 **설치 프로그램** `MyLauncher-Setup.exe`(따로 만든 작은 Tauri 앱, 창 640×420). 런처를 품지 않고, 서명된 목록(latest.json)에서
+  최신 **정식** 설치 파일을 받아 지문·서명을 확인한 뒤 `/S /D=폴더`로 조용히 실행한다. 업데이트용 설치 파일(`MyLauncher-Web-Tauri-Setup.exe`)·이름·서명은 그대로다.
+  화면 `installer/src`(Rust 부르기는 `api.ts`만), Rust `installer/src-tauri/src`(`net.rs` 받기·서명, `win.rs` 레지스트리·폴더). 명령: `npm run setup:dev`·`setup:build`·`setup:typecheck`, 시험은 `cd installer/src-tauri && cargo test`.
+  공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
 
 ## 인스턴스 관리 화면
 - 인스턴스 카드의 "관리" → 왼쪽 탭(버전·모드·리소스 팩·셰이더 팩·세계·스크린샷·설정). 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.

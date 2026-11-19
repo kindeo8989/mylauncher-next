@@ -40,6 +40,18 @@ pub fn free_bytes(dir: &Path) -> Option<u64> {
     (ok != 0).then_some(avail)
 }
 
+// 폴더가 있는 드라이브의 (남은 공간, 전체 크기) 바이트. 처음 켤 때 설정 화면의 용량 막대에 쓴다.
+pub fn disk_space(dir: &Path) -> Option<(u64, u64)> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let mut probe = dir.to_path_buf();
+    while !probe.exists() {
+        probe = probe.parent()?.to_path_buf();
+    }
+    let (mut avail, mut total): (u64, u64) = (0, 0);
+    let ok = unsafe { GetDiskFreeSpaceExW(wide(&probe).as_ptr(), &mut avail, &mut total, std::ptr::null_mut()) };
+    (ok != 0).then_some((avail, total))
+}
+
 // 남은 공간이 need보다 적으면 쉬운 안내 오류.
 pub fn ensure_free_space(dir: &Path, need: u64) -> Result<(), String> {
     let Some(free) = free_bytes(dir) else { return Ok(()) };

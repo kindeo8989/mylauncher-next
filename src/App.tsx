@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContext, type AppApi } from './app/AppContext';
 import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
-import { startPlay, refreshHome } from './lib/playFlow';
+import { startPlay, refreshHome, setSetupShowing } from './lib/playFlow';
 import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
 import { closeDialog, sleep, startSpin, stopSpin, topDialog } from './lib/ui';
@@ -25,10 +25,17 @@ import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
 import CrashDialog from './dialogs/CrashDialog';
+import SetupWizard, { loadSetupMode, type SetupMode } from './pages/SetupWizard';
 
 export default function App() {
   const [history, setHistory] = useState<PageHistory>({ list: ['home'], index: 0 });
   const [dialogOpen, setDialogOpen] = useState(false);
+  // 처음 켤 때 설정 화면 (처음 쓰는 사람: 세 단계, 업데이트한 사람: 외관만). 런처 화면은 그 아래에서 평소처럼 준비된다.
+  const [setupMode, setSetupMode] = useState<SetupMode>('none');
+  useEffect(() => {
+    loadSetupMode().then(setSetupMode);
+  }, []);
+  useEffect(() => setSetupShowing(setupMode !== 'none'), [setupMode]);
   const page = history.list[history.index];
   const pageRef = useRef(page);
   pageRef.current = page;
@@ -221,6 +228,7 @@ export default function App() {
       <BackupDialog />
       
       <CrashDialog />
+      {setupMode !== 'none' && <SetupWizard mode={setupMode} onDone={() => setSetupMode('none')} />}
     </AppContext.Provider>
   );
 }

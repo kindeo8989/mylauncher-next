@@ -86,6 +86,7 @@ export const launcher = {
   getLibraryUsage: () => invoke('library_usage'),
   cleanLibraryLogs: () => invoke('library_clean_logs'),
   pickLibraryFolder: () => invoke('library_pick'),
+  pickDefaultLibraryFolder: () => invoke('library_pick_default'),
   moveLibrary: () => invoke('library_move'),
   cancelLibraryMove: () => invoke('library_cancel'),
   onLibraryProgress: (callback: (v: any) => void) => subscribe('library:progress', callback),
