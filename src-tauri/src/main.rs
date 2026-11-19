@@ -225,6 +225,7 @@ fn main() {
             packs::packs_versions,
             packs::packs_install,
             packs::packs_import_file,
+            packs::packs_import_path,
             packs::packs_check_update,
             packs::packs_update,
             packs::packs_open_link,

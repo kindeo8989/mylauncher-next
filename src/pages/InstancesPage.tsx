@@ -10,15 +10,19 @@ import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './inst
 import { CreateDialog } from './instances/CreateDialog';
 import { PackDialog } from './instances/PackDialog';
 import { ManageView, type ManageTab } from './instances/ManageView';
+import { useFileDrop } from './instances/useFileDrop';
 
 // ---- 화면 ----
 export default function InstancesPage({ active }: { active: boolean }) {
   const { showPage, registerRefresh } = useApp();
   const [list, setList] = useState<Instance[]>([]);
   const [current, setCurrent] = useState('');
-  const [note, setNote] = useState('');
+  const [noteState, setNoteState] = useState({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로
+  const setNote = useCallback((text: string, bad = false) => setNoteState({ text, bad }), []);
+  const note = noteState.text;
   const [creating, setCreating] = useState(false);
   const [finding, setFinding] = useState(false);
+  const packStarted = useRef(false); // 모드팩 찾기 창에서 설치를 시작했는지 (안 했으면 닫을 때 새 인스턴스 창으로 돌아간다)
   const [manageId, setManageId] = useState<string | null>(null); // 관리 화면을 연 인스턴스 (없으면 목록)
   const [manageTab, setManageTab] = useState<ManageTab>('version');
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
@@ -31,20 +35,20 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
 
   const apply = useCallback((r: ListResult) => {
-    if (!r.ok) return setNote(r.error ?? '문제가 생겼어요.');
+    if (!r.ok) return setNote(r.error ?? '문제가 생겼어요.', true);
     setList(r.instances ?? []);
     setCurrent(r.active ?? '');
     setNote('');
-  }, []);
+  }, [setNote]);
 
   const reload = useCallback(async () => {
     if (!inTauri) return;
     try {
       apply(await invoke<ListResult>('instances_list'));
     } catch (e) {
-      setNote(String(e));
+      setNote(String(e), true);
     }
-  }, [apply]);
+  }, [apply, setNote]);
 
   useEffect(() => registerRefresh('instances', reload), [registerRefresh, reload]);
   // 설정 화면의 "인스턴스 설정 열기"가 보낸다
@@ -65,6 +69,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
   useEffect(() => {
     if (active) reload();
   }, [active, reload]);
+  // 다른 화면으로 떠나면 관리 화면은 닫는다 (다시 오면 인스턴스 목록이 보인다). 설정 화면의 "인스턴스 설정 열기"는 떠나 있는 동안 열 곳을 정해 두므로 영향이 없다.
+  useEffect(() => {
+    if (!active) setManageId(null);
+  }, [active]);
 
   // 모드팩 설치 진행 알림
   useEffect(() => {
@@ -86,7 +94,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       if (s.state === 'error') {
         // 만들다 만 인스턴스 카드가 남지 않게 목록을 다시 읽고, 그 뒤에 이유를 보여 준다 (목록을 읽으면 안내 글이 지워져서)
         const why = s.error?.includes('취소') ? '모드팩 설치를 취소했어요.' : `모드팩 설치 실패: ${s.error ?? ''}`;
-        reload().then(() => setNote(why));
+        reload().then(() => setNote(why, !s.error?.includes('취소')));
       }
       if (s.state === 'done') {
         // 게임까지 받았으면 바로 플레이할 수 있다. 게임을 못 받았으면(취소·오류) 이유를 같이 알린다.
@@ -100,7 +108,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     return () => {
       stop.then((f) => f());
     };
-  }, [reload]);
+  }, [reload, setNote]);
 
   const checked = useRef(new Set<string>());
   useEffect(() => {
@@ -131,7 +139,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       }
       setManual((m) => (m && m.id === id ? { ...m, items: left, note: got.length ? `가져옴: ${got.join(', ')}` : m.note } : m));
     },
-    [reload],
+    [reload, setNote],
   );
   // 안내 칸이 열려 있는 동안 3초마다 다운로드 폴더를 확인한다
   const manualId = manual?.id;
@@ -170,7 +178,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     setUpdates((u) => ({ ...u, [i.id]: { ok: true } }));
     const r = await (i.managed ? invoke<UpdateInfo>('server_update_check', { force: true }) : invoke<UpdateInfo>('packs_check_update', { id: i.id }));
     setUpdates((u) => ({ ...u, [i.id]: r }));
-    if (!r.ok) setNote(r.error ?? '확인하지 못했어요.');
+    if (!r.ok) setNote(r.error ?? '확인하지 못했어요.', true);
     else if (!r.hasUpdate) setNote(i.managed ? `'${i.name}'의 서버 모드는 모두 최신이에요.` : `'${i.name}' 모드팩은 최신이에요.`);
   };
 
@@ -178,12 +186,12 @@ export default function InstancesPage({ active }: { active: boolean }) {
     const ok = await askUser({ title: `'${i.name}' 모드팩을 업데이트할까요?`, text: '모드팩의 모드와 설정 파일이 새 버전으로 바뀌어요. 월드는 그대로 둬요.', okLabel: '업데이트' });
     if (ok === null) return;
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
-    if (!r.ok) setNote(r.error ?? '시작하지 못했어요.'); // 진행 상황은 이 화면의 카드에 보인다
+    if (!r.ok) setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 이 화면의 카드에 보인다
   };
 
   const importFile = async () => {
     const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean }>('packs_import_file');
-    if (!r.ok && !r.canceled) setNote(r.error ?? '불러오지 못했어요.');
+    if (!r.ok && !r.canceled) setNote(r.error ?? '불러오지 못했어요.', true);
   };
 
   const managedInst = manageId ? list.find((i) => i.id === manageId) : undefined; // 지워졌으면 목록으로 돌아간다
@@ -192,16 +200,36 @@ export default function InstancesPage({ active }: { active: boolean }) {
     setManageId(id);
   };
 
+  // 모드팩 파일(.mrpack, .zip)을 화면 위로 끌어다 놓으면 새 모드팩 인스턴스로 설치한다. 관리 화면·창이 열려 있을 때는 그쪽이 받는다.
+  const onDropPack = useCallback(
+    async (paths: string[]) => {
+      const packs = paths.filter((p) => /\.(zip|mrpack)$/i.test(p));
+      if (!packs.length) return setNote('모드팩 파일(.mrpack, .zip)만 끌어다 놓을 수 있어요.', true);
+      if (busy) return setNote('다른 것을 받는 중이에요. 끝난 뒤 다시 놓아 주세요.', true);
+      const r = await invoke<{ ok: boolean; error?: string }>('packs_import_path', { path: packs[0] });
+      if (!r.ok) return setNote(r.error ?? '불러오지 못했어요.', true);
+      if (packs.length > 1) setNote('모드팩은 한 번에 하나씩 설치해요. 첫 번째 파일만 불러왔어요.');
+    },
+    [busy, setNote],
+  );
+  const dragging = useFileDrop(active && !managedInst && !creating && !finding && !ask, onDropPack);
+
   return (
-    <section className="page inst-page" data-page="instances" hidden={!active}>
-      {!managedInst && (<>
+    <section className={`page inst-page${dragging ? " dragging" : ""}`} data-page="instances" hidden={!active}>
+      {!managedInst && (
+      <div className="inst-list-view">
       <div className="page-head">
         <div>
           <h1>인스턴스</h1>
           <p className="page-sub">버전과 모드 로더마다 월드·모드·설정을 따로 둬요</p>
         </div>
+        <div className="page-head-actions">
+          <button className="outline-button" type="button" onClick={() => setCreating(true)} disabled={busy}>
+            + 새 인스턴스
+          </button>
+        </div>
       </div>
-      <p className="versions inst-page-note" role="status" hidden={!note}>
+      <p className={`versions inst-page-note${noteState.bad ? ' bad' : ''}`} role="status" hidden={!note}>
         {note}
       </p>
       {manual && (
@@ -270,27 +298,27 @@ export default function InstancesPage({ active }: { active: boolean }) {
                     </span>
                   )}
                   {up?.hasUpdate && !i.managed && <span className="chip accent">모드팩 새 버전 {up.latest?.number ?? up.latest?.name ?? ''}</span>}
+                  {up?.hasUpdate && !i.managed && up.latest && (
+                    <button className="link-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
+                      업데이트
+                    </button>
+                  )}
+                  {i.manualCount > 0 && (
+                    <button className="link-button" type="button" onClick={() => openManual(i)}>
+                      파일 받기
+                    </button>
+                  )}
                 </div>
               )}
               {installing?.id === i.id && <InstallProgress p={installing} />}
               <div className="inst-actions" hidden={installing?.id === i.id}>
-                {/* 모든 카드가 같은 '플레이'(바꾸고 홈으로). 주황 바탕은 서버 카드에만: 이 런처의 첫 번째 길이라서 */}
-                <button className={i.managed ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 바꾸고 홈으로 가요" onClick={() => playWith(i.id)} disabled={busy}>
-                  플레이
+                {/* 고른 인스턴스는 "홈에서 플레이"(홈으로 이동), 나머지는 "선택"(바꾸고 홈으로). 주황 바탕은 서버 카드에만: 이 런처의 첫 번째 길이라서 */}
+                <button className={i.managed ? 'outline-button inst-primary' : 'outline-button'} type="button" title={i.id === current ? "지금 고른 인스턴스예요. 홈에서 플레이 버튼을 눌러요" : "이 인스턴스로 바꾸고 홈으로 가요"} onClick={() => playWith(i.id)} disabled={busy}>
+                  {i.id === current ? "홈에서 플레이" : "선택"}
                 </button>
                 <button className="outline-button" type="button" title="버전·설정 등을 관리해요" onClick={() => openManage(i.id, 'version')}>
                   관리
                 </button>
-                {up?.hasUpdate && !i.managed && up.latest && (
-                  <button className="outline-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
-                    모드팩 업데이트
-                  </button>
-                )}
-                {i.manualCount > 0 && (
-                  <button className="outline-button" type="button" onClick={() => openManual(i)}>
-                    직접 받을 파일
-                  </button>
-                )}
                 <span className="inst-tools">
                   {/* 업데이트 확인: 글자 버튼이면 카드마다 버튼 줄이 두 줄이 되어 들쭉날쭉해서, 다른 도구처럼 아이콘으로 */}
                   {(i.managed || (i.source && i.source.provider !== 'file')) && !up?.hasUpdate && (
@@ -300,11 +328,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
                       </span>
                     </button>
                   )}
-                  <button className="icon-button" type="button" title="이 인스턴스 설정" aria-label="이 인스턴스 설정" onClick={() => openManage(i.id, 'settings')}>
-                    <span className="icon" aria-hidden="true">
-                      {''}
-                    </span>
-                  </button>
                   <CardMenu
                     items={[
                       { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
@@ -331,40 +354,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </article>
         )}
       </div>
-      {/* 다른 버전으로 놀기: 새로 만드는 세 가지 길. 제목 줄의 작은 버튼 대신, 할 수 있는 일을 설명과 함께 보여 준다 */}
-      <section className="inst-more" aria-labelledby="inst-more-title">
-        <h2 id="inst-more-title">다른 버전으로 놀기</h2>
-        <div className="inst-more-list">
-          <button className="inst-more-item" type="button" onClick={() => setCreating(true)} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            <span className="inst-more-text">
-              <strong>새 인스턴스</strong>
-              <span className="versions">원하는 마인크래프트 버전과 모드 로더로 빈 인스턴스를 만들어요</span>
-            </span>
-          </button>
-          <button className="inst-more-item" type="button" onClick={() => setFinding(true)} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            <span className="inst-more-text">
-              <strong>모드팩 찾기</strong>
-              <span className="versions">Modrinth·CurseForge·FTB에서 모드팩을 골라 바로 설치해요</span>
-            </span>
-          </button>
-          <button className="inst-more-item" type="button" onClick={importFile} disabled={busy}>
-            <span className="icon" aria-hidden="true">
-              {''}
-            </span>
-            <span className="inst-more-text">
-              <strong>파일 불러오기</strong>
-              <span className="versions">.mrpack, CurseForge zip, 프리즘 런처에서 내보낸 zip을 열어요</span>
-            </span>
-          </button>
-        </div>
-      </section>
-      </>)}
+      </div>)}
       {managedInst && (
         <ManageView
           inst={managedInst}
@@ -379,10 +369,11 @@ export default function InstancesPage({ active }: { active: boolean }) {
           }}
         />
       )}
-      <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
-      <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
+      <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} onFindPack={() => { packStarted.current = false; setFinding(true); }} onImportFile={importFile} packBusy={busy} />
+      <PackDialog open={finding} onClose={() => { setFinding(false); if (!packStarted.current) setCreating(true); }} onStarted={(title) => { packStarted.current = true; setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' }); }} />
 
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
+      {dragging && <div className="inst-drop-hint" role="status">놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)</div>}
     </section>
   );
 }

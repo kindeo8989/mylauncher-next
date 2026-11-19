@@ -272,7 +272,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 12px 12px;
+  padding: 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
 }
@@ -415,68 +415,6 @@
   font-size: 20px;
 }
 
-/* 다른 버전으로 놀기: 새 인스턴스·모드팩 찾기·파일 불러오기를 설명과 함께 한 줄로 */
-.inst-more {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-bottom: 24px;
-}
-.inst-more h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-title);
-}
-.inst-more-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-.inst-more-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.inst-more-item:hover:not(:disabled) {
-  background: var(--nav-hover);
-  border-color: var(--hover-strong);
-}
-.inst-more-item:focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
-}
-.inst-more-item:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.inst-more-item .icon {
-  width: auto;
-  margin-top: 2px;
-  color: var(--accent-ink);
-  font-size: 20px;
-}
-.inst-more-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.inst-more-text strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-.inst-more-text .versions {
-  font-size: 13px;
-}
-
 /* 새 인스턴스 창: 버전 고르기(넓게) + 찾기 칸(좁게, 돋보기)을 한 줄에 */
 .inst-version-row {
   display: flex;
@@ -529,8 +467,7 @@
 /* 인스턴스 카드 배치: 서버 카드는 한 줄 전체, 나머지는 한 줄에 두 장씩 같은 폭으로.
    (격자의 auto-fit은 서버 카드가 모든 칸을 차지해서 빈 셋째 칸을 없애지 못하고, 좁은 카드에서는 아이콘 줄이 두 줄로 꺾였다) */
 .inst-grid {
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  /* 카드가 적으면 빈 칸 없이 줄을 채운다 */ gap: 16px;
+  gap: 16px; /* 카드가 적으면 빈 칸 없이 줄을 채운다 (flex wrap) */
   margin-top: 8px;
   padding-bottom: 24px;
   display: flex;
@@ -759,12 +696,6 @@
 .inst-shot {
   position: relative;
 }
-.inst-shot .inst-shot-delete {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  background: var(--card-bg);
-}
 .inst-shot-grid {
   margin-top: 4px;
 }
@@ -805,4 +736,106 @@
 }
 .inst-filters .inst-field {
   gap: 4px;
+}
+
+/* 실패 안내는 위험 색으로 (성공·일반 안내는 회색 그대로) */
+.inst-page-note.bad {
+  color: var(--danger);
+}
+
+/* 상태 줄의 바로가기(업데이트·파일 받기)는 줄 오른쪽 끝에 모아 회색 글자와 떼어 놓는다 */
+.inst-meta .link-button {
+  white-space: nowrap;
+}
+.inst-meta .link-button:first-of-type {
+  margin-left: auto;
+}
+
+/* 지우기(휴지통) 버튼: 평소엔 테두리·바탕 없이 흐린 아이콘만, 올리면 위험 색으로 */
+.mod-row .icon-button {
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+.mod-row .icon-button:hover:not(:disabled),
+.mod-row .icon-button:focus-visible {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+.mod-row .icon-button:disabled {
+  opacity: 0.4;
+}
+
+/* 스크린샷 카드 위의 지우기: 사진 위에서도 보이게 어두운 막 위의 흰 아이콘. 사진에 올릴 때만 보인다 */
+.inst-shot .inst-shot-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 36px;
+  height: 36px;
+  border-color: transparent;
+  border-radius: var(--radius-control);
+  background: var(--hero-scrim);
+  color: var(--photo-text);
+  opacity: 0;
+}
+.inst-shot:hover .inst-shot-delete,
+.inst-shot .inst-shot-delete:focus-visible {
+  opacity: 1;
+}
+.inst-shot .inst-shot-delete:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--photo-text);
+}
+@media (hover: none) {
+  .inst-shot .inst-shot-delete {
+    opacity: 1;
+  }
+}
+
+/* 모드팩 파일을 끌어다 놓는 중: 화면에 점선 테두리와 안내 한 줄 */
+.inst-page.dragging {
+  outline: 2px dashed var(--select-border);
+  outline-offset: -8px;
+}
+.inst-drop-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  border: 1px solid var(--select-border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  color: var(--text-title);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+/* 목록 ↔ 관리 화면을 오갈 때: 새로 나타나는 쪽이 살짝 아래에서 올라오며 나타난다 (움직임 줄이기를 켜면 theme가 꺼 준다) */
+.inst-list-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.inst-list-view,
+.inst-manage {
+  animation: rise-in var(--motion-normal) var(--ease-enter) backwards;
+}
+
+/* 새 인스턴스 창 아래쪽: 모드팩으로 만드는 두 가지 길 */
+.inst-create-pack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.inst-create-pack-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

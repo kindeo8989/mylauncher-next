@@ -77,6 +77,7 @@
 
 ## 모드팩
 - Modrinth(열쇠 필요 없음), CurseForge(API 열쇠 필요), FTB(열쇠 필요 없음, `packs/ftb.rs`), 파일 불러오기(.mrpack, CurseForge zip, 프리즘 런처·MultiMC가 내보낸 zip).
+  인스턴스 목록 화면에 .mrpack/.zip을 끌어다 놓아도 같은 방식으로 설치한다 (`packs_import_path`, 관리 화면·창이 열려 있을 때는 그쪽이 받는다).
 - ATLauncher·Technic·FTB Legacy·FTB 앱 가져오기는 아직 없다.
 - 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 지문이 맞는 파일을 찾아 복사한다.
 - 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.

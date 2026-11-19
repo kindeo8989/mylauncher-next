@@ -563,6 +563,21 @@ pub async fn packs_import_file(app: AppHandle) -> Value {
     start(app, Request { source: Source::File(path), title: None, icon: None, target: None })
 }
 
+// 모드팩 파일(.mrpack, .zip)인지 확인한다 (끌어다 놓은 파일용).
+fn is_pack_file(p: &Path) -> bool {
+    p.is_file() && p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("mrpack") || e.eq_ignore_ascii_case("zip"))
+}
+
+// 창에 끌어다 놓은 모드팩 파일을 새 인스턴스로 설치한다. 파일 고르기 창 없이 경로를 바로 받는다.
+#[tauri::command]
+pub fn packs_import_path(app: AppHandle, path: String) -> Value {
+    let p = PathBuf::from(path);
+    if !is_pack_file(&p) {
+        return fail("모드팩 파일(.mrpack, .zip)만 끌어다 놓을 수 있어요.");
+    }
+    start(app, Request { source: Source::File(p), title: None, icon: None, target: None })
+}
+
 // 인스턴스의 모드팩에 새 버전이 있는지 확인한다 (런처 업데이트와는 별개).
 #[tauri::command]
 pub async fn packs_check_update(id: String) -> Value {
@@ -628,6 +643,19 @@ mod tests {
         assert!(clean_filters("", "../x", "", &[]).is_err());
         assert!(clean_filters("", "", "vanilla", &[]).is_err());
         assert!(clean_filters("", "", "", &["A b".into()]).is_err());
+    }
+
+    #[test]
+    fn dropped_pack_files_are_checked() {
+        let dir = std::env::temp_dir().join(format!("mlw-drop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (name, ok) in [("a.zip", true), ("b.MRPACK", true), ("c.jar", false), ("d", false)] {
+            let f = dir.join(name);
+            std::fs::write(&f, b"x").unwrap();
+            assert_eq!(is_pack_file(&f), ok, "{name}");
+        }
+        assert!(!is_pack_file(&dir.join("missing.zip")));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

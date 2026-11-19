@@ -17,6 +17,8 @@ interface JavaInfo {
 
 const MIN_RAM_AUTO = 'auto';
 const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/settings.rs의 JAVA_SLOTS와 같다
+// 칸 옆에 보여 줄 짧은 안내: 어느 마인크래프트 버전에 쓰이는지 (settings::java_slot 기준)
+const JAVA_SLOT_HINT: Record<number, string> = { 8: '1.16 이하', 17: '1.17 ~ 1.20.4', 21: '1.20.5 이상', 25: '아주 최신 버전' };
 
 export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidden }: { settings: Settings | null; data: SettingsData | null; loadFailed: boolean; loadSeq: number; hidden: boolean }) {
   const s = settings;
@@ -236,7 +238,7 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
           <span className="icon chev" id="advanced-chev" aria-hidden="true">{""}</span>
         </button>
         <div className="advanced-body" id="advanced-body" ref={body} hidden>
-          <h3 className="sub-title">Java</h3>
+          <h3 className="sub-title">지금 쓰이는 Java</h3>
           <p className="versions">지금 고른 인스턴스로 게임을 켜면 쓰이는 Java예요.</p>
           <div className="java-box">
             <span
@@ -250,25 +252,32 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
           <p className="versions" id="java-message" hidden={!javaMessage}>{javaMessage}</p>
           {/* 버전별 Java: 비워 두면 런처가 게임 버전에 맞는 Java를 알아서 받아 써요 */}
           <h3 className="sub-title">버전별 Java</h3>
+          <p className="versions">직접 고르지 않아도 돼요. 비워 두면 런처가 알아서 받아 써요.</p>
           <div className="java-slots">
             {JAVA_SLOTS.map((slot) => {
               const path = s?.javaPaths?.[String(slot)];
               return (
                 <div className="java-slot" key={slot}>
-                  <span className="java-slot-label">Java {slot}</span>
-                  <input className="text-input mono java-slot-path" readOnly value={path ?? ''} placeholder="런처 기본" title={path ?? ''} aria-label={`Java ${slot} 경로`} />
-                  <button className="icon-button" type="button" title="런처 기본으로 되돌리기" aria-label={`Java ${slot} 되돌리기`} disabled={!path || javaBusy} onClick={() => autoJava(slot)}>
-                    <span className="icon" aria-hidden="true">{'\uE72C'}</span>
+                  <span className="java-slot-label">
+                    Java {slot}
+                    <span className="java-slot-hint">{JAVA_SLOT_HINT[slot]}</span>
+                  </span>
+                  <input className="text-input mono java-slot-path" readOnly value={path ?? ''} placeholder="런처 기본" title={path ? `${path}\n눌러서 바꾸기` : '눌러서 파일 고르기'} aria-label={`Java ${slot} 경로`} disabled={javaBusy} onClick={() => pickJava(slot)} />
+                  <button className="secondary-button java-slot-pick" type="button" aria-label={`Java ${slot} 파일 고르기`} disabled={javaBusy} onClick={() => pickJava(slot)}>
+                    찾아보기
                   </button>
-                  <button className="icon-button" type="button" title={`Java ${slot} 파일 고르기`} aria-label={`Java ${slot} 파일 고르기`} disabled={javaBusy} onClick={() => pickJava(slot)}>
-                    <span className="icon" aria-hidden="true">{'\uE838'}</span>
+                  <button className="icon-button java-slot-reset" type="button" title="런처 기본으로 되돌리기" aria-label={`Java ${slot} 되돌리기`} disabled={javaBusy} hidden={!path} onClick={() => autoJava(slot)}>
+                    <span className="icon" aria-hidden="true">{'\uE72C'}</span>
                   </button>
                 </div>
               );
             })}
             {s?.javaPath && (
               <div className="java-slot">
-                <span className="java-slot-label">이전에 고른 Java</span>
+                <span className="java-slot-label">
+                  이전에 고른 Java
+                  <span className="java-slot-hint">칸이 비면 대신 써요</span>
+                </span>
                 <input className="text-input mono java-slot-path" readOnly value={s.javaPath} title={s.javaPath} aria-label="이전에 고른 Java 경로" />
                 <button className="icon-button" type="button" title="지우기" aria-label="이전에 고른 Java 지우기" disabled={javaBusy} onClick={() => autoJava()}>
                   <span className="icon" aria-hidden="true">{'\uE72C'}</span>
@@ -276,7 +285,7 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
               </div>
             )}
           </div>
-          <p className="versions">칸에는 그 버전의 64비트 Java 폴더 안 bin\javaw.exe를 고르세요. 마인크래프트 1.20.5 이상은 Java 21, 1.17~1.20.4는 Java 17, 그 아래는 Java 8이 맞아요. 비워 두면 런처가 알아서 받아요. 이전에 고른 Java는 칸이 비어 있을 때 모든 버전에 대신 쓰여요.</p>
+          <p className="versions">고를 때는 64비트 Java 폴더 안의 bin\javaw.exe를 선택하세요.</p>
           <div className="row advanced-gap">
             <h3 className="sub-title">JVM 옵션</h3>
             <button className="secondary-button" id="jvm-default" type="button" onClick={() => m && saveSettings({ jvmArgs: m.defaultJvmArgs })}>기본값으로 되돌리기</button>
