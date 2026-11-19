@@ -6,7 +6,7 @@ import { formatSize } from '../../lib/format';
 import { GLYPH, Icon, ModIconBox, NameEl, RowSwitch } from '../mods/helpers';
 import type { InstMod, InstModsResult, Instance, ModUpdate } from './types';
 import { useFileDrop } from './useFileDrop';
-import { ModSearchDialog } from './ModSearchDialog';
+import { FindDialog } from './FindDialog';
 
 const displayName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
 
@@ -178,7 +178,7 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
           </ul>
         </div>
       )}
-      <ModSearchDialog open={finding} inst={inst} onClose={() => setFinding(false)} onInstalled={(r) => apply(r)} />
+      <FindDialog open={finding} inst={inst} kind="mods" onClose={() => setFinding(false)} onInstalled={(r) => apply(r)} />
     </div>
   );
 }

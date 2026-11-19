@@ -1,6 +1,6 @@
 // 인스턴스 관리 화면의 "리소스 팩"·"셰이더 팩" 탭: id로 지정한 인스턴스의 resourcepacks·shaderpacks 폴더를 다룬다.
 // 보기·추가(zip 복사)·지우기(휴지통)·폴더 열기만 한다. 어떤 팩을 쓸지는 게임 안(옵션)에서 고른다.
-// 서버 모드로 관리하는 인스턴스는 서버 목록이 팩을 정하므로 여기서 바꾸지 않는다. 게임이 켜져 있는 동안에는 바꾸지 않는다.
+// 서버 인스턴스에도 내가 넣은 팩은 넣고 지울 수 있다. 서버 목록이 받은 팩(상태 파일에 적힌 것)은 지우지 못한다 (모드 화면에서 끈다). 게임이 켜져 있는 동안에는 바꾸지 않는다.
 use crate::core::system;
 use crate::game::instance;
 use serde_json::{json, Value};
@@ -44,24 +44,23 @@ fn fail(e: impl Into<String>) -> Value {
 }
 
 // 팩 이름 검사: 폴더·위쪽 폴더·윈도우가 못 쓰는 글자는 거부한다.
-fn safe_name(name: &str) -> bool {
+pub(super) fn safe_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 200 && name == name.trim() && !name.contains("..") && !name.chars().any(|c| c.is_control() || "<>:\"|?*/\\".contains(c))
 }
 
-fn is_zip(name: &str) -> bool {
+pub(super) fn is_zip(name: &str) -> bool {
     name.len() > 4 && name.to_lowercase().ends_with(".zip")
 }
 
-// 팩 폴더. 서버 모드로 관리하는 인스턴스는 None.
-fn dir_of(id: &str, kind: &str) -> Result<(Kind, Option<PathBuf>), String> {
+// 팩 폴더
+fn dir_of(id: &str, kind: &str) -> Result<(Kind, PathBuf), String> {
     let kind = Kind::parse(kind).ok_or("알 수 없는 팩 종류예요.")?;
     let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
-    Ok((kind, inst.managed.is_none().then(|| instance::dir_of(&inst.id).join(kind.dir_name()))))
+    Ok((kind, instance::dir_of(&inst.id).join(kind.dir_name())))
 }
 
 fn editable(id: &str, kind: &str) -> Result<(Kind, PathBuf), String> {
     let (k, dir) = dir_of(id, kind)?;
-    let dir = dir.ok_or("서버 인스턴스의 팩은 서버 목록이 정해요. 여기서 바꿀 수 없어요.")?;
     if crate::game::is_running() {
         return Err("게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into());
     }
@@ -88,8 +87,24 @@ pub fn list_packs(dir: &Path) -> Vec<Value> {
     out.into_iter().take(MAX_LIST).map(|x| x.1).collect()
 }
 
-fn view(dir: &Path) -> Value {
-    json!({ "ok": true, "managed": false, "packs": list_packs(dir) })
+// 서버 목록이 받은 팩의 이름들 (서버 인스턴스만 있다. 상태 파일에 적혀 있다)
+fn server_packs(dir: &Path) -> Vec<String> {
+    let kind = match dir.file_name().and_then(|n| n.to_str()) {
+        Some("resourcepacks") => super::manifest::Kind::ResourcePack,
+        Some("shaderpacks") => super::manifest::Kind::ShaderPack,
+        _ => return vec![],
+    };
+    dir.parent().map(|game| super::state::read_pack_state(game, kind)).unwrap_or_default()
+}
+
+pub(super) fn view(dir: &Path) -> Value {
+    let server = server_packs(dir);
+    let mut packs = list_packs(dir);
+    for p in &mut packs {
+        let mine = p["name"].as_str().is_some_and(|n| server.iter().any(|s| s.eq_ignore_ascii_case(n)));
+        p["server"] = mine.into();
+    }
+    json!({ "ok": true, "packs": packs })
 }
 
 // zip 파일들을 팩 폴더로 복사한다. 같은 이름이 있으면 덮어쓰지 않고 건너뛴다. 돌려주는 값: (넣은 이름들, 건너뛴 "이름: 이유"들)
@@ -152,8 +167,7 @@ async fn add_and_view(dir: PathBuf, max_bytes: u64, sources: Vec<PathBuf>) -> Va
 pub fn inst_packs_list(id: String, kind: String) -> Value {
     match dir_of(&id, &kind) {
         Err(e) => fail(e),
-        Ok((_, None)) => json!({ "ok": true, "managed": true, "packs": [] }),
-        Ok((_, Some(dir))) => view(&dir),
+        Ok((_, dir)) => view(&dir),
     }
 }
 
@@ -166,6 +180,9 @@ pub async fn inst_pack_delete(id: String, kind: String, name: String) -> Value {
     // 목록에 있는 이름만 지운다 (경로 문자가 섞인 이름은 목록에 없다)
     if !list_packs(&dir).iter().any(|p| p["name"] == name.as_str()) {
         return fail("팩을 찾지 못했어요.");
+    }
+    if server_packs(&dir).iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+        return fail("서버가 받은 팩이라 여기서 지울 수 없어요. 모드 화면의 선택 팩에서 끄세요.");
     }
     if system::move_to_trash(&dir.join(&name)).is_err() {
         return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
@@ -211,8 +228,7 @@ pub async fn inst_packs_add_paths(id: String, kind: String, files: Vec<String>) 
 #[tauri::command]
 pub fn inst_packs_open_folder(app: AppHandle, id: String, kind: String) -> String {
     let dir = match dir_of(&id, &kind) {
-        Ok((_, Some(d))) => d,
-        Ok((k, None)) => instance::dir_of(&id).join(k.dir_name()),
+        Ok((_, d)) => d,
         Err(e) => return e,
     };
     let _ = std::fs::create_dir_all(&dir);

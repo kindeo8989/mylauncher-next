@@ -6,6 +6,7 @@ import { formatSize } from '../../lib/format';
 import { GLYPH, Icon, NameEl } from '../mods/helpers';
 import type { InstPack, InstPacksResult, Instance, PackFolder } from './types';
 import { useFileDrop } from './useFileDrop';
+import { FindDialog } from './FindDialog';
 
 const TEXT: Record<PackFolder, { title: string; empty: string }> = {
   resourcepacks: { title: '리소스 팩', empty: '리소스 팩이 없어요. 파일 추가로 .zip 팩을 넣어 보세요.' },
@@ -14,16 +15,15 @@ const TEXT: Record<PackFolder, { title: string; empty: string }> = {
 
 export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolder; busy: boolean }) {
   const [packs, setPacks] = useState<InstPack[] | null>(null);
-  const [managed, setManaged] = useState(false);
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
+  const [finding, setFinding] = useState(false); // 찾아서 받기 창
   const id = inst.id;
 
   const apply = useCallback((r: InstPacksResult, okNote?: string) => {
     if (r.canceled) return;
     if (!r.ok) return setNote(r.error ?? '바꾸지 못했어요.');
-    setManaged(Boolean(r.managed));
     setPacks(r.packs ?? []);
     const parts: string[] = [];
     if (r.added?.length) parts.push(`${r.added.length}개를 넣었어요.`);
@@ -56,15 +56,7 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
   }, [id, kind, apply]);
 
   const onDrop = useCallback((files: string[]) => run('inst_packs_add_paths', { files }), [run]);
-  const dragging = useFileDrop(!managed, onDrop);
-
-  if (managed) {
-    return (
-      <div className="inst-panel">
-        <p className="versions">서버 인스턴스의 {TEXT[kind].title}은 서버 목록이 정해요. 여기서 바꿀 수 없어요.</p>
-      </div>
-    );
-  }
+  const dragging = useFileDrop(true, onDrop);
 
   const q = query.trim().toLowerCase();
   const shown = (packs ?? []).filter((p) => !q || p.name.toLowerCase().includes(q));
@@ -79,7 +71,10 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
           </span>
           <input type="search" value={query} placeholder={`${TEXT[kind].title} 이름으로 찾기`} aria-label={`${TEXT[kind].title} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <button className="outline-button inst-primary" type="button" disabled={locked} onClick={() => run('inst_packs_add', {})}>
+        <button className="outline-button inst-primary" type="button" disabled={locked} onClick={() => setFinding(true)}>
+          {TEXT[kind].title} 찾기
+        </button>
+        <button className="outline-button" type="button" disabled={locked} onClick={() => run('inst_packs_add', {})}>
           파일 추가
         </button>
         <button className="outline-button" type="button" onClick={() => invoke('inst_packs_open_folder', { id, kind })}>
@@ -100,12 +95,12 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
                 </div>
                 <div className="mod-main">
                   <NameEl text={p.name.replace(/\.zip$/i, '')} />
-                  <div className="mod-desc">{p.folder ? '폴더' : '.zip'}</div>
+                  <div className="mod-desc">{p.server ? '서버가 받은 팩' : p.folder ? '폴더' : '.zip'}</div>
                 </div>
                 <div className="mod-status">
                   <span className="mod-size">{p.folder ? '' : formatSize(p.size)}</span>
                 </div>
-                <button className="icon-button" type="button" title="휴지통으로 보내기" aria-label={`${p.name} 지우기`} disabled={locked} onClick={() => run('inst_pack_delete', { name: p.name }, '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.')}>
+                <button className="icon-button" type="button" title={p.server ? '서버가 받은 팩이라 여기서 지울 수 없어요' : '휴지통으로 보내기'} aria-label={`${p.name} 지우기`} disabled={locked || p.server} onClick={() => run('inst_pack_delete', { name: p.name }, '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.')}>
                   <Icon glyph={GLYPH.trash} />
                 </button>
               </li>
@@ -113,6 +108,7 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
           </ul>
         </div>
       )}
+      <FindDialog open={finding} inst={inst} kind={kind} onClose={() => setFinding(false)} onInstalled={(r) => apply(r)} />
     </div>
   );
 }

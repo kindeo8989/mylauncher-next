@@ -16,11 +16,19 @@ async fn get(url: &str) -> Result<Value, String> {
     http::get_json_limited(&http::client(), url, MAX_API_BYTES, Duration::from_secs(20)).await.map_err(|e| format!("Modrinth에서 받지 못했어요. ({e})"))
 }
 
-pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
-    let index = if query.trim().is_empty() { "downloads" } else { "relevance" };
-    let url =
-        url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", r#"[["project_type:modpack"]]"#), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)])
-            .map_err(|e| e.to_string())?;
+pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
+    // 정렬이 비어 있으면 검색어가 있을 때 관련성순, 없으면 받은 수순. 마인크래프트 버전·로더·분류는 고른 것만, 분류는 모두 맞는 것만.
+    let index = if !f.sort.is_empty() { f.sort.as_str() } else if query.trim().is_empty() { "downloads" } else { "relevance" };
+    let mut groups = vec![json!(["project_type:modpack"])];
+    if !f.mc.is_empty() {
+        groups.push(json!([format!("versions:{}", f.mc)]));
+    }
+    if !f.loader.is_empty() {
+        groups.push(json!([format!("categories:{}", f.loader)]));
+    }
+    groups.extend(f.categories.iter().map(|c| json!([format!("categories:{c}")])));
+    let facets = Value::Array(groups).to_string();
+    let url = url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", facets.as_str()), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]).map_err(|e| e.to_string())?;
     let v = get(url.as_str()).await?;
     let hits: Vec<Value> = v["hits"]
         .as_array()
@@ -29,6 +37,12 @@ pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
         .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"] }))
         .collect();
     Ok(json!({ "hits": hits, "total": v["total_hits"] }))
+}
+
+// 모드팩 분류 목록 (이름만)
+pub async fn categories() -> Result<Vec<Value>, String> {
+    let v = get(&format!("{API}/tag/category")).await?;
+    Ok(v.as_array().into_iter().flatten().filter(|c| c["project_type"] == "modpack").filter_map(|c| c["name"].as_str()).map(|n| json!({ "id": n, "name": n })).collect())
 }
 
 // 최신 순 버전 목록
@@ -157,7 +171,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_modrinth() {
-        let r = search("", 0).await.unwrap();
+        let r = search("", 0, &crate::packs::Filters::default()).await.unwrap();
         let first = &r["hits"][0];
         println!("total {}, first {} ({})", r["total"], first["title"], first["id"]);
         let vs = versions(first["id"].as_str().unwrap()).await.unwrap();

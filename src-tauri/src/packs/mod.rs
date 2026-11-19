@@ -5,7 +5,7 @@
 //  - 파일 경로는 인스턴스 폴더 밖으로 나갈 수 없다 (.., 절대 경로, 드라이브 글자 거부)
 //  - 지문(sha1)이 있으면 받은 뒤 확인한다
 // CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 우회하지 않고 "직접 받을 파일"로 알려 준다.
-mod curseforge;
+pub mod curseforge;
 mod ftb;
 pub mod manual;
 mod modrinth;
@@ -437,12 +437,62 @@ pub fn packs_providers() -> Value {
     json!({ "modrinth": true, "curseforge": curseforge::key().is_some(), "curseforgeKeyFile": paths::user_data().join(curseforge::KEY_FILE).to_string_lossy() })
 }
 
+// 모드팩 찾기 필터: 정렬(relevance·downloads·follows·newest·updated, 빈 값이면 자동), 마인크래프트 버전, 모드 로더, 분류. 비어 있으면 그 조건은 쓰지 않는다.
+// FTB는 정렬·필터를 지원하지 않아 무시한다.
+#[derive(Default)]
+pub struct Filters {
+    pub sort: String,
+    pub mc: String,
+    pub loader: String,
+    pub categories: Vec<String>,
+}
+
+// 분류는 영문 소문자·숫자·-·+만 (주소 조건에 넣기 전에 검사)
+fn safe_filter_word(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '+')
+}
+
+fn clean_filters(sort: &str, mc: &str, loader: &str, categories: &[String]) -> Result<Filters, String> {
+    if !sort.is_empty() && !["relevance", "downloads", "follows", "newest", "updated"].contains(&sort) {
+        return Err("정렬 방법이 올바르지 않아요.".into());
+    }
+    if !mc.is_empty() && !instance::safe_version(mc) {
+        return Err("마인크래프트 버전이 올바르지 않아요.".into());
+    }
+    if !loader.is_empty() && !["forge", "neoforge", "fabric", "quilt"].contains(&loader) {
+        return Err("모드 로더가 올바르지 않아요.".into());
+    }
+    if categories.len() > 8 || !categories.iter().all(|c| safe_filter_word(c)) {
+        return Err("분류 이름이 올바르지 않아요.".into());
+    }
+    Ok(Filters { sort: sort.into(), mc: mc.into(), loader: loader.into(), categories: categories.to_vec() })
+}
+
+// 고를 수 있는 분류 목록: { categories: [{ id, name }] } (FTB는 빈 목록)
 #[tauri::command]
-pub async fn packs_search(provider: String, query: String, offset: u32) -> Value {
-    let q: String = query.chars().filter(|c| !c.is_control()).take(100).collect();
+pub async fn packs_categories(provider: String) -> Value {
     let r = match provider.as_str() {
-        "modrinth" => modrinth::search(&q, offset.min(10_000)).await,
-        "curseforge" => curseforge::search(&q, offset.min(10_000)).await,
+        "modrinth" => modrinth::categories().await,
+        "curseforge" => curseforge::categories().await,
+        "ftb" => Ok(vec![]),
+        _ => Err("모르는 곳이에요.".into()),
+    };
+    match r {
+        Ok(list) => json!({ "ok": true, "categories": list }),
+        Err(e) => fail(e),
+    }
+}
+
+#[tauri::command]
+pub async fn packs_search(provider: String, query: String, offset: u32, sort: Option<String>, mc: Option<String>, loader: Option<String>, categories: Option<Vec<String>>) -> Value {
+    let q: String = query.chars().filter(|c| !c.is_control()).take(100).collect();
+    let filters = match clean_filters(sort.as_deref().unwrap_or(""), mc.as_deref().unwrap_or(""), loader.as_deref().unwrap_or(""), &categories.unwrap_or_default()) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    let r = match provider.as_str() {
+        "modrinth" => modrinth::search(&q, offset.min(10_000), &filters).await,
+        "curseforge" => curseforge::search(&q, offset.min(10_000), &filters).await,
         "ftb" => ftb::search(&q, offset.min(10_000)).await,
         _ => Err("모르는 곳이에요.".into()),
     };
@@ -569,6 +619,16 @@ pub fn packs_open_link(app: AppHandle, url: String) -> String {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn search_filters_are_checked() {
+        assert!(clean_filters("", "", "", &[]).is_ok());
+        assert!(clean_filters("newest", "1.20.1", "fabric", &["lightweight".into(), "16x".into()]).is_ok());
+        assert!(clean_filters("bogus", "", "", &[]).is_err());
+        assert!(clean_filters("", "../x", "", &[]).is_err());
+        assert!(clean_filters("", "", "vanilla", &[]).is_err());
+        assert!(clean_filters("", "", "", &["A b".into()]).is_err());
+    }
 
     #[test]
     fn relative_paths() {

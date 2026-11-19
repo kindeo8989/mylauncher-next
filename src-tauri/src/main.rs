@@ -221,6 +221,7 @@ fn main() {
             // 모드팩
             packs::packs_providers,
             packs::packs_search,
+            packs::packs_categories,
             packs::packs_versions,
             packs::packs_install,
             packs::packs_import_file,
@@ -233,9 +234,10 @@ fn main() {
             // 3단계: 모드
             mods::list::mods_list,
             mods::instance_mods::inst_mods_list,
-            mods::modrinth_find::inst_mod_search,
-            mods::modrinth_find::inst_mod_versions,
-            mods::modrinth_find::inst_mod_install,
+            mods::modrinth_find::inst_find_categories,
+            mods::modrinth_find::inst_find_search,
+            mods::modrinth_find::inst_find_versions,
+            mods::modrinth_find::inst_find_install,
             mods::modrinth_find::inst_mods_check_updates,
             mods::modrinth_find::inst_mod_update,
             mods::instance_mods::inst_mod_set_enabled,

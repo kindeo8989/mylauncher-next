@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { Dropdown } from '../../components/Dropdown';
-import { count, loaderLabel, type Hit, type PackVersion } from './types';
+import { LOADERS, count, loaderLabel, type Hit, type McVersion, type PackVersion } from './types';
 import { InstIcon, useDialog } from './parts';
+import { SORTS, categoryLabel } from './FindDialog';
 
 // ---- 모드팩 찾기 ----
 export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () => void; onStarted: (title: string) => void }) {
@@ -11,6 +12,15 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
   const [providers, setProviders] = useState<{ curseforge: boolean; curseforgeKeyFile: string }>({ curseforge: false, curseforgeKeyFile: '' });
   const [provider, setProvider] = useState<'modrinth' | 'curseforge' | 'ftb'>('modrinth');
   const [query, setQuery] = useState('');
+  // 정렬·필터 (FTB는 지원하지 않아 숨긴다)
+  const [sort, setSort] = useState('downloads');
+  const sortTouched = useRef(false); // 직접 고르기 전에는 검색어가 있으면 관련성순, 없으면 다운로드순
+  const [showFilters, setShowFilters] = useState(false);
+  const [mcFilter, setMcFilter] = useState(''); // 빈 값 = 모든 버전
+  const [mcList, setMcList] = useState<string[]>([]);
+  const [loaderFilter, setLoaderFilter] = useState('');
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [pickedCats, setPickedCats] = useState<string[]>([]);
   const [hits, setHits] = useState<Hit[]>([]);
   const [total, setTotal] = useState(0);
   const [note, setNote] = useState('');
@@ -23,12 +33,42 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
     if (open) invoke<{ curseforge: boolean; curseforgeKeyFile: string }>('packs_providers').then(setProviders).catch(() => {});
   }, [open]);
 
+  const filterable = provider !== 'ftb';
+  const effectiveSort = sortTouched.current ? sort : query.trim() ? 'relevance' : 'downloads';
+  const filterCount = (mcFilter ? 1 : 0) + (loaderFilter ? 1 : 0) + pickedCats.length;
+
+  // 마인크래프트 버전 목록은 열 때 한 번 받는다
+  useEffect(() => {
+    if (!open || mcList.length) return;
+    invoke<{ ok: boolean; versions?: McVersion[] }>('versions_minecraft')
+      .then((r) => r.ok && r.versions && setMcList(r.versions.filter((v) => v.type === 'release').map((v) => v.id)))
+      .catch(() => {});
+  }, [open, mcList.length]);
+
+  // 받는 곳을 바꾸면 분류를 비우고 그 곳의 분류 목록을 받는다 (CurseForge 열쇠가 없으면 받지 않는다)
+  useEffect(() => {
+    setCategories([]);
+    setPickedCats([]);
+    if (!open || provider === 'ftb' || (provider === 'curseforge' && !providers.curseforge)) return;
+    let stale = false;
+    invoke<{ ok: boolean; categories?: { id: string; name: string }[] }>('packs_categories', { provider })
+      .then((r) => !stale && r.ok && r.categories && setCategories(r.categories))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [open, provider, providers.curseforge]);
+
+  // CurseForge는 분류를 하나만 고른다
+  const toggleCategory = (c: string) => setPickedCats((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : provider === 'curseforge' ? [c] : [...cur, c]));
+
   const search = useCallback(
     async (offset: number) => {
       const mine = ++seq.current;
       setNote('찾는 중...');
       try {
-        const r = await invoke<{ ok: boolean; error?: string; hits?: Hit[]; total?: number }>('packs_search', { provider, query, offset });
+        const extra = provider === 'ftb' ? {} : { sort: effectiveSort, mc: mcFilter, loader: loaderFilter, categories: pickedCats };
+        const r = await invoke<{ ok: boolean; error?: string; hits?: Hit[]; total?: number }>('packs_search', { provider, query, offset, ...extra });
         if (mine !== seq.current) return;
         if (!r.ok || !r.hits) {
           setNote(r.error ?? '찾지 못했어요.');
@@ -42,7 +82,7 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
         if (mine === seq.current) setNote(String(e));
       }
     },
-    [provider, query],
+    [provider, query, effectiveSort, mcFilter, loaderFilter, pickedCats],
   );
 
   // 열 때·곳을 바꿀 때·검색어를 고칠 때(0.4초 뒤) 다시 찾는다
@@ -89,7 +129,7 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
       <div className="notice-dialog-body">
         <h2 id="inst-pack-title">모드팩 찾기</h2>
         <div className="inst-pack-tools">
-          <div className="filter-chips" role="group" aria-label="받을 곳">
+          <div className="filter-chips inst-providers" role="group" aria-label="받을 곳">
             <button type="button" className={provider === 'modrinth' ? 'filter-chip active' : 'filter-chip'} onClick={() => setProvider('modrinth')}>
               Modrinth
             </button>
@@ -106,7 +146,69 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
             </span>
             <input type="search" value={query} placeholder="모드팩 이름으로 찾기" onChange={(e) => setQuery(e.target.value)} />
           </label>
+          {filterable && !picked && (
+            <>
+              <div className="inst-sort">
+                <Dropdown
+                  value={effectiveSort}
+                  onChange={(v) => {
+                    sortTouched.current = true;
+                    setSort(v);
+                  }}
+                  ariaLabel="정렬"
+                  fit
+                  options={provider === 'curseforge' ? SORTS.filter((s) => s.value !== 'follows') : SORTS}
+                />
+              </div>
+              <button className={`outline-button${showFilters || filterCount ? ' active' : ''}`} type="button" aria-expanded={showFilters} onClick={() => setShowFilters((s) => !s)}>
+                필터{filterCount ? ` (${filterCount})` : ''}
+              </button>
+            </>
+          )}
         </div>
+        {filterable && showFilters && !picked && (
+          <div className="inst-filters">
+            <div className="inst-field">
+              <span id="inst-pack-mc-label">마인크래프트 버전</span>
+              <Dropdown value={mcFilter} onChange={setMcFilter} labelledBy="inst-pack-mc-label" fit options={[{ value: '', label: '모든 버전' }, ...mcList.map((v) => ({ value: v, label: v }))]} />
+            </div>
+            <div className="inst-field">
+              <span>모드 로더</span>
+              <div className="filter-chips inst-providers" role="group" aria-label="모드 로더">
+                {[{ id: '', label: '전체' }, ...LOADERS.filter((l) => l.id !== 'vanilla')].map((l) => (
+                  <button key={l.id} type="button" className={l.id === loaderFilter ? 'filter-chip active' : 'filter-chip'} aria-pressed={l.id === loaderFilter} onClick={() => setLoaderFilter(l.id)}>
+                    {l.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {categories.length > 0 && (
+              <div className="inst-field">
+                <span>분류{provider === 'curseforge' ? ' (하나만)' : ''}</span>
+                <div className="filter-chips inst-cats" role="group" aria-label="분류">
+                  {categories.map((c) => (
+                    <button key={c.id} type="button" className={pickedCats.includes(c.id) ? 'filter-chip active' : 'filter-chip'} aria-pressed={pickedCats.includes(c.id)} onClick={() => toggleCategory(c.id)}>
+                      {provider === 'modrinth' ? categoryLabel(c.name) : c.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {filterCount > 0 && (
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => {
+                  setMcFilter('');
+                  setLoaderFilter('');
+                  setPickedCats([]);
+                }}
+              >
+                필터 모두 해제
+              </button>
+            )}
+          </div>
+        )}
         {provider === 'curseforge' && !providers.curseforge && (
           <p className="versions inst-note">
             CurseForge는 아직 쓸 수 없어요. Modrinth나 FTB에서 찾아보세요.

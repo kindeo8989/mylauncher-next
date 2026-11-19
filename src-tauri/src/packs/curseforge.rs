@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
-const API: &str = "https://api.curseforge.com/v1";
+pub const API: &str = "https://api.curseforge.com/v1";
 pub const KEY_FILE: &str = "curseforge-api-key.txt";
 const GAME_MINECRAFT: &str = "432";
 const CLASS_MODPACK: &str = "4471";
@@ -26,7 +26,7 @@ pub fn key() -> Option<String> {
     option_env!("CURSEFORGE_API_KEY").and_then(clean_key).or_else(|| std::fs::read_to_string(paths::user_data().join(KEY_FILE)).ok().and_then(|t| clean_key(&t)))
 }
 
-async fn request(url: &str, body: Option<&Value>) -> Result<Value, String> {
+pub async fn request(url: &str, body: Option<&Value>) -> Result<Value, String> {
     let key = key().ok_or(NO_KEY)?;
     let fut = async {
         let client = http::client();
@@ -54,12 +54,48 @@ async fn request(url: &str, body: Option<&Value>) -> Result<Value, String> {
     }
 }
 
-pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
-    let url = url::Url::parse_with_params(
-        &format!("{API}/mods/search"),
-        &[("gameId", GAME_MINECRAFT), ("classId", CLASS_MODPACK), ("searchFilter", query), ("sortField", "2"), ("sortOrder", "desc"), ("pageSize", "20"), ("index", &offset.to_string())],
-    )
-    .map_err(|e| e.to_string())?;
+// 화면의 정렬 이름 → CurseForge sortField (1 추천, 2 인기, 3 업데이트, 6 받은 수, 11 출시일). 비어 있으면 예전처럼 인기순.
+fn sort_field(sort: &str) -> &'static str {
+    match sort {
+        "relevance" => "1",
+        "downloads" => "6",
+        "newest" => "11",
+        "updated" => "3",
+        _ => "2",
+    }
+}
+
+fn loader_type(loader: &str) -> Option<&'static str> {
+    match loader {
+        "forge" => Some("1"),
+        "fabric" => Some("4"),
+        "quilt" => Some("5"),
+        "neoforge" => Some("6"),
+        _ => None,
+    }
+}
+
+pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
+    let mut params: Vec<(&str, String)> = vec![
+        ("gameId", GAME_MINECRAFT.into()),
+        ("classId", CLASS_MODPACK.into()),
+        ("searchFilter", query.into()),
+        ("sortField", sort_field(&f.sort).into()),
+        ("sortOrder", "desc".into()),
+        ("pageSize", "20".into()),
+        ("index", offset.to_string()),
+    ];
+    if !f.mc.is_empty() {
+        params.push(("gameVersion", f.mc.clone()));
+    }
+    if let Some(t) = loader_type(&f.loader) {
+        params.push(("modLoaderType", t.into()));
+    }
+    // CurseForge는 분류를 하나만 쓴다 (숫자 id)
+    if let Some(c) = f.categories.iter().find(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_digit())) {
+        params.push(("categoryId", c.clone()));
+    }
+    let url = url::Url::parse_with_params(&format!("{API}/mods/search"), &params).map_err(|e| e.to_string())?;
     let v = request(url.as_str(), None).await?;
     let hits: Vec<Value> = v["data"]
         .as_array()
@@ -68,6 +104,12 @@ pub async fn search(query: &str, offset: u32) -> Result<Value, String> {
         .map(|h| json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "loaders": [] }))
         .collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
+}
+
+// 모드팩 분류 목록 (id와 이름)
+pub async fn categories() -> Result<Vec<Value>, String> {
+    let v = request(&format!("{API}/categories?gameId={GAME_MINECRAFT}&classId={CLASS_MODPACK}"), None).await?;
+    Ok(v["data"].as_array().into_iter().flatten().filter(|c| c["isClass"] != true).filter_map(|c| Some(json!({ "id": c["id"].as_u64()?.to_string(), "name": c["name"].as_str()? }))).collect())
 }
 
 fn file_view(f: &Value) -> Value {
@@ -107,7 +149,7 @@ pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> 
         .collect())
 }
 
-fn hash_of(f: &Value) -> Option<String> {
+pub fn hash_of(f: &Value) -> Option<String> {
     f["hashes"].as_array()?.iter().find(|h| h["algo"] == 1).and_then(|h| h["value"].as_str()).filter(|s| is_sha1(s)).map(|s| s.to_lowercase())
 }
 
@@ -233,7 +275,7 @@ mod tests {
             println!("열쇠가 없어 건너뜀");
             return;
         }
-        let r = search("", 0).await.unwrap();
+        let r = search("", 0, &crate::packs::Filters::default()).await.unwrap();
         let first = &r["hits"][0];
         println!("total {}, first {} ({})", r["total"], first["title"], first["id"]);
         let vs = versions(first["id"].as_str().unwrap()).await.unwrap();

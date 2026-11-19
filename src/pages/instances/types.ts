@@ -59,6 +59,7 @@ export interface Hit {
   icon: string | null;
   downloads: number;
   author: string | null;
+  follows?: number; // 팔로워 수 (찾아서 받기 창)
 }
 
 export interface PackVersion {
@@ -170,6 +171,10 @@ export interface InstMod {
   icon?: string | null;
 }
 
+// 찾아서 받기 창의 종류와, 받은 뒤 돌아오는 결과 (모드면 mods, 팩이면 packs가 들어 있다)
+export type FindKind = 'mods' | PackFolder;
+export type FindResult = InstModsResult & InstPacksResult & { openUrl?: string }; // openUrl: 만든 사람이 받기를 막은 파일의 CurseForge 페이지
+
 // 관리 화면 "리소스 팩"·"셰이더 팩" 탭 (Rust mods/instance_packs.rs가 보낸다). folder는 zip이 아니라 폴더로 둔 팩.
 export type PackFolder = 'resourcepacks' | 'shaderpacks';
 
@@ -177,6 +182,7 @@ export interface InstPack {
   name: string;
   size: number;
   folder: boolean;
+  server?: boolean; // 서버 목록이 받은 팩 (서버 인스턴스만. 여기서 지울 수 없다)
 }
 
 export interface InstPacksResult {

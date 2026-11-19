@@ -18,7 +18,7 @@ const MAX_MOD_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_MODS_PER_INSTALL: usize = 25; // 의존 모드를 따라가다 한없이 늘어나지 않게
 const MAX_HASHED_JARS: usize = 1000;
 
-fn fail(e: impl Into<String>) -> Value {
+pub(super) fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
 }
 
@@ -42,19 +42,67 @@ fn safe_mid(s: &str) -> bool {
     !s.is_empty() && s.len() <= 16 && s.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-// 인스턴스와 로더 이름들, mods 폴더. 안 되는 인스턴스는 이유를 오류로.
-fn target(id: &str) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
+// 받을 것의 종류: 모드·리소스 팩·셰이더 팩 (Modrinth의 project_type과 받을 폴더가 다르다)
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Kind {
+    Mod,
+    Resource,
+    Shader,
+}
+
+impl Kind {
+    pub(super) fn parse(s: &str) -> Option<Kind> {
+        match s {
+            "mods" => Some(Kind::Mod),
+            "resourcepacks" => Some(Kind::Resource),
+            "shaderpacks" => Some(Kind::Shader),
+            _ => None,
+        }
+    }
+    pub(super) fn project_type(self) -> &'static str {
+        match self {
+            Kind::Mod => "mod",
+            Kind::Resource => "resourcepack",
+            Kind::Shader => "shader",
+        }
+    }
+    pub(super) fn dir_name(self) -> &'static str {
+        match self {
+            Kind::Mod => "mods",
+            Kind::Resource => "resourcepacks",
+            Kind::Shader => "shaderpacks",
+        }
+    }
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Kind::Mod => "모드",
+            Kind::Resource => "리소스 팩",
+            Kind::Shader => "셰이더 팩",
+        }
+    }
+    pub(super) fn max_bytes(self) -> u64 {
+        match self {
+            Kind::Mod => MAX_MOD_BYTES,
+            Kind::Resource => 1024 * 1024 * 1024,
+            Kind::Shader => 200 * 1024 * 1024,
+        }
+    }
+}
+
+// 인스턴스와 로더 이름들, 받을 폴더. 안 되는 인스턴스는 이유를 오류로. 로더 이름은 모드만 쓴다 (팩은 빈 목록).
+pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
     let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
-    if inst.managed.is_some() {
+    // 서버 인스턴스는 모드를 서버 목록이 정한다. 리소스 팩·셰이더 팩은 내가 넣을 수 있다.
+    if inst.managed.is_some() && kind == Kind::Mod {
         return Err("서버 인스턴스의 모드는 서버 목록이 정해요. 여기서 받을 수 없어요.".into());
     }
-    let loaders = loaders_of(&inst.loader).ok_or("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.")?;
-    let dir = instance::dir_of(&inst.id).join("mods");
+    let loaders = if kind == Kind::Mod { loaders_of(&inst.loader).ok_or("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.")? } else { vec![] };
+    let dir = instance::dir_of(&inst.id).join(kind.dir_name());
     Ok((inst, loaders, dir))
 }
 
-fn editable(id: &str) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
-    let t = target(id)?;
+pub(super) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
+    let t = target(id, kind)?;
     if crate::game::is_running() {
         return Err("게임이 켜져 있거나 받는 중에는 받을 수 없어요.".into());
     }
@@ -65,16 +113,55 @@ fn version_row(x: &Value) -> Value {
     json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "type": x["version_type"], "date": x["date_published"], "mc": x["game_versions"] })
 }
 
+const SORTS: [&str; 5] = ["relevance", "downloads", "follows", "newest", "updated"];
+
+// 분류 이름은 영문 소문자·숫자·-·+만 (주소 조건에 넣기 전에 검사)
+pub(super) fn safe_category(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '+')
+}
+
+// 받을 수 있는 분류 목록 (종류별). 화면의 "분류" 필터에 쓴다.
 #[tauri::command]
-pub async fn inst_mod_search(id: String, query: String, offset: u32) -> Value {
-    let (inst, loaders, _) = match target(&id) {
+pub async fn inst_find_categories(provider: String, kind: String) -> Value {
+    let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if provider == "curseforge" {
+        return super::curseforge_find::categories(kind).await;
+    }
+    match get(&format!("{API}/tag/category")).await {
+        Err(e) => fail(e),
+        Ok(v) => {
+            let names: Vec<Value> = v.as_array().into_iter().flatten().filter(|c| c["project_type"] == kind.project_type()).filter_map(|c| c["name"].as_str()).filter(|n| safe_category(n)).map(|n| json!({ "id": n, "name": n })).collect();
+            json!({ "ok": true, "categories": names })
+        }
+    }
+}
+
+// 정렬(sort: relevance·downloads·follows·newest·updated, 빈 값이면 검색어가 있을 때 관련성순·없으면 받은 수순)과 분류(categories, 모두 맞는 것만)로 찾는다.
+#[tauri::command]
+pub async fn inst_find_search(provider: String, id: String, kind: String, query: String, offset: u32, sort: String, categories: Vec<String>) -> Value {
+    let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if provider == "curseforge" {
+        return super::curseforge_find::search(&id, kind, &query, offset, &sort, &categories).await;
+    }
+    let (inst, loaders, _) = match target(&id, kind) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    let cats: Vec<String> = loaders.iter().map(|l| format!("categories:{l}")).collect();
-    // 마인크래프트 버전·로더가 맞고, 내 PC(클라이언트)에서 쓰는 모드만
-    let facets = json!([["project_type:mod"], [format!("versions:{}", inst.mc_version)], cats, ["client_side:required", "client_side:optional"]]).to_string();
-    let index = if query.trim().is_empty() { "downloads" } else { "relevance" };
+    if categories.len() > 8 || !categories.iter().all(|c| safe_category(c)) {
+        return fail("분류 이름이 올바르지 않아요.");
+    }
+    if !sort.is_empty() && !SORTS.contains(&sort.as_str()) {
+        return fail("정렬 방법이 올바르지 않아요.");
+    }
+    // 마인크래프트 버전이 맞는 것만. 모드는 로더도 맞고 내 PC(클라이언트)에서 쓰는 것만. 고른 분류는 하나씩 모두 맞아야 한다.
+    let mut groups = vec![json!([format!("project_type:{}", kind.project_type())]), json!([format!("versions:{}", inst.mc_version)])];
+    if kind == Kind::Mod {
+        groups.push(json!(loaders.iter().map(|l| format!("categories:{l}")).collect::<Vec<_>>()));
+        groups.push(json!(["client_side:required", "client_side:optional"]));
+    }
+    groups.extend(categories.iter().map(|c| json!([format!("categories:{c}")])));
+    let facets = Value::Array(groups).to_string();
+    let index = if !sort.is_empty() { sort.as_str() } else if query.trim().is_empty() { "downloads" } else { "relevance" };
     let url = match url::Url::parse_with_params(&format!("{API}/search"), &[("query", query.as_str()), ("facets", &facets), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]) {
         Ok(u) => u,
         Err(e) => return fail(e.to_string()),
@@ -86,7 +173,7 @@ pub async fn inst_mod_search(id: String, query: String, offset: u32) -> Value {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"] }))
+                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "follows": h["follows"] }))
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["total_hits"] })
         }
@@ -95,17 +182,22 @@ pub async fn inst_mod_search(id: String, query: String, offset: u32) -> Value {
 
 // 이 인스턴스에 맞는 버전들 (최신 순)
 async fn compatible_versions(project_id: &str, inst: &Instance, loaders: &[&str]) -> Result<Vec<Value>, String> {
-    let url = url::Url::parse_with_params(
-        &format!("{API}/project/{project_id}/version"),
-        &[("loaders", json!(loaders).to_string()), ("game_versions", json!([inst.mc_version]).to_string())],
-    )
-    .map_err(|e| e.to_string())?;
+    // 로더 이름은 모드만 쓴다 (리소스 팩·셰이더 팩은 마인크래프트 버전만 본다)
+    let mut params = vec![("game_versions", json!([inst.mc_version]).to_string())];
+    if !loaders.is_empty() {
+        params.push(("loaders", json!(loaders).to_string()));
+    }
+    let url = url::Url::parse_with_params(&format!("{API}/project/{project_id}/version"), &params).map_err(|e| e.to_string())?;
     Ok(get(url.as_str()).await?.as_array().cloned().unwrap_or_default())
 }
 
 #[tauri::command]
-pub async fn inst_mod_versions(id: String, project_id: String) -> Value {
-    let (inst, loaders, _) = match target(&id) {
+pub async fn inst_find_versions(provider: String, id: String, kind: String, project_id: String) -> Value {
+    let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if provider == "curseforge" {
+        return super::curseforge_find::versions(&id, kind, &project_id).await;
+    }
+    let (inst, loaders, _) = match target(&id, kind) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -118,19 +210,27 @@ pub async fn inst_mod_versions(id: String, project_id: String) -> Value {
     }
 }
 
+// 모드는 .jar, 리소스 팩·셰이더 팩은 .zip 파일만 받는다
+pub(super) fn file_name_ok(kind: Kind, name: &str) -> bool {
+    match kind {
+        Kind::Mod => matches!(local_mod_name(name), Some((base, false)) if base == name),
+        _ => super::instance_packs::safe_name(name) && super::instance_packs::is_zip(name),
+    }
+}
+
 // 버전 하나에서 받을 파일: (파일 이름, 받기 정보)
-fn pick_file(v: &Value, dir: &std::path::Path) -> Result<(String, DlFile), String> {
+fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, DlFile), String> {
     let files = v["files"].as_array().ok_or("받을 파일 정보가 없어요.")?;
     let f = files.iter().find(|f| f["primary"] == true).or(files.first()).ok_or("받을 파일 정보가 없어요.")?;
     let name = f["filename"].as_str().unwrap_or("");
-    let name = match local_mod_name(name) {
-        Some((base, false)) if base == name => base,
-        _ => return Err(format!("모드(.jar) 파일이 아니에요: {name}")),
-    };
+    if !file_name_ok(kind, name) {
+        return Err(format!("{} 파일이 아니에요: {name}", kind.label()));
+    }
+    let name = name.to_string();
     let url = f["url"].as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com"])).ok_or("받는 주소가 올바르지 않아요.")?;
     let sha1 = f["hashes"]["sha1"].as_str().filter(|s| is_sha1(s)).ok_or("파일 지문(sha1)이 없어요.")?;
     let size = f["size"].as_u64();
-    if size.is_some_and(|s| s > MAX_MOD_BYTES) {
+    if size.is_some_and(|s| s > kind.max_bytes()) {
         return Err("파일이 너무 커요.".into());
     }
     Ok((name.clone(), DlFile { url: url.into(), path: dir.join(&name), sha1: Some(sha1.to_lowercase()), size }))
@@ -149,7 +249,8 @@ async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
 
 // 이 버전이 인스턴스의 마인크래프트 버전과 모드 로더에 맞는지
 fn compatible(v: &Value, inst: &Instance, loaders: &[&str]) -> bool {
-    v["game_versions"].as_array().is_some_and(|g| g.iter().any(|x| x == inst.mc_version.as_str())) && v["loaders"].as_array().is_some_and(|l| l.iter().any(|x| loaders.iter().any(|w| x == w)))
+    // 로더 이름이 없으면(팩) 마인크래프트 버전만 본다
+    v["game_versions"].as_array().is_some_and(|g| g.iter().any(|x| x == inst.mc_version.as_str())) && (loaders.is_empty() || v["loaders"].as_array().is_some_and(|l| l.iter().any(|x| loaders.iter().any(|w| x == w))))
 }
 
 // mods 폴더의 모든 모드 파일(켜 둔 것·꺼 둔 것)의 (파일 이름, sha1)
@@ -171,7 +272,7 @@ async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
 // Modrinth에 없는 모드(직접 넣은 것)는 목록에 나오지 않는다. 돌려주는 값: { updates: [{ file, versionId, number, type, size }] }
 #[tauri::command]
 pub async fn inst_mods_check_updates(id: String) -> Value {
-    let (inst, loaders, dir) = match target(&id) {
+    let (inst, loaders, dir) = match target(&id, Kind::Mod) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -203,7 +304,7 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
 // 같은 프로젝트의 버전만 받는다 (지금 파일의 지문으로 프로젝트를 확인). 새 버전이 따로 필요로 하는 의존 모드는 받지 않는다.
 #[tauri::command]
 pub async fn inst_mod_update(id: String, file_name: String, version_id: String) -> Value {
-    let (inst, loaders, dir) = match editable(&id) {
+    let (inst, loaders, dir) = match editable(&id, Kind::Mod) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -229,7 +330,7 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
     if v["project_id"] != project.as_str() || !compatible(&v, &inst, &loaders) {
         return fail("이 모드의 새 버전이 아니거나, 이 인스턴스와 맞지 않는 버전이에요.");
     }
-    let (new_name, file) = match pick_file(&v, &dir) {
+    let (new_name, file) = match pick_file(&v, &dir, Kind::Mod) {
         Ok(x) => x,
         Err(e) => return fail(e),
     };
@@ -267,9 +368,54 @@ async fn installed_projects(dir: PathBuf) -> HashSet<String> {
     res.ok().and_then(|v| v.as_object().map(|o| o.values().filter_map(|x| x["project_id"].as_str().map(String::from)).collect())).unwrap_or_default()
 }
 
+// 리소스 팩·셰이더 팩 받기: 고른 버전의 zip 하나 (의존 팩은 없다). 같은 이름의 파일이 있으면 받지 않는다.
+async fn install_pack(id: String, kind: Kind, project_id: String, version_id: String) -> Value {
+    let (inst, loaders, dir) = match editable(&id, kind) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    if !safe_mid(&project_id) || !safe_mid(&version_id) {
+        return fail("정보가 올바르지 않아요.");
+    }
+    let v = match get(&format!("{API}/version/{version_id}")).await {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    if v["project_id"] != project_id.as_str() || !compatible(&v, &inst, &loaders) {
+        return fail("이 인스턴스의 마인크래프트 버전과 맞지 않는 버전이에요.");
+    }
+    let (name, file) = match pick_file(&v, &dir, kind) {
+        Ok(x) => x,
+        Err(e) => return fail(e),
+    };
+    if file.path.exists() {
+        return fail(format!("{name} 파일이 이미 있어요."));
+    }
+    if let Err(e) = download::download_all(vec![file], "받는 중", true, CancellationToken::new(), &|_| {}).await {
+        return fail(e);
+    }
+    let mut r = super::instance_packs::view(&dir);
+    r["added"] = json!([name]);
+    r
+}
+
 #[tauri::command]
-pub async fn inst_mod_install(id: String, project_id: String, version_id: String) -> Value {
-    let (inst, loaders, dir) = match editable(&id) {
+pub async fn inst_find_install(provider: String, id: String, kind: String, project_id: String, version_id: String) -> Value {
+    if provider == "curseforge" {
+        return match Kind::parse(&kind) {
+            Some(k) => super::curseforge_find::install(&id, k, &project_id, &version_id).await,
+            None => fail("알 수 없는 종류예요."),
+        };
+    }
+    match Kind::parse(&kind) {
+        Some(Kind::Mod) => install_mod(id, project_id, version_id).await,
+        Some(k) => install_pack(id, k, project_id, version_id).await,
+        None => fail("알 수 없는 종류예요."),
+    }
+}
+
+async fn install_mod(id: String, project_id: String, version_id: String) -> Value {
+    let (inst, loaders, dir) = match editable(&id, Kind::Mod) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
@@ -312,7 +458,7 @@ pub async fn inst_mod_install(id: String, project_id: String, version_id: String
             missing.push(format!("의존 모드 {pid}: 이 인스턴스와 맞지 않아요"));
             continue;
         }
-        match pick_file(&v, &dir) {
+        match pick_file(&v, &dir, Kind::Mod) {
             Ok((name, file)) => plan.push((pid.clone(), name, file)),
             Err(e) => {
                 if pid == project_id {
@@ -372,7 +518,12 @@ mod tests {
         let sha = "b".repeat(40);
         let dir = std::path::Path::new("mods");
         let ok = json!({ "files": [{ "primary": true, "filename": "a-1.0.jar", "url": "https://cdn.modrinth.com/data/x/a.jar", "hashes": { "sha1": sha }, "size": 10 }] });
-        assert_eq!(pick_file(&ok, dir).unwrap().0, "a-1.0.jar");
+        assert_eq!(pick_file(&ok, dir, Kind::Mod).unwrap().0, "a-1.0.jar");
+        // 팩은 .zip만, 모드는 .jar만
+        let zip = json!({ "files": [{ "filename": "Pack 16x.zip", "url": "https://cdn.modrinth.com/data/x/p.zip", "hashes": { "sha1": sha } }] });
+        assert_eq!(pick_file(&zip, dir, Kind::Resource).unwrap().0, "Pack 16x.zip");
+        assert!(pick_file(&zip, dir, Kind::Mod).is_err() && pick_file(&ok, dir, Kind::Shader).is_err());
+        assert!(safe_category("16x") && safe_category("path-tracing") && !safe_category("A b") && !safe_category("../x") && Kind::parse("mods") == Some(Kind::Mod) && Kind::parse("x").is_none());
         for bad in [
             json!({ "files": [{ "filename": "a.jar", "url": "https://evil.example/a.jar", "hashes": { "sha1": sha } }] }),
             json!({ "files": [{ "filename": "../a.jar", "url": "https://cdn.modrinth.com/a.jar", "hashes": { "sha1": sha } }] }),
@@ -380,7 +531,7 @@ mod tests {
             json!({ "files": [{ "filename": "a.jar", "url": "https://cdn.modrinth.com/a.jar", "hashes": {} }] }),
             json!({ "files": [{ "filename": "a.jar", "url": "https://cdn.modrinth.com/a.jar", "hashes": { "sha1": sha }, "size": 99999999999u64 }] }),
         ] {
-            assert!(pick_file(&bad, dir).is_err());
+            assert!(pick_file(&bad, dir, Kind::Mod).is_err());
         }
     }
 
@@ -392,7 +543,7 @@ mod tests {
         let loaders = loaders_of("fabric").unwrap();
         let vs = compatible_versions("AANobbMI", &inst, &loaders).await.unwrap(); // Sodium
         println!("sodium versions {}, newest {}", vs.len(), vs[0]["version_number"]);
-        let (name, f) = pick_file(&vs[0], std::path::Path::new("mods")).unwrap();
+        let (name, f) = pick_file(&vs[0], std::path::Path::new("mods"), Kind::Mod).unwrap();
         println!("{name} {} {:?}", f.url, f.size);
     }
 }
