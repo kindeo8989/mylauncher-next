@@ -4,6 +4,9 @@ dist/
 dist-release/
 src-tauri/target/
 src-tauri/gen/
+installer/dist/
+installer/src-tauri/target/
+installer/src-tauri/gen/
 
 # 서명 비밀 열쇠와 계정·환경 정보는 절대 올리지 않는다
 *.pem

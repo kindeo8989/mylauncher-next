@@ -13,7 +13,10 @@
     "version:set": "node scripts/set-version.mjs",
     "version:check": "node scripts/check-version.mjs",
     "test": "node scripts/check-version.mjs && npm run test:ui && cd src-tauri && cargo test",
-    "test:ui": "node --test tests/*.test.*"
+    "test:ui": "node --test tests/*.test.*",
+    "setup:dev": "cd installer && tauri dev",
+    "setup:build": "cd installer && tauri build --no-bundle",
+    "setup:typecheck": "tsc --noEmit -p installer"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.12.4",

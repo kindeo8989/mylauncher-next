@@ -1,7 +1,7 @@
 // 처음 켤 때 설정 화면: 외관 → 게임 폴더 → 계정. 런처 화면 위를 덮고, 끝내면 사라진다.
 // 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만 본다 (Rust core/first_run.rs가 정한다).
 // 고르는 즉시 적용·저장되는 기능들(테마, 게임 폴더 옮기기, 로그인)을 그대로 불러 쓴다.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { FaceBox } from '../components/AccountMenu';
 import StepProgress from '../components/StepProgress';
 import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
@@ -35,6 +35,17 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
     document.documentElement.classList.add('setup-open');
     return () => document.documentElement.classList.remove('setup-open');
   }, []);
+  // 키보드 포커스를 이 화면 안에 가둔다: 뒤쪽 런처 화면(#app)을 inert로 막아 Tab이 빠져나가거나 안 보이는 버튼이 눌리지 않게 한다.
+  // 처음 열릴 때와 단계가 바뀔 때는 포커스를 이 화면으로 옮겨, 스크린 리더가 새 단계의 제목부터 읽게 한다.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const app = document.getElementById('app');
+    app?.setAttribute('inert', '');
+    return () => app?.removeAttribute('inert');
+  }, []);
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, [index]);
   const step = steps[index];
   const last = index === steps.length - 1;
   const { name } = useSyncExternalStore(subscribeAccount, getAccount);
@@ -53,7 +64,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
   const nextLabel = !last ? '다음' : mode === 'look' ? '확인' : name ? '시작' : '로그인 없이 시작';
 
   return (
-    <div className={`setup${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="setup-title">
+    <div ref={root} tabIndex={-1} className={`setup${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="setup-title">
       {steps.length > 1 && (
         <div className="setup-top">
           <StepProgress names={steps.map((s) => STEP_NAMES[s])} current={index} />
@@ -70,6 +81,12 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
         {index > 0 && (
           <button className="secondary-button" type="button" disabled={busy} onClick={() => setIndex(index - 1)}>
             이전
+          </button>
+        )}
+        {/* 처음 온 사람이 설정을 다 하지 않아도 되게: 기본값으로 바로 시작한다 (마지막 단계의 "로그인 없이 시작"이 같은 역할이라 거기선 숨긴다) */}
+        {mode === 'full' && !last && (
+          <button className="setup-skip" type="button" disabled={busy} title="기본 설정으로 시작해요. 나중에 설정에서 바꿀 수 있어요." onClick={finish}>
+            건너뛰고 시작
           </button>
         )}
         <span className="setup-foot-gap"></span>
@@ -143,6 +160,8 @@ interface LibraryInfo {
 type PickResult = { ok: true; root: string; bytes: number } | { ok: false; canceled?: boolean; error?: string };
 type MoveResult = { ok: true; leftover: number } | { ok: false; error: string };
 
+const LOW_SPACE_BYTES = 20 * 1024 ** 3; // 20GB
+
 function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
   const [info, setInfo] = useState<LibraryInfo | null>(null);
   const [message, setMessage] = useState('');
@@ -184,6 +203,8 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
   };
 
   const used = info && info.totalBytes > 0 ? (info.totalBytes - info.freeBytes) / info.totalBytes : 0;
+  // 모드팩은 수십 GB가 될 수 있다: 남은 공간이 적으면 막대를 경고색으로 바꾸고 안내한다
+  const low = info !== null && info.totalBytes > 0 && info.freeBytes < LOW_SPACE_BYTES;
   const drive = info?.root.slice(0, 2).toUpperCase() ?? '';
 
   return (
@@ -209,7 +230,7 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
 
       {/* 그 경로가 있는 드라이브: 얼마나 찼는지 한눈에 */}
       <span className="setup-label">저장될 드라이브</span>
-      <div className="setup-drive">
+      <div className={`setup-drive${low ? ' low' : ''}`}>
         <svg className="setup-drive-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
           <rect x="3" y="4" width="18" height="6" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
           <rect x="3" y="14" width="18" height="6" rx="2" fill="none" stroke="currentColor" strokeWidth="2" />
@@ -227,6 +248,7 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
           </div>
         </div>
       </div>
+      {low && !moving && <p className="versions setup-message">남은 공간이 적어요. 모드팩은 수십 GB가 될 수 있으니 다른 드라이브를 고르는 걸 추천해요.</p>}
       {message && <p className="versions setup-message">{message}</p>}
     </section>
   );

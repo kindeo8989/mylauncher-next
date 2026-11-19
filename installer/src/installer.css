@@ -1,0 +1,431 @@
+/* 설치 프로그램 창 모양. 색은 모두 런처 theme.css의 변수만 쓴다.
+   규칙은 런처와 같다: 글자 굵기 600 이하, 간격 4px 눈금, 글자 크기 12·13·14·16·20·24·32·34. */
+
+@font-face {
+  font-family: 'Google Sans Flex';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 1 1000;
+  src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  word-break: keep-all;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 창 전체 */
+.setup {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+}
+
+/* 브라우저 미리보기에서는 실제 창 크기(640×420, CurseForge 설치 프로그램과 같은 비율)로 가운데에 그린다 */
+@media (min-width: 700px) {
+  body {
+    display: grid;
+    place-items: center;
+    background: var(--log-bg);
+  }
+  #root {
+    width: 640px;
+    height: 420px;
+    background: var(--bg);
+  }
+}
+
+/* 제목 줄: 빈 곳을 잡고 창을 끈다 */
+.setup-titlebar {
+  height: 40px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding-left: 16px;
+}
+
+.setup-title {
+  flex: 1;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.setup-winbtn {
+  width: 44px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.setup-winbtn:hover:not(:disabled) {
+  background: var(--hover-strong);
+  color: var(--text);
+}
+
+.setup-winbtn.is-close:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.setup-winbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+
+.setup-winbtn:focus-visible {
+  outline-offset: -2px;
+}
+
+/* 한 화면 (가운데 내용 + 아래쪽 버튼 줄) */
+.setup-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: setup-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes setup-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.setup-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 0 40px;
+}
+
+/* 설치 옵션처럼 칸이 있는 화면은 왼쪽 정렬 */
+.setup-body.is-form {
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 24px;
+  padding-top: 24px;
+}
+
+.setup-heading {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-title);
+  text-align: center;
+}
+
+.is-form .setup-heading {
+  text-align: left;
+}
+
+.setup-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.setup-logo {
+  color: var(--accent-ink);
+}
+
+.setup-name {
+  font-size: 32px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+
+.setup-check-icon {
+  color: var(--ok);
+}
+
+.setup-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.setup-hint.is-center {
+  text-align: center;
+}
+
+.setup-error {
+  margin: 0;
+  max-width: 440px;
+  padding: 12px 16px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--danger);
+  font-size: 13px;
+  text-align: center;
+  user-select: text;
+}
+
+/* 설치 폴더 칸 */
+.setup-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.setup-label {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.setup-path-row {
+  display: flex;
+  gap: 8px;
+}
+
+.setup-path {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+/* 체크 칸 */
+.setup-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  cursor: pointer;
+}
+
+.setup-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* 아래쪽 버튼 줄: 위에 얇은 선 */
+.setup-footer {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin: 0 40px;
+  padding: 16px 0 24px;
+  border-top: 1px solid var(--border);
+}
+
+/* 설치 중: 선 대신 진행 막대 */
+.setup-footer.is-progress {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  border-top: 0;
+  padding-top: 0;
+}
+
+/* 버튼 */
+.setup-primary,
+.setup-secondary,
+.setup-ghost,
+.setup-danger {
+  min-width: 88px;
+  height: 36px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.setup-primary {
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+
+.setup-primary:hover:not(:disabled) {
+  background: var(--button-bg-hover);
+}
+
+.setup-secondary {
+  background: var(--secondary-bg);
+  color: var(--text);
+}
+
+.setup-secondary:hover:not(:disabled),
+.setup-ghost:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+
+.setup-ghost {
+  background: transparent;
+  color: var(--text);
+}
+
+.setup-danger {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+
+.setup-danger:hover {
+  filter: brightness(1.08);
+}
+
+.setup-primary:disabled,
+.setup-secondary:disabled {
+  background: var(--button-bg-disabled);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+/* 진행 막대 */
+.setup-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.setup-bar-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  transform-origin: left;
+}
+
+.setup-bar.is-determinate .setup-bar-fill {
+  transition: transform 160ms linear;
+}
+
+/* 얼마나 남았는지 모를 때: 짧은 막대가 왼쪽에서 오른쪽으로 지나간다 */
+.setup-bar:not(.is-determinate) .setup-bar-fill {
+  width: 30%;
+  right: auto;
+  animation: setup-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes setup-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.setup-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.setup-status {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 취소 확인 창 */
+.setup-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--scrim);
+  animation: setup-fade 160ms ease-out;
+}
+
+@keyframes setup-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.setup-dialog {
+  width: 400px;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  box-shadow: 0 12px 32px var(--shadow);
+  animation: setup-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.setup-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+
+.setup-dialog p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.setup-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setup-screen,
+  .setup-overlay,
+  .setup-dialog {
+    animation: none;
+  }
+  .setup-bar:not(.is-determinate) .setup-bar-fill {
+    animation-duration: 3s;
+  }
+}

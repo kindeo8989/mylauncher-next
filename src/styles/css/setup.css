@@ -219,9 +219,8 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4);
-  border: 1px solid var(--select-border);
   border-radius: var(--radius-card);
-  background: var(--select-bg);
+  background: var(--card-bg-soft);
 }
 
 .setup-drive-icon {
@@ -254,6 +253,15 @@
   border-radius: var(--radius-pill);
   background: var(--border);
   overflow: hidden;
+}
+
+/* 남은 공간이 적을 때 */
+.setup-drive.low .setup-bar span {
+  background: var(--warn);
+}
+
+.setup-drive.low .setup-drive-stats span:first-child {
+  color: var(--warn);
 }
 
 .setup-bar span {
@@ -328,4 +336,21 @@ html.setup-open body:has(.page.home:not([hidden])) .titlebar {
 
 html.setup-open body .titlebar::before {
   opacity: 0;
+}
+
+/* "건너뛰고 시작": 눈에 띄지 않는 글자 버튼 (이전 옆에 두되 주 버튼과 다투지 않게) */
+.setup-skip {
+  padding: 8px var(--space-3);
+  background: transparent;
+  color: var(--text-muted);
+  line-height: 18px;
+}
+
+:where(.setup-skip:hover:not(:disabled)) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+
+.setup:focus {
+  outline: none;
 }
