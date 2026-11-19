@@ -184,33 +184,23 @@ button:focus-visible {
   cursor: pointer;
 }
 
+/* 트랙 색과 동그라미(.knob)의 위치·길이·색은 components/Switch.tsx가 용수철로 매 프레임 정한다 (여기서는 처음 모양만) */
 .slider {
   position: absolute;
   inset: 0;
   border-radius: var(--radius-pill);
   background: var(--switch-off);
-  transition: background 0.4s;
 }
 
-.slider::after {
-  content: '';
+.slider .knob {
   position: absolute;
   top: 3px;
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: 9px;
   background: var(--switch-knob);
-  transition: transform 0.4s;
-}
-
-.switch input:checked + .slider {
-  background: var(--accent);
-}
-
-.switch input:checked + .slider::after {
-  transform: translateX(20px);
-  background: var(--switch-knob-on);
+  will-change: transform, width;
 }
 
 .switch input:focus-visible + .slider {

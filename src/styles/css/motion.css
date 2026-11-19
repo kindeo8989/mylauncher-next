@@ -703,14 +703,7 @@ html:not(.titlebar-clear) body:has(.page.home:not([hidden])) .titlebar::before {
 }
 
 /* ---- 작은 것들 ---- */
-/* 켜고 끄는 스위치(.switch .slider — 설정 10개, 모드 1개가 모두 이 규칙 하나), 접기 화살표: 다른 곳과 같은 차분한 곡선.
-   스위치는 배경색과 동그라미(::after)가 같은 시간(transition-duration)으로 같이 움직인다 */
-.slider,
-.slider::after {
-  transition-duration: 0.6s;
-  transition-timing-function: var(--ease-enter);
-}
-
+/* 접기 화살표: 다른 곳과 같은 차분한 곡선. (켜고 끄는 스위치는 components/Switch.tsx가 용수철로 직접 움직인다) */
 .advanced-head .chev,
 .section-chev {
   transition: transform 0.8s var(--ease-enter);

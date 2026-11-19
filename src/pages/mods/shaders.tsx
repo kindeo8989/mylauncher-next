@@ -1,6 +1,7 @@
 // 모드 화면의 셰이더 탭.
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.
 // 셰이더팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/shaders.rs).
+import { Switch as ToggleSwitch } from '../../components/Switch';
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';
 import { commitModResult, loadModList } from '../../lib/modsStore';
@@ -191,10 +192,7 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
               <div className="mod-name">셰이더 사용</div>
               <div className="mod-desc" id="shader-toggle-desc">{desc}</div>
             </div>
-            <label className="switch">
-              <input type="checkbox" role="switch" id="shader-enabled" aria-label="셰이더 사용" checked={checked} disabled={disabled} onChange={(e) => shaders.toggle(e.target.checked)} />
-              <span className="slider"></span>
-            </label>
+            <ToggleSwitch id="shader-enabled" label="셰이더 사용" checked={checked} disabled={disabled} onChange={(on) => shaders.toggle(on)} />
           </li>
         </ul>
       </div>

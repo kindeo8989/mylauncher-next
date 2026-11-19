@@ -1,4 +1,5 @@
 // 모드 화면이 같이 쓰는 상수와 작은 부품들
+import { Switch as ToggleSwitch } from '../../components/Switch';
 import { formatSize } from '../../lib/format';
 
 import type { LocalModItem, LocalModRow, ModListResult, ModMeta, ModRow } from '../../lib/modTypes';
@@ -70,12 +71,7 @@ export function SizeEl({ mod }: { mod: Pick<ModRow, 'size'> }) {
 
 // 켜고 끄는 스위치 줄
 export function RowSwitch({ checked, label, disabled, onChange }: { checked: boolean; label: string; disabled?: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <label className="switch">
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-      <span className="slider"></span>
-    </label>
-  );
+  return <ToggleSwitch label={label} checked={checked} disabled={disabled} onChange={onChange} />;
 }
 
 // 검색어가 이름·파일 이름·설명 중 하나에 들어 있으면 보여 준다 (대소문자 무시)

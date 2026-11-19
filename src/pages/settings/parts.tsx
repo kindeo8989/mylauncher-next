@@ -1,14 +1,10 @@
 // 설정 화면의 작은 부품들
 import { memo, type ReactNode } from 'react';
+import { Switch as ToggleSwitch } from '../../components/Switch';
 
 // 켜고 끄는 스위치 (누르는 즉시 onChange)
 export function Switch({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return (
-    <label className="switch">
-      <input type="checkbox" role="switch" id={id} aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
-      <span className="slider"></span>
-    </label>
-  );
+  return <ToggleSwitch id={id} label={label} checked={checked} onChange={onChange} />;
 }
 
 // 제목·설명과 스위치가 한 줄에 있는 카드
