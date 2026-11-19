@@ -576,7 +576,7 @@ pub fn start_background(app: AppHandle, checked_at_startup: bool) {
 // 켤 때 업데이트: 시작 창을 보여 주며
 //  1) 새 버전이 연속으로 켜지지 않았으면 되돌리기를 묻고,
 //  2) 지난번에 뒤에서 받아 둔 새 버전이 있으면 바로 설치하고 다시 켠다 (받는 시간을 기다리지 않는다),
-//  3) 없으면 새 버전이 있는지만 잠깐(최대 6초) 확인한다. 새 버전은 런처를 쓰는 동안 뒤에서 받아 두고 다음에 켤 때 설치한다.
+//  3) 없으면 새 버전이 있는지 확인하고(최대 6초), 있으면 시작 창에서 받아(최대 2분) 바로 설치하고 다시 켠다. 오래 걸리거나 실패하면 그냥 켠다 (받기는 뒤에서 계속되고 다음에 켤 때 설치한다).
 // 설치를 시작했으면 true.
 pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow) -> bool {
     let status = |text: String, percent: Option<u8>| {
@@ -592,17 +592,43 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow) 
         return true;
     }
     status("업데이트 확인 중...".into(), None);
-    let a = app.clone();
-    let checking = tauri::async_runtime::spawn(async move { check(&a).await });
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
-    loop {
-        match state(app)["status"].as_str() {
-            Some("checking") if tokio::time::Instant::now() < deadline => {}
-            _ => break, // 받기 시작했으면 기다리지 않고 켠다 (뒤에서 계속 받는다)
+    // 확인 작업은 따로 돌고, 끝나면 done을 켠다. (작업이 시작되기 전의 상태를 "확인 끝"으로 오해하지 않으려고 상태 글자가 아니라 이 신호를 본다)
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (a, d) = (app.clone(), done.clone());
+    let checking = tauri::async_runtime::spawn(async move {
+        check(&a).await;
+        d.store(true, Ordering::SeqCst);
+    });
+    // 1) 확인: 최대 6초. 2) 새 버전이 있으면 받는 동안 시작 창에 진행률을 보여 주고, 다 받으면 바로 설치한다 (최대 2분).
+    //    확인이 안 되거나 받기가 오래 걸리거나 실패하면 기다리지 않고 켠다 (받기는 뒤에서 계속되고 다음에 켤 때 설치한다).
+    let begun = tokio::time::Instant::now();
+    let mut download_since: Option<tokio::time::Instant> = None;
+    while !done.load(Ordering::SeqCst) {
+        let s = state(app);
+        let now = tokio::time::Instant::now();
+        if s["status"].as_str() == Some("downloading") {
+            let since = *download_since.get_or_insert(now);
+            if now.duration_since(since) > Duration::from_secs(120) {
+                break;
+            }
+            let percent = s["percent"].as_u64().map(|p| p.min(100) as u8);
+            let text = match s["version"].as_str() {
+                Some(v) if !v.is_empty() => format!("새 버전 {v} 받는 중..."),
+                _ => "새 버전 받는 중...".to_string(),
+            };
+            status(text, percent);
+        } else if download_since.is_none() && now.duration_since(begun) > Duration::from_secs(6) {
+            break; // 확인이 6초 안에 안 끝났다
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    drop(checking); // 확인·받기는 뒤에서 계속된다
+    if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") {
+        status("새 버전을 설치하는 중... 끝나면 자동으로 다시 켜져요.".into(), Some(100));
+        if install(app) {
+            return true;
+        }
+    }
+    drop(checking); // 못 끝낸 확인·받기는 뒤에서 계속된다
     status("시작하는 중...".into(), None);
     false
 }

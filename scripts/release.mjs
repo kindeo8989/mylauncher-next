@@ -60,13 +60,20 @@ if (!flags.has('--publish')) {
 }
 
 const tag = `v${version}`;
-// 릴리스 제목: "2.0.0 - 짧은 설명" (패치노트의 <!-- title: --> 줄). 앞에 런처 이름은 붙이지 않는다
+// 릴리스 제목: "v2.0.0 - 짧은 설명" (패치노트의 <!-- title: --> 줄). 맨 앞에 v를 꼭 붙인다 (태그·옛 릴리스 제목과 같게). 런처 이름은 붙이지 않는다
 const noteTitle = /<!--\s*title:\s*(.+?)\s*-->/.exec(fs.readFileSync(notes, 'utf8'))?.[1];
-const base = noteTitle ? `${version} - ${noteTitle}` : version;
+const base = noteTitle ? `v${version} - ${noteTitle}` : `v${version}`;
 const title = channel === 'stable' ? base : `${base} (시험판)`;
 const create = ['release', 'create', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
 if (channel !== 'stable') create.push('--prerelease');
-run(`버전 릴리스 올리기 (${tag})`, 'gh', create);
+// 같은 버전 릴리스가 이미 있으면(다시 빌드해서 올릴 때) 파일을 덮어쓰고 제목·설명을 바꾼다. 없으면 새로 만든다.
+const exists = spawnSync('gh', ['release', 'view', tag, '--repo', REPO], { cwd: root, stdio: 'ignore' }).status === 0;
+if (exists) {
+  run(`같은 버전 릴리스 파일 덮어쓰기 (${tag})`, 'gh', ['release', 'upload', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--clobber']);
+  run(`릴리스 제목·설명 고치기 (${tag})`, 'gh', ['release', 'edit', tag, '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')]);
+} else {
+  run(`버전 릴리스 올리기 (${tag})`, 'gh', create);
+}
 
 // 고정 릴리스 update-manifest가 없으면 한 번 만든다 (시험판 표시: 최신 릴리스로 잡히지 않게)
 const has = spawnSync('gh', ['release', 'view', 'update-manifest', '--repo', REPO], { cwd: root, stdio: 'ignore' });
