@@ -98,10 +98,11 @@ export default function UpdateCheck() {
 
   return (
     <>
-      <button ref={button} className="nav-item nav-bottom" id="nav-update" type="button" disabled={loading && !open} aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? setOpen(false) : check())} data-tip={open ? undefined : '업데이트 확인 (서버 모드·모드팩·런처)'} aria-label="업데이트 확인">
+      <button ref={button} className="nav-item labeled nav-bottom" id="nav-update" type="button" disabled={loading && !open} aria-haspopup="dialog" aria-expanded={open} onClick={() => (open ? setOpen(false) : check())} aria-label="업데이트 확인">
         <span className={`icon${checking ? ' spinning' : ''}`} aria-hidden="true">
           {''}
         </span>
+        <span className="nav-label">업데이트</span>
         <span className="nav-dot" id="nav-update-dot" hidden={!dot}></span>
       </button>
       {open &&

@@ -12,15 +12,15 @@ export default function RailAccount({ page }: { page: PageName }) {
   return (
     <button
       type="button"
-      className={`nav-item rail-account${on ? ' active' : ''}${name ? '' : ' signed-out'}`}
+      className={`nav-item labeled rail-account${on ? ' active' : ''}${name ? '' : ' signed-out'}`}
       aria-current={on ? 'page' : undefined}
       aria-label={`내 자료 (${name || '로그인 안 함'})`}
-      data-tip={name ? `내 자료 · ${name}` : '내 자료 · 로그인이 필요해요'}
       onClick={() => showPage('instances')}
     >
       <span className="rail-face">
         <FaceBox canvasId="rail-face" iconId="rail-face-icon" />
       </span>
+      <span className="nav-label">내 자료</span>
       {/* 로그인 안 했으면 점: 플레이하려면 로그인이 필요하다는 걸 어디서든 알 수 있게 */}
       {!name && <span className="nav-dot" aria-hidden="true"></span>}
     </button>

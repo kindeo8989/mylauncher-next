@@ -6,7 +6,7 @@ import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openInstance, openInstanceManage, openNewInstance } from '../lib/playFlow';
 import type { ListResult } from '../pages/instances/types';
 import { loaderLabel } from '../pages/instances/types';
-import { TABS, fixedVersion } from '../pages/instances/InstanceTabs';
+import { TABS } from '../pages/instances/InstanceTabs';
 
 interface Item {
   id: string;
@@ -71,7 +71,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
           for (const i of [...all.filter((x) => x.managed), ...all.filter((x) => !x.managed)])
             list.push({ id: `inst:${i.id}`, group: '인스턴스로 바꾸기', label: i.name, sub: `${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : loaderLabel(i.loader)}${i.id === active ? ' · 지금 고른 것' : ''}`, keys: '인스턴스 바꾸기 열기', run: () => openInstance(i.id) });
           if (cur) {
-            for (const t of TABS.filter((t) => t.id !== 'version' || !fixedVersion(cur)))
+            for (const t of TABS.filter((t) => t.id !== 'version')) // 버전은 설정 칸 안에 있다
               list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.id === 'overview' ? '첫 화면' : t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });

@@ -120,9 +120,10 @@ function ShotThumb({ id, shot }: { id: string; shot: InstShot }) {
 }
 
 // 인스턴스 머리: 아이콘 · 이름(› 지금 칸) · 버전 · 플레이. 모든 인스턴스 화면에서 같은 자리.
-function InstanceHeader({ inst, here, onHome, menu }: { inst: Instance; here: string; onHome: () => void; menu: PlayMenuItem[] }) {
+function InstanceHeader({ inst, here, onHome, menu, hidden = false }: { inst: Instance; here: string; onHome: () => void; menu: PlayMenuItem[]; hidden?: boolean }) {
+  // hidden: 개요 맨 위에서는 보이지 않으니 키보드로도 잡히지 않게 (inert)
   return (
-    <header className="ihead">
+    <header className="ihead" inert={hidden}>
       <InstIcon icon={inst.icon} server={Boolean(inst.managed)} name={inst.name} />
       <div className="ihead-crumb">
         {here ? (
@@ -285,7 +286,9 @@ export default function HomePage({ active }: { active: boolean }) {
     const off = k.id === 'mods' && vanilla;
     const canGet = !(k.id === 'mods' && (inst.managed || off)) && k.id !== 'worlds';
     const pendingHere = k.id === 'mods' && inst.managed ? serverPending : 0;
-    const sub = pendingHere ? `서버 모드 ${pendingHere}개 받아야 해요` : k.id === 'worlds' ? '저장된 세계' : c && c.total ? `${c.on}개 켜짐` : '아직 없어요';
+    // 아직 하나도 안 받았으면 큰 숫자를 '받을 모드 수'로 (0 옆에 36이 나오지 않게)
+    const notYet = pendingHere > 0 && (c?.total ?? 0) === 0;
+    const sub = notYet ? '아직 안 받음 · 플레이하면 받아요' : pendingHere ? `${pendingHere}개 새로 받을 것 · 플레이하면 받아요` : k.id === 'worlds' ? '저장된 세계' : c && c.total ? `${c.on}개 켜짐` : '아직 없어요';
     return (
       <div key={k.id} className={`card icard${off ? ' off' : ''}`}>
         <div className="icard-top">
@@ -299,7 +302,7 @@ export default function HomePage({ active }: { active: boolean }) {
         ) : (
           <>
             <div className="icard-num">
-              {c ? c.total : '…'}
+              {c ? (notYet ? pendingHere : c.total) : '…'}
               <small>{c ? sub : ''}</small>
             </div>
             <div className="icard-faces" aria-hidden="true">
@@ -336,7 +339,7 @@ export default function HomePage({ active }: { active: boolean }) {
 
   return (
     <section className={`page ihome${scrolled ? ' scrolled' : ''}`} data-page="home" hidden={!active} ref={page} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > (e.currentTarget.querySelector<HTMLElement>('.ihero')?.offsetHeight ?? 400) - 200)}>
-      <InstanceHeader inst={inst} here="" onHome={() => {}} menu={menu} />
+      <InstanceHeader inst={inst} here="" onHome={() => {}} menu={menu} hidden={!scrolled} />
       <div className="ihero">
         <div className="ihero-photo">
           <HeroPhoto />
@@ -425,7 +428,7 @@ export default function HomePage({ active }: { active: boolean }) {
         </div>
       </div>
 
-      {inst.managed && view?.update === 'new' && (
+      {inst.managed && view?.update === 'new' && !view.fresh && (
         <div className="isect">
           <div className="inotice">
             <span className="icon" aria-hidden="true">

@@ -2067,3 +2067,58 @@ button.market-row-name:hover:not(:disabled) {
 .ihero-status {
   max-width: 400px;
 }
+
+/* ---- 왼쪽 줄: 늘 같은 자리의 버튼은 아이콘 밑에 짧은 글자 (내 자료·모드팩·로그·업데이트·설정) ---- */
+.sidebar .nav-item.labeled {
+  width: 60px;
+  height: auto;
+  min-height: 52px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.nav-item.labeled .icon {
+  font-size: 20px;
+}
+.nav-label {
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nav-item.labeled .rail-face {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-control);
+}
+.nav-item.labeled .nav-dot {
+  top: 4px;
+  right: 10px;
+}
+/* 글자가 늘 보이니 말풍선은 띄우지 않는다 */
+.nav-item:not([data-tip])::after,
+.nav-item:not([data-tip])::before {
+  display: none;
+}
+.rail-account {
+  margin-bottom: 0;
+}
+/* 저장 줄: 바꾼 게 있을 때만 화면 아래에 붙는다 (평소에는 제자리라 마지막 줄을 가리지 않는다) */
+.iset .inst-settings-foot {
+  position: static;
+}
+.iset .inst-settings-foot:has(.inst-dirty) {
+  position: sticky;
+}
+
+/* ---- 밝은 테마 글자 대비 (자동 검사기가 찾은 2곳) ---- */
+/* 소식 링크는 이제 사진 위가 아니라 바탕 위에 있으니 본문 링크 색 */
+.ihome .news-head .link-button {
+  color: var(--accent-ink);
+}
+/* 밝은 테마: 사진 칸 아래쪽을 밝은 바탕으로 흐리지 않고 어둡게 끝낸다 (플레이 아래 흰 글자가 읽히게) */
+:root[data-theme='light'] .ihero-photo .hero::after {
+  background: linear-gradient(180deg, var(--hero-scrim-low) 0%, transparent 30%, var(--hero-scrim) 75%, var(--hero-scrim) 100%);
+}

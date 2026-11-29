@@ -23,6 +23,7 @@ export interface PlayView {
   update: string; // 서버 모드: 'pending' / 'ok' / 'new' / 'failed'
   packUpdate: string | null; // 고른 인스턴스의 모드팩에 새 버전이 있으면 그 이름
   step: 'login' | 'download' | 'play'; // 플레이까지 남은 차례 (홈의 3단계 표시: 로그인 → 받기 → 플레이)
+  fresh: boolean; // 아직 게임 파일을 한 번도 받지 않았다 (처음 받는 사람에게는 '새로 나왔어요' 같은 알림을 띄우지 않는다)
   prefetch: boolean; // 로그인 전이라도 게임 파일을 먼저 받을 수 있다 (플레이 메뉴의 '로그인 없이 먼저 받기')
 }
 
@@ -85,7 +86,8 @@ export function setServerPending(next: boolean) {
   emit();
 }
 export function navDotVisible() {
-  return view?.update === 'new' || update.status === 'ready' || Boolean(view?.packUpdate) || serverPending;
+  // 처음 받는 사람(fresh)에게는 서버 모드 점을 켜지 않는다: 플레이 버튼 아래 안내가 이미 말한다
+  return (view?.update === 'new' && !view.fresh) || update.status === 'ready' || Boolean(view?.packUpdate) || serverPending;
 }
 
 // 런처 업데이트 상태를 받기 시작한다. 돌려주는 함수를 부르면 멈춘다.

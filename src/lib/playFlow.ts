@@ -282,6 +282,7 @@ export function renderPlay() {
     update: String(play.update ?? ''),
     packUpdate: play.packUpdate ?? null,
     step: !loggedIn ? 'login' : needsDownload() || (managed && play.update === 'new') ? 'download' : 'play',
+    fresh: needsDownload(),
     prefetch: !loggedIn && needsDownload() && !play.running,
   });
   // 모드 화면의 알약도 받는 중·진행률을 따라간다
@@ -378,6 +379,8 @@ document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   // 열린 작은 메뉴(React)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
   if (document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')) return;
+  // 열린 작은 창(업데이트 확인·받는 중)도 그 창만 닫는다
+  if (document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]')) return;
   const field = document.activeElement;
   // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
   if (field instanceof HTMLInputElement && field.value !== '') return;

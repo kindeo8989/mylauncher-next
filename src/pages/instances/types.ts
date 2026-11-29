@@ -114,7 +114,7 @@ export interface UpdateInfo {
 
 // 큰 수를 한국어 단위로: 1.9만 · 2,580만 · 1.2억 (받은 수·찾은 수)
 const trim1 = (x: number) => x.toFixed(1).replace(/\.0$/, '');
-export const count = (n: number) => (n >= 100_000_000 ? `${trim1(n / 100_000_000)}억` : n >= 10_000_000 ? `${Math.round(n / 10_000).toLocaleString('ko-KR')}만` : n >= 10_000 ? `${trim1(n / 10_000)}만` : n.toLocaleString('ko-KR'));
+export const count = (n: number) => (n >= 100_000_000 ? `${trim1(n / 100_000_000)}억` : n >= 100_000 ? `${Math.round(n / 10_000).toLocaleString('ko-KR')}만` : n >= 10_000 ? `${trim1(n / 10_000)}만` : n.toLocaleString('ko-KR'));
 
 export const PROVIDER_LABEL: Record<string, string> = { modrinth: 'Modrinth', curseforge: 'CurseForge', ftb: 'FTB' };
 
