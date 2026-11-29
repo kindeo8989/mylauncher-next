@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
-import { openInstance, openNewInstance, type NewInstanceKind } from '../lib/playFlow';
+import { openFind, openInstance, openNewInstance, type NewInstanceKind } from '../lib/playFlow';
 import { serverDotVisible, subscribePlay } from '../lib/playStore';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 import { usePresence } from '../lib/usePresence';
@@ -37,7 +37,7 @@ function RailIcon({ inst }: { inst: RailInstance }) {
   );
 }
 
-const NEW_ITEMS: { kind: NewInstanceKind; label: string }[] = [
+const NEW_ITEMS: { kind: NewInstanceKind | 'pack'; label: string }[] = [
   { kind: 'pack', label: '모드팩 찾아서 설치' },
   { kind: 'create', label: '직접 만들기 (버전·모드 로더 고르기)' },
   { kind: 'import', label: '모드팩 파일 불러오기' },
@@ -169,7 +169,8 @@ export default function InstanceRail({ page }: { page: PageName }) {
                 role="menuitem"
                 onClick={() => {
                   setMenuOpen(false);
-                  openNewInstance(m.kind);
+                  if (m.kind === 'pack') openFind({ kind: 'modpacks' });
+                  else openNewInstance(m.kind);
                 }}
               >
                 {m.label}

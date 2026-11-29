@@ -541,8 +541,18 @@ export async function openInstance(id: string): Promise<string | null> {
   return null;
 }
 
+// 찾기 화면을 열고 종류(모드팩·모드·리소스 팩·셰이더 팩)와 넣을 인스턴스를 맞춘다 (FindPage가 mylauncher:find를 받는다)
+export interface FindTarget {
+  kind: 'modpacks' | 'mods' | 'resourcepacks' | 'shaderpacks';
+  id?: string;
+}
+export function openFind(target: FindTarget) {
+  showPage('find');
+  setTimeout(() => window.dispatchEvent(new CustomEvent<FindTarget>('mylauncher:find', { detail: target })), 0);
+}
+
 // 왼쪽 줄 ＋ 메뉴: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
-export type NewInstanceKind = 'create' | 'pack' | 'import' | 'list';
+export type NewInstanceKind = 'create' | 'import' | 'list';
 export function openNewInstance(kind: NewInstanceKind) {
   showPage('instances');
   setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);

@@ -6,7 +6,7 @@ import { formatSize } from '../../lib/format';
 import { GLYPH, Icon, ModIconBox, NameEl, RowSwitch } from '../mods/helpers';
 import type { InstMod, InstModsResult, Instance, ModUpdate } from './types';
 import { useFileDrop } from './useFileDrop';
-import { FindDialog } from './FindDialog';
+import { openFind } from '../../lib/playFlow';
 import { CardMenu } from './parts';
 
 const displayName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
@@ -17,7 +17,6 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false); // 바꾸는 동안 또 누르지 않게
-  const [finding, setFinding] = useState(false); // 모드 받기 창
   const id = inst.id;
 
   // 결과를 화면에 반영한다. 실패하면 이유만 보여 주고 목록은 그대로 둔다.
@@ -88,6 +87,13 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
   };
   const updateCount = Object.keys(updates).length;
 
+  // 찾기 화면에서 이 인스턴스에 받아 넣으면 목록을 다시 읽는다 (탭이 열린 채로 남아 있어서)
+  const [filesTick, setFilesTick] = useState(0);
+  useEffect(() => {
+    const onFiles = (e: Event) => (e as CustomEvent<string>).detail === id && setFilesTick((n) => n + 1);
+    window.addEventListener('mylauncher:inst-files', onFiles);
+    return () => window.removeEventListener('mylauncher:inst-files', onFiles);
+  }, [id]);
   useEffect(() => {
     let stale = false;
     invoke<InstModsResult>('inst_mods_list', { id })
@@ -96,7 +102,7 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
     return () => {
       stale = true;
     };
-  }, [id, apply]);
+  }, [id, apply, filesTick]);
 
   // 파일을 창 위로 끌어다 놓으면 추가한다 (탭이 열려 있는 동안만)
   const onDrop = useCallback((files: string[]) => run('inst_mods_add_paths', { files }), [run]);
@@ -118,7 +124,7 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
           </span>
           <input type="search" value={query} placeholder="설치된 모드 거르기" aria-label="설치된 모드 거르기" onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <button className="outline-button inst-primary" type="button" disabled={locked || inst.loader === 'vanilla'} title={inst.loader === 'vanilla' ? '바닐라 인스턴스에는 모드를 쓸 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.' : 'Modrinth·CurseForge에서 이 버전에 맞는 모드를 찾아 받아요'} onClick={() => setFinding(true)}>
+        <button className="outline-button inst-primary" type="button" disabled={locked || inst.loader === 'vanilla'} title={inst.loader === 'vanilla' ? '바닐라 인스턴스에는 모드를 쓸 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.' : 'Modrinth·CurseForge에서 이 버전에 맞는 모드를 찾아 받아요'} onClick={() => openFind({ kind: 'mods', id: inst.id })}>
           모드 받기
         </button>
         {updateCount > 0 && (
@@ -174,7 +180,6 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
           </ul>
         </div>
       )}
-      <FindDialog open={finding} inst={inst} kind="mods" onClose={() => setFinding(false)} onInstalled={(r) => apply(r)} />
     </div>
   );
 }

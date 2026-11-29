@@ -35,9 +35,10 @@
 ## 구조
 - `src/` React + TypeScript
   - **홈 = 고른 인스턴스 화면** `pages/HomePage.tsx`: 위쪽 탭(개요·모드·리소스 팩·셰이더 팩·월드·스크린샷·버전·설정). 개요는 배경 사진·큰 제목·소식, 나머지 탭은 사진 위에 뜬 판(`home-panel`)에 `pages/instances/InstanceTabs.tsx`의 `InstanceTabBody`를 그린다. 다른 화면에서 탭을 열 때는 `playFlow.openInstanceManage(id, tab)`(고르고 홈으로 간 뒤 `mylauncher:home-tab`).
+  - **찾기** `pages/FindPage.tsx`(왼쪽 메뉴 맨 위): 모드팩·모드·리소스 팩·셰이더 팩을 한 화면에서 찾는다. 왼쪽은 종류·받을 곳·넣을 인스턴스·정렬·필터, 오른쪽은 결과 → 상세(버전·받기). 모드팩은 새 인스턴스로(진행은 모든 인스턴스 카드, `mylauncher:pack-started`), 나머지는 고른 인스턴스에 넣는다(받은 뒤 `mylauncher:inst-files`로 열린 탭이 다시 읽는다). 다른 화면에서 열 때는 `playFlow.openFind({ kind, id })`. 글자(정렬·분류 한국어·지원 버전 줄)는 `pages/find/labels.ts`.
   - `pages/InstancesPage.tsx`: **모든 인스턴스** 화면 (카드 목록·만들기, 모드팩 찾기·불러오기·업데이트·직접 받을 파일). 카드의 "관리"는 홈의 탭을 연다. 모양은 `styles/css/instances.css`.
-    창·부품은 `pages/instances/`: `CreateDialog`(새 인스턴스), `PackDialog`(모드팩 찾기: 정렬·필터), `parts`(아이콘·⋯ 메뉴·진행 막대·확인 창), `types`(자료 모양).
-    홈의 탭 내용(아래 "인스턴스 관리 화면")도 여기: `InstanceTabs`(탭 목록 + 버전 탭 + `InstanceTabBody`), `VersionPicker`(버전·로더 고르기, 새 인스턴스 창과 같이 씀), `ModsTab`, `PacksTab`(리소스 팩·셰이더 팩), `WorldsTab`, `ShotsTab`, `SettingsPanel`(인스턴스별 설정), `FindDialog`(찾아서 받기), `useFileDrop`(끌어다 놓기).
+    창·부품은 `pages/instances/`: `CreateDialog`(새 인스턴스), `parts`(아이콘·⋯ 메뉴·진행 막대·확인 창), `types`(자료 모양).
+    홈의 탭 내용(아래 "인스턴스 관리 화면")도 여기: `InstanceTabs`(탭 목록 + 버전 탭 + `InstanceTabBody`), `VersionPicker`(버전·로더 고르기, 새 인스턴스 창과 같이 씀), `ModsTab`, `PacksTab`(리소스 팩·셰이더 팩), `WorldsTab`, `ShotsTab`, `SettingsPanel`(인스턴스별 설정), `useFileDrop`(끌어다 놓기).
   - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
     무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
   - **서버 모드** = RPG 서버 인스턴스의 홈 › 모드 탭: `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭, `InstanceTabBody`가 서버 인스턴스일 때 그린다), 목록 정보는 `lib/modsStore.ts`. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다 (따로 있던 서버 모드 화면·읽기 전용 보기는 없앴다).
@@ -77,8 +78,8 @@
 - 버전 바꾸기(`instance_change_version`)는 `version_id`를 지워 다음 실행 때 새 버전을 받게 한다. 모드·월드 파일은 건드리지 않는다.
 - 찾아서 받기: Modrinth(열쇠 없음)·CurseForge(열쇠 필요, `curseforge_find.rs`). 인스턴스의 마인크래프트 버전·로더에 맞는 것만. 정렬 5가지(relevance·downloads·follows·newest·updated)와 분류 필터(Modrinth는 여러 개, CurseForge는 하나). 모드는 필수 의존 모드도 받는다(최대 25개). 지문(sha1)·정해진 서버(cdn.modrinth.com, forgecdn)만.
   이미 들어 있는 모드는 Modrinth는 파일 지문 조회로, CurseForge는 파일 이름으로만 안다. 모드 업데이트 확인(`inst_mods_check_updates`)은 Modrinth 전용.
-- 모드팩 찾기(`PackDialog`)도 같은 정렬·필터(마인크래프트 버전·로더·분류)를 쓴다 (`packs_search`의 `Filters`). FTB는 정렬·필터 없음.
-- 분류 이름·정렬값 한국어는 `FindDialog.tsx`의 `CATEGORY_LABEL`·`SORTS`. Rust가 보내는 모양은 `pages/instances/types.ts`와 같이 고친다.
+- 찾기 화면의 모드팩도 같은 정렬·필터(마인크래프트 버전·로더·분류)를 쓴다 (`packs_search`의 `Filters`). FTB는 정렬·필터 없음.
+- 분류 이름·정렬값 한국어는 `pages/find/labels.ts`의 `CATEGORY_LABEL`·`SORTS`. Rust가 보내는 모양은 `pages/instances/types.ts`와 같이 고친다.
 
 ## 모드 로더 설치 방식
 - Forge·NeoForge: 공식 설치 프로그램을 `--installClient`로 실행. 지문(sha1)은 maven의 `.sha1` 파일 (서버용 버전은 코드에 고정).

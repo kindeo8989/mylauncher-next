@@ -1,4 +1,4 @@
-import { instanceChanged, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
+import { instanceChanged, openFind, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
 // 모든 인스턴스 화면: 인스턴스 목록(카드), 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
 // 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,7 +8,6 @@ import { inTauri, invoke } from '../lib/tauri';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type UpdateInfo } from './instances/types';
 import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
-import { PackDialog } from './instances/PackDialog';
 import { defaultTab } from './instances/InstanceTabs';
 import { useFileDrop } from './instances/useFileDrop';
 
@@ -21,7 +20,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const setNote = useCallback((text: string, bad = false) => setNoteState({ text, bad }), []);
   const note = noteState.text;
   const [creating, setCreating] = useState(false);
-  const [finding, setFinding] = useState(false);
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -55,12 +53,15 @@ export default function InstancesPage({ active }: { active: boolean }) {
     const newInstance = (e: Event) => {
       const kind = (e as CustomEvent<NewInstanceKind>).detail;
       if (kind === 'create') setCreating(true);
-      else if (kind === 'pack') setFinding(true);
       else if (kind === 'import') importRef.current();
     };
     window.addEventListener('mylauncher:new-instance', newInstance);
+    // 찾기 화면에서 모드팩 설치를 시작했다: 인스턴스가 만들어지기 전까지 임시 카드에 진행 막대를 그린다
+    const packStarted = (e: Event) => setInstalling((cur) => cur ?? { id: null, name: (e as CustomEvent<string>).detail, text: '준비하는 중', percent: null, detail: '' });
+    window.addEventListener('mylauncher:pack-started', packStarted);
     return () => {
       window.removeEventListener('mylauncher:new-instance', newInstance);
+      window.removeEventListener('mylauncher:pack-started', packStarted);
     };
   }, []);
   // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
@@ -217,7 +218,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     },
     [busy, setNote],
   );
-  const dragging = useFileDrop(active && !creating && !finding && !ask, onDropPack);
+  const dragging = useFileDrop(active && !creating && !ask, onDropPack);
 
   return (
     <section className={`page inst-page${dragging ? " dragging" : ""}`} data-page="instances" hidden={!active}>
@@ -228,7 +229,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           <p className="page-sub">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
         </div>
         <div className="page-head-actions">
-          <button className="outline-button" type="button" onClick={() => setFinding(true)} disabled={busy}>
+          <button className="outline-button" type="button" onClick={() => openFind({ kind: 'modpacks' })} disabled={busy}>
             모드팩 찾기
           </button>
           <button className="outline-button" type="button" onClick={importFile} disabled={busy} title="받아 둔 .mrpack·.zip 모드팩 파일로 만들어요. 창 위로 끌어다 놓아도 돼요.">
@@ -375,7 +376,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
       </div>
       </div>
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
-      <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
 
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
       {dragging && <div className="inst-drop-hint" role="status">놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)</div>}

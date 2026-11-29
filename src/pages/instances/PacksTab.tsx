@@ -6,7 +6,7 @@ import { formatSize } from '../../lib/format';
 import { GLYPH, Icon, NameEl } from '../mods/helpers';
 import type { InstPack, InstPacksResult, Instance, PackFolder } from './types';
 import { useFileDrop } from './useFileDrop';
-import { FindDialog } from './FindDialog';
+import { openFind } from '../../lib/playFlow';
 import { CardMenu } from './parts';
 
 const TEXT: Record<PackFolder, { title: string; empty: string }> = {
@@ -19,7 +19,6 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
-  const [finding, setFinding] = useState(false); // 찾아서 받기 창
   const id = inst.id;
 
   const apply = useCallback((r: InstPacksResult, okNote?: string) => {
@@ -46,6 +45,13 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
     [id, kind, apply],
   );
 
+  // 찾기 화면에서 이 인스턴스에 받아 넣으면 목록을 다시 읽는다 (탭이 열린 채로 남아 있어서)
+  const [filesTick, setFilesTick] = useState(0);
+  useEffect(() => {
+    const onFiles = (e: Event) => (e as CustomEvent<string>).detail === id && setFilesTick((n) => n + 1);
+    window.addEventListener('mylauncher:inst-files', onFiles);
+    return () => window.removeEventListener('mylauncher:inst-files', onFiles);
+  }, [id]);
   useEffect(() => {
     let stale = false;
     invoke<InstPacksResult>('inst_packs_list', { id, kind })
@@ -54,7 +60,7 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
     return () => {
       stale = true;
     };
-  }, [id, kind, apply]);
+  }, [id, kind, apply, filesTick]);
 
   const onDrop = useCallback((files: string[]) => run('inst_packs_add_paths', { files }), [run]);
   const dragging = useFileDrop(true, onDrop);
@@ -72,7 +78,7 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
           </span>
           <input type="search" value={query} placeholder={`설치된 ${TEXT[kind].title} 거르기`} aria-label={`설치된 ${TEXT[kind].title} 거르기`} onChange={(e) => setQuery(e.target.value)} />
         </label>
-        <button className="outline-button inst-primary" type="button" disabled={locked} onClick={() => setFinding(true)}>
+        <button className="outline-button inst-primary" type="button" disabled={locked} onClick={() => openFind({ kind: kind, id: inst.id })}>
           {TEXT[kind].title} 받기
         </button>
         <span className="inst-tools">
@@ -111,7 +117,6 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
           </ul>
         </div>
       )}
-      <FindDialog open={finding} inst={inst} kind={kind} onClose={() => setFinding(false)} onInstalled={(r) => apply(r)} />
     </div>
   );
 }

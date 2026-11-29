@@ -865,3 +865,109 @@
   min-height: 0;
   margin: 0;
 }
+
+/* ---- 찾기 화면 (FindPage.tsx): 왼쪽 조건 칸 + 오른쪽 검색·결과(또는 상세). 창 높이에 맞추고 두 칸이 따로 스크롤한다 ---- */
+.page[data-page='find'] {
+  height: 100%;
+  min-height: 0;
+}
+.find-layout {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 24px;
+}
+.find-side {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-right: 4px;
+}
+.find-kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.find-kind {
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+.find-kind:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.find-kind.active {
+  background: var(--glass-active);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.find-side .filter-chips {
+  flex-wrap: wrap;
+}
+.find-clear {
+  align-self: flex-start;
+}
+.find-main {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 8px;
+  padding-bottom: 24px;
+}
+.find-main .search-box {
+  flex: none;
+}
+.find-main > .versions,
+.find-detail .versions {
+  margin: 0;
+}
+.find-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 720px;
+}
+.find-detail .link-button {
+  align-self: flex-start;
+}
+.find-where,
+.find-done {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.find-done {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.find-side .filter-chips {
+  gap: 4px;
+}
+.find-side .filter-chip {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.find-results {
+  max-height: none;
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+}

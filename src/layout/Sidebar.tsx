@@ -32,6 +32,11 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
         <path d="M24 15 33 24 24 33 15 24Z" fill="currentColor"></path>
       </svg>
       {" "}
+      {/* 찾기: 모드팩·모드·리소스 팩·셰이더 팩을 한 곳에서 찾아 받는다 */}
+      <button {...item('find')} type="button" data-nav="find" data-tip="찾기 (모드팩·모드)" aria-label="찾기">
+        <span className="icon" aria-hidden="true">{""}</span>
+      </button>
+      <span className="nav-divider" aria-hidden="true"></span>
       {/* 인스턴스 목록(아이콘) + 새 인스턴스(＋). 아이콘을 누르면 그 인스턴스를 고르고 홈을 연다. 홈·인스턴스 메뉴는 이것으로 바뀌었다 */}
       <InstanceRail page={page} />
       <span className="nav-divider" aria-hidden="true"></span>
