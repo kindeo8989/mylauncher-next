@@ -82,6 +82,8 @@ export function setServerPending(next: boolean) {
   serverPending = next;
   emit();
 }
+// 왼쪽 줄의 RPG 서버 아이콘 점: 다른 인스턴스를 골라 둔 동안 서버 모드에 받을 것이 있을 때
+export const serverDotVisible = () => serverPending;
 export function navDotVisible() {
   return view?.update === 'new' || update.status === 'ready' || Boolean(view?.packUpdate) || serverPending;
 }

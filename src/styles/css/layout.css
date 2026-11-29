@@ -252,3 +252,151 @@ h1 {
 .size-chip.active:hover:not(:disabled) {
   background: var(--select-bg);
 }
+
+/* ---- 왼쪽 줄의 인스턴스 목록 (layout/InstanceRail.tsx) ----
+   아이콘 40px 둥근 네모. 고른 인스턴스는 왼쪽에 짧은 금색 막대, 그 인스턴스 화면(홈)을 보고 있으면 막대가 길어지고 테두리가 붙는다.
+   목록이 길면 이 칸만 스크롤된다 (폭을 사이드바 전체로 둬서 왼쪽 막대가 잘리지 않게). */
+.rail-list {
+  width: 100%;
+  min-height: 0;
+  flex: 0 1 auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.rail-list::-webkit-scrollbar {
+  display: none;
+}
+.rail-list li {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.rail-item {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: transparent;
+}
+.rail-item::before {
+  content: '';
+  position: absolute;
+  left: -8px;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
+  transform: translateY(-50%);
+  transition: height var(--motion-fast) var(--motion-ease);
+}
+.rail-item:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+.rail-item:hover::before {
+  height: 12px;
+}
+.rail-item.selected::before {
+  height: 16px;
+}
+.rail-item.active::before {
+  height: 32px;
+}
+.rail-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+  outline: 2px solid transparent;
+  outline-offset: 0;
+}
+.rail-item.active .rail-icon {
+  outline-color: var(--accent);
+}
+.rail-letter {
+  display: grid;
+  place-items: center;
+  background: var(--nav-hover);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.rail-item .nav-dot {
+  top: 2px;
+  right: 2px;
+}
+
+.rail-add-wrap {
+  position: relative;
+}
+.rail-add .icon {
+  font-size: 16px;
+}
+/* ＋ 메뉴: 버튼 오른쪽으로 펼친다 (body에 그리고, 위치는 버튼 높이를 JS가 top으로 준다) */
+.pop-menu.rail-menu {
+  position: fixed;
+  bottom: auto;
+  left: calc(var(--sidebar-width) + var(--space-2));
+  white-space: nowrap;
+  min-width: 260px;
+  transform-origin: top left;
+  z-index: 100;
+}
+
+.nav-divider {
+  flex-shrink: 0;
+  width: 32px;
+  height: 1px;
+  margin: var(--space-1) 0;
+  background: var(--border);
+}
+
+/* 인스턴스 아이콘 말풍선: 스크롤 칸 밖에 화면 고정으로 그린다 (모양은 .nav-item::after와 같다) */
+.rail-tip {
+  position: fixed;
+  left: calc(var(--sidebar-width) + 4px);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 320px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  box-shadow: 0 8px 16px var(--tooltip-shadow);
+  transform: translateY(-50%);
+  pointer-events: none;
+  animation: rail-tip-in 0.2s var(--ease-enter);
+}
+@keyframes rail-tip-in {
+  from {
+    opacity: 0;
+    transform: translate(-6px, -50%);
+  }
+}
+.rail-tip strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.rail-tip small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.rail-tip.bad strong {
+  font-weight: 500;
+}
+.rail-tip.bad {
+  border-left: 3px solid var(--danger);
+}

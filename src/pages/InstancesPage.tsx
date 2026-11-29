@@ -1,4 +1,4 @@
-import { instanceChanged, playInstance } from '../lib/playFlow';
+import { instanceChanged, playInstance, type NewInstanceKind } from '../lib/playFlow';
 // 인스턴스 화면: 인스턴스 목록, 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
 // 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -30,6 +30,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   // 직접 받을 파일 안내 칸: 어느 인스턴스의 것인지와 아직 못 받은 파일들
   const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; note: string } | null>(null);
   const [updates, setUpdates] = useState<Record<string, UpdateInfo>>({});
+  const importRef = useRef<() => void>(() => {}); // ＋ 메뉴의 '파일 불러오기' (아래 importFile을 가리킨다)
   const [ask, setAsk] = useState<Ask | null>(null); // 지금 띄운 확인·이름 묻기 창
   const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
 
@@ -38,6 +39,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     setList(r.instances ?? []);
     setCurrent(r.active ?? '');
     setNote('');
+    window.dispatchEvent(new Event('mylauncher:instances')); // 왼쪽 줄의 인스턴스 아이콘 목록도 다시 읽는다
   }, [setNote]);
 
   const reload = useCallback(async () => {
@@ -61,11 +63,21 @@ export default function InstancesPage({ active }: { active: boolean }) {
       setManageTab(d.tab);
       setManageId(d.id);
     };
+    // 왼쪽 줄 ＋ 메뉴: 목록으로 돌아가서 고른 창을 띄운다
+    const newInstance = (e: Event) => {
+      const kind = (e as CustomEvent<NewInstanceKind>).detail;
+      setManageId(null);
+      if (kind === 'create') setCreating(true);
+      else if (kind === 'pack') setFinding(true);
+      else if (kind === 'import') importRef.current();
+    };
     window.addEventListener('mylauncher:open-instance-settings', openSettings);
     window.addEventListener('mylauncher:open-instance', open);
+    window.addEventListener('mylauncher:new-instance', newInstance);
     return () => {
       window.removeEventListener('mylauncher:open-instance-settings', openSettings);
       window.removeEventListener('mylauncher:open-instance', open);
+    window.removeEventListener('mylauncher:new-instance', newInstance);
     };
   }, []);
   // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
@@ -205,6 +217,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
     const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean }>('packs_import_file');
     if (!r.ok && !r.canceled) setNote(r.error ?? '불러오지 못했어요.', true);
   };
+
+  importRef.current = importFile;
 
   const managedInst = manageId ? list.find((i) => i.id === manageId) : undefined; // 지워졌으면 목록으로 돌아간다
   const openManage = (id: string, tab: ManageTab) => {

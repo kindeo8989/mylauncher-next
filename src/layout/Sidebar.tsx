@@ -4,6 +4,7 @@ import type { PageName } from '../app/pages';
 import { getMods, loadModList, subscribeMods } from '../lib/modsStore';
 import { navDotVisible, subscribePlay } from '../lib/playStore';
 import { refreshServerDot } from '../lib/playFlow';
+import InstanceRail from './InstanceRail';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
   const loading = useSyncExternalStore(subscribeMods, getMods).loading;
@@ -31,14 +32,9 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
         <path d="M24 15 33 24 24 33 15 24Z" fill="currentColor"></path>
       </svg>
       {" "}
-      <button {...item('home')} type="button" data-nav="home" data-tip="홈" aria-label="홈">
-        <span className="icon" aria-hidden="true">{"\uE80F"}</span>
-      </button>
-      {" "}
-      <button {...item('instances')} type="button" data-nav="instances" data-tip="인스턴스·모드팩" aria-label="인스턴스와 모드팩">
-        <span className="icon" aria-hidden="true">{"\uE74C"}</span>
-      </button>
-      {" "}
+      {/* 인스턴스 목록(아이콘) + 새 인스턴스(＋). 아이콘을 누르면 그 인스턴스를 고르고 홈을 연다. 홈·인스턴스 메뉴는 이것으로 바뀌었다 */}
+      <InstanceRail page={page} />
+      <span className="nav-divider" aria-hidden="true"></span>
       {/* 서버 모드: RPG 서버 인스턴스의 모드 목록(서버와 맞추기). 다른 인스턴스의 모드·스크린샷은 인스턴스 관리 화면의 탭에 있다 */}
       <button {...item('mods')} type="button" data-nav="mods" data-tip="서버 모드" aria-label="서버 모드">
         {/* 구름 모양: 서버와 맞추는 모드 (관리 화면의 '모드' 탭 상자 아이콘과 구별) */}

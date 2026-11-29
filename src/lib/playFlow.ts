@@ -516,7 +516,19 @@ export function startPlay() {
 // 인스턴스 카드·관리 화면의 "플레이": 그 인스턴스로 바꾸고 홈으로 가서 플레이 바의 큰 버튼을 누른 것처럼 한다.
 // 로그인·받기·메모리 안내는 홈의 플레이 바가 그대로 맡는다. 바꾸지 못하면(게임이 켜져 있는 등) 이유를 돌려준다.
 export async function playInstance(id: string): Promise<string | null> {
-  if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 다시 눌러 주세요.';
+  const err = await openInstance(id);
+  if (err) return err;
+  primaryAction();
+  return null;
+}
+
+// 왼쪽 줄의 인스턴스 아이콘: 그 인스턴스를 고르고 홈(인스턴스 화면)을 연다. 이미 고른 것이면 화면만 연다. 실패하면 이유를 돌려준다.
+export async function openInstance(id: string): Promise<string | null> {
+  if (settingsMeta?.info.instanceId === id) {
+    showPage('home');
+    return null;
+  }
+  if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 바꿀 수 있어요.';
   let r: { ok: boolean; error?: string };
   try {
     r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id });
@@ -526,8 +538,14 @@ export async function playInstance(id: string): Promise<string | null> {
   if (!r.ok) return r.error ?? '인스턴스를 바꾸지 못했어요.';
   showPage('home');
   await instanceChanged();
-  primaryAction();
   return null;
+}
+
+// 왼쪽 줄 ＋ 메뉴: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
+export type NewInstanceKind = 'create' | 'pack' | 'import' | 'list';
+export function openNewInstance(kind: NewInstanceKind) {
+  showPage('instances');
+  setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);
 }
 
 // 어느 화면에서든 인스턴스 관리 화면의 탭을 연다 (InstancesPage가 이 알림을 받는다)
