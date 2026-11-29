@@ -7,9 +7,10 @@ import { GLYPH, Icon, NameEl } from '../mods/helpers';
 import type { InstPack, InstPacksResult, Instance, PackFolder } from './types';
 import { useFileDrop } from './useFileDrop';
 import { FindDialog } from './FindDialog';
+import { CardMenu } from './parts';
 
 const TEXT: Record<PackFolder, { title: string; empty: string }> = {
-  resourcepacks: { title: '리소스 팩', empty: '리소스 팩이 없어요. 파일 추가로 .zip 팩을 넣어 보세요.' },
+  resourcepacks: { title: '리소스 팩', empty: '리소스 팩이 없어요. 리소스 팩 받기로 찾아 받거나, .zip 팩을 이 창으로 끌어다 놓아 보세요.' },
   shaderpacks: { title: '셰이더 팩', empty: '셰이더 팩이 없어요. 셰이더 팩은 Iris·Oculus 같은 셰이더 모드가 있어야 쓸 수 있어요.' },
 };
 
@@ -69,20 +70,22 @@ export function PacksTab({ inst, kind, busy }: { inst: Instance; kind: PackFolde
           <span className="icon" aria-hidden="true">
             {''}
           </span>
-          <input type="search" value={query} placeholder={`${TEXT[kind].title} 이름으로 찾기`} aria-label={`${TEXT[kind].title} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder={`설치된 ${TEXT[kind].title} 거르기`} aria-label={`설치된 ${TEXT[kind].title} 거르기`} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <button className="outline-button inst-primary" type="button" disabled={locked} onClick={() => setFinding(true)}>
-          {TEXT[kind].title} 찾기
+          {TEXT[kind].title} 받기
         </button>
-        <button className="outline-button" type="button" disabled={locked} onClick={() => run('inst_packs_add', {})}>
-          파일 추가
-        </button>
-        <button className="outline-button" type="button" onClick={() => invoke('inst_packs_open_folder', { id, kind })}>
-          폴더 열기
-        </button>
+        <span className="inst-tools">
+          <CardMenu
+            items={[
+              { label: '파일에서 추가', disabled: locked, onClick: () => run('inst_packs_add', {}) },
+              { label: `${TEXT[kind].title} 폴더 열기`, onClick: () => invoke('inst_packs_open_folder', { id, kind }) },
+            ]}
+          />
+        </span>
       </div>
       <p className="versions inst-note" role="status">
-        {note || (packs ? `${packs.length}개 · .zip 파일을 이 창으로 끌어다 놓아도 추가돼요.` : '목록을 읽는 중...')}
+        {note || (packs ? (packs.length ? `${packs.length}개 · .zip 파일을 이 창으로 끌어다 놓아도 추가돼요.` : '') : '목록을 읽는 중...')}
       </p>
       {packs && packs.length === 0 && <p className="versions">{TEXT[kind].empty}</p>}
       {shown.length > 0 && (

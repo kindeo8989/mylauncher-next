@@ -39,8 +39,11 @@
     인스턴스 카드의 "관리"로 여는 **관리 화면**(아래 "인스턴스 관리 화면")도 여기: `ManageView`(탭 틀 + 버전 탭), `VersionPicker`(버전·로더 고르기, 새 인스턴스 창과 같이 씀), `ModsTab`, `PacksTab`(리소스 팩·셰이더 팩), `WorldsTab`, `ShotsTab`, `SettingsPanel`(인스턴스별 설정), `FindDialog`(찾아서 받기), `useFileDrop`(끌어다 놓기).
   - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
     무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
-  - 모드 화면: `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭), 목록 정보는 `lib/modsStore.ts`.
-  - `pages/LogPage.tsx`·`ScreenshotsPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`(결과 모양은 `lib/modTypes.ts`: Rust `mods/list.rs`·`shaders.rs`가 보내는 모양과 같이 고친다), 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.
+  - **서버 모드** 화면(왼쪽 메뉴): `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭), 목록 정보는 `lib/modsStore.ts`. 기본 인스턴스 전용이라, 다른 인스턴스를 골라 두면 RPG 서버 모드를 **읽기 전용**으로 보여 주고(`mods::list::server_mods_view`, 고른 인스턴스와 상관없이 서버 인스턴스 폴더를 본다). 그 목록은 `pages/mods/ServerModList.tsx`가 그리고, 관리 화면의 서버 인스턴스 모드 탭도 같이 쓴다 위쪽에 "서버로 바꾸기 / 그 인스턴스 모드 관리" 안내를 둔다. 켜기·끄기·받기는 게임 시작 흐름이 고른 인스턴스를 쓰므로 서버로 바꾼 뒤에만 된다.
+    왼쪽 아래 ↻의 빨간 점은 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 게 있으면 켜진다(`playFlow.refreshServerDot` → `playStore.setServerPending`).
+    다른 인스턴스의 모드·스크린샷은 관리 화면의 탭에서만 다룬다 (따로 있던 스크린샷 화면은 없앴다).
+  - 인스턴스 카드·관리 화면의 "플레이"는 `lib/playFlow.ts`의 `playInstance(id)`(바꾸고 홈으로 가서 플레이 바의 큰 버튼과 같은 일), 다른 화면에서 관리 화면 탭을 열 때는 `openInstanceManage(id, tab)`.
+  - `pages/LogPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`(결과 모양은 `lib/modTypes.ts`: Rust `mods/list.rs`·`shaders.rs`가 보내는 모양과 같이 고친다), 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.
   - 그 밖의 `pages/`(홈), `dialogs/`, `layout/`: 기존 런처 화면을 React로 옮긴 것. 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"(`lib/problemReport.ts`)도 React.
   - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`Dropdown.tsx`: 고르기 목록, `NewsPanel.tsx`: 홈의 소식 패널, `HomePills.tsx`: 서버 상태·연결 상태 알약, `HeroSlides.tsx`: 홈 배경 슬라이드, `AccountMenu.tsx`: 홈의 계정 칩·메뉴, `PlayBar.tsx`: 홈 하단 플레이 바, `UpdatePill.tsx`: 런처 업데이트 알약). 공지 크게보기·전체 소식 창은 `dialogs/NewsDialogs.tsx`, 공지 정보는 `lib/newsStore.ts`.
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`(크기·날짜·메모리 글자), `logStore.ts`(로그 줄), `settingsStore.ts`(설정 값·저장), `launcherInfo.ts`(옛 코드 → React 정보), `menuKeys.ts`(메뉴 키보드 조작), `usePresence.ts`(닫힐 때 애니메이션이 끝난 뒤 숨기기).
@@ -53,7 +56,7 @@
     `java.rs`(버전에 맞는 Java), `launch.rs`(실행 명령, 옛 버전 minecraftArguments 포함), 설정·백업·스크린샷·문제 보고·용량
   - `packs/`: 모드팩. `mod.rs`(설치 흐름·경로 검사·검색 필터 검사 `Filters`), `modrinth.rs`, `curseforge.rs`
   - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용: `list.rs`·`sync.rs` 등) + 인스턴스 관리 화면용 (`instance_mods.rs`, `instance_packs.rs`, `modrinth_find.rs`, `curseforge_find.rs`)
-  - `game/instance_files.rs`: 관리 화면의 세계(백업·지우기)·스크린샷 탭
+  - `game/instance_files.rs`: 관리 화면의 월드(백업·지우기)·스크린샷 탭
   - `home/`: 소식·패치노트·서버 상태
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
 - `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
@@ -63,10 +66,11 @@
   공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
 
 ## 인스턴스 관리 화면
-- 인스턴스 카드의 "관리" → 왼쪽 탭(버전·모드·리소스 팩·셰이더 팩·세계·스크린샷·설정). 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.
-- 기본(서버) 인스턴스는 서버 목록이 버전·모드·팩을 정하므로 버전 바꾸기·모드/팩 받기·추가를 막는다 (화면은 안내만, Rust도 거부). 세계·스크린샷·설정은 쓸 수 있다.
+- 인스턴스 카드의 "관리" → 왼쪽 탭(버전·모드·리소스 팩·셰이더 팩·월드·스크린샷·설정). 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.
+- 기본(서버) 인스턴스는 서버 목록이 버전·모드를 정하므로 버전 바꾸기·모드 받기·추가를 막는다 (버전 탭은 숨기고, 모드 탭은 서버 모드 목록을 읽기 전용으로 보여 주고 켜고 끄기는 서버 모드 화면으로 안내, Rust도 거부). 리소스·셰이더 팩은 내가 넣은 것만 넣고 지울 수 있다(서버가 받은 팩은 못 지움). 월드·스크린샷·설정은 쓸 수 있다.
+- 관리 화면을 처음 열 때의 탭은 `ManageView.defaultTab`: 모드를 쓰는 인스턴스는 모드, 바닐라·서버 인스턴스는 월드.
 - 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령(버전 바꾸기, 모드/팩 켜기·지우기·추가·받기, 세계 지우기·백업)을 거부한다.
-- 지우기는 모두 휴지통. 켜기/끄기는 파일 이름 끝 `.disabled`. 추가는 복사(같은 이름은 덮어쓰지 않음). 화면에서 온 파일·세계 이름은 믿지 않고 목록에 있는 것만 쓴다.
+- 지우기는 모두 휴지통 (인스턴스 통째 지우기도 `system::move_dir_to_trash_warn`: 휴지통보다 커서 영구 삭제될 때는 윈도우가 먼저 묻는다). 켜기/끄기는 파일 이름 끝 `.disabled`. 추가는 복사(같은 이름은 덮어쓰지 않음). 화면에서 온 파일·세계 이름은 믿지 않고 목록에 있는 것만 쓴다.
 - 버전 바꾸기(`instance_change_version`)는 `version_id`를 지워 다음 실행 때 새 버전을 받게 한다. 모드·월드 파일은 건드리지 않는다.
 - 찾아서 받기: Modrinth(열쇠 없음)·CurseForge(열쇠 필요, `curseforge_find.rs`). 인스턴스의 마인크래프트 버전·로더에 맞는 것만. 정렬 5가지(relevance·downloads·follows·newest·updated)와 분류 필터(Modrinth는 여러 개, CurseForge는 하나). 모드는 필수 의존 모드도 받는다(최대 25개). 지문(sha1)·정해진 서버(cdn.modrinth.com, forgecdn)만.
   이미 들어 있는 모드는 Modrinth는 파일 지문 조회로, CurseForge는 파일 이름으로만 안다. 모드 업데이트 확인(`inst_mods_check_updates`)은 Modrinth 전용.

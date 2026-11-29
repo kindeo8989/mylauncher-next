@@ -256,6 +256,7 @@ fn main() {
             mods::instance_packs::inst_packs_add_paths,
             mods::instance_packs::inst_packs_open_folder,
             mods::list::server_update_check,
+            mods::list::server_mods_view,
             mods::list::mods_open_folder,
             mods::list::mods_set_optional,
             mods::list::mods_set_optional_pack,

@@ -24,6 +24,9 @@ pub struct Item {
     pub url: Option<String>,
     pub sha1: Option<String>,
     pub size: Option<u64>,
+    // 만든 사람의 GitHub 저장소 주소 (모드 페이지에 적혀 있을 때만). 직접 받을 때 참고용 링크.
+    #[serde(rename = "sourceUrl")]
+    pub source_url: Option<String>,
 }
 
 impl Item {
@@ -51,6 +54,8 @@ pub fn pending(dir: &Path) -> Vec<Item> {
         .filter(|i| i.target(dir).is_some_and(|t| !t.exists()))
         .map(|mut i| {
             i.url = i.url.map(|u| download_page(&u));
+            // 파일에 적힌 소스 주소는 믿지 않고, GitHub 저장소 주소만 다시 만들어 쓴다
+            i.source_url = i.source_url.and_then(|s| super::github::repo_of(&s)).map(|(o, r)| format!("https://github.com/{o}/{r}"));
             i
         })
         .collect()
@@ -164,6 +169,12 @@ mod tests {
         hex::encode(sha1::Sha1::digest(b))
     }
 
+    fn tempfile_dir(base: &Path, name: &str) -> PathBuf {
+        let p = base.join(name);
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
     #[test]
     fn imports_only_verified_files() {
         let d = std::env::temp_dir().join(format!("mln-manual-{}", std::process::id()));
@@ -182,6 +193,18 @@ mod tests {
             ],
         );
         assert_eq!(pending(&inst).len(), 3); // 이상한 이름·폴더는 목록에서 빠진다
+        // 소스 주소는 GitHub 저장소일 때만 남는다
+        let s = tempfile_dir(&d, "src");
+        save(
+            &s,
+            &[
+                json!({ "name": "g.jar", "folder": "mods", "sourceUrl": "https://github.com/o/r/tree/main" }),
+                json!({ "name": "h.jar", "folder": "mods", "sourceUrl": "https://evil.example/o/r" }),
+            ],
+        );
+        let p = pending(&s);
+        assert_eq!(p[0].source_url.as_deref(), Some("https://github.com/o/r"));
+        assert_eq!(p[1].source_url, None);
         assert_eq!(download_page("https://www.curseforge.com/minecraft/mc-mods/entityculling/files/4763646"), "https://www.curseforge.com/minecraft/mc-mods/entityculling/download/4763646");
         assert_eq!(download_page("https://www.curseforge.com/minecraft/mc-mods/x/download/1"), "https://www.curseforge.com/minecraft/mc-mods/x/download/1");
         assert_eq!(download_page("https://www.curseforge.com/minecraft/mc-mods/x/files/all"), "https://www.curseforge.com/minecraft/mc-mods/x/files/all");

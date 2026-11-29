@@ -1,4 +1,4 @@
-import { instanceChanged } from '../lib/playFlow';
+import { instanceChanged, playInstance } from '../lib/playFlow';
 // 인스턴스 화면: 인스턴스 목록, 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
 // 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,12 +9,12 @@ import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListR
 import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
 import { PackDialog } from './instances/PackDialog';
-import { ManageView, type ManageTab } from './instances/ManageView';
+import { ManageView, defaultTab, type ManageTab } from './instances/ManageView';
 import { useFileDrop } from './instances/useFileDrop';
 
 // ---- 화면 ----
 export default function InstancesPage({ active }: { active: boolean }) {
-  const { showPage, registerRefresh } = useApp();
+  const { registerRefresh } = useApp();
   const [list, setList] = useState<Instance[]>([]);
   const [current, setCurrent] = useState('');
   const [noteState, setNoteState] = useState({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로
@@ -22,7 +22,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const note = noteState.text;
   const [creating, setCreating] = useState(false);
   const [finding, setFinding] = useState(false);
-  const packStarted = useRef(false); // 모드팩 찾기 창에서 설치를 시작했는지 (안 했으면 닫을 때 새 인스턴스 창으로 돌아간다)
   const [manageId, setManageId] = useState<string | null>(null); // 관리 화면을 연 인스턴스 (없으면 목록)
   const [manageTab, setManageTab] = useState<ManageTab>('version');
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
@@ -51,14 +50,23 @@ export default function InstancesPage({ active }: { active: boolean }) {
   }, [apply, setNote]);
 
   useEffect(() => registerRefresh('instances', reload), [registerRefresh, reload]);
-  // 설정 화면의 "인스턴스 설정 열기"가 보낸다
+  // 다른 화면이 관리 화면을 열어 달라고 보낸다: 설정 화면의 "인스턴스 설정 열기", 서버 모드 화면의 "모드 관리" 등
   useEffect(() => {
-    const open = (e: Event) => {
+    const openSettings = (e: Event) => {
       setManageTab('settings');
       setManageId((e as CustomEvent<string>).detail);
     };
-    window.addEventListener('mylauncher:open-instance-settings', open);
-    return () => window.removeEventListener('mylauncher:open-instance-settings', open);
+    const open = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; tab: ManageTab }>).detail;
+      setManageTab(d.tab);
+      setManageId(d.id);
+    };
+    window.addEventListener('mylauncher:open-instance-settings', openSettings);
+    window.addEventListener('mylauncher:open-instance', open);
+    return () => {
+      window.removeEventListener('mylauncher:open-instance-settings', openSettings);
+      window.removeEventListener('mylauncher:open-instance', open);
+    };
   }, []);
   // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
   const lastCurrent = useRef('');
@@ -154,19 +162,23 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, note: '' });
   };
 
-  // 카드의 '플레이': 그 인스턴스로 바꾸고 홈으로 간다. 게임은 홈의 플레이 버튼으로 시작한다 (로그인·받기 안내가 거기 있다)
+  // 카드·관리 화면의 '플레이': 그 인스턴스로 바꾸고 홈으로 가서 바로 시작한다 (로그인·받기 안내는 홈의 플레이 바가 맡는다)
   const playWith = async (id: string) => {
+    const error = await playInstance(id);
+    if (error) setNote(error, true);
+  };
+  // ⋯ 메뉴의 '이 인스턴스로 바꾸기': 게임은 켜지 않고 고르기만 한다 (홈의 버전 줄·서버 모드 화면이 따라간다)
+  const selectOnly = async (id: string) => {
     const r = await invoke<ListResult>('instance_select', { id });
     apply(r);
-    if (!r.ok) return;
-    showPage('home');
-    instanceChanged();
   };
 
   const remove = async (i: Instance) => {
-    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더가 영구 삭제돼요. 월드·모드·스크린샷도 함께 사라지고, 휴지통에도 남지 않아 되돌릴 수 없어요.', okLabel: '영구 삭제', danger: true });
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
     if (ok === null) return;
-    apply(await invoke<ListResult>('instance_delete', { id: i.id }));
+    const r = await invoke<ListResult>('instance_delete', { id: i.id });
+    apply(r);
+    if (r.ok) setNote(`'${i.name}'을(를) 휴지통으로 보냈어요.`);
   };
 
   const rename = async (i: Instance) => {
@@ -221,11 +233,17 @@ export default function InstancesPage({ active }: { active: boolean }) {
       <div className="page-head">
         <div>
           <h1>인스턴스</h1>
-          <p className="page-sub">버전과 모드 로더마다 월드·모드·설정을 따로 둬요</p>
+          <p className="page-sub">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
         </div>
         <div className="page-head-actions">
+          <button className="outline-button" type="button" onClick={() => setFinding(true)} disabled={busy}>
+            모드팩 찾기
+          </button>
+          <button className="outline-button" type="button" onClick={importFile} disabled={busy} title="받아 둔 .mrpack·.zip 모드팩 파일로 만들어요. 창 위로 끌어다 놓아도 돼요.">
+            파일 불러오기
+          </button>
           <button className="outline-button" type="button" onClick={() => setCreating(true)} disabled={busy}>
-            + 새 인스턴스
+            + 직접 만들기
           </button>
         </div>
       </div>
@@ -247,6 +265,11 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 {m.url && (
                   <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.url })}>
                     페이지 열기
+                  </button>
+                )}
+                {m.sourceUrl && (
+                  <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.sourceUrl })}>
+                    만든 사람 GitHub
                   </button>
                 )}
               </li>
@@ -283,7 +306,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
               <div className="inst-card-head">
                 <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
                 <div className="inst-card-title">
-                  <strong>{i.name}</strong>
+                  <span className="inst-card-name">
+                    <strong>{i.name}</strong>
+                    {i.id === current && <span className="chip inst-current-chip">선택됨</span>}
+                  </span>
                   <span className="versions">
                     마인크래프트 {i.mcVersion} · {i.loader === 'vanilla' ? '바닐라' : `${loaderLabel(i.loader)} ${i.loaderVersion}`}
                   </span>
@@ -312,11 +338,11 @@ export default function InstancesPage({ active }: { active: boolean }) {
               )}
               {installing?.id === i.id && <InstallProgress p={installing} />}
               <div className="inst-actions" hidden={installing?.id === i.id}>
-                {/* 고른 인스턴스는 "홈에서 플레이"(홈으로 이동), 나머지는 "선택"(바꾸고 홈으로). 주황 바탕은 서버 카드에만: 이 런처의 첫 번째 길이라서 */}
-                <button className={i.managed ? 'outline-button inst-primary' : 'outline-button'} type="button" title={i.id === current ? "지금 고른 인스턴스예요. 홈에서 플레이 버튼을 눌러요" : "이 인스턴스로 바꾸고 홈으로 가요"} onClick={() => playWith(i.id)} disabled={busy}>
-                  {i.id === current ? "홈에서 플레이" : "선택"}
+                {/* 플레이: 이 인스턴스로 바꾸고 바로 시작한다. 주황 바탕은 지금 고른 카드에만 (어느 것이 골라졌는지 한눈에) */}
+                <button className={i.id === current ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 게임을 시작해요" onClick={() => playWith(i.id)} disabled={busy}>
+                  플레이
                 </button>
-                <button className="outline-button" type="button" title="버전·설정 등을 관리해요" onClick={() => openManage(i.id, 'version')}>
+                <button className="outline-button" type="button" title="모드·세계·설정 등을 관리해요" onClick={() => openManage(i.id, defaultTab(i))}>
                   관리
                 </button>
                 <span className="inst-tools">
@@ -330,6 +356,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   )}
                   <CardMenu
                     items={[
+                      ...(i.id === current ? [] : [{ label: '이 인스턴스로 바꾸기', disabled: busy, onClick: () => selectOnly(i.id) }]),
                       { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
                       { label: '이름 바꾸기', onClick: () => rename(i) },
                       ...(i.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(i) }]),
@@ -361,6 +388,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           tab={manageTab}
           onTab={setManageTab}
           onBack={() => setManageId(null)}
+          onPlay={() => playInstance(managedInst.id)}
           busy={busy}
           askUser={askUser}
           onChanged={(r) => {
@@ -369,8 +397,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
           }}
         />
       )}
-      <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} onFindPack={() => { packStarted.current = false; setFinding(true); }} onImportFile={importFile} packBusy={busy} />
-      <PackDialog open={finding} onClose={() => { setFinding(false); if (!packStarted.current) setCreating(true); }} onStarted={(title) => { packStarted.current = true; setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' }); }} />
+      <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
+      <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
 
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
       {dragging && <div className="inst-drop-hint" role="status">놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)</div>}

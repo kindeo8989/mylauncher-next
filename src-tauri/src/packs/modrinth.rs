@@ -34,7 +34,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .as_array()
         .into_iter()
         .flatten()
-        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"] }))
+        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"], "mc": h["versions"] }))
         .collect();
     Ok(json!({ "hits": hits, "total": v["total_hits"] }))
 }
@@ -92,6 +92,36 @@ pub async fn archive(version_id: &str, cache: &Path) -> Result<Archive, String> 
         },
         keep: false,
     })
+}
+
+// 지문(sha1)이 같은 파일이 Modrinth에 있으면 받는 주소를 돌려준다. (CurseForge에서 받기가 막힌 파일을 정식 경로로 대신 받을 때 쓴다)
+// 지문이 완전히 같은 파일만 쓰고, 주소는 cdn.modrinth.com만 받는다. 못 찾거나 인터넷 오류면 빈 목록.
+pub async fn urls_by_sha1(hashes: &[String]) -> std::collections::HashMap<String, String> {
+    let hashes: Vec<&String> = hashes.iter().filter(|h| is_sha1(h)).collect();
+    if hashes.is_empty() {
+        return Default::default();
+    }
+    let res = http::client().post(format!("{API}/version_files")).json(&json!({ "hashes": hashes, "algorithm": "sha1" })).timeout(Duration::from_secs(30)).send().await;
+    let Ok(res) = res else { return Default::default() };
+    if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
+        return Default::default();
+    }
+    match res.json::<Value>().await {
+        Ok(v) => hashes.iter().filter_map(|h| Some((h.to_lowercase(), url_for_sha1(&v, h)?))).collect(),
+        Err(_) => Default::default(),
+    }
+}
+
+// version_files 응답(지문 → 버전)에서 이 지문과 같은 파일의 받는 주소
+fn url_for_sha1(resp: &Value, want: &str) -> Option<String> {
+    let version = resp.get(want).or_else(|| resp.get(want.to_lowercase()))?;
+    version["files"]
+        .as_array()?
+        .iter()
+        .find(|f| f["hashes"]["sha1"].as_str().is_some_and(|s| s.eq_ignore_ascii_case(want)))
+        .and_then(|f| f["url"].as_str())
+        .filter(|u| https_host_in(u, &["cdn.modrinth.com"]))
+        .map(String::from)
 }
 
 // modrinth.index.json → 받을 것 목록
@@ -156,6 +186,22 @@ mod tests {
         .unwrap();
         assert_eq!((p.mc.as_str(), p.loader.as_str(), p.loader_version.as_str(), p.files.len()), ("1.20.1", "fabric", "0.16.14", 1));
         assert_eq!(p.files[0].url, "https://cdn.modrinth.com/data/x/a.jar");
+    }
+
+    #[test]
+    fn finds_url_by_sha1() {
+        let (a, b) = ("a".repeat(40), "b".repeat(40));
+        let resp = json!({
+            a.clone(): { "files": [
+                { "hashes": { "sha1": b }, "url": "https://cdn.modrinth.com/other.jar" },
+                { "hashes": { "sha1": a.to_uppercase() }, "url": "https://cdn.modrinth.com/data/x/a.jar" }
+            ] },
+            b.clone(): { "files": [{ "hashes": { "sha1": b }, "url": "https://evil.example/b.jar" }] }
+        });
+        assert_eq!(url_for_sha1(&resp, &a).as_deref(), Some("https://cdn.modrinth.com/data/x/a.jar")); // 지문이 같은 파일만
+        assert_eq!(url_for_sha1(&resp, &b), None); // 정해진 서버가 아니면 쓰지 않는다
+        assert_eq!(url_for_sha1(&resp, &"c".repeat(40)), None);
+        assert_eq!(url_for_sha1(&json!({ a.clone(): { "files": [{ "hashes": { "sha1": b }, "url": "https://cdn.modrinth.com/z.jar" }] } }), &a), None); // 응답의 파일 지문이 다르면 거부
     }
 
     #[test]

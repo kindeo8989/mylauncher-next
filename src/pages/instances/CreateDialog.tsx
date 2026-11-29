@@ -1,4 +1,4 @@
-// 새 인스턴스 만들기 창: 이름을 적고 마인크래프트 버전과 모드 로더(버전)를 고른다. 아래쪽에서 모드팩 찾기·파일 불러오기로도 인스턴스를 만들 수 있다.
+// 새 인스턴스 직접 만들기 창: 이름을 적고 마인크래프트 버전과 모드 로더(버전)를 고른다. 모드팩 찾기·파일 불러오기는 인스턴스 화면 위쪽 버튼에 있다.
 import { useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import type { ListResult } from './types';
@@ -6,7 +6,7 @@ import { useDialog } from './parts';
 import { VersionFields, useVersionPicker } from './VersionPicker';
 
 // ---- 새 인스턴스 만들기 ----
-export function CreateDialog({ open, onClose, onCreated, onFindPack, onImportFile, packBusy }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void; onFindPack: () => void; onImportFile: () => void; packBusy: boolean }) {
+export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {
   const ref = useDialog(open);
   const [name, setName] = useState('');
   const p = useVersionPicker(open);
@@ -36,7 +36,7 @@ export function CreateDialog({ open, onClose, onCreated, onFindPack, onImportFil
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="inst-create-title" onClose={onClose}>
       <div className="notice-dialog-body">
-        <h2 id="inst-create-title">새 인스턴스</h2>
+        <h2 id="inst-create-title">새 인스턴스 직접 만들기</h2>
         <label className="inst-field">
           <span>이름</span>
           <input className="text-input" value={name} maxLength={60} placeholder="예: 친구들과 바닐라" onChange={(e) => setName(e.target.value)} />
@@ -45,17 +45,6 @@ export function CreateDialog({ open, onClose, onCreated, onFindPack, onImportFil
         <p className="versions inst-note" role="status">
           {status}
         </p>
-        <div className="inst-create-pack">
-          <span className="versions">모드팩으로 만들 수도 있어요</span>
-          <div className="inst-create-pack-buttons">
-            <button className="outline-button" type="button" disabled={packBusy} title="Modrinth·CurseForge·FTB에서 모드팩을 골라 바로 설치해요" onClick={() => { onClose(); onFindPack(); }}>
-              모드팩 찾기
-            </button>
-            <button className="outline-button" type="button" disabled={packBusy} title=".mrpack, CurseForge zip, 프리즘 런처에서 내보낸 zip을 열어요" onClick={() => { onClose(); onImportFile(); }}>
-              파일 불러오기
-            </button>
-          </div>
-        </div>
         <div className="logout-foot">
           <button className="secondary-button" type="button" onClick={onClose}>
             취소

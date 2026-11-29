@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
 import { getMods, loadModList, subscribeMods } from '../lib/modsStore';
 import { navDotVisible, subscribePlay } from '../lib/playStore';
+import { refreshServerDot } from '../lib/playFlow';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
   const loading = useSyncExternalStore(subscribeMods, getMods).loading;
@@ -13,6 +14,7 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
   const checkUpdates = () => {
     window.launcher.checkUpdate().catch(() => {});
     loadModList(true);
+    refreshServerDot();
   };
   // 지금 화면은 aria-current로도 알린다 (색만으로는 화면 읽기 프로그램이 알 수 없다)
   const item = (name: PageName) => ({
@@ -37,12 +39,10 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
         <span className="icon" aria-hidden="true">{"\uE74C"}</span>
       </button>
       {" "}
-      <button {...item('mods')} type="button" data-nav="mods" data-tip="모드" aria-label="모드">
-        <span className="icon" aria-hidden="true">{"\uE7B8"}</span>
-      </button>
-      {" "}
-      <button {...item('screenshots')} type="button" data-nav="screenshots" data-tip="스크린샷" aria-label="스크린샷">
-        <span className="icon" aria-hidden="true">{"\uE722"}</span>
+      {/* 서버 모드: RPG 서버 인스턴스의 모드 목록(서버와 맞추기). 다른 인스턴스의 모드·스크린샷은 인스턴스 관리 화면의 탭에 있다 */}
+      <button {...item('mods')} type="button" data-nav="mods" data-tip="서버 모드" aria-label="서버 모드">
+        {/* 구름 모양: 서버와 맞추는 모드 (관리 화면의 '모드' 탭 상자 아이콘과 구별) */}
+        <span className="icon" aria-hidden="true">{"\uE753"}</span>
       </button>
       {" "}
       <button {...item('patchnotes')} type="button" data-nav="patchnotes" data-tip="패치노트" aria-label="패치노트">

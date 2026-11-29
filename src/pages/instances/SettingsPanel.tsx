@@ -83,11 +83,18 @@ export function SettingsPanel({ id }: { id: string }) {
     setNote('저장했어요.');
   };
 
-  const group = (key: keyof typeof on, title: string) => (
-    <label className="inst-check inst-group-head">
-      <input type="checkbox" checked={on[key]} onChange={(e) => setOn((x) => ({ ...x, [key]: e.target.checked }))} />
-      <span>{title}</span>
-    </label>
+  // 묶음 머리: 이름 + 지금 쓰는 값 한 줄 + 바꾸기/되돌리기. 끈 묶음은 입력칸을 숨기고 전체 설정 값을 글로 보여 준다.
+  const group = (key: keyof typeof on, title: string, globalText: string, body: React.ReactNode) => (
+    <div className={`inst-group${on[key] ? ' on' : ''}`}>
+      <div className="inst-group-top">
+        <span className="inst-group-head">{title}</span>
+        <span className="versions inst-group-state">{on[key] ? '이 인스턴스만 따로 정해요' : `전체 설정 따름 · ${globalText}`}</span>
+        <button className="link-button" type="button" aria-expanded={on[key]} onClick={() => setOn((x) => ({ ...x, [key]: !x[key] }))}>
+          {on[key] ? '전체 설정으로 되돌리기' : '이 인스턴스만 바꾸기'}
+        </button>
+      </div>
+      {on[key] && body}
+    </div>
   );
   const num = (key: 'maxRam' | 'width' | 'height', min: number, max: number, step: number, disabled: boolean) => (
     <input
@@ -102,60 +109,72 @@ export function SettingsPanel({ id }: { id: string }) {
     />
   );
 
+  const g = info?.global;
   return (
-    <div className="inst-panel">
-      <p className="versions">체크한 묶음만 이 인스턴스에 따로 적용해요. 체크하지 않은 것은 전체 설정을 따라요.</p>
-      {info && (
+    <div className="inst-panel inst-settings">
+      <p className="versions">따로 정하지 않은 것은 설정 화면의 전체 설정을 그대로 따라요.</p>
+      {info && g && (
         <>
-          <div className="inst-group">
-            {group('memory', '메모리')}
+          {group(
+            'memory',
+            '메모리',
+            `최대 ${g.maxRam}MB`,
             <div className="inst-group-row">
               <span className="versions">최대 메모리 (MB)</span>
-              {num('maxRam', info.ramFloor, info.ramCeiling, info.ramStep, !on.memory)}
+              {num('maxRam', info.ramFloor, info.ramCeiling, info.ramStep, false)}
               <span className="versions">
-                전체 설정 {info.global.maxRam}MB · {info.ramFloor}~{info.ramCeiling}
+                {info.ramFloor}~{info.ramCeiling}MB
               </span>
-            </div>
-          </div>
-          <div className="inst-group">
-            {group('window', '게임 창')}
+            </div>,
+          )}
+          {group(
+            'window',
+            '게임 창',
+            `${g.width}×${g.height}${g.fullScreen ? ' · 전체 화면' : ''}`,
             <div className="inst-group-row">
               <span className="versions">창 크기</span>
-              {num('width', 320, 7680, 1, !on.window)}
+              {num('width', 320, 7680, 1, false)}
               <span className="versions">×</span>
-              {num('height', 240, 4320, 1, !on.window)}
+              {num('height', 240, 4320, 1, false)}
               <label className="inst-check">
-                <input type="checkbox" checked={v.fullScreen} disabled={!on.window} onChange={(e) => setV((x) => ({ ...x, fullScreen: e.target.checked }))} />
+                <input type="checkbox" checked={v.fullScreen} onChange={(e) => setV((x) => ({ ...x, fullScreen: e.target.checked }))} />
                 <span>전체 화면</span>
               </label>
-            </div>
-          </div>
-          <div className="inst-group">
-            {group('java', 'Java')}
+            </div>,
+          )}
+          {group(
+            'java',
+            'Java',
+            '버전에 맞는 Java를 알아서 골라요',
             <div className="inst-group-row">
-              <input className="text-input mono inst-grow" value={v.javaPath} readOnly placeholder="고르지 않으면 버전에 맞는 런처 전용 Java를 써요" disabled={!on.java} />
-              <button className="outline-button" type="button" onClick={pickJava} disabled={!on.java}>
+              <input className="text-input mono inst-grow" value={v.javaPath} readOnly placeholder="아직 고르지 않았어요" aria-label="이 인스턴스가 쓸 Java" />
+              <button className="outline-button" type="button" onClick={pickJava}>
                 찾아보기
               </button>
-            </div>
-          </div>
-          <div className="inst-group">
-            {group('server', '서버 자동 접속')}
+            </div>,
+          )}
+          {group(
+            'server',
+            '서버 자동 접속',
+            '꺼짐',
             <div className="inst-group-row">
-              <input className="text-input mono inst-grow" value={v.autoConnect} placeholder="예: play.example.com:25565" disabled={!on.server} onChange={(e) => setV((x) => ({ ...x, autoConnect: e.target.value }))} />
+              <input className="text-input mono inst-grow" value={v.autoConnect} placeholder="예: play.example.com:25565" aria-label="자동으로 들어갈 서버 주소" onChange={(e) => setV((x) => ({ ...x, autoConnect: e.target.value }))} />
               <span className="versions">게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상에서 동작해요.</span>
-            </div>
-          </div>
-          <div className="inst-group">
-            {group('jvm', 'JVM 인자')}
-            <textarea className="text-input mono inst-jvm" rows={3} value={v.jvmArgs} disabled={!on.jvm} onChange={(e) => setV((x) => ({ ...x, jvmArgs: e.target.value }))} />
-          </div>
+            </div>,
+          )}
+          {group(
+            'jvm',
+            'JVM 인자',
+            g.jvmArgs.trim() ? '전체 설정의 인자' : '없음',
+            <textarea className="text-input mono inst-jvm" rows={3} value={v.jvmArgs} aria-label="JVM 인자" onChange={(e) => setV((x) => ({ ...x, jvmArgs: e.target.value }))} />,
+          )}
         </>
       )}
-      <p className="versions inst-note" role="status" ref={noteRef}>
-        {note}
-      </p>
-      <div className="logout-foot">
+      {/* 저장 줄은 화면 아래에 붙어 있어 긴 설정을 내려도 늘 보인다 */}
+      <div className="inst-settings-foot">
+        <p className="versions inst-note" role="status" ref={noteRef}>
+          {note}
+        </p>
         <button className="outline-button inst-primary" type="button" disabled={!info} onClick={save}>
           저장
         </button>

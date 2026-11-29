@@ -1,7 +1,8 @@
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
+import { invoke } from './tauri';
 
-import { publishPlayView, registerPlayActions } from './playStore';
+import { publishPlayView, registerPlayActions, setServerPending } from './playStore';
 import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
 import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
@@ -66,7 +67,9 @@ let settingsMeta: SettingsData | null = getSettingsData();
 export async function applyInstanceInfo(data: SettingsData) {
   setSettingsData(data);
   const info = data.info;
-  // 홈 큰 제목 아래 줄. 인스턴스 이름은 바로 위 인스턴스 버튼에 있으니 버전만 쓴다
+  // 홈 큰 제목 = 고른 인스턴스 이름 (플레이 버튼이 무엇을 켜는지 바로 보이게), 그 아래 줄 = 버전
+  document.querySelectorAll<HTMLElement>('[data-info="title"]').forEach((el) => (el.textContent = info.instance || 'MyLauncher'));
+  document.getElementById('play-main')?.setAttribute('title', info.instance ? `'${info.instance}' 시작` : '');
   document.querySelectorAll<HTMLElement>('[data-info="loader"]').forEach((el) => (el.textContent = `마인크래프트 ${info.minecraft} · ${info.forge}`));
   // 서버 상태는 늘 보인다. 다른 인스턴스를 고른 동안에는 서버로 돌아가는 버튼을 붙인다 (서버가 홈에서 사라지지 않게)
   window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
@@ -372,7 +375,7 @@ registerPlayActions({
 });
 
 // 설정은 창이 아니라 화면이라 닫기(X) 버튼이 없다. 왼쪽 메뉴나 Esc로 다른 화면에 간다.
-// Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(모드·스크린샷·패치노트·로그·설정)에서 홈으로 돌아간다.
+// Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(인스턴스·서버 모드·패치노트·로그·설정)에서 홈으로 돌아간다.
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return;
   // 열린 작은 메뉴(React)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
@@ -499,6 +502,7 @@ export function startPlay() {
       play.backupWorlds = data.settings.backupWorlds;
       play.backupNoticeSeen = data.settings.backupNoticeSeen;
       applyInstanceInfo(data); // 고른 인스턴스에 맞춰 홈을 맞춘다 (버전 줄·서버 상태·메모리·모드팩 새 버전)
+      refreshServerDot(); // 다른 인스턴스를 골라 둔 채 켰어도 RPG 서버 모드 새 버전을 알린다
       // 홈이 다 나타난 뒤(약 1.5초 뒤)에 팝업을 띄운다
       setTimeout(() => checkWhatsNew(data.settings), 1500);
     })
@@ -509,6 +513,41 @@ export function startPlay() {
 }
 
 // ---- 홈 새로고침과 인스턴스 (App.tsx·React 화면들이 부른다) ----
+// 인스턴스 카드·관리 화면의 "플레이": 그 인스턴스로 바꾸고 홈으로 가서 플레이 바의 큰 버튼을 누른 것처럼 한다.
+// 로그인·받기·메모리 안내는 홈의 플레이 바가 그대로 맡는다. 바꾸지 못하면(게임이 켜져 있는 등) 이유를 돌려준다.
+export async function playInstance(id: string): Promise<string | null> {
+  if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 다시 눌러 주세요.';
+  let r: { ok: boolean; error?: string };
+  try {
+    r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id });
+  } catch (e) {
+    return String(e);
+  }
+  if (!r.ok) return r.error ?? '인스턴스를 바꾸지 못했어요.';
+  showPage('home');
+  await instanceChanged();
+  primaryAction();
+  return null;
+}
+
+// 어느 화면에서든 인스턴스 관리 화면의 탭을 연다 (InstancesPage가 이 알림을 받는다)
+export function openInstanceManage(id: string, tab: string) {
+  showPage('instances');
+  setTimeout(() => window.dispatchEvent(new CustomEvent('mylauncher:open-instance', { detail: { id, tab } })), 0);
+}
+
+// 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 것이 있는지 확인해 왼쪽 아래 ↻ 점에 알린다.
+// (서버 인스턴스를 골랐을 때는 플레이 바의 '새 버전' 상태가 이미 점을 켠다)
+export async function refreshServerDot() {
+  if (isManagedInstance()) return setServerPending(false);
+  try {
+    const r = await invoke<{ ok: boolean; hasUpdate?: boolean }>('server_update_check', { force: false });
+    setServerPending(Boolean(r.ok && r.hasUpdate));
+  } catch {
+    // 확인하지 못하면 점은 그대로 둔다
+  }
+}
+
 // 제목 줄 새로고침(F5): 홈이면 서버 상태·소식·런처 업데이트를 다시 확인한다.
 export async function refreshHome() {
   await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
@@ -525,6 +564,7 @@ export async function instanceChanged() {
   window.dispatchEvent(new Event('mylauncher:instance-changed'));
   await Promise.all([refreshInstalled(), loadModList(true)]);
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
+  refreshServerDot();
   renderPlay();
 }
 

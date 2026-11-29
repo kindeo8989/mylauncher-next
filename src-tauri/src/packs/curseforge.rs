@@ -12,6 +12,7 @@ use std::time::Duration;
 
 pub const API: &str = "https://api.curseforge.com/v1";
 pub const KEY_FILE: &str = "curseforge-api-key.txt";
+const MAX_GITHUB_TRIES: usize = 20; // GitHub 조회는 로그인 없이 시간당 60번까지라 한 번에 적게
 const GAME_MINECRAFT: &str = "432";
 const CLASS_MODPACK: &str = "4471";
 pub const DOWNLOAD_HOSTS: [&str; 2] = ["edge.forgecdn.net", "mediafilez.forgecdn.net"];
@@ -101,7 +102,10 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .as_array()
         .into_iter()
         .flatten()
-        .map(|h| json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "loaders": [] }))
+        .map(|h| {
+            let (mc, loaders) = hit_versions(h);
+            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders })
+        })
         .collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
 }
@@ -112,11 +116,45 @@ pub async fn categories() -> Result<Vec<Value>, String> {
     Ok(v["data"].as_array().into_iter().flatten().filter(|c| c["isClass"] != true).filter_map(|c| Some(json!({ "id": c["id"].as_u64()?.to_string(), "name": c["name"].as_str()? }))).collect())
 }
 
+// 검색 결과의 최신 파일 목록(latestFilesIndexes)에서 마인크래프트 버전과 로더를 모은다 (목록에 "MC 1.20.1 · Forge"로 보여 주려고)
+fn hit_versions(h: &Value) -> (Vec<String>, Vec<String>) {
+    let mut mc: Vec<String> = vec![];
+    let mut loaders: Vec<String> = vec![];
+    for f in h["latestFilesIndexes"].as_array().into_iter().flatten() {
+        if let Some(v) = f["gameVersion"].as_str() {
+            if !mc.iter().any(|x| x == v) {
+                mc.push(v.to_string());
+            }
+        }
+        // CurseForge 로더 번호: 1 Forge, 4 Fabric, 5 Quilt, 6 NeoForge
+        let l = match f["modLoader"].as_u64() {
+            Some(1) => "forge",
+            Some(4) => "fabric",
+            Some(5) => "quilt",
+            Some(6) => "neoforge",
+            _ => continue,
+        };
+        if !loaders.iter().any(|x| x == l) {
+            loaders.push(l.to_string());
+        }
+    }
+    (mc, loaders)
+}
+
+// CurseForge 파일 종류 번호: 1 정식, 2 베타, 3 알파
+fn release_type(f: &Value) -> &'static str {
+    match f["releaseType"].as_u64() {
+        Some(2) => "beta",
+        Some(3) => "alpha",
+        _ => "release",
+    }
+}
+
 fn file_view(f: &Value) -> Value {
     // gameVersions에는 마인크래프트 버전과 로더 이름이 섞여 있다
     let all: Vec<&str> = f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
     let (mc, loaders): (Vec<&str>, Vec<&str>) = all.iter().partition(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()));
-    json!({ "id": f["id"].as_u64().map(|i| i.to_string()), "name": f["displayName"], "number": f["displayName"], "mc": mc, "loaders": loaders.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>(), "date": f["fileDate"], "type": "release" })
+    json!({ "id": f["id"].as_u64().map(|i| i.to_string()), "name": f["displayName"], "number": f["displayName"], "mc": mc, "loaders": loaders.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>(), "date": f["fileDate"], "type": release_type(f) })
 }
 
 pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
@@ -236,13 +274,53 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
             Some(url) => plan.files.push(PackFile { rel, url: url.into(), sha1: hash_of(f), size: f["fileLength"].as_u64() }),
             None => {
                 let page = info.get(&mod_id).and_then(|x| x["links"]["websiteUrl"].as_str()).filter(|u| https_host_in(u, &["www.curseforge.com"]));
+                let source = info.get(&mod_id).and_then(|x| x["links"]["sourceUrl"].as_str()).filter(|u| u.len() <= 300);
                 plan.manual.push(
-                    json!({ "name": file_name, "folder": folder, "url": page.map(|p| format!("{}/download/{file_id}", p.trim_end_matches('/'))), "sha1": hash_of(f), "size": f["fileLength"].as_u64() }),
+                    json!({ "name": file_name, "folder": folder, "url": page.map(|p| format!("{}/download/{file_id}", p.trim_end_matches('/'))), "sha1": hash_of(f), "size": f["fileLength"].as_u64(), "sourceUrl": source }),
                 );
             }
         }
     }
+    resolve_blocked(&mut plan, log).await;
     Ok(plan)
+}
+
+// 받기가 막힌 파일 중 Modrinth에 지문이 똑같은 파일이 있으면 그쪽에서 받는다 (정식 API, cdn.modrinth.com만).
+// 못 찾은 파일은 그대로 "직접 받을 파일"에 남는다.
+async fn resolve_blocked(plan: &mut Plan, log: &(dyn Fn(&str) + Sync)) {
+    let hashes: Vec<String> = plan.manual.iter().filter_map(|m| m["sha1"].as_str().map(String::from)).collect();
+    if hashes.is_empty() {
+        return;
+    }
+    log(&format!("받기가 막힌 모드 {}개를 Modrinth에서 찾는 중...", hashes.len()));
+    let found = super::modrinth::urls_by_sha1(&hashes).await;
+    let total = plan.manual.len();
+    let mut left = vec![];
+    let mut github_tries = 0;
+    for mut m in std::mem::take(&mut plan.manual) {
+        let sha1 = m["sha1"].as_str().map(str::to_lowercase);
+        let (name, folder) = (m["name"].as_str().unwrap_or("").to_string(), m["folder"].as_str().unwrap_or("").to_string());
+        let size = m["size"].as_u64();
+        let mut url = sha1.as_ref().and_then(|h| found.get(h)).cloned();
+        // 못 찾은 파일은 모드 페이지의 소스 주소가 GitHub이면 그 릴리스에서 찾는다 (받아 보고 지문이 같을 때만. 조회 횟수 제한 때문에 적게)
+        if url.is_none() && github_tries < MAX_GITHUB_TRIES {
+            if let (Some(h), Some(src)) = (sha1.as_deref(), m["sourceUrl"].as_str().filter(|s| super::github::repo_of(s).is_some())) {
+                github_tries += 1;
+                url = super::github::find(src, &name, h, size).await;
+            }
+        }
+        match url {
+            Some(url) => plan.files.push(PackFile { rel: format!("{folder}/{name}"), url, sha1, size }),
+            None => {
+                // 직접 받을 때 참고할 링크는 GitHub 저장소 주소만 남긴다
+                let repo = m["sourceUrl"].as_str().and_then(super::github::repo_of).map(|(o, r)| format!("https://github.com/{o}/{r}"));
+                m["sourceUrl"] = repo.into();
+                left.push(m);
+            }
+        }
+    }
+    log(&format!("받기가 막힌 모드 {total}개 중 {}개는 정식 경로(Modrinth·GitHub)에서 받을 수 있어요. 나머지 {}개는 직접 받아야 해요.", total - left.len(), left.len()));
+    plan.manual = left;
 }
 
 #[cfg(test)]

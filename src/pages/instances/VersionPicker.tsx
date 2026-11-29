@@ -108,6 +108,7 @@ export function VersionFields({ p }: { p: VersionPickerState }) {
       </label>
       <div className="inst-field">
         <span>모드 로더</span>
+        <span className="versions">모드를 쓰려면 하나 골라요. 바닐라는 모드 없는 원래 게임이에요.</span>
         <div className="filter-chips inst-loaders" role="group" aria-label="모드 로더">
           {LOADERS.map((l) => (
             <button key={l.id} type="button" className={l.id === p.loader ? 'filter-chip active' : 'filter-chip'} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>

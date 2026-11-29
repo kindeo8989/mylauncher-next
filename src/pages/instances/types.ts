@@ -60,6 +60,8 @@ export interface Hit {
   downloads: number;
   author: string | null;
   follows?: number; // 팔로워 수 (찾아서 받기 창)
+  mc?: string[]; // 모드팩 찾기: 지원하는 마인크래프트 버전 (Modrinth·CurseForge)
+  loaders?: string[]; // 모드 로더 (Modrinth는 분류 이름이 섞여 있어 화면에서 거른다)
 }
 
 export interface PackVersion {
@@ -69,12 +71,14 @@ export interface PackVersion {
   mc: string[];
   loaders: string[];
   date: string;
+  type: string; // release / beta / alpha
 }
 
 export interface Manual {
   name: string;
   folder: string;
   url: string | null;
+  sourceUrl?: string | null; // 만든 사람의 GitHub 저장소 (있을 때만)
 }
 
 export interface PackState {

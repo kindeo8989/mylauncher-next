@@ -29,7 +29,7 @@ Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 +
 - Windows PC, launched before a play session; used briefly, then the game takes over.
 - Home screen: server status, news and patch notes, account, Play button, over a photo background.
 - Instances screen: create instances (vanilla, Forge, NeoForge, Fabric, Quilt), install modpacks from Modrinth, CurseForge and FTB, or import files.
-- Mods, shaders, screenshots, world backups, settings, and logs all act on the currently selected instance.
+- The sidebar "서버 모드" page is for the default RPG server instance only. Every other instance's mods, packs, worlds, screenshots and settings live in that instance's Manage view; cards and Manage have their own Play button.
 - Microsoft account login, crash guidance and problem reports, signed self-updates.
 
 ## Capabilities and Constraints

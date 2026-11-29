@@ -282,6 +282,26 @@ pub async fn server_update_check(force: bool) -> Value {
     json!({ "ok": true, "tracked": true, "hasUpdate": count > 0, "serverCount": count, "serverBytes": bytes, "latest": { "number": built["version"], "name": built["version"] }, "current": built["installedVersion"] })
 }
 
+// 서버 모드 화면(읽기 전용): 다른 인스턴스를 골라 둔 동안에도 RPG 서버 인스턴스의 모드 목록을 서버 목록과 비교해 보여 준다.
+// 켜기·끄기·받기는 그 인스턴스를 골라야 하므로(게임 시작 흐름이 고른 인스턴스를 쓴다) 여기서는 목록만 돌려준다.
+#[tauri::command]
+pub async fn server_mods_view(force: bool) -> Value {
+    let game = crate::game::instance::dir_of(crate::game::instance::SERVER_ID);
+    let m = match get_manifest(force).await {
+        Ok(m) => m,
+        Err(e) => return json!({ "ok": false, "error": e }),
+    };
+    let m2 = m.clone();
+    let mut v = tauri::async_runtime::spawn_blocking(move || build(&m2, &game)).await.unwrap_or(Value::Null);
+    if v.is_null() {
+        return json!({ "ok": false, "error": "서버 모드를 확인하지 못했어요." });
+    }
+    v["ok"] = true.into();
+    v["readOnly"] = true.into();
+    v["channel"] = m["channel"].clone();
+    v
+}
+
 #[tauri::command]
 pub fn mods_open_folder(app: AppHandle) -> String {
     let dir = library::game_dir().join("mods");

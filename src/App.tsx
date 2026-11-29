@@ -12,7 +12,6 @@ import Sidebar from './layout/Sidebar';
 import HomePage from './pages/HomePage';
 import ModsPage from './pages/ModsPage';
 import InstancesPage from './pages/InstancesPage';
-import ScreenshotsPage from './pages/ScreenshotsPage';
 import PatchnotesPage from './pages/PatchnotesPage';
 import LogPage from './pages/LogPage';
 import SettingsPage from './pages/SettingsPage';
@@ -212,7 +211,6 @@ export default function App() {
         <main className="content">
           <HomePage active={page === 'home'} />
           <InstancesPage active={page === 'instances'} />
-          <ScreenshotsPage active={page === 'screenshots'} />
           <PatchnotesPage active={page === 'patchnotes'} />
           <LogPage active={page === 'log'} />
           <ModsPage active={page === 'mods'} />

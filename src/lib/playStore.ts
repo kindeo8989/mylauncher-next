@@ -75,8 +75,15 @@ export function installBlockedReason() {
 }
 
 // 사이드바 아래 점: 서버 모드가 바뀌었거나, 런처 새 버전이 준비됐거나, 고른 인스턴스의 모드팩에 새 버전이 있을 때
+// 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 게 있으면 점을 켠다 (playFlow의 refreshServerDot이 정한다)
+let serverPending = false;
+export function setServerPending(next: boolean) {
+  if (serverPending === next) return;
+  serverPending = next;
+  emit();
+}
 export function navDotVisible() {
-  return view?.update === 'new' || update.status === 'ready' || Boolean(view?.packUpdate);
+  return view?.update === 'new' || update.status === 'ready' || Boolean(view?.packUpdate) || serverPending;
 }
 
 // 런처 업데이트 상태를 받기 시작한다. 돌려주는 함수를 부르면 멈춘다.

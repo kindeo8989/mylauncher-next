@@ -7,8 +7,9 @@
 // CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 우회하지 않고 "직접 받을 파일"로 알려 준다.
 pub mod curseforge;
 mod ftb;
+mod github;
 pub mod manual;
-mod modrinth;
+pub mod modrinth;
 
 use crate::core::{jsonfile, logbus, paths, system};
 use crate::game::control::RunControl;
@@ -624,7 +625,7 @@ pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
 #[tauri::command]
 pub fn packs_open_link(app: AppHandle, url: String) -> String {
     use tauri_plugin_opener::OpenerExt;
-    if !https_host_in(&url, &["www.curseforge.com", "modrinth.com"]) {
+    if !https_host_in(&url, &["www.curseforge.com", "modrinth.com", "github.com"]) {
         return "열 수 없는 주소예요.".into();
     }
     app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())

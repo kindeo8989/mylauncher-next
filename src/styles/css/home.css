@@ -368,9 +368,15 @@
   font-size: var(--font-hero-size);
   font-weight: 600;
   letter-spacing: -0.02em; /* Google Sans Flex에는 작은 대문자가 없어서 그냥 "MyLauncher"로 쓴다 */
-  line-height: 1;
+  line-height: 1.1;
   color: var(--hero-title-text);
   text-shadow: var(--hero-text-shadow);
+  /* 인스턴스 이름이 길면 두 줄까지만 */
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .hero-title p {

@@ -6,6 +6,23 @@ import { LOADERS, count, loaderLabel, type Hit, type McVersion, type PackVersion
 import { InstIcon, useDialog } from './parts';
 import { SORTS, categoryLabel } from './FindDialog';
 
+const TYPE_LABEL: Record<string, string> = { release: '정식', beta: '베타', alpha: '알파' };
+const LOADER_IDS = new Set<string>(LOADERS.map((l) => l.id).filter((id) => id !== 'vanilla'));
+
+// 검색 결과 줄에 보일 "MC 1.20.1–1.21.1 · Forge, Fabric". 정식 버전 번호(숫자.숫자…)만 골라 가장 낮은 것과 높은 것을 쓴다.
+const cmpMc = (a: string, b: string) => {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+};
+export function hitVersionLine(h: Hit): string {
+  const mc = (h.mc ?? []).filter((v) => /^\d+(\.\d+)+$/.test(v)).sort(cmpMc);
+  const loaders = (h.loaders ?? []).filter((l) => LOADER_IDS.has(l)).map(loaderLabel);
+  const parts = [mc.length ? `MC ${mc[0]}${mc.length > 1 ? `–${mc[mc.length - 1]}` : ''}` : '', loaders.join(', ')].filter(Boolean);
+  return parts.join(' · ');
+}
+
 // ---- 모드팩 찾기 ----
 export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClose: () => void; onStarted: (title: string) => void }) {
   const ref = useDialog(open);
@@ -27,6 +44,7 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
   const [picked, setPicked] = useState<Hit | null>(null);
   const [versions, setVersions] = useState<PackVersion[]>([]);
   const [version, setVersion] = useState('');
+  const [allTypes, setAllTypes] = useState(false); // 베타·알파 버전도 보기
   const seq = useRef(0);
 
   useEffect(() => {
@@ -108,7 +126,9 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
       const r = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider, projectId: h.id });
       if (!r.ok || !r.versions?.length) return setNote(r.error ?? '받을 수 있는 버전이 없어요.');
       setVersions(r.versions);
-      setVersion(r.versions[0].id);
+      setAllTypes(false);
+      // 처음 고르는 버전은 가장 새 정식 버전 (정식이 없으면 가장 새 버전)
+      setVersion((r.versions.find((v) => v.type === 'release') ?? r.versions[0]).id);
       setNote('');
     } catch (e) {
       setNote(String(e));
@@ -124,6 +144,9 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
   };
 
   const chosen = versions.find((v) => v.id === version);
+  // 정식 버전만 보여 주고, 체크하면 베타·알파도 보인다 (정식이 하나도 없으면 전부)
+  const releases = versions.filter((v) => v.type === 'release');
+  const shownVersions = allTypes || !releases.length ? versions : releases;
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog inst-dialog-wide" aria-labelledby="inst-pack-title" onClose={onClose}>
       <div className="notice-dialog-body">
@@ -144,7 +167,7 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
             <span className="icon" aria-hidden="true">
               {''}
             </span>
-            <input type="search" value={query} placeholder="모드팩 이름으로 찾기" onChange={(e) => setQuery(e.target.value)} />
+            <input type="search" value={query} placeholder="모드팩 이름" aria-label="모드팩 이름으로 찾기" onChange={(e) => setQuery(e.target.value)} />
           </label>
           {filterable && !picked && (
             <>
@@ -237,9 +260,22 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
                 onChange={setVersion}
                 labelledBy="inst-pack-version-label"
                 disabled={!versions.length}
-                options={versions.map((v) => ({ value: v.id, label: `${v.number || v.name} · ${v.mc.slice(0, 2).join(', ')} ${v.loaders.map(loaderLabel).join(', ')}` }))}
+                options={shownVersions.map((v) => ({ value: v.id, label: `${v.number || v.name}${v.type !== 'release' ? ` (${TYPE_LABEL[v.type] ?? v.type})` : ''} · ${v.mc.slice(0, 2).join(', ')} ${v.loaders.map(loaderLabel).join(', ')}` }))}
               />
             </div>
+            {releases.length > 0 && releases.length < versions.length && (
+              <label className="inst-check">
+                <input
+                  type="checkbox"
+                  checked={allTypes}
+                  onChange={(e) => {
+                    setAllTypes(e.target.checked);
+                    if (!e.target.checked && !releases.some((v) => v.id === version)) setVersion(releases[0].id);
+                  }}
+                />
+                <span>베타·알파 버전도 보기</span>
+              </label>
+            )}
             {chosen && (
               <p className="versions">
                 마인크래프트 {chosen.mc.join(', ')} · {chosen.loaders.map(loaderLabel).join(', ') || '로더 정보 없음'}
@@ -256,7 +292,7 @@ export function PackDialog({ open, onClose, onStarted }: { open: boolean; onClos
                     <strong>{h.title}</strong>
                     <span className="versions">{h.description}</span>
                     <span className="versions">
-                      {h.author ? `${h.author} · ` : ''}받은 수 {count(h.downloads ?? 0)}
+                      {[hitVersionLine(h), h.author, `받은 수 ${count(h.downloads ?? 0)}`].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                 </button>

@@ -141,9 +141,10 @@ const Body = memo(function Body() {
         <UpdatePill />
       </div>
       {" "}
-      {/* 큰 제목을 소식보다 먼저 둔다: 화면 읽기 프로그램이 h1(MyLauncher)을 h2(소식)보다 먼저 읽게. 둘 다 위치를 따로 정해서 보이는 자리는 같다 */}
+      {/* 큰 제목을 소식보다 먼저 둔다: 화면 읽기 프로그램이 h1(인스턴스 이름)을 h2(소식)보다 먼저 읽게. 둘 다 위치를 따로 정해서 보이는 자리는 같다 */}
       <div className="hero-title">
-        <h1>MyLauncher</h1>
+        {/* 지금 고른 인스턴스 이름 (플레이가 무엇을 켜는지 바로 보이게). playFlow.applyInstanceInfo가 채운다 */}
+        <h1 data-info="title">MyLauncher</h1>
         {" "}
         <p id="hero-subtitle">
           <span data-info="loader">마인크래프트 1.20.1 · Forge 47.4.26</span>

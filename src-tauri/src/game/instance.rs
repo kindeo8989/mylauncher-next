@@ -343,7 +343,8 @@ pub async fn instance_delete(id: String) -> Value {
         return fail("인스턴스를 찾지 못했어요.");
     }
     let dir = dir_of(&id);
-    let removed = tauri::async_runtime::spawn_blocking(move || std::fs::remove_dir_all(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})"))).await.unwrap_or_else(|e| Err(e.to_string()));
+    // 휴지통으로 보낸다 (월드는 되살릴 수 없으니 영구 삭제하지 않는다). 못 보내면 지우지 않고 이유를 알린다.
+    let removed = tauri::async_runtime::spawn_blocking(move || crate::core::system::move_dir_to_trash_warn(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})"))).await.unwrap_or_else(|e| Err(e.to_string()));
     match removed {
         Ok(()) => {
             if active_id() == id {

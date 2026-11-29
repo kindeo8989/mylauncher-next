@@ -220,6 +220,18 @@ fn pick_file(f: &Value, dir: &Path, kind: Kind) -> Result<(String, DlFile), Pick
     Ok((name.to_string(), DlFile { url: url.into(), path: dir.join(name), sha1: Some(sha1), size }))
 }
 
+// 받기가 막힌 CurseForge 파일과 지문(sha1)이 똑같은 파일을 Modrinth(cdn.modrinth.com)에서 찾는다. 없으면 None.
+async fn modrinth_copy(f: &Value, dir: &Path, kind: Kind) -> Option<(String, DlFile)> {
+    let name = f["fileName"].as_str()?;
+    let sha1 = hash_of(f)?;
+    let size = f["fileLength"].as_u64();
+    if size.is_some_and(|s| s > kind.max_bytes()) {
+        return None;
+    }
+    let url = crate::packs::modrinth::urls_by_sha1(std::slice::from_ref(&sha1)).await.remove(&sha1)?;
+    Some((name.to_string(), DlFile { url, path: dir.join(name), sha1: Some(sha1), size }))
+}
+
 const BLOCKED_MSG: &str = "만든 사람이 런처에서 받는 것을 막아 두었어요. CurseForge 페이지에서 직접 받은 뒤 '파일 추가'로 넣어 주세요.";
 
 // 막힌 파일의 사이트 페이지 주소 (열 수 있는 주소는 www.curseforge.com만)
@@ -270,7 +282,15 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
             notes.push(format!("의존 모드 {pid}: 이 인스턴스와 맞지 않아요"));
             continue;
         }
-        match pick_file(&file, &dir, kind) {
+        // 받기가 막힌 파일은 Modrinth에 지문이 똑같은 파일이 있으면 그쪽에서 받는다
+        let picked = match pick_file(&file, &dir, kind) {
+            Err(Pick::Blocked) => match modrinth_copy(&file, &dir, kind).await {
+                Some(p) => Ok(p),
+                None => Err(Pick::Blocked),
+            },
+            r => r,
+        };
+        match picked {
             Ok((name, f)) => plan.push((name, f)),
             Err(Pick::Blocked) if main => {
                 let mut r = fail(BLOCKED_MSG);

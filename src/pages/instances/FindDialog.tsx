@@ -17,9 +17,9 @@ export const SORTS = [
 ];
 
 const KIND_TEXT: Record<FindKind, { title: string; query: string; noun: string }> = {
-  mods: { title: '모드 찾기', query: '모드 이름으로 찾기', noun: '모드' },
-  resourcepacks: { title: '리소스 팩 찾기', query: '리소스 팩 이름으로 찾기', noun: '리소스 팩' },
-  shaderpacks: { title: '셰이더 팩 찾기', query: '셰이더 팩 이름으로 찾기', noun: '셰이더 팩' },
+  mods: { title: '모드 받기', query: '모드 이름으로 찾기', noun: '모드' },
+  resourcepacks: { title: '리소스 팩 받기', query: '리소스 팩 이름으로 찾기', noun: '리소스 팩' },
+  shaderpacks: { title: '셰이더 팩 받기', query: '셰이더 팩 이름으로 찾기', noun: '셰이더 팩' },
 };
 
 // Modrinth 분류 이름의 한국어 (없는 것은 영문 그대로 보여 준다)

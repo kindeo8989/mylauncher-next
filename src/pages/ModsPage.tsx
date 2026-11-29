@@ -1,9 +1,11 @@
 // 모드 화면: 서버 모드 목록과 내 mods 폴더를 비교한 결과를 필수·자작·선택 모드로 나눠 보여 준다.
 // 목록 정보는 lib/modsStore.ts에 있고, 줄은 pages/mods/rows.tsx, 셰이더 탭은 pages/mods/shaders.tsx가 그린다.
-import { useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
 import InstanceTag from '../layout/InstanceTag';
 import { formatSize } from '../lib/format';
+import { inTauri, invoke } from '../lib/tauri';
+import { instanceChanged, openInstanceManage } from '../lib/playFlow';
 import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/modsStore';
 import { getSettingsData } from '../lib/settingsStore';
 import { startSpin, stopSpin } from '../lib/ui';
@@ -11,6 +13,7 @@ import type { DuplicateRow, LocalModRow, ModActionResult, ModRow } from '../lib/
 import { GLYPH, Icon, isLocalList, localMod, MOD_PENDING, modMatches, relativeTime, StatusEl } from './mods/helpers';
 import { applyLocalMeta, ConfigRow, LocalRow, OptionalRow, OtherRow, OwnRow, PackRow, RequiredRow } from './mods/rows';
 import { ShaderDetail, ShaderSection, useShaders } from './mods/shaders';
+import { ServerModList } from './mods/ServerModList';
 
 // 필수 모드 묶음을 펼쳐 두었는지 기억한다 (처음에는 접힌 상태. 필수 모드는 끌 수 없고 개수가 많아서)
 const REQUIRED_OPEN_KEY = 'modsRequiredExpanded';
@@ -36,6 +39,58 @@ function Section({ id, listId, title, note, count, shown, children }: { id: stri
         <ul className="mod-list stagger" id={listId}>{children}</ul>
       </div>
     </section>
+  );
+}
+
+// 서버 모드 화면인데 다른 인스턴스를 골라 둔 경우: RPG 서버 인스턴스의 모드를 읽기 전용으로 보여 준다.
+// 켜기·끄기·받기는 게임 시작 흐름이 고른 인스턴스를 쓰므로, 위쪽 안내에서 서버로 바꾼 뒤에 한다.
+interface NoticeInstance {
+  id: string;
+  name: string;
+  managed: string | null;
+}
+function ServerReadOnly({ active }: { active: boolean }) {
+  const [state, setState] = useState<{ current?: NoticeInstance; server?: NoticeInstance }>({});
+  const [error, setError] = useState('');
+  const load = useCallback(() => {
+    if (!inTauri) return;
+    invoke<{ ok: boolean; active?: string; instances?: NoticeInstance[] }>('instances_list')
+      .then((r) => r.ok && setState({ current: r.instances?.find((i) => i.id === r.active), server: r.instances?.find((i) => i.managed) }))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (active) load();
+  }, [active, load]);
+  const { current, server } = state;
+  const serverName = server?.name ?? 'RPG 서버';
+  const backToServer = async () => {
+    if (!server) return;
+    const r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id: server.id }).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) return setError(r.error ?? '바꾸지 못했어요.');
+    setError('');
+    instanceChanged();
+  };
+  return (
+    <>
+      <div className="mods-readonly-banner" role="note">
+        <div className="mods-readonly-text">
+          <strong>{current ? `지금은 '${current.name}' 인스턴스를 골라 두었어요` : '지금은 다른 인스턴스를 골라 두었어요'}</strong>
+          <span className="versions">{serverName}의 모드를 보기만 할 수 있어요. 켜고 끄거나 받으려면 {serverName}로 바꿔요.</span>
+        </div>
+        <div className="inst-actions">
+          <button className="outline-button inst-primary" type="button" disabled={!server} onClick={backToServer}>
+            {serverName}로 바꾸기
+          </button>
+          {current && (
+            <button className="outline-button" type="button" onClick={() => openInstanceManage(current.id, 'mods')}>
+              {`'${current.name}' 모드 관리`}
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <p className="versions bad" role="status">{error}</p>}
+      <ServerModList active={active} getHint={`${serverName}로 바꾸고 플레이하면 자동으로 받아요`} />
+    </>
   );
 }
 
@@ -319,12 +374,26 @@ export default function ModsPage({ active }: { active: boolean }) {
   const showStatus = mod && !mod.local && (!mod.optional || mod.enabled);
   const showPending = mod && mod.pending;
 
+  // 서버 인스턴스가 아닌 인스턴스를 골라 두었으면 목록 대신 갈 길을 안내한다 (그 인스턴스의 모드는 관리 화면 › 모드 탭)
+  if (localOnly) {
+    return (
+      <section className="page mods-page" data-page="mods" hidden={!active}>
+        <div className="page-head">
+          <div>
+            <h1>서버 모드</h1>
+          </div>
+        </div>
+        <ServerReadOnly active={active} />
+      </section>
+    );
+  }
+
   return (
     <section className={`page mods-page${searching ? ' no-stagger' : ''}`} data-page="mods" hidden={!active}>
       <div className="page-head">
         <div>
           <div className="mods-title">
-            <h1>모드</h1>
+            <h1>서버 모드</h1>
             {/* 상태 알약 (홈의 런처 업데이트 알약과 같은 모양) */}
             <div className="mods-pill" id="mods-pill" data-kind={kind} role="status">
               <span className="mods-pill-dot" aria-hidden="true"></span>

@@ -81,6 +81,7 @@ export interface ModListOk {
   unmanaged?: boolean;
   localMods?: LocalModItem[];
   localError?: string;
+  readOnly?: boolean; // 서버 모드 화면의 읽기 전용 목록 (server_mods_view)
 }
 
 // 목록을 가져오지 못했을 때

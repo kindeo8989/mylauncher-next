@@ -127,13 +127,23 @@ impl HiddenWindow for tokio::process::Command {
 
 // 휴지통으로 보낸다 (영구 삭제가 아니라 휴지통에서 되살릴 수 있다).
 pub fn move_to_trash(path: &Path) -> Result<(), String> {
+    trash_with(path, 0)
+}
+
+// 큰 폴더(인스턴스 통째)를 휴지통으로 보낸다. 휴지통보다 커서 영구 삭제될 상황이면 윈도우가 먼저 물어본다 (FOF_WANTNUKEWARNING).
+pub fn move_dir_to_trash_warn(path: &Path) -> Result<(), String> {
+    use windows_sys::Win32::UI::Shell::FOF_WANTNUKEWARNING;
+    trash_with(path, FOF_WANTNUKEWARNING)
+}
+
+fn trash_with(path: &Path, extra: u32) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
     let mut from = wide(path);
     from.push(0); // 목록 끝 표시 (0이 두 번)
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
     op.wFunc = FO_DELETE;
     op.pFrom = from.as_ptr();
-    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT) as u16;
+    op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT | extra) as u16;
     let r = unsafe { SHFileOperationW(&mut op) };
     if r == 0 && op.fAnyOperationsAborted == 0 {
         Ok(())
