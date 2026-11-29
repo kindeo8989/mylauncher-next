@@ -1,7 +1,4 @@
-/* ---- 스크린샷 화면 ---- */
-.shots-page {
-  gap: var(--space-4);
-}
+
 
 .shot-grid {
   display: grid;
@@ -59,7 +56,6 @@
   font-size: var(--font-small);
   font-weight: 400;
 }
-
 
 /* 스크린샷이 하나도 없을 때의 안내: 사진이 놓일 자리를 점선 칸으로 보여 준다 */
 .empty-state {

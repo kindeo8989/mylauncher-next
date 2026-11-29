@@ -772,7 +772,6 @@
   min-width: 300px;
 }
 
-
 /* 소식 머리줄의 "전체 보기" 링크도 사진 위라서 두 테마 모두 밝은 금색으로 둔다 */
 .news-head .link-button {
   color: var(--hero-link);
@@ -782,7 +781,6 @@
 .hero-slide:first-child {
   filter: brightness(0.8);
 }
-
 
 /* 홈에서만 사이드바를 글래스로 바꾼다 (다른 화면은 원래 색 그대로). 오른쪽 가장자리는 선 대신 위아래로 사라지는 가는 빛으로 구분한다 */
 /* (흐림은 motion.css 아래쪽 층이 홈에서만 켠다. 여기서 또 적지 않는다) */
@@ -1003,40 +1001,6 @@ html:not(.pills-clear) #server-pill {
   border-color: transparent;
   background: var(--glass-chip);
 }
-.home-inst .net-pill {
-  cursor: pointer;
-}
-.home-inst .net-pill:hover,
-.home-inst .net-pill[aria-expanded='true'] {
-  border-color: var(--select-border);
-}
-
-/* 서버 상태 안의 "RPG 서버로 바꾸기": 다른 인스턴스를 고른 동안만 보인다. 접속자 칸처럼 세로 줄로 나눈 글자 버튼 */
-.server-return {
-  margin-left: var(--space-1);
-  padding: 0 0 0 var(--space-3);
-  border: 0;
-  border-left: 1px solid var(--glass-edge);
-  border-radius: 0;
-  background: none;
-  color: var(--hero-link);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-.server-return:hover:not(:disabled) {
-  background: none;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.server-return:focus-visible {
-  outline: 2px solid var(--select-border);
-  outline-offset: 4px;
-}
-/* 알약 바탕이 있으면(기본) 바탕 위 글자색, 바탕 없음(pills-clear)이면 사진 위 링크색. 밝은 테마의 옅은 바탕에서 사진용 밝은 주황은 안 보인다 */
-html:not(.pills-clear) .server-return {
-  color: var(--accent-ink);
-}
 
 /* 아래 바(.play-bar) 안의 메뉴(계정·플레이 ▾): 부모가 이미 흐림(backdrop-filter)을 쓰고 있으면 안쪽 흐림은 사진을 못 보고
    반투명 바탕만 남아서 뒤의 글자가 비친다. 그래서 이 메뉴들은 흐림 없이 불투명한 카드색을 쓴다 */
@@ -1237,4 +1201,11 @@ html:not(.pills-clear) .server-return {
 /* 인스턴스 설정 탭: 저장 줄이 판 맨 아래에 딱 붙게 (아래 여백이 있으면 그 사이로 내용이 비친다) */
 .home-panel-body:has(.inst-settings) {
   padding-bottom: 0;
+}
+/* 판 안의 서버 모드 화면은 위쪽 머리 줄을 촘촘하게 (낮은 창에서도 목록 칸이 넉넉하게) */
+.mods-embedded.mods-page {
+  gap: 12px;
+}
+.mods-embedded .page-head .mods-meta {
+  margin-top: 4px;
 }
