@@ -1,4 +1,4 @@
-import { instanceChanged, openFind, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
+import { instanceChanged, openFind, openInstance, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
 // 모든 인스턴스 화면: 인스턴스 목록(카드), 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
 // 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type UpdateInfo } from './instances/types';
-import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './instances/parts';
+import { AskDialog, CardMenu, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
 import { defaultTab } from './instances/InstanceTabs';
 import { useFileDrop } from './instances/useFileDrop';
@@ -201,6 +201,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
 
   importRef.current = importFile;
 
+  // 타일 그림: 인스턴스 아이콘, 없으면 홈 사진 중 하나 (id로 늘 같은 사진)
+  const tileArt = (i: Instance) => i.icon ?? (i.managed ? 'images/home/1.webp' : `images/home/${(Array.from(i.id).reduce((n, c) => n + c.charCodeAt(0), 0) % 6) + 1}.webp`);
+  // 타일을 누르면 그 인스턴스를 고르고 홈(첫 화면)을 연다
+  const openTile = async (i: Instance) => {
+    const err = await openInstance(i.id);
+    if (err) setNote(err, true);
+  };
+
   // 카드의 "관리": 그 인스턴스를 고르고 인스턴스 화면(홈)의 탭을 연다
   const openManage = async (i: Instance) => {
     const err = await openInstanceManage(i.id, defaultTab(i));
@@ -288,93 +296,104 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </div>
         </div>
       )}
-      <div className="inst-grid">
+      {/* 인스턴스 타일 (CurseForge 앱처럼): 큰 그림 + 오른쪽 위 로더·버전 꼬리표, 아래 이름·출처. 누르면 그 인스턴스 화면, 그림 위 ▶는 바로 플레이 */}
+      <div className="inst-tiles">
         {list.map((i) => {
           const up = updates[i.id];
-          // 상태는 색 배지 대신 회색 글자 한 줄로 (색은 '모드팩 새 버전' 하나만)
-          const meta = [
-            i.managed ? '서버 모드 자동 관리' : '',
-            i.source && i.source.provider !== 'file' ? `${PROVIDER_LABEL[i.source.provider] ?? i.source.provider} ${i.source.versionName}` : '',
-            i.installed || installing?.id === i.id ? '' : '처음 실행 때 설치',
-            i.manualCount > 0 ? `직접 받을 파일 ${i.manualCount}개` : '',
-          ].filter(Boolean);
+          const fromPack = i.source && i.source.provider !== 'file';
+          const sub = i.managed ? '서버 모드 자동 관리' : fromPack ? `${PROVIDER_LABEL[i.source!.provider] ?? i.source!.provider} 모드팩 · ${i.source!.versionName}` : '직접 만든 인스턴스';
+          const busyHere = installing?.id === i.id;
           return (
-            <article key={i.id} className={`card inst-card${i.managed ? ' inst-card-server' : ''}${i.id === current ? ' selected' : ''}`} aria-current={i.id === current ? 'true' : undefined}>
-              <div className="inst-card-head">
-                <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
-                <div className="inst-card-title">
-                  <span className="inst-card-name">
-                    <strong>{i.name}</strong>
-                    {i.id === current && <span className="chip inst-current-chip">선택됨</span>}
-                  </span>
-                  <span className="versions">
-                    마인크래프트 {i.mcVersion} · {i.loader === 'vanilla' ? '바닐라' : `${loaderLabel(i.loader)} ${i.loaderVersion}`}
-                  </span>
-                </div>
-              </div>
-              {(meta.length > 0 || up?.hasUpdate) && (
-                <div className="inst-meta">
-                  {meta.length > 0 && <span className="versions">{meta.join(' · ')}</span>}
-                  {up?.hasUpdate && i.managed && (
-                    <span className="chip accent">
-                      새로 받을 서버 모드 {up.serverCount ?? 0}개{up.serverBytes ? ` · ${(up.serverBytes / 1024 / 1024).toFixed(1)}MB` : ''}
+            <article key={i.id} className={`inst-tile${i.id === current ? ' selected' : ''}`} aria-current={i.id === current ? 'true' : undefined}>
+              <button type="button" className="inst-tile-art" title={`'${i.name}' 열기`} onClick={() => openTile(i)}>
+                <img src={tileArt(i)} alt="" loading="lazy" draggable={false} />
+                <span className="inst-tile-badges">
+                  {i.loader !== 'vanilla' && (
+                    <span className="inst-tile-badge" title={`${loaderLabel(i.loader)} ${i.loaderVersion}`}>
+                      {loaderLabel(i.loader)}
                     </span>
                   )}
-                  {up?.hasUpdate && !i.managed && <span className="chip accent">모드팩 새 버전 {up.latest?.number ?? up.latest?.name ?? ''}</span>}
+                  <span className="inst-tile-badge">
+                    <span className="icon" aria-hidden="true">
+                      {'\uE7FC'}
+                    </span>
+                    {i.mcVersion}
+                  </span>
+                </span>
+                {i.id === current && <span className="inst-tile-current">선택됨</span>}
+                {!busyHere && (
+                  <span
+                    className="inst-tile-play"
+                    role="button"
+                    tabIndex={-1}
+                    title="이 인스턴스로 바로 플레이"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!busy) playWith(i.id);
+                    }}
+                  >
+                    <span className="icon" aria-hidden="true">
+                      {'\uE768'}
+                    </span>
+                  </span>
+                )}
+              </button>
+              {busyHere && installing && (
+                <div className="inst-tile-progress">
+                  <InstallProgress p={installing} />
+                </div>
+              )}
+              <div className="inst-tile-info">
+                <div className="inst-tile-text">
+                  <strong title={i.name}>{i.name}</strong>
+                  <span title={sub}>{sub}</span>
+                </div>
+                <CardMenu
+                  items={[
+                    { label: '플레이', disabled: busy, onClick: () => playWith(i.id) },
+                    { label: '관리', onClick: () => openManage(i) },
+                    ...(i.id === current ? [] : [{ label: '이 인스턴스로 바꾸기', disabled: busy, onClick: () => selectOnly(i.id) }]),
+                    ...(i.managed || fromPack ? [{ label: '업데이트 확인', disabled: busy, onClick: () => checkUpdate(i) }] : []),
+                    { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
+                    { label: '이름 바꾸기', onClick: () => rename(i) },
+                    ...(i.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(i) }]),
+                  ]}
+                />
+              </div>
+              {(up?.hasUpdate || i.manualCount > 0 || (!i.installed && !busyHere)) && (
+                <div className="inst-tile-notes">
+                  {up?.hasUpdate && i.managed && <span className="ichip accent">새 서버 모드 {up.serverCount ?? 0}개</span>}
                   {up?.hasUpdate && !i.managed && up.latest && (
-                    <button className="link-button" type="button" onClick={() => updatePack(i, up.latest!.id)} disabled={busy}>
-                      업데이트
+                    <button type="button" className="ichip accent" disabled={busy} onClick={() => updatePack(i, up.latest!.id)}>
+                      모드팩 {up.latest.number ?? up.latest.name ?? '새 버전'} 업데이트
                     </button>
                   )}
                   {i.manualCount > 0 && (
-                    <button className="link-button" type="button" onClick={() => openManual(i)}>
-                      파일 받기
+                    <button type="button" className="ichip" onClick={() => openManual(i)}>
+                      직접 받을 파일 {i.manualCount}개
                     </button>
                   )}
+                  {!i.installed && !busyHere && <span className="ichip">처음 실행 때 설치</span>}
                 </div>
               )}
-              {installing?.id === i.id && <InstallProgress p={installing} />}
-              <div className="inst-actions" hidden={installing?.id === i.id}>
-                {/* 플레이: 이 인스턴스로 바꾸고 바로 시작한다. 주황 바탕은 지금 고른 카드에만 (어느 것이 골라졌는지 한눈에) */}
-                <button className={i.id === current ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 게임을 시작해요" onClick={() => playWith(i.id)} disabled={busy}>
-                  플레이
-                </button>
-                <button className="outline-button" type="button" title="모드·세계·설정 등을 관리해요" onClick={() => openManage(i)}>
-                  관리
-                </button>
-                <span className="inst-tools">
-                  {/* 업데이트 확인: 글자 버튼이면 카드마다 버튼 줄이 두 줄이 되어 들쭉날쭉해서, 다른 도구처럼 아이콘으로 */}
-                  {(i.managed || (i.source && i.source.provider !== 'file')) && !up?.hasUpdate && (
-                    <button className="icon-button" type="button" title="업데이트 확인" aria-label="업데이트 확인" onClick={() => checkUpdate(i)} disabled={busy}>
-                      <span className="icon" aria-hidden="true">
-                        {''}
-                      </span>
-                    </button>
-                  )}
-                  <CardMenu
-                    items={[
-                      ...(i.id === current ? [] : [{ label: '이 인스턴스로 바꾸기', disabled: busy, onClick: () => selectOnly(i.id) }]),
-                      { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
-                      { label: '이름 바꾸기', onClick: () => rename(i) },
-                      ...(i.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(i) }]),
-                    ]}
-                  />
-                </span>
-              </div>
             </article>
           );
         })}
-        {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 카드에 진행 막대를 그린다 */}
+        {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 타일에 진행 막대를 그린다 */}
         {installing && !list.some((i) => i.id === installing.id) && (
-          <article className="card inst-card">
-            <div className="inst-card-head">
-              <InstIcon icon={null} />
-              <div className="inst-card-title">
+          <article className="inst-tile">
+            <div className="inst-tile-art placeholder">
+              <img src="images/home/3.webp" alt="" draggable={false} />
+            </div>
+            <div className="inst-tile-progress">
+              <InstallProgress p={installing} />
+            </div>
+            <div className="inst-tile-info">
+              <div className="inst-tile-text">
                 <strong>{installing.name}</strong>
-                <span className="versions">설치하는 중</span>
+                <span>설치하는 중</span>
               </div>
             </div>
-            <InstallProgress p={installing} />
           </article>
         )}
       </div>

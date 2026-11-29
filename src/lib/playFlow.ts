@@ -526,6 +526,7 @@ export async function playInstance(id: string): Promise<string | null> {
 export async function openInstance(id: string): Promise<string | null> {
   if (settingsMeta?.info.instanceId === id) {
     showPage('home');
+    showOverview();
     return null;
   }
   if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 바꿀 수 있어요.';
@@ -537,8 +538,14 @@ export async function openInstance(id: string): Promise<string | null> {
   }
   if (!r.ok) return r.error ?? '인스턴스를 바꾸지 못했어요.';
   showPage('home');
+  showOverview();
   await instanceChanged();
   return null;
+}
+
+// 홈을 개요(맨 위)로: 왼쪽 줄 아이콘을 누르면 어느 칸을 보고 있었든 그 인스턴스의 첫 화면으로 간다
+function showOverview() {
+  window.dispatchEvent(new CustomEvent<string>('mylauncher:home-tab', { detail: 'overview' }));
 }
 
 // 찾기 화면을 열고 종류(모드팩·모드·리소스 팩·셰이더 팩)와 넣을 인스턴스를 맞춘다 (FindPage가 mylauncher:find를 받는다)

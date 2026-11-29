@@ -168,6 +168,8 @@ export default function HomePage({ active }: { active: boolean }) {
       setTab(t as ManageTab);
       setMode(m === 'market' ? 'market' : 'installed');
       setOpenSeq((n) => n + 1);
+      page.current?.scrollTo({ top: 0 }); // 같은 칸을 다시 열어도 맨 위부터
+      setScrolled(false); // 맨 위로 왔으니 위에 붙는 머리도 숨긴다 (이미 맨 위면 스크롤 신호가 오지 않는다)
     };
     window.addEventListener('mylauncher:home-tab', onTab);
     return () => window.removeEventListener('mylauncher:home-tab', onTab);
@@ -175,6 +177,7 @@ export default function HomePage({ active }: { active: boolean }) {
   useEffect(() => {
     setNote('');
     page.current?.scrollTo({ top: 0 });
+    setScrolled(false);
   }, [inst?.id, tab]);
 
   const tabs = inst ? TABS.filter((t) => t.id !== 'version' || !fixedVersion(inst)) : [];
@@ -206,11 +209,11 @@ export default function HomePage({ active }: { active: boolean }) {
     );
 
   const menu: PlayMenuItem[] = [
-    { label: '인스턴스 설정', onClick: () => setTab('settings') },
-    { label: '인스턴스 폴더 열기', onClick: () => invoke('instance_open_folder', { id: inst.id }) },
-    { label: '이름 바꾸기', onClick: () => rename(inst) },
-    { label: '모든 인스턴스 보기', onClick: () => openNewInstance('list') },
-    ...(inst.locked ? [] : [{ label: '지우기', danger: true, onClick: () => remove(inst) }]),
+    { label: '인스턴스 설정', icon: '', onClick: () => setTab('settings') },
+    { label: '인스턴스 폴더 열기', icon: '', onClick: () => invoke('instance_open_folder', { id: inst.id }) },
+    { label: '이름 바꾸기', icon: '', onClick: () => rename(inst) },
+    { label: '모든 인스턴스 보기', icon: '', onClick: () => openNewInstance('list') },
+    ...(inst.locked ? [] : [{ label: '지우기', icon: '', danger: true, onClick: () => remove(inst) }]),
   ];
   const vanilla = inst.loader === 'vanilla';
   const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} ${inst.source.versionName}` : '';
@@ -315,7 +318,7 @@ export default function HomePage({ active }: { active: boolean }) {
   };
 
   return (
-    <section className={`page ihome${scrolled ? ' scrolled' : ''}`} data-page="home" hidden={!active} ref={page} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 240)}>
+    <section className={`page ihome${scrolled ? ' scrolled' : ''}`} data-page="home" hidden={!active} ref={page} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > (e.currentTarget.querySelector<HTMLElement>('.ihero')?.offsetHeight ?? 400) - 200)}>
       <InstanceHeader inst={inst} here="" onHome={() => {}} menu={menu} />
       <div className="ihero">
         <div className="ihero-photo">

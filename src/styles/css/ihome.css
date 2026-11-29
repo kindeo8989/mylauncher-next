@@ -215,10 +215,11 @@ button.ihead-name:hover:not(:disabled) {
 /* ---- 사진 칸: 큰 이름 + 정보 줄 + 큰 플레이 ---- */
 .ihero {
   position: relative;
-  height: calc(100vh - var(--titlebar-height) - 160px);
+  /* 첫 화면은 사진이 거의 다 채우고, 이름·플레이는 창 아래쪽에 앉는다 (아래 칸이 살짝 보여 내릴 수 있다는 걸 알린다) */
+  height: calc(100vh - var(--titlebar-height) - 72px);
   min-height: 360px;
-  max-height: 580px;
-  padding: 32px;
+  max-height: 900px;
+  padding: 32px 32px 24px;
   display: flex;
   align-items: flex-end;
   gap: 24px;
@@ -1647,4 +1648,281 @@ button.ichip.cv-upd {
 }
 .task-top .icon-button .icon {
   font-size: 12px;
+}
+/* 큰 플레이 버튼을 사진 칸 아래쪽으로 조금 더 내린다 (이름·정보 줄과 아래 끝을 맞춘다) */
+.ihero-play {
+  margin-bottom: -16px;
+}
+/* 플레이 메뉴 줄의 아이콘 */
+.play2-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.play2-menu button .icon {
+  width: 16px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+.play2-menu button.danger .icon {
+  color: var(--danger);
+}
+.pop-menu.play2-menu.up {
+  transform-origin: bottom right;
+}
+
+/* ---- 모드팩 마켓 결과: 한 줄에 하나씩 아래로 ---- */
+.market-count {
+  margin: 0 0 8px;
+}
+.market-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.market-row {
+  padding: 12px 16px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  cursor: pointer;
+}
+.market-row:hover {
+  border-color: var(--select-border);
+}
+.market-row .inst-icon {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-card);
+}
+.market-row .inst-letter {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+  font-weight: 600;
+}
+.market-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.market-row-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+button.market-row-name {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.market-row-name:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-ink);
+}
+.market-row-title .versions {
+  flex: none;
+  max-width: 40%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-row-desc {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-row-foot {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.market-row-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.market-row-foot .icon {
+  width: auto;
+  font-size: 12px;
+}
+.outline-button.market-row-install {
+  flex: none;
+  height: 40px;
+  padding: 0 24px;
+}
+
+/* ---- 내 자료: 인스턴스 타일 (큰 그림 + 꼬리표 + 이름) ---- */
+.inst-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 12px;
+}
+.inst-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  overflow: visible;
+}
+.inst-tile.selected {
+  border-color: var(--select-border);
+  box-shadow: 0 0 0 1px var(--select-border);
+}
+.inst-tile-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  padding: 0;
+  display: block;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: var(--card-bg-soft);
+  overflow: hidden;
+}
+.inst-tile-art:hover:not(:disabled) {
+  background: var(--card-bg-soft);
+}
+.inst-tile-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.inst-tile-art:hover img {
+  transform: scale(1.04);
+}
+.inst-tile-badges {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+.inst-tile-badge {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-control);
+  background: var(--scrim);
+  color: var(--photo-text);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.inst-tile-badge .icon {
+  width: auto;
+  font-size: 12px;
+}
+.inst-tile-current {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-control);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+}
+/* 그림 위에 마우스를 올리면 가운데 ▶ (바로 플레이) */
+.inst-tile-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 28px;
+  background: var(--button-bg);
+  color: var(--button-text);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.9);
+  transition:
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+  box-shadow: 0 8px 24px var(--shadow);
+}
+.inst-tile-play .icon {
+  width: auto;
+  font-size: 20px;
+}
+.inst-tile-art:hover .inst-tile-play,
+.inst-tile-art:focus-visible .inst-tile-play {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+.inst-tile-play:hover {
+  background: var(--play-hover-bg);
+}
+.inst-tile-info {
+  padding: 12px 8px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.inst-tile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.inst-tile-text strong,
+.inst-tile-text span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inst-tile-text strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.inst-tile-text span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.inst-tile-notes {
+  padding: 0 12px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.inst-tile-notes button.ichip {
+  font-weight: 400;
+}
+.inst-tile-notes .ichip.accent {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.inst-tile-progress {
+  padding: 12px 12px 0;
 }

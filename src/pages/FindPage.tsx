@@ -338,24 +338,51 @@ export default function FindPage({ active }: { active: boolean }) {
         </aside>
         <div className="market-main">
           {cfBlocked && <p className="versions">CurseForge는 아직 쓸 수 없어요. Modrinth나 FTB에서 찾아보세요.</p>}
-          <div className="market-grid">
+          {total > 0 && <p className="versions market-count">{count(total)}개 찾음</p>}
+          {/* 결과는 한 줄에 하나씩 아래로 (CurseForge 앱처럼): 큰 아이콘 · 이름·만든 사람 · 설명 한 줄 · 아래 정보 줄 · 오른쪽 [설치] */}
+          <ul className="market-list">
             {hits.map((h) => (
-              <button key={h.id} type="button" className="card market-card" onClick={() => choose(h)}>
-                <span className="market-card-top">
-                  <InstIcon icon={h.icon} name={h.title} />
-                  <span className="market-card-title">
-                    <strong>{h.title}</strong>
-                    <span>{h.author ?? ''}</span>
-                  </span>
-                </span>
-                <span className="market-card-desc">{h.description}</span>
-                <span className="market-card-foot">
-                  {hitVersionLine(h) && <span className="ichip">{hitVersionLine(h)}</span>}
-                  <span className="ichip">받은 수 {count(h.downloads ?? 0)}</span>
-                </span>
-              </button>
+              <li key={h.id} className="market-row" onClick={() => choose(h)}>
+                <InstIcon icon={h.icon} name={h.title} />
+                <div className="market-row-main">
+                  <div className="market-row-title">
+                    <button type="button" className="market-row-name" onClick={(e) => (e.stopPropagation(), choose(h))}>
+                      {h.title}
+                    </button>
+                    {h.author && <span className="versions">by {h.author}</span>}
+                  </div>
+                  <p className="market-row-desc">{h.description}</p>
+                  <div className="market-row-foot">
+                    <span>
+                      <span className="icon" aria-hidden="true">
+                        {''}
+                      </span>
+                      {count(h.downloads ?? 0)}
+                    </span>
+                    {h.follows ? (
+                      <span>
+                        <span className="icon" aria-hidden="true">
+                          {''}
+                        </span>
+                        {count(h.follows)}
+                      </span>
+                    ) : null}
+                    {hitVersionLine(h) && (
+                      <span>
+                        <span className="icon" aria-hidden="true">
+                          {''}
+                        </span>
+                        {hitVersionLine(h)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button type="button" className="outline-button inst-primary market-row-install" onClick={(e) => (e.stopPropagation(), choose(h))}>
+                  설치
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
           {note && (
             <p className="versions" role="status">
               {note}

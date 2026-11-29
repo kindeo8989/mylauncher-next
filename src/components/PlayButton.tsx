@@ -9,6 +9,7 @@ import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 
 export interface PlayMenuItem {
   label: string;
+  icon?: string; // 윈도우 아이콘 글꼴의 글자
   onClick: () => void;
   danger?: boolean;
 }
@@ -17,7 +18,8 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const { showPage } = useApp();
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState({ top: 0, right: 0 });
+  // 큰 버튼(홈 첫 화면, 창 아래쪽)은 메뉴를 위로, 머리의 작은 버튼은 아래로 연다
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number }>({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const actions = getPlayActions();
@@ -57,8 +59,8 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   };
   const all: PlayMenuItem[] = [
     ...items,
-    { label: '게임 파일 검사하고 고치기', onClick: () => actions.startGame('verify') },
-    { label: '로그 보기', onClick: () => showPage('log') },
+    { label: '게임 파일 검사하고 고치기', icon: '', onClick: () => actions.startGame('verify') },
+    { label: '로그 보기', icon: '', onClick: () => showPage('log') },
   ];
 
   return (
@@ -109,20 +111,25 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
           disabled={busy}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
-            setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+            const right = window.innerWidth - r.right;
+            setPos(big ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right });
             setOpen(!open);
           }}
         >
+          {/* 메뉴가 열리는 쪽을 가리킨다: 큰 버튼은 위(⌃), 머리의 작은 버튼은 아래(⌄) */}
           <span className="icon" aria-hidden="true">
-            {''}
+            {big ? '' : ''}
           </span>
         </button>
       )}
       {open &&
         createPortal(
-          <div ref={menu} className="pop-menu play2-menu" role="menu" style={{ top: pos.top, right: pos.right }} onKeyDown={onMenuKeyDown}>
+          <div ref={menu} className={`pop-menu play2-menu${big ? ' up' : ''}`} role="menu" style={pos} onKeyDown={onMenuKeyDown}>
             {all.map((m) => (
               <button key={m.label} type="button" role="menuitem" className={m.danger ? 'danger' : undefined} onClick={pick(m.onClick)}>
+                <span className="icon" aria-hidden="true">
+                  {m.icon ?? ''}
+                </span>
                 {m.label}
               </button>
             ))}
