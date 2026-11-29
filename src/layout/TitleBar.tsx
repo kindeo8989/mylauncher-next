@@ -29,6 +29,12 @@ export default function TitleBar({ canBack, canForward, onBack, onForward, onRef
       <span className="titlebar-title" data-tauri-drag-region>
         MyLauncher
       </span>
+      {/* 빠른 찾기: 인스턴스 바꾸기·화면 이동·자주 하는 일 (components/QuickFind) */}
+      <button className="tb-quick" type="button" title="빠른 찾기 (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('mylauncher:quick-find'))}>
+        <span className="icon" aria-hidden="true">{''}</span>
+        빠른 찾기
+        <kbd>Ctrl+K</kbd>
+      </button>
       <WindowControls />
     </header>
   );

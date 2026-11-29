@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import RamSlider, { ramHalf } from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
 import { formatRam, gbNumber } from '../../lib/format';
 import { saveSettings, fillSettings, type Settings, type SettingsData } from '../../lib/settingsStore';
@@ -28,7 +29,6 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
   const [javaBusy, setJavaBusy] = useState(false);
   const [jvm, setJvm] = useState('');
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const range = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | null>(null);
 
@@ -48,48 +48,10 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
     refreshJava();
   }, [loadSeq, refreshJava]);
 
-  // ---- 메모리 슬라이더 ----
-  // 슬라이더는 "최대 메모리" 하나다. 뒤에 깔린 초록 띠가 권장 구간(권장 최소 ~ PC 메모리의 절반)이다.
+  // ---- 메모리 슬라이더 (components/RamSlider) ----
   const m = data;
   const maxRam = draft ?? s?.maxRam ?? 0;
-  const half = m ? Math.floor(m.totalRam / 2 / m.ramStep) * m.ramStep : 0;
-  const percent = (mb: number) => (m && m.ramCeiling > m.maxRamFloor ? ((mb - m.maxRamFloor) / (m.ramCeiling - m.maxRamFloor)) * 100 : 0);
-
-  // 눈금 글자(2, 4, 16 · 절반, 28)를 PC 메모리에 맞춰 만든다. 너무 가까운 눈금은 앞의 것만 남긴다.
-  const ticks: { mb: number; label: string; edge?: string }[] = [];
-  if (m) {
-    const all = [
-      { mb: m.maxRamFloor, label: formatRam(m.maxRamFloor), edge: 'edge-first' },
-      { mb: m.recommendedRam, label: formatRam(m.recommendedRam) },
-      { mb: half, label: `${formatRam(half)} · 절반` },
-      { mb: m.ramCeiling, label: formatRam(m.ramCeiling), edge: 'edge-last' },
-    ].filter((tick) => tick.mb >= m.maxRamFloor && tick.mb <= m.ramCeiling);
-    for (const tick of all) {
-      const last = ticks[ticks.length - 1];
-      // 양쪽 끝 눈금이 가운데 눈금과 겹치면 가운데 눈금을 뺀다
-      if (last && percent(tick.mb) - percent(last.mb) < 5) {
-        if (tick.edge === 'edge-last' && !(last as { edge?: string }).edge) ticks.pop();
-        else continue;
-      }
-      ticks.push(tick);
-    }
-  }
-  // 권장 구간 띠와 "권장" 글자의 위치
-  const start = m ? Math.max(m.maxRamFloor, m.recommendedRam) : 0;
-  const end = m ? Math.min(m.ramCeiling, half) : 0;
-  const hasBand = end > start;
-  const sliderStyle = (hasBand ? { '--band-start': `${percent(start)}%`, '--band-width': `${percent(end) - percent(start)}%`, '--band-center': `${(percent(start) + percent(end)) / 2}%` } : { '--band-width': '0%' }) as unknown as CSSProperties;
-
-  // 놓으면 저장한다 (움직이는 동안은 숫자만 바꾼다). 브라우저의 change 신호는 놓을 때 한 번만 온다.
-  useEffect(() => {
-    const el = range.current;
-    if (!el) return;
-    const onChange = () => {
-      saveSettings({ maxRam: Number(el.value) }); // 저장되어 설정이 새로 오면 draft는 사라진다
-    };
-    el.addEventListener('change', onChange);
-    return () => el.removeEventListener('change', onChange);
-  }, []);
+  const half = m ? ramHalf({ totalRam: m.totalRam, ramStep: m.ramStep, floor: m.maxRamFloor, ceiling: m.ramCeiling, recommendedRam: m.recommendedRam }) : 0;
 
   // ---- 최소 메모리 선택 칸 ----
   // 맨 위는 "자동"(최대와 같게, 기본값), 그 아래는 1GB부터 1GB씩 최대 메모리(그리고 8GB)를 넘지 않는 값까지.
@@ -202,30 +164,15 @@ export default function MemoryPanel({ settings, data, loadFailed, loadSeq, hidde
             <span>GB</span>
           </div>
         </div>
-        <div className="ram-slider" id="ram-slider" style={sliderStyle}>
-          <span className="ram-recommend" id="ram-recommend" hidden={!hasBand}>권장</span>
-          <div className="ram-track">
-            <span className="ram-band" id="ram-band" aria-hidden="true"></span>
-            <input
-              type="range"
-              className="ram-range"
-              id="set-max-ram"
-              aria-label="게임에 줄 메모리"
-              ref={range}
-              min={m?.maxRamFloor}
-              max={m?.ramCeiling}
-              step={m?.ramStep}
-              value={maxRam}
-              style={{ '--fill': `${percent(maxRam)}%` } as CSSProperties}
-              onChange={(e) => setDraft(Number(e.target.value))}
-            />
-          </div>
-          <div className="ram-ticks" id="ram-ticks" aria-hidden="true">
-            {ticks.map((t) => (
-              <span key={t.mb} className={t.edge ?? ''} style={{ left: `${percent(t.mb)}%` }}>{t.label}</span>
-            ))}
-          </div>
-        </div>
+        {/* 놓으면 저장한다 (움직이는 동안은 숫자만 바꾼다). 저장되어 설정이 새로 오면 draft는 사라진다 */}
+        <RamSlider
+          id="set-max-ram"
+          label="게임에 줄 메모리"
+          range={m ? { totalRam: m.totalRam, ramStep: m.ramStep, floor: m.maxRamFloor, ceiling: m.ramCeiling, recommendedRam: m.recommendedRam } : null}
+          value={maxRam}
+          onInput={setDraft}
+          onCommit={(mb) => saveSettings({ maxRam: mb })}
+        />
         <p className="versions" id="ram-help">{m ? `모드를 쓸 때는 ${gbNumber(m.recommendedRam)}GB 이상, PC 메모리의 절반(${gbNumber(half)}GB) 이하가 알맞아요.` : ''}</p>
       </div>
       {/* 고급 설정: 평소에는 접어 두고, 한 줄 요약만 보여 준다 */}

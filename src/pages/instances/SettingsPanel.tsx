@@ -1,6 +1,10 @@
-// 인스턴스별 설정 (관리 화면의 "설정" 탭): 메모리·창 크기·Java·JVM 인자·서버 자동 접속을 이 인스턴스만 따로 정한다.
+// 인스턴스별 설정 (홈의 "설정" 탭): 메모리·창 크기·Java·JVM 인자·서버 자동 접속을 이 인스턴스만 따로 정한다.
+// 메모리는 전체 설정과 같은 슬라이더(components/RamSlider). 바꾸고 저장하지 않았으면 저장 줄에 알려 준다.
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
+import { formatRam, gbNumber } from '../../lib/format';
+import { getSettingsData } from '../../lib/settingsStore';
+import RamSlider from '../../components/RamSlider';
 
 // ---- 인스턴스별 설정 ----
 // 묶음마다 "이 인스턴스만 따로 정하기"를 켜야 값이 적용된다. 끄면 전체 설정(설정 화면)을 따른다.
@@ -31,6 +35,7 @@ export function SettingsPanel({ id }: { id: string }) {
   const [on, setOn] = useState({ memory: false, window: false, java: false, jvm: false, server: false });
   const [v, setV] = useState({ maxRam: 4096, width: 854, height: 480, fullScreen: false, javaPath: '', jvmArgs: '', autoConnect: '' });
   const [note, setNote] = useState('');
+  const [saved, setSaved] = useState(''); // 마지막으로 저장(또는 읽은) 내용 · 바뀌었는지 비교한다
   const noteRef = useRef<HTMLParagraphElement>(null);
   // 설정이 길어서 안내 글이 화면 밖에 있을 수 있다: 글이 생기면 보이는 곳으로 스크롤한다
   useEffect(() => {
@@ -46,8 +51,9 @@ export function SettingsPanel({ id }: { id: string }) {
         if (!r.ok) return setNote(r.error ?? '설정을 읽지 못했어요.');
         const o = r.overrides;
         setInfo(r);
-        setOn({ memory: o.maxRam !== undefined, window: o.width !== undefined || o.height !== undefined || o.fullScreen !== undefined, java: o.javaPath !== undefined, jvm: o.jvmArgs !== undefined, server: o.autoConnect !== undefined });
-        setV({
+        const on0 = { memory: o.maxRam !== undefined, window: o.width !== undefined || o.height !== undefined || o.fullScreen !== undefined, java: o.javaPath !== undefined, jvm: o.jvmArgs !== undefined, server: o.autoConnect !== undefined };
+        setOn(on0);
+        const v0 = {
           maxRam: o.maxRam ?? r.global.maxRam,
           width: o.width ?? r.global.width,
           height: o.height ?? r.global.height,
@@ -55,7 +61,9 @@ export function SettingsPanel({ id }: { id: string }) {
           javaPath: o.javaPath ?? '',
           jvmArgs: o.jvmArgs ?? r.global.jvmArgs,
           autoConnect: o.autoConnect ?? '',
-        });
+        };
+        setV(v0);
+        setSaved(JSON.stringify(build(on0, v0)));
       })
       .catch((e) => setNote(String(e)));
   }, [id]);
@@ -68,19 +76,27 @@ export function SettingsPanel({ id }: { id: string }) {
     } else if (!r.canceled) setNote(r.error ?? 'Java를 고르지 못했어요.');
   };
 
+  // 지금 화면의 값으로 저장할 내용을 만든다 (켠 묶음만)
+  const build = (o: typeof on, x: typeof v): Overrides => {
+    const overrides: Overrides = {};
+    if (o.memory) overrides.maxRam = x.maxRam;
+    if (o.window) Object.assign(overrides, { width: x.width, height: x.height, fullScreen: x.fullScreen });
+    if (o.java && x.javaPath) overrides.javaPath = x.javaPath;
+    if (o.jvm) overrides.jvmArgs = x.jvmArgs;
+    if (o.server && x.autoConnect.trim()) overrides.autoConnect = x.autoConnect.trim();
+    return overrides;
+  };
+  const dirty = Boolean(info) && JSON.stringify(build(on, v)) !== saved;
+
   const save = async () => {
     if (!id) return;
-    const overrides: Overrides = {};
-    if (on.memory) overrides.maxRam = v.maxRam;
-    if (on.window) Object.assign(overrides, { width: v.width, height: v.height, fullScreen: v.fullScreen });
-    if (on.java && v.javaPath) overrides.javaPath = v.javaPath;
-    if (on.jvm) overrides.jvmArgs = v.jvmArgs;
-    if (on.server && v.autoConnect.trim()) overrides.autoConnect = v.autoConnect.trim();
+    const overrides = build(on, v);
     const r = await invoke<{ ok: boolean; error?: string; overrides?: Overrides }>('instance_settings_set', { id, overrides });
     if (!r.ok) return setNote(r.error ?? '저장하지 못했어요.');
     // 서버 주소가 이상하면 런처가 버린다: 닫지 않고 알려 준다
     if (overrides.autoConnect && !r.overrides?.autoConnect) return setNote('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565');
-    setNote('저장했어요.');
+    setSaved(JSON.stringify(overrides));
+    setNote('저장했어요. 다음에 게임을 켤 때부터 적용돼요.');
   };
 
   // 묶음 머리: 이름 + 지금 쓰는 값 한 줄 + 바꾸기/되돌리기. 끈 묶음은 입력칸을 숨기고 전체 설정 값을 글로 보여 준다.
@@ -89,7 +105,7 @@ export function SettingsPanel({ id }: { id: string }) {
       <div className="inst-group-top">
         <span className="inst-group-head">{title}</span>
         <span className="versions inst-group-state">{on[key] ? '이 인스턴스만 따로 정해요' : `전체 설정 따름 · ${globalText}`}</span>
-        <button className="link-button" type="button" aria-expanded={on[key]} onClick={() => setOn((x) => ({ ...x, [key]: !x[key] }))}>
+        <button className="link-button inst-group-toggle" type="button" aria-expanded={on[key]} onClick={() => setOn((x) => ({ ...x, [key]: !x[key] }))}>
           {on[key] ? '전체 설정으로 되돌리기' : '이 인스턴스만 바꾸기'}
         </button>
       </div>
@@ -110,6 +126,8 @@ export function SettingsPanel({ id }: { id: string }) {
   );
 
   const g = info?.global;
+  const all = getSettingsData();
+  const ram = info ? { totalRam: all?.totalRam ?? info.ramCeiling * 2, ramStep: info.ramStep, floor: info.ramFloor, ceiling: info.ramCeiling, recommendedRam: all?.recommendedRam ?? 4096 } : null;
   return (
     <div className="inst-panel inst-settings">
       <p className="versions">따로 정하지 않은 것은 설정 화면의 전체 설정을 그대로 따라요.</p>
@@ -118,13 +136,13 @@ export function SettingsPanel({ id }: { id: string }) {
           {group(
             'memory',
             '메모리',
-            `최대 ${g.maxRam}MB`,
-            <div className="inst-group-row">
-              <span className="versions">최대 메모리 (MB)</span>
-              {num('maxRam', info.ramFloor, info.ramCeiling, info.ramStep, false)}
-              <span className="versions">
-                {info.ramFloor}~{info.ramCeiling}MB
-              </span>
+            `최대 ${formatRam(g.maxRam)}`,
+            <div className="inst-ram">
+              <div className="ram-value">
+                <strong>{gbNumber(v.maxRam)}</strong>
+                <span>GB</span>
+              </div>
+              <RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={v.maxRam} onInput={(mb) => setV((x) => ({ ...x, maxRam: mb }))} />
             </div>,
           )}
           {group(
@@ -172,10 +190,10 @@ export function SettingsPanel({ id }: { id: string }) {
       )}
       {/* 저장 줄은 화면 아래에 붙어 있어 긴 설정을 내려도 늘 보인다 */}
       <div className="inst-settings-foot">
-        <p className="versions inst-note" role="status" ref={noteRef}>
-          {note}
+        <p className={`versions inst-note${dirty ? ' inst-dirty' : ''}`} role="status" ref={noteRef}>
+          {dirty ? '바꾼 내용이 아직 저장되지 않았어요.' : note}
         </p>
-        <button className="outline-button inst-primary" type="button" disabled={!info} onClick={save}>
+        <button className="outline-button inst-primary" type="button" disabled={!info || !dirty} onClick={save}>
           저장
         </button>
       </div>

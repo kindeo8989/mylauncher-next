@@ -1234,3 +1234,7 @@ html:not(.pills-clear) .server-return {
   display: flex;
   flex-direction: column;
 }
+/* 인스턴스 설정 탭: 저장 줄이 판 맨 아래에 딱 붙게 (아래 여백이 있으면 그 사이로 내용이 비친다) */
+.home-panel-body:has(.inst-settings) {
+  padding-bottom: 0;
+}

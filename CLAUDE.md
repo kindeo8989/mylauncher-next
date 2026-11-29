@@ -48,7 +48,7 @@
   - 인스턴스 카드의 "플레이"는 `lib/playFlow.ts`의 `playInstance(id)`(바꾸고 홈으로 가서 플레이 바의 큰 버튼과 같은 일).
   - `pages/LogPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`(결과 모양은 `lib/modTypes.ts`: Rust `mods/list.rs`·`shaders.rs`가 보내는 모양과 같이 고친다), 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.
   - 그 밖의 `pages/`(홈), `dialogs/`, `layout/`: 기존 런처 화면을 React로 옮긴 것. 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"(`lib/problemReport.ts`)도 React.
-  - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`Dropdown.tsx`: 고르기 목록, `NewsPanel.tsx`: 홈의 소식 패널, `HomePills.tsx`: 서버 상태·연결 상태 알약, `HeroSlides.tsx`: 홈 배경 슬라이드, `AccountMenu.tsx`: 홈의 계정 칩·메뉴, `PlayBar.tsx`: 홈 하단 플레이 바, `UpdatePill.tsx`: 런처 업데이트 알약). 공지 크게보기·전체 소식 창은 `dialogs/NewsDialogs.tsx`, 공지 정보는 `lib/newsStore.ts`.
+  - `components/`: 여러 화면에서 같이 쓰는 React 부품 (`QuickFind.tsx`: 빠른 찾기 Ctrl+K·제목 줄 버튼 — 인스턴스 바꾸기·탭·화면·할 일, `RamSlider.tsx`: 메모리 슬라이더(전체 설정·인스턴스 설정이 같이 씀), `Dropdown.tsx`: 고르기 목록, `NewsPanel.tsx`: 홈의 소식 패널, `HomePills.tsx`: 서버 상태·연결 상태 알약, `HeroSlides.tsx`: 홈 배경 슬라이드, `AccountMenu.tsx`: 홈의 계정 칩·메뉴, `PlayBar.tsx`: 홈 하단 플레이 바, `UpdatePill.tsx`: 런처 업데이트 알약). 공지 크게보기·전체 소식 창은 `dialogs/NewsDialogs.tsx`, 공지 정보는 `lib/newsStore.ts`.
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`(크기·날짜·메모리 글자), `logStore.ts`(로그 줄), `settingsStore.ts`(설정 값·저장), `launcherInfo.ts`(옛 코드 → React 정보), `menuKeys.ts`(메뉴 키보드 조작), `usePresence.ts`(닫힐 때 애니메이션이 끝난 뒤 숨기기).
   - 왼쪽 줄(`layout/Sidebar.tsx`)의 인스턴스 아이콘 목록은 `layout/InstanceRail.tsx`: 누르면 그 인스턴스를 고르고 홈을 연다(`playFlow.openInstance`, "보고 있는 것 = 플레이할 것"). RPG 서버는 맨 위. ＋ 메뉴는 `playFlow.openNewInstance(kind)` → 인스턴스 화면이 `mylauncher:new-instance`를 받아 창을 띄운다. 목록이 바뀌면 인스턴스 화면이 `mylauncher:instances`를 보낸다. 화면 다시 만들기 계획은 `docs/redesign-plan.md`.
   - `bridge/launcher.ts`: `window.launcher` 창구. 인스턴스 화면·홈이 `lib/playFlow.ts`의 `instanceChanged()`를 불러 홈의 버전 줄·플레이 버튼·모드 목록을 맞춘다.
@@ -88,6 +88,7 @@
 - Java: 버전 정보의 `javaVersion.component`대로 Mojang 런처 전용 Java를 받는다. 직접 고른 Java는 그 버전에 맞을 때만 쓴다.
   직접 고르는 Java는 **버전별 칸**(8·17·21·25, 설정 `javaPaths`)이다. 게임이 필요로 하는 버전 → 칸은 `settings::java_slot`(8 이하→8, 17 이하→17, 21 이하→21, 그 위→25).
   쓰는 순서(`settings::JavaPrefs::for_need`): 인스턴스 설정의 Java → 그 버전의 칸 → 예전에 고른 Java(`javaPath`, 모든 버전용) → 런처 전용 Java. 칸은 고를 때 그 버전과 **같은 Java인지** 실행해서 확인한다. Java 칸은 화면의 일반 설정 저장(`apply_changes`)으로 바뀌지 않고 `settings_pick_java(slot)`·`settings_reset_java(slot)`로만 바뀐다. 칸 목록(JAVA_SLOTS)은 `settings.rs`와 `MemoryPanel.tsx` 두 곳.
+  인스턴스 설정 탭(`SettingsPanel`)은 저장하지 않은 변경이 있으면 저장 줄에 알리고, 바뀐 게 없으면 저장 버튼을 끈다.
 
 ## 모드팩
 - Modrinth(열쇠 필요 없음), CurseForge(API 열쇠 필요), FTB(열쇠 필요 없음, `packs/ftb.rs`), 파일 불러오기(.mrpack, CurseForge zip, 프리즘 런처·MultiMC가 내보낸 zip).

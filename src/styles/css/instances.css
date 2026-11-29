@@ -971,3 +971,25 @@
   min-height: 0;
   overflow: visible;
 }
+
+/* 인스턴스별 설정: 메모리 슬라이더(전체 설정과 같은 모양), 조용한 바꾸기 버튼, 저장 안 한 변경 표시 */
+.inst-ram {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.inst-ram .ram-value {
+  align-self: flex-end;
+}
+.link-button.inst-group-toggle {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.link-button.inst-group-toggle:hover:not(:disabled) {
+  color: var(--text);
+  text-decoration: underline;
+}
+.inst-note.inst-dirty {
+  color: var(--accent-ink);
+}

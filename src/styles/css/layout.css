@@ -400,3 +400,108 @@ h1 {
 .rail-tip.bad {
   border-left: 3px solid var(--danger);
 }
+
+/* 제목 줄 가운데의 "빠른 찾기 Ctrl+K" 버튼 (components/QuickFind) */
+.titlebar .tb-quick {
+  margin-left: auto;
+  margin-right: 12px;
+  height: 24px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--titlebar-text);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  -webkit-app-region: no-drag;
+}
+.titlebar .tb-quick .icon {
+  width: 12px;
+  font-size: 12px;
+}
+.titlebar .tb-quick:hover {
+  background: var(--nav-hover);
+}
+.tb-quick kbd,
+.quick-kbd {
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 빠른 찾기 창: 화면 위쪽에 뜨는 검색칸 + 목록 */
+.quick-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: min(520px, calc(100vh - 120px));
+  margin: 80px auto auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  box-shadow: 0 24px 60px var(--shadow);
+  color: var(--text);
+  overflow: hidden;
+}
+.quick-dialog::backdrop {
+  background: var(--scrim);
+}
+.quick-body {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+.quick-search {
+  margin: 12px;
+}
+.quick-error {
+  margin: 0 16px 8px;
+}
+.quick-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 8px 8px;
+  list-style: none;
+}
+.quick-group {
+  padding: 12px 8px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.quick-item {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+.quick-item small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.quick-item.active {
+  background: var(--nav-hover);
+}
+.quick-empty {
+  padding: 16px 12px;
+}
+.quick-foot {
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}

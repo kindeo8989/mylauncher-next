@@ -24,6 +24,7 @@ import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
 import CrashDialog from './dialogs/CrashDialog';
+import QuickFind from './components/QuickFind';
 import SetupWizard, { loadSetupMode, type SetupMode } from './pages/SetupWizard';
 
 export default function App() {
@@ -226,6 +227,7 @@ export default function App() {
       <BackupDialog />
       
       <CrashDialog />
+      <QuickFind showPage={showPage} />
       {setupMode !== 'none' && <SetupWizard mode={setupMode} onDone={() => setSetupMode('none')} />}
     </AppContext.Provider>
   );
