@@ -11,6 +11,8 @@ import { NetPill, ServerPill } from '../components/HomePills';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/playStore';
+import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
+import { getMods, subscribeMods } from '../lib/modsStore';
 import { instanceChanged, openNewInstance } from '../lib/playFlow';
 import type { ContentMode } from './instances/ContentView';
 import { PROVIDER_LABEL, loaderLabel, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type InstWorldsResult, type Instance, type ListResult, type PackState } from './instances/types';
@@ -63,18 +65,28 @@ const KINDS: { id: Kind; label: string; icon: string; unit: string }[] = [
   { id: 'worlds', label: '월드', icon: '', unit: '개' },
 ];
 const CONTENT_TABS: ManageTab[] = ['mods', 'resourcepacks', 'shaderpacks', 'worlds', 'shots'];
+const SUB_TABS: ManageTab[] = [...CONTENT_TABS, 'settings']; // 칸 줄: 콘텐츠 + 설정
 const SETTING_TABS: ManageTab[] = ['settings', 'version'];
 
 // 이 인스턴스의 모드·팩·월드 개수와 최근 스크린샷 (개요의 카드·사진 줄)
 function useCounts(inst: Instance, active: boolean) {
-  const [counts, setCounts] = useState<Partial<Record<Kind, { total: number; on: number; names: string[] }>>>({});
+  const [counts, setCounts] = useState<Partial<Record<Kind, { total: number; on: number; faces: { letter: string; icon: string | null }[] }>>>({});
   const [shots, setShots] = useState<InstShot[] | null>(null);
   useEffect(() => {
     if (!active || !inTauri) return;
     let stale = false;
     const id = inst.id;
-    const put = (k: Kind, list: { name?: string | null; file?: string; enabled?: boolean }[] | undefined) =>
-      !stale && setCounts((c) => ({ ...c, [k]: { total: list?.length ?? 0, on: list?.filter((x) => x.enabled !== false).length ?? 0, names: (list ?? []).slice(0, 6).map((x) => x.name || x.file || '') } }));
+    const put = (k: Kind, list: { name?: string | null; file?: string; enabled?: boolean; icon?: string | null }[] | undefined) =>
+      !stale &&
+      setCounts((c) => ({
+        ...c,
+        [k]: {
+          total: list?.length ?? 0,
+          on: list?.filter((x) => x.enabled !== false).length ?? 0,
+          // 홈 카드의 작은 그림: 모드 아이콘이 있으면 그 그림, 없으면 이름 첫 글자
+          faces: (list ?? []).slice(0, 6).map((x) => ({ letter: (x.name || x.file || '').trim().charAt(0).toUpperCase(), icon: x.icon ?? null })),
+        },
+      }));
     setCounts({});
     setShots(null);
     invoke<InstModsResult>('inst_mods_list', { id }).then((r) => put('mods', r.mods), () => {});
@@ -145,6 +157,10 @@ export default function HomePage({ active }: { active: boolean }) {
   const { inst, reload } = useCurrentInstance();
   const busy = usePacksBusy();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const account = useSyncExternalStore(subscribeAccount, getAccount).name;
+  const modResult = useSyncExternalStore(subscribeMods, getMods).result;
+  // RPG 서버에서 받아야 할 서버 모드 수 (홈 모드 카드에 '0'이 아니라 이 수를 보인다)
+  const serverPending = modResult && modResult.ok && !modResult.unmanaged ? modResult.required.filter((m) => m.status !== 'installed').length + modResult.optional.filter((m) => m.pending === 'download').length : 0;
   const { showPage } = useApp();
   const [tab, setTab] = useState<ManageTab>('overview');
   const [mode, setMode] = useState<ContentMode>('installed'); // 콘텐츠 칸을 '설치됨'으로 열지 '받기'로 열지
@@ -208,16 +224,26 @@ export default function HomePage({ active }: { active: boolean }) {
       </section>
     );
 
-  const menu: PlayMenuItem[] = [
-    { label: '인스턴스 설정', icon: '', onClick: () => setTab('settings') },
-    { label: '인스턴스 폴더 열기', icon: '', onClick: () => invoke('instance_open_folder', { id: inst.id }) },
-    { label: '이름 바꾸기', icon: '', onClick: () => rename(inst) },
-    { label: '모든 인스턴스 보기', icon: '', onClick: () => openNewInstance('list') },
-    ...(inst.locked ? [] : [{ label: '지우기', icon: '', danger: true, onClick: () => remove(inst) }]),
-  ];
+  // 플레이 옆 메뉴에는 플레이와 가까운 일만 (설정·이름·지우기는 '설정' 칸에)
+  const menu: PlayMenuItem[] = [{ label: '인스턴스 폴더 열기', icon: '', onClick: () => invoke('instance_open_folder', { id: inst.id }) }];
   const vanilla = inst.loader === 'vanilla';
   const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} ${inst.source.versionName}` : '';
   const label = TABS.find((t) => t.id === shown)?.label ?? '';
+  // 칸 줄 (콘텐츠 칸과 설정 칸에 같이)
+  const subTabs = (
+    <nav className="isubtabs" aria-label={`${inst.name} 메뉴`}>
+      {tabs
+        .filter((t) => SUB_TABS.includes(t.id) && !(t.id === 'mods' && vanilla))
+        .map((t) => {
+          const on = shown === t.id || (t.id === 'settings' && shown === 'version');
+          return (
+            <button key={t.id} type="button" className={on ? 'active' : ''} aria-current={on ? 'page' : undefined} onClick={() => openTab(t.id)}>
+              {t.label}
+            </button>
+          );
+        })}
+    </nav>
+  );
 
   // ---- 개요가 아닌 칸: 머리 + 칸 줄 + 내용 ----
   if (shown !== 'overview') {
@@ -226,6 +252,7 @@ export default function HomePage({ active }: { active: boolean }) {
       return (
         <section className="page ihome ihome-sub" data-page="home" hidden={!active} ref={page}>
           <InstanceHeader inst={inst} here="설정" onHome={() => setTab('overview')} menu={menu} />
+          {subTabs}
           {note && (
             <p className="versions bad isub-note" role="status">
               {note}
@@ -237,19 +264,10 @@ export default function HomePage({ active }: { active: boolean }) {
           <AskDialog ask={ask} onDone={() => setAsk(null)} />
         </section>
       );
-    const group = CONTENT_TABS;
     return (
       <section className="page ihome ihome-sub" data-page="home" hidden={!active} ref={page}>
         <InstanceHeader inst={inst} here={label} onHome={() => setTab('overview')} menu={menu} />
-        <nav className="isubtabs" aria-label={`${inst.name} 메뉴`}>
-          {tabs
-            .filter((t) => group.includes(t.id) && !(t.id === 'mods' && vanilla))
-            .map((t) => (
-              <button key={t.id} type="button" className={shown === t.id ? 'active' : ''} aria-current={shown === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>
-                {t.label}
-              </button>
-            ))}
-        </nav>
+        {subTabs}
         {note && (
           <p className="versions bad isub-note" role="status">
             {note}
@@ -268,7 +286,8 @@ export default function HomePage({ active }: { active: boolean }) {
     const c = counts[k.id];
     const off = k.id === 'mods' && vanilla;
     const canGet = !(k.id === 'mods' && (inst.managed || off)) && k.id !== 'worlds';
-    const sub = k.id === 'worlds' ? '저장된 세계' : c && c.total ? `${c.on}개 켜짐` : '아직 없어요';
+    const pendingHere = k.id === 'mods' && inst.managed ? serverPending : 0;
+    const sub = pendingHere ? `서버 모드 ${pendingHere}개 받아야 해요` : k.id === 'worlds' ? '저장된 세계' : c && c.total ? `${c.on}개 켜짐` : '아직 없어요';
     return (
       <div key={k.id} className={`card icard${off ? ' off' : ''}`}>
         <div className="icard-top">
@@ -286,8 +305,8 @@ export default function HomePage({ active }: { active: boolean }) {
               <small>{c ? sub : ''}</small>
             </div>
             <div className="icard-faces" aria-hidden="true">
-              {(c?.names ?? []).map((n, i) => (
-                <span key={i}>{n.trim().charAt(0).toUpperCase()}</span>
+              {(c?.faces ?? []).map((f, i) => (
+                <span key={i}>{f.icon ? <img src={f.icon} alt="" /> : f.letter}</span>
               ))}
             </div>
           </>
@@ -323,6 +342,18 @@ export default function HomePage({ active }: { active: boolean }) {
       <div className="ihero">
         <div className="ihero-photo">
           <HeroPhoto />
+        </div>
+        <div className="ihero-icons">
+          <button type="button" className="glass" title="인스턴스 폴더 열기" aria-label="인스턴스 폴더 열기" onClick={() => invoke('instance_open_folder', { id: inst.id })}>
+            <span className="icon" aria-hidden="true">
+              {''}
+            </span>
+          </button>
+          <button type="button" className="glass" title="인스턴스 설정" aria-label="인스턴스 설정" onClick={() => openTab('settings')}>
+            <span className="icon" aria-hidden="true">
+              {''}
+            </span>
+          </button>
         </div>
         <div className="ihero-who">
           <div className="ihero-pills">
@@ -364,6 +395,18 @@ export default function HomePage({ active }: { active: boolean }) {
               </button>
             )}
           </p>
+          {/* 로그인 안 했으면 받기 전에 미리 알린다 (받은 뒤에야 로그인 벽을 만나지 않게). 버튼이 이미 '로그인'이면 겹치지 않게 숨긴다 */}
+          {!account && view?.label !== 'Microsoft로 로그인' && (
+            <p className="ihero-login">
+              <span className="icon" aria-hidden="true">
+                {''}
+              </span>
+              플레이하려면 로그인이 필요해요
+              <button type="button" className="link-button" onClick={doLogin}>
+                Microsoft로 로그인
+              </button>
+            </p>
+          )}
         </div>
       </div>
 

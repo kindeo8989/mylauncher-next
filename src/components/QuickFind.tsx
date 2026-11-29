@@ -72,7 +72,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
             list.push({ id: `inst:${i.id}`, group: '인스턴스로 바꾸기', label: i.name, sub: `${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : loaderLabel(i.loader)}${i.id === active ? ' · 지금 고른 것' : ''}`, keys: '인스턴스 바꾸기 열기', run: () => openInstance(i.id) });
           if (cur) {
             for (const t of TABS.filter((t) => t.id !== 'version' || !fixedVersion(cur)))
-              list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: `${t.label} 탭`, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
+              list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.id === 'overview' ? '첫 화면' : t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });
             list.push({ id: 'find:sp', group: `'${cur.name}'`, label: '셰이더 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'shaderpacks', id: cur.id }) });

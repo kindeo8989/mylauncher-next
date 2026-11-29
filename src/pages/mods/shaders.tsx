@@ -1,6 +1,6 @@
 // 모드 화면의 셰이더 탭.
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.
-// 셰이더팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/shaders.rs).
+// 셰이더 팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/shaders.rs).
 import { Switch as ToggleSwitch } from '../../components/Switch';
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';
@@ -11,7 +11,7 @@ import type { ModListResult, ShaderData, ShaderPack } from '../../lib/modTypes';
 const SHADER_MODS = ['embeddium', 'oculus'];
 
 export interface ShaderState {
-  data: ShaderData | null; // 메인이 알려 준 셰이더팩 목록 결과 (아직 못 읽었으면 null)
+  data: ShaderData | null; // 메인이 알려 준 셰이더 팩 목록 결과 (아직 못 읽었으면 null)
   detail: string | null; // 오른쪽 상세 칸에 보여 줄 팩 이름
   busy: boolean;
   message: string;
@@ -23,13 +23,13 @@ export function useShaders(result: ModListResult | null) {
 
   const shaderMod = (id: string) => (result && result.ok ? result.optional.find((m) => m.id === id) : null);
 
-  // 메인 프로세스의 결과(셰이더팩 목록)를 받아 화면을 다시 그린다. 오류가 있으면 알려 준다.
+  // 메인 프로세스의 결과(셰이더 팩 목록)를 받아 화면을 다시 그린다. 오류가 있으면 알려 준다.
   const apply = useCallback((data: ShaderData, okMessage = '') => {
     setState((s) => {
       let detail = s.detail;
       if (data.added) detail = data.added;
       if (!data.packs.some((p) => p.name === detail)) detail = data.selected;
-      return { ...s, data, detail, message: data.error || (data.running ? '게임이 켜져 있는 동안에는 셰이더팩을 바꿀 수 없어요.' : okMessage) };
+      return { ...s, data, detail, message: data.error || (data.running ? '게임이 켜져 있는 동안에는 셰이더 팩을 바꿀 수 없어요.' : okMessage) };
     });
   }, []);
 
@@ -38,7 +38,7 @@ export function useShaders(result: ModListResult | null) {
     try {
       apply(await window.launcher.listShaders());
     } catch {
-      patch({ message: '셰이더팩 목록을 읽지 못했어요.' });
+      patch({ message: '셰이더 팩 목록을 읽지 못했어요.' });
     }
   }, [apply, patch]);
 
@@ -52,7 +52,7 @@ export function useShaders(result: ModListResult | null) {
     try {
       apply(await window.launcher.selectShader(name));
     } catch {
-      patch({ message: '셰이더팩을 고르지 못했어요.' });
+      patch({ message: '셰이더 팩을 고르지 못했어요.' });
     } finally {
       patch({ busy: false });
     }
@@ -95,7 +95,7 @@ export function useShaders(result: ModListResult | null) {
       const data = await window.launcher.addShader();
       apply(data, data.added ? `${data.added}을(를) 넣었어요. 목록에서 눌러 고르면 돼요.` : '');
     } catch {
-      patch({ message: '셰이더팩을 넣지 못했어요.' });
+      patch({ message: '셰이더 팩을 넣지 못했어요.' });
     } finally {
       patch({ busy: false });
     }
@@ -124,7 +124,7 @@ export function useShaders(result: ModListResult | null) {
 
 export type Shaders = ReturnType<typeof useShaders>;
 
-// 셰이더 탭: 셰이더 사용 스위치(Oculus·Embeddium 선택 모드를 함께 켬) + 셰이더팩 하나 고르기
+// 셰이더 탭: 셰이더 사용 스위치(Oculus·Embeddium 선택 모드를 함께 켬) + 셰이더 팩 하나 고르기
 export function ShaderSection({ shaders, result, query, hidden }: { shaders: Shaders; result: ModListResult | null; query: string; hidden: boolean }) {
   const { state, oculus } = shaders;
   const data = state.data;
@@ -197,31 +197,28 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
         </ul>
       </div>
       <div className="section-head shader-head">
-        <h2>셰이더팩</h2>
+        <h2>셰이더 팩</h2>
         <span className="section-note">하나만 고를 수 있어요</span>
         <span className="shader-actions">
-          <button className="outline-button" id="shader-open-folder" type="button" title="셰이더팩 폴더 열기" aria-label="셰이더팩 폴더 열기" onClick={() => window.launcher.openShadersFolder()}>
-            <Icon glyph={''} />
-          </button>
           <button className="outline-button" id="shader-add" type="button" disabled={state.busy || Boolean(data && data.running)} onClick={shaders.add}>
             <Icon glyph={''} />
-            셰이더팩 추가
+            셰이더 팩 추가
           </button>
         </span>
       </div>
       <p className="shader-message" id="shader-message" role="status" hidden={!state.message}>{state.message}</p>
       <div className="mod-card">
-        <ul className="mod-list" id="shader-list" role="radiogroup" aria-label="셰이더팩">
+        <ul className="mod-list" id="shader-list" role="radiogroup" aria-label="셰이더 팩">
           {row(null, data !== null && !data.selected)}
           {packs.map((p) => row(p, data?.selected === p.name))}
-          {data && data.packs.length === 0 && <li className="mod-row mod-simple shader-empty">추가한 셰이더팩이 없어요. [셰이더팩 추가]로 zip 파일을 넣어 주세요.</li>}
+          {data && data.packs.length === 0 && <li className="mod-row mod-simple shader-empty">추가한 셰이더 팩이 없어요. [셰이더 팩 추가]로 zip 파일을 넣어 주세요.</li>}
         </ul>
       </div>
     </section>
   );
 }
 
-// 셰이더 탭에서 고른 셰이더팩 자세히. 모드 상세 칸과 같은 짜임(설명 → 상태 칸 → 표 → 버튼)으로 그린다.
+// 셰이더 탭에서 고른 셰이더 팩 자세히. 모드 상세 칸과 같은 짜임(설명 → 상태 칸 → 표 → 버튼)으로 그린다.
 // 팩을 고르지 않았을 때(끄기)도 오른쪽 칸을 비워 두지 않고, 셰이더 전체 상태(사용 여부·팩 개수·폴더)를 보여 준다.
 export function ShaderDetail({ shaders, hidden }: { shaders: Shaders; hidden: boolean }) {
   const { state, isOn } = shaders;
@@ -230,36 +227,32 @@ export function ShaderDetail({ shaders, hidden }: { shaders: Shaders; hidden: bo
   const chosen = Boolean(pack && data.selected === pack.name);
 
   return (
-    <aside className="mod-detail" id="shader-detail" aria-label="고른 셰이더팩 자세히" hidden={hidden || !data}>
+    <aside className="mod-detail" id="shader-detail" aria-label="고른 셰이더 팩 자세히" hidden={hidden || !data}>
       <div className="mod-detail-head">
         <div className="mod-icon opt">
           <Icon glyph={''} />
         </div>
         <div className="mod-main">
           <div className="mod-detail-name" id="shader-detail-name">{pack ? pack.name.replace(/\.zip$/i, '') : '셰이더 없이'}</div>
-          <div className="mod-desc" id="shader-detail-kind">{pack ? (pack.server ? '서버가 나눠 준 셰이더팩' : '직접 추가한 셰이더팩') : '셰이더팩을 고르지 않았어요'}</div>
+          <div className="mod-desc" id="shader-detail-kind">{pack ? (pack.server ? '서버가 나눠 준 셰이더 팩' : '직접 추가한 셰이더 팩') : '셰이더 팩을 고르지 않았어요'}</div>
         </div>
       </div>
       {/* 설명은 모드 칸처럼 한 줄로 짧게 (길면 셰이더 칸만 커져서 모드 칸과 크기가 달라진다) */}
       <p className="mod-detail-desc" id="shader-detail-hint">
-        {!pack ? '목록에서 셰이더팩을 누르면 그 팩을 써요.' : chosen ? (isOn ? '게임을 켜면 이 셰이더팩이 적용돼요.' : '셰이더 사용을 켜야 게임에 적용돼요.') : '목록에서 누르면 이 셰이더팩을 써요.'}
+        {!pack ? '목록에서 셰이더 팩을 누르면 그 팩을 써요.' : chosen ? (isOn ? '게임을 켜면 이 셰이더 팩이 적용돼요.' : '셰이더 사용을 켜야 게임에 적용돼요.') : '목록에서 누르면 이 셰이더 팩을 써요.'}
       </p>
       {/* 셰이더 사용 켜짐/꺼짐은 바로 옆 "셰이더 사용" 스위치가 이미 보여 주므로 팩이 없을 때는 상태 칸에 쓰지 않는다 */}
       <div className="mod-detail-state" id="shader-detail-state">
-        {pack && <span className={`chip ${chosen ? 'accent' : 'muted'}`}>{chosen ? '고른 셰이더팩' : '고르지 않음'}</span>}
+        {pack && <span className={`chip ${chosen ? 'accent' : 'muted'}`}>{chosen ? '고른 셰이더 팩' : '고르지 않음'}</span>}
         {pack && chosen && !isOn && <span className="chip muted">셰이더 사용 꺼짐</span>}
       </div>
       <dl className="mod-detail-info">
-        <dt id="shader-detail-file-label">{pack ? '파일' : '셰이더팩'}</dt>
+        <dt id="shader-detail-file-label">{pack ? '파일' : '셰이더 팩'}</dt>
         <dd id="shader-detail-file">{pack ? pack.name : data ? `${data.packs.length}개` : ''}</dd>
         <dt id="shader-detail-size-label">{pack ? '크기' : '폴더'}</dt>
         <dd id="shader-detail-size">{pack ? (pack.folder ? '압축을 푼 폴더' : formatSize(pack.size)) : '인스턴스 폴더\\shaderpacks'}</dd>
       </dl>
       <div className="mod-detail-foot">
-        <button className="outline-button" id="shader-detail-folder" type="button" onClick={() => window.launcher.openShadersFolder()}>
-          <Icon glyph={''} />
-          폴더에서 보기
-        </button>
         <button className="outline-button danger-text" id="shader-detail-trash" type="button" hidden={!pack || pack.server} onClick={shaders.trash}>
           <Icon glyph={GLYPH.trash} />
           휴지통으로

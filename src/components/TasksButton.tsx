@@ -46,11 +46,11 @@ export default function TasksButton() {
   const r = button.current?.getBoundingClientRect();
   return (
     <>
-      <button ref={button} type="button" className={`tb-tasks${tasks.length ? ' busy' : ''}`} aria-haspopup="dialog" aria-expanded={open} title="받는 중인 것" onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className={`tb-tasks${tasks.length ? ' busy' : ''}`} aria-haspopup="dialog" aria-expanded={open} title="받는 중인 것" aria-label="받는 중인 것" onClick={() => setOpen(!open)}>
         <span className="icon" aria-hidden="true">
           {''}
         </span>
-        받는 중
+        {(tasks.length > 0 || playing) && <span>받는 중</span>}
         {tasks.length > 0 && <span className="tb-badge">{tasks.length}</span>}
       </button>
       {open &&

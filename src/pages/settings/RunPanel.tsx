@@ -106,9 +106,9 @@ export default function RunPanel({ settings, data, loadSeq, hidden }: { settings
       <InstanceSlot />
       <SwitchCard
         id="set-auto-connect"
-        title="게임이 켜지면 바로 서버에 접속"
+        title="켜면 바로 서버에 접속"
         scope="RPG 서버 전용"
-        desc={managed ? `${data?.info.server ?? ''}에 바로 들어가요` : '다른 인스턴스는 인스턴스 설정의 "서버 자동 접속"에서 정해요.'}
+        desc={managed ? `${data?.info.server ?? ''}에 바로 들어가요` : '다른 인스턴스는 그 인스턴스 설정의 "켜면 바로 서버에 접속"에서 정해요.'}
         checked={s?.autoConnect ?? false}
         onChange={(v) => saveSettings({ autoConnect: v })}
       />

@@ -181,9 +181,22 @@ export default function FindPage({ active }: { active: boolean }) {
                   <strong>{hitVersionLine(chosen)}</strong>
                 </div>
               )}
+              {versions[0] && (
+                <div className="card">
+                  <small>최근 업데이트</small>
+                  <strong>{versions[0].date.slice(0, 10)}</strong>
+                </div>
+              )}
+              {versions.length > 0 && (
+                <div className="card">
+                  <small>받을 수 있는 버전</small>
+                  <strong>{versions.length}개</strong>
+                </div>
+              )}
             </div>
             <h2>소개</h2>
             <p className="market-desc">{chosen.description || '설명이 없어요.'}</p>
+            <p className="versions">만든 사람이 쓴 소개라 영어일 수 있어요. 설치하면 새 인스턴스가 생기고, 게임 파일과 모드를 같이 받아요.</p>
           </div>
           <aside className="card market-install">
             <h2>새 인스턴스로 설치</h2>
@@ -377,7 +390,7 @@ export default function FindPage({ active }: { active: boolean }) {
                     )}
                   </div>
                 </div>
-                <button type="button" className="outline-button inst-primary market-row-install" onClick={(e) => (e.stopPropagation(), choose(h))}>
+                <button type="button" className="outline-button market-row-install" onClick={(e) => (e.stopPropagation(), choose(h))}>
                   설치
                 </button>
               </li>

@@ -99,7 +99,7 @@ export default function InstanceSettings({ inst, start, busy, askUser, onChanged
 
         <section data-set="run">
           <h2>메모리 · Java · 창</h2>
-          <SettingsPanel key={inst.id} id={inst.id} />
+          <SettingsPanel key={inst.id} id={inst.id} server={Boolean(inst.managed)} />
         </section>
 
         <section data-set="danger">

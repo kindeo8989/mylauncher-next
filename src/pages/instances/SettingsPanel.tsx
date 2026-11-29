@@ -30,7 +30,7 @@ interface SettingsInfo {
   ramCeiling: number;
 }
 
-export function SettingsPanel({ id }: { id: string }) {
+export function SettingsPanel({ id, server = false }: { id: string; server?: boolean }) {
   const [info, setInfo] = useState<SettingsInfo | null>(null);
   const [on, setOn] = useState({ memory: false, window: false, java: false, jvm: false, server: false });
   const [v, setV] = useState({ maxRam: 4096, width: 854, height: 480, fullScreen: false, javaPath: '', jvmArgs: '', autoConnect: '' });
@@ -171,9 +171,11 @@ export function SettingsPanel({ id }: { id: string }) {
               </button>
             </div>,
           )}
-          {group(
+          {/* 서버 인스턴스는 전체 설정의 "켜면 바로 서버에 접속"이 맡는다 */}
+          {!server &&
+            group(
             'server',
-            '서버 자동 접속',
+            '켜면 바로 서버에 접속',
             '꺼짐',
             <div className="inst-group-row">
               <input className="text-input mono inst-grow" value={v.autoConnect} placeholder="예: play.example.com:25565" aria-label="자동으로 들어갈 서버 주소" onChange={(e) => setV((x) => ({ ...x, autoConnect: e.target.value }))} />

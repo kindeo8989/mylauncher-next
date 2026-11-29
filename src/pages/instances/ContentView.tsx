@@ -348,7 +348,7 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
           {marketOk ? (
             <>
               <p className="versions">받기에서 찾아 받거나, 파일을 이 창으로 끌어다 놓으세요.</p>
-              <button type="button" className="outline-button inst-primary" onClick={() => switchMode('market')}>
+              <button type="button" className="outline-button" onClick={() => switchMode('market')}>
                 {w.noun} 받으러 가기
               </button>
             </>
@@ -379,7 +379,7 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
         {mine.length > 0 && <li className="cv-group">이미 설치된 것</li>}
         {mine.map(row)}
         <li className="cv-group">
-          {q ? `'${query.trim()}' 찾은 결과` : '인기 있는 것'} · {fitLine}에 맞는 것만
+          {q ? `'${query.trim()}' 찾은 결과` : (SORTS.find((x) => x.value === effSort)?.label ?? '')} · {fitLine}에 맞는 것만
         </li>
         {cfBlocked && <li className="versions cv-pad">CurseForge는 아직 쓸 수 없어요. Modrinth에서 찾아보세요.</li>}
         {hits.map((h) => (
@@ -470,7 +470,7 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
   } else if (!market) {
     side = (
       <>
-        <h3>정렬 · 거르기</h3>
+        <h3>정렬 · 필터</h3>
         <div className="inst-field">
           <span id={`cv-sort-${kind}`}>정렬</span>
           <Dropdown value={sort} onChange={(v) => setSort(v as 'name' | 'size')} labelledBy={`cv-sort-${kind}`} options={[{ value: 'name', label: '이름순' }, { value: 'size', label: '큰 것부터' }]} />
@@ -496,7 +496,7 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
         )}
         <div className="cv-btns col">
           {kind === 'mods' && marketOk && (updCount ? (
-            <button type="button" className="outline-button inst-primary" disabled={locked} onClick={updateAll}>
+            <button type="button" className="outline-button" disabled={locked} onClick={updateAll}>
               모두 업데이트 ({updCount})
             </button>
           ) : (
@@ -680,7 +680,7 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
       ) : (
       <div className="cv-body">
         <div className="cv-main card">{list}</div>
-        <aside className="cv-side card" aria-label={selected || chosen ? '자세히' : '거르기'}>
+        <aside className="cv-side card" aria-label={selected || chosen ? '자세히' : '필터'}>
           {side}
         </aside>
       </div>

@@ -333,7 +333,7 @@ export default function ModsPage({ active }: { active: boolean }) {
           <span id="mods-pill-fill" style={{ transform: `scaleX(${downloading && download.progress != null ? download.progress / 100 : 0})` }}></span>
         </span>
         <button
-          className="outline-button inst-primary"
+          className="outline-button"
           id="mods-pill-button"
           type="button"
           hidden={!pillButton}

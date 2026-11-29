@@ -119,7 +119,7 @@ export default function UpdateCheck() {
                   <span className="versions">{inst.managed ? (info.serverBytes ? `받을 크기 ${formatSize(info.serverBytes)}` : '서버가 모드를 바꿨어요') : `지금 ${inst.source?.versionName ?? ''}`}</span>
                 </div>
                 {inst.managed ? (
-                  <button type="button" className="outline-button inst-primary" onClick={() => getServerMods(inst)}>
+                  <button type="button" className="outline-button" onClick={() => getServerMods(inst)}>
                     받기
                   </button>
                 ) : (
