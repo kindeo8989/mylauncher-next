@@ -320,82 +320,68 @@ export default function ModsPage({ active }: { active: boolean }) {
   const showPending = mod && mod.pending;
 
   return (
-    <div className={`mods-page mods-embedded${searching ? ' no-stagger' : ''}`}>
-      <div className="page-head">
-        <div>
-          <div className="mods-title">
-            {/* 상태 알약 (홈의 런처 업데이트 알약과 같은 모양) */}
-            <div className="mods-pill" id="mods-pill" data-kind={kind} role="status">
-              <span className="mods-pill-dot" aria-hidden="true"></span>
-              <span className="icon mods-pill-icon" aria-hidden="true">{""}</span>
-              <span id="mods-pill-text">{pillText}</span>
-              <span className="mods-pill-bar" aria-hidden="true">
-                <span id="mods-pill-fill" style={{ transform: `scaleX(${downloading && download.progress != null ? download.progress / 100 : 0})` }}></span>
-              </span>
-              <button
-                className="mods-pill-button"
-                id="mods-pill-button"
-                type="button"
-                hidden={!pillButton}
-                // 게임이 켜져 있는 동안에는 받을 수 없다 (게임이 모드 파일을 쓰고 있다)
-                disabled={kind === 'new' && download.running}
-                // [모두 받기]는 홈의 [업데이트]처럼 받기만 하고 게임은 켜지 않는다 (로그인 없이도 된다). [다시 시도]는 목록을 새로 받는다.
-                onClick={() => (kind === 'new' ? window.dispatchEvent(new Event('mylauncher:start-update')) : loadModList(true))}
-              >
-                {pillButton}
-              </button>
-            </div>
-          </div>
-          {/* 인스턴스 이름 줄과 상태 설명을 한 줄에 둔다 (좁으면 아래로 넘어간다) */}
-          <div className="mods-meta">
-            <p className="page-sub" id="mods-sub" hidden={!sub}>{sub}</p>
-          </div>
-          {/* 종류 탭: 제목 줄이 붐비지 않게 제목·설명 아래 줄에 따로 둔다 (서버 목록이 없으면 쓸 곳이 없다) */}
-          <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류" hidden={!listOk}>
-            {[
-              ['all', '전체'],
-              ['optional', '골라 쓰기'],
-              ['own', '자작'],
-              ['required', '필수'],
-              ['shader', '셰이더'],
-            ].map(([f, label]) => (
-              <button
-                className={`filter-chip${shownFilter === f ? ' active' : ''}`}
-                type="button"
-                key={f}
-                data-filter={f}
-                aria-pressed={shownFilter === f}
-                hidden={localOnly && ['optional', 'own', 'required'].includes(f)}
-                onClick={() => pickFilter(f)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="page-head-actions">
-          <button className="outline-button" id="mods-refresh" type="button" ref={refreshButton} disabled={mods.loading} onClick={() => loadModList(true)}>
-            <span className="icon" aria-hidden="true">{""}</span>
-            {/* 버튼 이름에 무엇을 확인하는지 쓴다: 서버 인스턴스는 서버 모드 목록, 그 밖은 mods 폴더를 다시 읽는다 */}
-            {localOnly ? '다시 읽기' : '서버 모드 확인'}
-          </button>
-          <button className="outline-button" id="mods-open-folder" type="button" onClick={openFolder}>
-            <span className="icon" aria-hidden="true">{""}</span>
-            {folderLabel}
+    <div className={`mods-page mods-embedded cv${searching ? ' no-stagger' : ''}`}>
+      {/* 서버 모드 상태: 서버와 같은지, 받을 것이 있는지 (받는 중이면 진행 막대) */}
+      <div className="mods-pill srv-status" id="mods-pill" data-kind={kind} role="status">
+        <span className="mods-pill-dot" aria-hidden="true"></span>
+        <span className="icon mods-pill-icon" aria-hidden="true">{""}</span>
+        <span className="srv-status-text">
+          <strong id="mods-pill-text">{pillText}</strong>
+          {sub && <span className="versions" id="mods-sub">{sub}</span>}
+        </span>
+        <span className="mods-pill-bar" aria-hidden="true">
+          <span id="mods-pill-fill" style={{ transform: `scaleX(${downloading && download.progress != null ? download.progress / 100 : 0})` }}></span>
+        </span>
+        <button
+          className="outline-button inst-primary"
+          id="mods-pill-button"
+          type="button"
+          hidden={!pillButton}
+          disabled={kind === 'new' && download.running}
+          onClick={() => (kind === 'new' ? window.dispatchEvent(new Event('mylauncher:start-update')) : loadModList(true))}
+        >
+          {pillButton}
+        </button>
+      </div>
+      {/* 다른 콘텐츠 칸과 같은 도구 줄: 검색칸 + [설치됨 | 받기] (서버 모드는 서버가 정해서 받기는 없다) */}
+      <div className="cv-tool" hidden={!listOk}>
+        <label className="search-box">
+          <span className="icon" aria-hidden="true">{""}</span>
+          <input type="search" id="mods-search" placeholder={searchLabel} aria-label={searchLabel} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <div className="cv-seg" role="tablist" aria-label="설치됨 또는 받기">
+          <button type="button" role="tab" aria-selected="true" className="on">설치됨</button>
+          <button type="button" role="tab" aria-selected="false" disabled title="서버 모드는 서버가 정해요. 골라 쓰는 모드만 켜고 끌 수 있어요.">
+            <span className="icon" aria-hidden="true">{""}</span>받기
           </button>
         </div>
+        <span className="ihead-space"></span>
+        <button className="outline-button cv-folder" id="mods-refresh" type="button" ref={refreshButton} disabled={mods.loading} onClick={() => loadModList(true)}>
+          <span className="icon" aria-hidden="true">{""}</span>
+          {localOnly ? '다시 읽기' : '서버 모드 확인'}
+        </button>
+        <button className="outline-button cv-folder" id="mods-open-folder" type="button" onClick={openFolder}>
+          <span className="icon" aria-hidden="true">{""}</span>
+          {folderLabel === '모드 폴더 열기' ? '폴더' : folderLabel}
+        </button>
+      </div>
+      <div className="filter-chips mods-tabs" role="group" aria-label="모드 종류" hidden={!listOk || localOnly}>
+        {[
+          ['all', '전체'],
+          ['optional', '골라 쓰기'],
+          ['own', '자작'],
+          ['required', '필수'],
+        ].map(([f, label]) => (
+          <button className={`filter-chip${shownFilter === f ? ' active' : ''}`} type="button" key={f} data-filter={f} aria-pressed={shownFilter === f} onClick={() => pickFilter(f)}>
+            {label}
+          </button>
+        ))}
       </div>
       {/* 왼쪽은 검색칸 + 모드 목록이 든 패널(패치노트 목록처럼 패널 안에서만 스크롤), 오른쪽은 고른 모드의 작은 상세 칸 */}
       <div className="mods-body">
         <div className="mods-side">
           <div className="mods-lists">
             {/* 검색칸은 목록과 같은 칸 안에 두고 맨 위에 붙여 둔다. 그래야 스크롤바 자리가 있어도 검색칸과 줄들의 양쪽 끝이 맞는다 */}
-            <div className="mods-tools" hidden={!listOk}>
-              <label className="search-box">
-                <span className="icon" aria-hidden="true">{""}</span>
-                <input type="search" id="mods-search" placeholder={searchLabel} aria-label={searchLabel} autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} />
-              </label>
-            </div>
             {/* 모드 목록을 처음 받는 동안 보이는 빈 뼈대 줄 */}
             <div className="skeleton mods-skeleton" id="mods-skeleton" aria-hidden="true" hidden={result !== null}>
               {[70, 55, 80, 45, 65, 50, 75, 60].map((w, i) => (

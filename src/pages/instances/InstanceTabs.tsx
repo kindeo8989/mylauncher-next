@@ -3,12 +3,10 @@ import { useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { loaderLabel, type Instance, type ListResult } from './types';
 import type { Ask } from './parts';
-import { ModsTab } from './ModsTab';
 import ModsPage from '../ModsPage';
-import { PacksTab } from './PacksTab';
 import { SettingsPanel } from './SettingsPanel';
 import { ShotsTab } from './ShotsTab';
-import { WorldsTab } from './WorldsTab';
+import ContentView, { type ContentMode } from './ContentView';
 import { VersionFields, useVersionPicker } from './VersionPicker';
 
 export type ManageTab = 'overview' | 'version' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'settings';
@@ -95,13 +93,11 @@ function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance; busy: 
 }
 
 // 탭 내용. key: 다른 인스턴스로 바꾸면 탭 안의 입력을 새로 시작한다
-export function InstanceTabBody({ inst, tab, active, busy, askUser, onChanged }: { inst: Instance; tab: ManageTab; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
-  // 서버 인스턴스의 모드는 서버 모드 화면 그대로 (홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
+export function InstanceTabBody({ inst, tab, mode = 'installed', active, busy, askUser, onChanged }: { inst: Instance; tab: ManageTab; mode?: ContentMode; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
+  // 서버 인스턴스의 모드는 서버 모드 화면 (콘텐츠 틀과 같은 도구 줄. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
   if (tab === 'mods' && inst.managed) return <ModsPage active={active} />;
   if (tab === 'version') return <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} />;
-  if (tab === 'mods') return <ModsTab key={inst.id} inst={inst} busy={busy} />;
-  if (tab === 'resourcepacks' || tab === 'shaderpacks') return <PacksTab key={`${inst.id}:${tab}`} inst={inst} kind={tab} busy={busy} />;
-  if (tab === 'worlds') return <WorldsTab key={inst.id} inst={inst} busy={busy} askUser={askUser} />;
+  if (tab === 'mods' || tab === 'resourcepacks' || tab === 'shaderpacks' || tab === 'worlds') return <ContentView key={`${inst.id}:${tab}:${mode}`} inst={inst} kind={tab} mode={mode} busy={busy} askUser={askUser} />;
   if (tab === 'shots') return <ShotsTab key={inst.id} inst={inst} />;
   if (tab === 'settings') return <SettingsPanel key={inst.id} id={inst.id} />;
   return null;

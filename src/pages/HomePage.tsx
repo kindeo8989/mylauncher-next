@@ -11,7 +11,8 @@ import { NetPill, ServerPill } from '../components/HomePills';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/playStore';
-import { instanceChanged, openFind, openNewInstance } from '../lib/playFlow';
+import { instanceChanged, openNewInstance } from '../lib/playFlow';
+import type { ContentMode } from './instances/ContentView';
 import { PROVIDER_LABEL, loaderLabel, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type InstWorldsResult, type Instance, type ListResult, type PackState } from './instances/types';
 import { AskDialog, InstIcon, type Ask } from './instances/parts';
 import { InstanceTabBody, TABS, fixedVersion, type ManageTab } from './instances/InstanceTabs';
@@ -145,6 +146,13 @@ export default function HomePage({ active }: { active: boolean }) {
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const { showPage } = useApp();
   const [tab, setTab] = useState<ManageTab>('overview');
+  const [mode, setMode] = useState<ContentMode>('installed'); // 콘텐츠 칸을 '설치됨'으로 열지 '받기'로 열지
+  const [openSeq, setOpenSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
+  const openTab = (t: ManageTab, m: ContentMode = 'installed') => {
+    setTab(t);
+    setMode(m);
+    setOpenSeq((n) => n + 1);
+  };
   const [ask, setAsk] = useState<Ask | null>(null);
   const [note, setNote] = useState('');
   const [scrolled, setScrolled] = useState(false);
@@ -153,7 +161,13 @@ export default function HomePage({ active }: { active: boolean }) {
 
   // 다른 화면이 칸을 열어 달라고 보낸다 (모든 인스턴스의 "관리", 설정 화면의 "인스턴스 설정 열기" 등)
   useEffect(() => {
-    const onTab = (e: Event) => setTab((e as CustomEvent<ManageTab>).detail);
+    // detail: 'mods' 같은 칸 이름, 또는 'mods:market'처럼 받기로 열기
+    const onTab = (e: Event) => {
+      const [t, m] = String((e as CustomEvent<string>).detail).split(':');
+      setTab(t as ManageTab);
+      setMode(m === 'market' ? 'market' : 'installed');
+      setOpenSeq((n) => n + 1);
+    };
     window.addEventListener('mylauncher:home-tab', onTab);
     return () => window.removeEventListener('mylauncher:home-tab', onTab);
   }, []);
@@ -211,7 +225,7 @@ export default function HomePage({ active }: { active: boolean }) {
           {tabs
             .filter((t) => group.includes(t.id) && !(t.id === 'mods' && vanilla))
             .map((t) => (
-              <button key={t.id} type="button" className={shown === t.id ? 'active' : ''} aria-current={shown === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+              <button key={t.id} type="button" className={shown === t.id ? 'active' : ''} aria-current={shown === t.id ? 'page' : undefined} onClick={() => openTab(t.id)}>
                 {t.label}
               </button>
             ))}
@@ -221,8 +235,8 @@ export default function HomePage({ active }: { active: boolean }) {
             {note}
           </p>
         )}
-        <div className={`isub-body${shown === 'mods' && inst.managed ? ' fill' : ''}`}>
-          <InstanceTabBody inst={inst} tab={shown} active={active} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} />
+        <div key={openSeq} className={`isub-body${shown === 'mods' && inst.managed ? ' fill' : ''}`}>
+          <InstanceTabBody inst={inst} tab={shown} mode={mode} active={active} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} />
         </div>
         <AskDialog ask={ask} onDone={() => setAsk(null)} />
       </section>
@@ -265,11 +279,11 @@ export default function HomePage({ active }: { active: boolean }) {
             </button>
           ) : (
             <>
-              <button type="button" className="outline-button" onClick={() => setTab(k.id)}>
+              <button type="button" className="outline-button" onClick={() => openTab(k.id)}>
                 관리
               </button>
               {canGet && (
-                <button type="button" className="outline-button" onClick={() => openFind({ kind: k.id as 'mods' | 'resourcepacks' | 'shaderpacks', id: inst.id })}>
+                <button type="button" className="outline-button" onClick={() => openTab(k.id, 'market')}>
                   <span className="icon" aria-hidden="true">
                     {''}
                   </span>

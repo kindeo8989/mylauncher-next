@@ -586,3 +586,381 @@ button.ihead-name:hover:not(:disabled) {
 .rail-account-head strong {
   font-weight: 600;
 }
+
+/* ---- 콘텐츠 틀 (ContentView): 모드 · 리소스 팩 · 셰이더 팩 · 월드 모두 같은 모양 ---- */
+.cv {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.cv.dragging .cv-main {
+  outline: 2px dashed var(--accent);
+  outline-offset: 4px;
+}
+.cv-tool {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cv-tool[hidden] {
+  display: none;
+}
+.cv-tool .search-box {
+  flex: 1;
+  max-width: 560px;
+}
+.cv-seg {
+  flex: none;
+  padding: 4px;
+  display: inline-flex;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+.cv-seg button {
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.cv-seg button:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.cv-seg button.on,
+.cv-seg button.on:hover:not(:disabled) {
+  background: var(--nav-active);
+  color: var(--text);
+}
+.cv-seg button small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cv-seg .icon {
+  width: auto;
+  font-size: 14px;
+}
+.cv-seg button:disabled {
+  background: transparent;
+  opacity: 0.45;
+}
+.outline-button.cv-folder {
+  height: 40px;
+  padding: 0 12px;
+  gap: 8px;
+  font-weight: 400;
+  font-size: 13px;
+}
+.cv-folder .icon {
+  width: auto;
+  font-size: 14px;
+}
+.cv-note {
+  margin: 0;
+}
+.cv-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  align-items: start;
+}
+.cv-main.card {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.cv-main.plain {
+  min-width: 0;
+}
+.cv-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cv-group {
+  padding: 12px 16px 8px;
+  border-top: 1px solid var(--border);
+  background: var(--card-bg-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.cv-group:first-child {
+  border-top: 0;
+}
+.cv-pad {
+  padding: 12px 16px;
+}
+.cv-row {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+.cv-list > li:first-child > .cv-row,
+.cv-group + li > .cv-row {
+  border-top: 0;
+}
+.cv-row:hover {
+  background: var(--nav-hover);
+}
+.cv-row.sel {
+  background: var(--select-bg);
+  box-shadow: inset 3px 0 0 var(--select-border);
+}
+.cv-row.off .cv-text strong,
+.cv-row.off .cv-icon {
+  opacity: 0.5;
+}
+.cv-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  overflow: hidden;
+}
+.cv-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.cv-icon .icon {
+  width: auto;
+  font-size: 16px;
+}
+button.cv-text {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font-weight: 400;
+}
+button.cv-text:hover:not(:disabled) {
+  background: none;
+}
+.cv-text strong,
+.cv-text span {
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cv-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.cv-text span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.cv-acts {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cv-size {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.ichip.ok {
+  color: var(--ok);
+}
+button.ichip.cv-upd {
+  color: var(--warn);
+  font-weight: 400;
+}
+.cv-empty {
+  padding: 48px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.cv-empty > .icon {
+  width: auto;
+  font-size: 32px;
+  color: var(--text-muted);
+}
+.cv-empty h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.cv-side.card {
+  position: sticky;
+  top: 80px;
+  max-width: none;
+  padding: 16px;
+  gap: 16px;
+}
+.cv-side h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+  overflow-wrap: anywhere;
+}
+.cv-side .inst-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.cv-side .inst-field > span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cv-back {
+  align-self: flex-start;
+  font-size: 13px;
+}
+.cv-detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cv-detail-head .cv-icon {
+  width: 56px;
+  height: 56px;
+}
+.cv-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.cv-info {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+.cv-info dt {
+  color: var(--text-muted);
+}
+.cv-info dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cv-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cv-btns.col {
+  flex-direction: column;
+}
+.cv-btns .outline-button,
+.cv-side > .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.outline-button.danger {
+  color: var(--danger);
+}
+.cv-cats {
+  max-height: 200px;
+  overflow-y: auto;
+}
+.cv-done {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---- RPG 서버 모드 (ServerMods = ModsPage): 같은 도구 줄 + 서버 상태 줄 ---- */
+.ihome-sub .isub-body.fill {
+  height: calc(100vh - var(--titlebar-height) - 64px - 53px);
+  min-height: 420px;
+  padding: 16px 24px 24px;
+  display: flex;
+  flex-direction: column;
+}
+.isub-body.fill .mods-page {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  gap: 12px;
+}
+.mods-pill.srv-status {
+  min-height: 56px;
+  padding: 8px 8px 8px 16px;
+  gap: 12px;
+  border-radius: var(--radius-panel);
+  font-size: 14px;
+}
+.srv-status-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.srv-status-text strong {
+  font-weight: 600;
+}
+.srv-status .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.mods-pill.srv-status .mods-pill-bar {
+  width: 120px;
+}
+.mods-embedded .mods-tabs[hidden] {
+  display: none;
+}
+.cv-side .filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cv-side .filter-chip {
+  width: auto;
+  height: 28px;
+  min-height: 0;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.mods-embedded .mods-tabs {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.cv-main.plain .section-head {
+  margin: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.cv-main.plain .section-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.cv-main.plain .shader-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}

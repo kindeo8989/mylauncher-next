@@ -547,6 +547,11 @@ export interface FindTarget {
   id?: string;
 }
 export function openFind(target: FindTarget) {
+  // 모드·리소스 팩·셰이더 팩은 그 인스턴스의 콘텐츠 칸을 "받기"로 연다 (설치됨 ↔ 받기를 같은 화면에서)
+  if (target.kind !== 'modpacks') {
+    const id = target.id ?? (settingsMeta?.info.instanceId as string | undefined);
+    if (id) return void openInstanceManage(id, `${target.kind}:market`);
+  }
   showPage('find');
   setTimeout(() => window.dispatchEvent(new CustomEvent<FindTarget>('mylauncher:find', { detail: target })), 0);
 }
