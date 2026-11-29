@@ -5,6 +5,7 @@ import { getMods, loadModList, subscribeMods } from '../lib/modsStore';
 import { navDotVisible, subscribePlay } from '../lib/playStore';
 import { refreshServerDot } from '../lib/playFlow';
 import InstanceRail from './InstanceRail';
+import RailAccount from './RailAccount';
 
 export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name: PageName) => void }) {
   const loading = useSyncExternalStore(subscribeMods, getMods).loading;
@@ -25,13 +26,8 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
   });
   return (
     <nav className="sidebar" aria-label="메뉴">
-      {/* 로고(꾸밈용) */}
-      {" "}
-      <svg className="logo" viewBox="0 0 48 48" width="40" height="40" aria-hidden="true">
-        <path d="M24 5 43 24 24 43 5 24Z" fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round"></path>
-        <path d="M24 15 33 24 24 33 15 24Z" fill="currentColor"></path>
-      </svg>
-      {" "}
+      {/* 계정: 얼굴을 누르면 계정 메뉴 (로그인·로그아웃·계정 설정·모든 인스턴스) */}
+      <RailAccount />
       {/* 찾기: 모드팩·모드·리소스 팩·셰이더 팩을 한 곳에서 찾아 받는다 */}
       <button {...item('find')} type="button" data-nav="find" data-tip="찾기 (모드팩·모드)" aria-label="찾기">
         <span className="icon" aria-hidden="true">{""}</span>

@@ -166,7 +166,7 @@ export default function App() {
         showPage('home');
         document.documentElement.classList.remove('home-intro-done');
         requestAnimationFrame(() => {
-          const home = document.querySelector<HTMLElement>('.page.home');
+          const home = document.querySelector<HTMLElement>('[data-page="home"]');
           if (!home) return;
           home.hidden = true; // 숨겼다 다시 보이면 CSS 애니메이션이 처음부터 다시 돈다
           void home.offsetWidth;

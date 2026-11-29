@@ -1,0 +1,134 @@
+// 플레이 버튼: 인스턴스 머리(작게)와 홈 첫 화면(크게)이 같이 쓴다. 늘 같은 자리(오른쪽)에 있다.
+// 받는 중에는 버튼이 진행 막대가 되고 옆 칸이 취소(×)가 된다. 평소 옆 칸(⌄)은 이 인스턴스의 메뉴.
+// 무엇을 보일지는 playFlow가 정해 playStore로 보내고, 여기서는 그리기만 한다.
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { useApp } from '../app/AppContext';
+import { getPlayActions, getPlayView, subscribePlay } from '../lib/playStore';
+import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+
+export interface PlayMenuItem {
+  label: string;
+  onClick: () => void;
+  danger?: boolean;
+}
+
+export default function PlayButton({ big = false, items = [] }: { big?: boolean; items?: PlayMenuItem[] }) {
+  const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const { showPage } = useApp();
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, right: 0 });
+  const toggle = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const actions = getPlayActions();
+  const busy = view?.busy ?? false;
+  const p = view?.progress ?? null;
+  const prep = busy && !view?.playing;
+
+  useEffect(() => {
+    if (busy) setOpen(false);
+  }, [busy]);
+
+  useEffect(() => {
+    if (!open) return;
+    focusFirstItem(menu.current);
+    const onDown = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  const pick = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+  const all: PlayMenuItem[] = [
+    ...items,
+    { label: '게임 파일 검사하고 고치기', onClick: () => actions.startGame('verify') },
+    { label: '로그 보기', onClick: () => showPage('log') },
+  ];
+
+  return (
+    <div className={`play2${big ? ' big' : ''}${prep ? ' busy' : ''}${view?.playing ? ' playing' : ''}`}>
+      <button
+        type="button"
+        className="play2-main"
+        id={big ? undefined : 'play-main'}
+        disabled={view?.mainDisabled ?? false}
+        onClick={() => actions.primary()}
+        style={{ '--p': `${p ?? 0}%` } as CSSProperties}
+        aria-label={prep ? `${view?.title ?? '준비 중'}${p !== null ? ` ${Math.round(p)}%` : ''}` : undefined}
+      >
+        {prep ? (
+          <span className="play2-prog">
+            <span className="play2-prog-text">
+              {view?.title ?? '준비 중'}
+              {p !== null && <b>{Math.round(p)}%</b>}
+            </span>
+            <span className="play2-bar" aria-hidden="true">
+              <i style={{ width: `${p ?? 0}%` }}></i>
+            </span>
+          </span>
+        ) : (
+          <>
+            <span className="icon" aria-hidden="true" hidden={busy}>
+              {view?.icon ?? ''}
+            </span>
+            <span>{view?.label ?? '플레이'}</span>
+          </>
+        )}
+      </button>
+      {view?.cancellable ? (
+        <button type="button" className="play2-side" aria-label="받기 취소" title="받기 취소" disabled={view.cancelling} onClick={() => actions.cancel()}>
+          <span className="icon" aria-hidden="true">
+            {''}
+          </span>
+        </button>
+      ) : (
+        <button
+          ref={toggle}
+          type="button"
+          className="play2-side"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label="이 인스턴스 메뉴"
+          title="더 보기"
+          disabled={busy}
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect();
+            setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+            setOpen(!open);
+          }}
+        >
+          <span className="icon" aria-hidden="true">
+            {''}
+          </span>
+        </button>
+      )}
+      {open &&
+        createPortal(
+          <div ref={menu} className="pop-menu play2-menu" role="menu" style={{ top: pos.top, right: pos.right }} onKeyDown={onMenuKeyDown}>
+            {all.map((m) => (
+              <button key={m.label} type="button" role="menuitem" className={m.danger ? 'danger' : undefined} onClick={pick(m.onClick)}>
+                {m.label}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

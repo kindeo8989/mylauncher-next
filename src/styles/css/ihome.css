@@ -1,0 +1,588 @@
+/* ---- 새 홈 (인스턴스 화면): 인스턴스 머리 + 스크롤 한 장 ----
+   색은 theme.css 변수만. 글자 12·13·14·16·20·24·32·34, 굵기 600 이하, 간격 4px 눈금. 유리 효과는 사진 칸(ihero) 위에만. */
+
+.page.ihome {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: block;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* ---- 인스턴스 머리: 모든 인스턴스 화면 위에 같은 모양. 플레이 버튼은 늘 오른쪽 ---- */
+.ihead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 64px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+.ihead .inst-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-card);
+}
+.ihead .inst-letter {
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ihead-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ihead-name {
+  padding: 0;
+  background: none;
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.ihead-name:hover:not(:disabled) {
+  background: none;
+  color: var(--accent-ink);
+}
+.ihead-sep {
+  width: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ihead-here {
+  font-size: 16px;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ihead-space {
+  flex: 1;
+}
+.ichip {
+  height: 24px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 개요에서는 처음엔 머리를 숨기고(사진 위 큰 이름·큰 플레이가 대신), 내리면 위에 붙는다 */
+.ihome:not(.ihome-sub) .ihead {
+  position: sticky;
+  margin-bottom: -64px;
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-fast) var(--motion-ease),
+    transform var(--motion-fast) var(--motion-ease);
+}
+.ihome.scrolled .ihead {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ---- 플레이 버튼 (PlayButton) ---- */
+.play2 {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.play2 > button {
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 0;
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+.play2 > button:hover:not(:disabled) {
+  background: var(--play-hover-bg);
+}
+.play2 .icon {
+  width: auto;
+  font-size: 16px;
+}
+.play2-main {
+  min-width: 136px;
+  padding: 0 20px !important;
+  font-size: 16px;
+  font-weight: 600;
+}
+.play2-side {
+  width: 40px;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent) !important;
+}
+.play2-side .icon {
+  font-size: 12px;
+}
+.play2.big > button {
+  height: 56px;
+}
+.play2.big .play2-main {
+  min-width: 200px;
+  font-size: 20px;
+}
+.play2.big .icon {
+  font-size: 20px;
+}
+.play2.big .play2-side {
+  width: 52px;
+}
+/* 받는 중: 버튼이 조용한 진행 막대가 된다 */
+.play2.busy > button,
+.play2.playing > button {
+  background: var(--secondary-bg);
+  color: var(--text);
+}
+.play2.busy > button:hover:not(:disabled),
+.play2.playing > button:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+.play2.playing .play2-main {
+  color: var(--ok);
+  font-weight: 400;
+}
+.play2.busy .play2-main {
+  min-width: 240px;
+  font-weight: 400;
+}
+.play2.busy .play2-side {
+  border-left-color: var(--border) !important;
+}
+.play2-prog {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.play2-prog-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.play2-prog-text b {
+  font-weight: 600;
+}
+.play2-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--switch-off);
+  overflow: hidden;
+}
+.play2-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+.pop-menu.play2-menu {
+  position: fixed;
+  z-index: 100;
+  bottom: auto;
+  left: auto;
+  min-width: 220px;
+  border-color: var(--border);
+  background: var(--card-bg);
+  transform-origin: top right;
+}
+.pop-menu button.danger {
+  color: var(--danger);
+}
+
+/* ---- 사진 칸: 큰 이름 + 정보 줄 + 큰 플레이 ---- */
+.ihero {
+  position: relative;
+  height: calc(100vh - var(--titlebar-height) - 160px);
+  min-height: 360px;
+  max-height: 580px;
+  padding: 32px;
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  overflow: hidden;
+}
+.ihero-photo {
+  position: absolute;
+  inset: 0;
+}
+.ihero-photo .hero {
+  position: absolute;
+  inset: 0;
+}
+.ihero-photo .hero::after {
+  background: linear-gradient(180deg, var(--hero-scrim-low) 0%, transparent 30%, var(--hero-scrim) 82%, var(--bg) 100%);
+}
+.ihero-who,
+.ihero-play {
+  position: relative;
+}
+.ihero-who {
+  flex: 1;
+  min-width: 0;
+}
+.ihero h1 {
+  font-size: 34px;
+  line-height: 1.2;
+  color: var(--hero-title-text);
+  text-shadow: var(--hero-text-shadow);
+  overflow-wrap: anywhere;
+}
+.ihero-pills {
+  margin-bottom: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.ihero-pills .server-pill {
+  padding: 8px 16px;
+}
+.ihero-facts {
+  margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.ihero-facts div {
+  padding: 0 16px;
+  border-left: 1px solid var(--glass-edge);
+}
+.ihero-facts div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.ihero-facts dt {
+  font-size: 12px;
+  color: var(--photo-text-muted);
+}
+.ihero-facts dd {
+  margin: 0;
+  font-size: 14px;
+  color: var(--photo-text);
+}
+.ihero-play {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  transition: opacity var(--motion-fast) var(--motion-ease);
+}
+.ihome.scrolled .ihero-play {
+  opacity: 0;
+  pointer-events: none;
+}
+.ihero-status {
+  margin: 0;
+  max-width: 320px;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  color: var(--photo-text-muted);
+  font-size: 13px;
+  text-align: right;
+}
+.ihero-status .link-button {
+  font-size: 13px;
+}
+
+/* ---- 아래 칸들 ---- */
+.isect {
+  padding: 24px 32px 0;
+}
+.isect:last-of-type {
+  padding-bottom: 32px;
+}
+.isect-head {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.isect-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.isect-head .link-button {
+  font-size: 13px;
+}
+.inotice {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius-panel);
+  background: var(--accent-soft);
+}
+.inotice > .icon {
+  width: auto;
+  font-size: 16px;
+  color: var(--accent-ink);
+}
+.inotice .outline-button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* 콘텐츠 카드 4장: 모드 · 리소스 팩 · 셰이더 팩 · 월드 */
+.icards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.icard.card {
+  max-width: none;
+  min-height: 176px;
+  padding: 16px;
+  gap: 12px;
+}
+.icard.off {
+  opacity: 0.7;
+}
+.icard-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.icard-top .icon {
+  width: auto;
+  font-size: 20px;
+  color: var(--accent-ink);
+}
+.icard-top h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.icard-num {
+  font-size: 24px;
+  line-height: 1;
+  color: var(--text-title);
+}
+.icard-num small {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.icard-faces {
+  min-height: 24px;
+  display: flex;
+  gap: 4px;
+}
+.icard-faces span {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.icard-acts {
+  margin-top: auto;
+  display: flex;
+  gap: 8px;
+}
+.icard-acts .outline-button {
+  flex: 1;
+  height: 32px;
+  padding: 0 12px;
+  gap: 8px;
+  font-size: 13px;
+}
+.icard-acts .icon {
+  width: auto;
+  font-size: 14px;
+}
+
+/* 서버 소식 (RPG 서버만): 소식 패널을 칸 안에 그대로 앉힌다 */
+.ihome .news {
+  position: static;
+  width: auto;
+  max-height: none;
+  padding: 0;
+  overflow: visible;
+}
+.ihome .news-head h2 {
+  font-size: 16px;
+  color: var(--text-title);
+  text-shadow: none;
+}
+.ihome .news-head {
+  justify-content: flex-start;
+  gap: 16px;
+}
+.ihome .news-head h2 {
+  margin-right: auto;
+}
+.ihome .news-list {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  grid-auto-rows: auto;
+  gap: 12px;
+}
+.ihome .news-feature {
+  grid-row: span 2;
+  min-height: 176px;
+}
+.ihome .news-feature,
+.ihome .news-row {
+  background: var(--card-bg);
+  border-color: var(--border);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ihome .news-feature:hover,
+.ihome .news-row:hover {
+  border-color: var(--accent);
+}
+
+/* 스크린샷 줄 */
+.ihome-shots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ihome-shot {
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+  overflow: hidden;
+}
+.ihome-shot:hover:not(:disabled) {
+  background: var(--card-bg-soft);
+  outline: 2px solid var(--accent);
+}
+.ihome-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ihome-none.card {
+  max-width: none;
+  padding: 24px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+.ihome-none .icon {
+  width: auto;
+  color: var(--text-muted);
+}
+.ihome-empty {
+  padding: 32px;
+}
+
+/* ---- 개요가 아닌 칸: 머리 + 칸 줄 + 내용 ---- */
+.isubtabs {
+  padding: 12px 24px 0;
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.isubtabs button {
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.isubtabs button:hover:not(:disabled) {
+  background: none;
+  color: var(--text);
+}
+.isubtabs button.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+.isub-note {
+  padding: 12px 24px 0;
+}
+.isub-body {
+  padding: 24px;
+}
+.isub-body.fill {
+  padding: 0;
+}
+
+@media (max-width: 1100px) {
+  .icards,
+  .ihome-shots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- 왼쪽 줄: 고른 인스턴스(테두리+막대)와 지금 화면(칠한 네모)을 다르게 ---- */
+.sidebar .nav-item.active {
+  background: var(--nav-active);
+  color: var(--accent-ink);
+}
+.rail-item.selected::before {
+  height: 32px;
+}
+.rail-item.selected .rail-icon {
+  outline-color: var(--accent);
+  outline-offset: 2px;
+}
+.rail-account {
+  margin-bottom: 8px;
+}
+.rail-face {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
+  overflow: hidden;
+}
+.rail-face canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.rail-face .icon {
+  width: auto;
+  font-size: 16px;
+}
+.rail-account-head {
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+.rail-account-head strong {
+  font-weight: 600;
+}

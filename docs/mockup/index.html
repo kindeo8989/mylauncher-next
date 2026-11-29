@@ -1,0 +1,1026 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>MyLauncher 2 — 새 화면 목업</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<style>
+/* 목업 전용. 색은 theme.css 변수만, 글자 12·13·14·16·20·24·32·34, 굵기 600 이하, 간격 4px 눈금 */
+@font-face { font-family: 'Google Sans Flex'; font-weight: 1 1000; src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+2000-206F; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); overflow: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; }
+input, select { font: inherit; color: var(--text); }
+.i { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-style: normal; line-height: 1; display: inline-block; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 600; color: var(--text-title); }
+
+/* ---------- 틀 ---------- */
+.titlebar { position: fixed; inset: 0 0 auto 0; height: 31px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; background: var(--titlebar-bg); z-index: 60; font-size: 12px; }
+.titlebar .name { color: var(--titlebar-text); margin-right: auto; }
+.tb-btn { height: 24px; padding: 0 8px; border-radius: 6px; display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 12px; }
+.tb-btn:hover { background: var(--nav-hover); color: var(--text); }
+.tb-btn kbd { font: 12px var(--font-ui); padding: 0 4px; border-radius: 4px; background: var(--secondary-bg); }
+.tb-quick { width: 280px; border: 1px solid var(--border); justify-content: flex-start; }
+.tb-quick span:nth-child(2) { margin-right: auto; }
+.tb-badge { min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 12px; display: grid; place-items: center; padding: 0 4px; line-height: 1; }
+.winbtns { display: flex; margin-left: 8px; }
+.winbtns span { width: 44px; text-align: center; color: var(--titlebar-text); font-size: 12px; }
+
+.app { position: fixed; inset: 31px 0 0 0; display: flex; }
+.rail { width: 72px; flex-shrink: 0; background: linear-gradient(180deg, var(--titlebar-bg), var(--sidebar-bg) 40%); display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; z-index: 40; }
+.rail hr { width: 32px; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.rail .grow { flex: 1; }
+.rb { position: relative; width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; color: var(--text-muted); font-size: 20px; transition: background .15s, border-radius .15s; }
+.rb:hover { background: var(--nav-hover); color: var(--text); }
+.rb.page-on { background: var(--nav-active); color: var(--accent-ink); }
+.rb .dot { position: absolute; right: 4px; top: 4px; width: 10px; height: 10px; border-radius: 5px; background: var(--danger); border: 2px solid var(--sidebar-bg); }
+.rb.inst { padding: 0; }
+.rb.inst .ic { width: 44px; height: 44px; border-radius: 12px; font-size: 16px; }
+.rb.inst.on::before { content: ''; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 4px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.rb.inst.on .ic { box-shadow: 0 0 0 2px var(--sidebar-bg), 0 0 0 4px var(--accent); }
+.rb .ring { position: absolute; inset: -2px; border-radius: 14px; border: 2px solid var(--accent); border-right-color: transparent; animation: spin 1.2s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinning { animation: spin .8s linear infinite; }
+.upd { width: 380px; padding: 8px; }
+.upd .uh { display: flex; align-items: center; gap: 8px; padding: 8px 8px 12px; }
+.upd .uh b { font-weight: 600; flex: 1; }
+.urow { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-top: 1px solid var(--border); }
+.urow .ic { width: 32px; height: 32px; font-size: 12px; border-radius: 8px; }
+.urow .t { flex: 1; min-width: 0; }
+.urow .t b { font-weight: 400; display: block; }
+.urow .t span { font-size: 12px; color: var(--text-muted); }
+.urow .i.okk { color: var(--ok); font-size: 16px; width: 32px; text-align: center; }
+.avatar { width: 40px; height: 40px; border-radius: 10px; background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom)); display: grid; place-items: center; font-size: 16px; color: var(--text-title); font-weight: 600; }
+.tip { position: fixed; z-index: 90; background: var(--tooltip-bg); color: var(--tooltip-text); border-radius: 6px; padding: 8px 12px; font-size: 13px; pointer-events: none; box-shadow: 0 4px 16px var(--tooltip-shadow); white-space: nowrap; }
+.tip small { display: block; font-size: 12px; opacity: .75; }
+
+main { flex: 1; min-width: 0; overflow: auto; position: relative; }
+.ic { display: grid; place-items: center; border-radius: 10px; font-weight: 600; color: var(--on-accent); flex-shrink: 0; }
+.ic.rpg { background: var(--accent); }
+.ic.c1 { background: var(--swatch-gold); }
+.ic.c2 { background: var(--swatch-forest); }
+.ic.c3 { background: var(--violet); color: var(--bg); }
+.ic.c4 { background: var(--warn); }
+
+/* ---------- 공통 부품 ---------- */
+.btn { height: 36px; padding: 0 16px; border-radius: var(--radius-control); background: var(--secondary-bg); display: inline-flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; }
+.btn:hover { background: var(--hover-strong); }
+.btn.primary { background: var(--button-bg); color: var(--button-text); }
+.btn.primary:hover { background: var(--button-bg-hover); }
+.btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.btn.ghost { background: transparent; color: var(--text-muted); }
+.btn.ghost:hover { background: var(--nav-hover); color: var(--text); }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .45; cursor: default; }
+.chip { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--secondary-bg); font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.chip.accent { background: var(--accent-soft); color: var(--accent-ink); }
+.chip.ok { color: var(--ok); }
+.chip.warn { color: var(--warn); }
+.muted { color: var(--text-muted); }
+.small { font-size: 13px; }
+.tiny { font-size: 12px; }
+.card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+.seg { display: inline-flex; padding: 4px; gap: 4px; border-radius: 8px; background: var(--card-bg-soft); border: 1px solid var(--border); }
+.seg button { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; }
+.seg button.on { background: var(--nav-active); color: var(--text); }
+.seg button:disabled { opacity: .4; cursor: default; }
+.search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--field-border); background: var(--log-bg); }
+.search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14px; }
+.search:focus-within { border-color: var(--accent); }
+.switch { width: 36px; height: 20px; border-radius: 10px; background: var(--switch-off); position: relative; flex-shrink: 0; }
+.switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--switch-knob); transition: left .15s; }
+.switch.on { background: var(--accent); }
+.switch.on::after { left: 18px; background: var(--switch-knob-on); }
+.switch.lock { opacity: .5; cursor: default; }
+select.sel { height: 36px; border-radius: var(--radius-control); border: 1px solid var(--field-border); background: var(--log-bg); padding: 0 8px; width: 100%; }
+.bar { height: 4px; border-radius: 2px; background: var(--switch-off); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; display: block; }
+
+/* ---------- 인스턴스 머리 (모든 인스턴스 화면 공통, 플레이 버튼은 늘 여기) ---------- */
+.ihead { position: sticky; top: 0; z-index: 20; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 24px; background: var(--bg); border-bottom: 1px solid var(--border); }
+.ihead .ic { width: 36px; height: 36px; font-size: 14px; }
+.ihead h2 { font-size: 16px; }
+.ihead .crumb { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ihead .crumb .sep { color: var(--text-muted); font-size: 12px; }
+.ihead .crumb .here { font-size: 16px; color: var(--text); }
+.ihead .sp { flex: 1; }
+.home .ihead { position: fixed; left: 72px; right: 0; top: 31px; opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .2s, transform .2s; }
+.home.scrolled .ihead { opacity: 1; transform: none; pointer-events: auto; }
+.hero .play { transition: opacity .2s; }
+.home.scrolled .hero .play { opacity: 0; pointer-events: none; }
+.play { display: inline-flex; border-radius: 8px; overflow: hidden; }
+.play > button { background: var(--button-bg); color: var(--button-text); height: 40px; display: flex; align-items: center; gap: 8px; }
+.play > button:hover { background: var(--play-hover-bg); }
+.play .go { padding: 0 24px 0 20px; font-size: 16px; font-weight: 600; min-width: 132px; justify-content: center; }
+.play .more { width: 40px; justify-content: center; border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent); font-size: 12px; }
+.play.big > button { height: 56px; }
+.play.big .go { font-size: 20px; min-width: 180px; }
+.play.big .more { width: 52px; }
+.play.busy .go { background: var(--secondary-bg); color: var(--text); font-weight: 400; font-size: 14px; flex-direction: column; gap: 4px; justify-content: center; align-items: stretch; min-width: 220px; }
+.play.busy .go .bar { width: 100%; }
+.play.busy .more { background: var(--secondary-bg); color: var(--text); }
+.play.running .go { background: var(--secondary-bg); color: var(--ok); }
+
+/* ---------- 홈 (스크롤 한 장) ---------- */
+.hero { position: relative; height: calc(100vh - 31px - 120px); min-height: 380px; max-height: 560px; display: flex; align-items: flex-end; padding: 32px; gap: 24px; overflow: hidden; }
+.hero .photo { position: absolute; inset: 0; background-size: cover; background-position: center; }
+.hero .photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, var(--hero-scrim-low) 0%, transparent 30%, var(--hero-scrim) 85%, var(--bg) 100%); }
+.hero > *:not(.photo) { position: relative; }
+.hero .who { flex: 1; min-width: 0; }
+.hero h1 { font-size: 34px; color: var(--hero-title-text); text-shadow: var(--hero-text-shadow); line-height: 1.2; }
+.hero .pills { display: flex; gap: 8px; margin-bottom: 12px; }
+.glass { background: var(--glass-pill); backdrop-filter: blur(16px); border: 1px solid var(--glass-edge); }
+.hero .pill { height: 28px; padding: 0 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--photo-text); }
+.hero .pill .d { width: 8px; height: 8px; border-radius: 4px; background: var(--ok); }
+.facts { display: flex; gap: 0; margin-top: 12px; }
+.facts div { padding: 0 16px; border-left: 1px solid var(--glass-edge); }
+.facts div:first-child { padding-left: 0; border-left: 0; }
+.facts small { display: block; font-size: 12px; color: var(--photo-text-muted); }
+.facts b { font-weight: 400; font-size: 14px; color: var(--photo-text); }
+.hero .heroicons { position: absolute; top: 16px; right: 24px; display: flex; gap: 4px; }
+.hero .heroicons button { width: 36px; height: 36px; border-radius: 8px; color: var(--photo-text); font-size: 16px; }
+.hero .heroicons button:hover { background: var(--clear-hover); }
+.sect { padding: 24px 32px 0; }
+.sect:last-child { padding-bottom: 32px; }
+.sect-h { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sect-h h3 { font-size: 16px; }
+.sect-h .sp { flex: 1; }
+.notice { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--radius-panel); background: var(--accent-soft); color: var(--text); }
+.notice .i { color: var(--accent-ink); font-size: 16px; }
+.notice .sp { flex: 1; }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.ccard { padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: 168px; }
+.ccard .top { display: flex; align-items: center; gap: 12px; }
+.ccard .top .i { font-size: 20px; color: var(--accent-ink); }
+.ccard .top h3 { font-size: 14px; }
+.ccard .num { font-size: 24px; color: var(--text-title); line-height: 1; }
+.ccard .num small { font-size: 13px; color: var(--text-muted); margin-left: 4px; }
+.ccard .faces { display: flex; gap: 4px; }
+.ccard .faces span { width: 24px; height: 24px; border-radius: 6px; background: var(--secondary-bg); font-size: 12px; display: grid; place-items: center; color: var(--text-muted); }
+.ccard .acts { display: flex; gap: 8px; margin-top: auto; }
+.ccard .acts .btn { flex: 1; justify-content: center; }
+.ccard.off { opacity: .6; }
+.shots { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.shots div { aspect-ratio: 16/9; border-radius: var(--radius-card); background-size: cover; background-position: center; }
+.news { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; }
+.news .n { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.news .n.big { background-size: cover; background-position: center; min-height: 168px; justify-content: flex-end; position: relative; overflow: hidden; color: var(--photo-text); border: 0; }
+.news .n.big::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 20%, var(--photo-fade-strong)); }
+.news .n.big > * { position: relative; }
+.news .n h3 { font-size: 14px; }
+.news .n.big h3 { color: var(--photo-text); font-size: 16px; }
+.packinfo { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+.vrow { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); }
+.vrow:first-child { border-top: 0; }
+.vrow .sp { flex: 1; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; padding: 16px; font-size: 13px; }
+.kv dt { color: var(--text-muted); }
+.kv dd { margin: 0; }
+
+/* ---------- 콘텐츠 틀 (모드·리소스 팩·셰이더 팩·월드 모두 같은 틀) ---------- */
+.ctabs { display: flex; gap: 4px; padding: 12px 24px 0; }
+.ctabs button { height: 36px; padding: 0 12px; border-radius: 8px 8px 0 0; color: var(--text-muted); display: flex; align-items: center; gap: 8px; border-bottom: 2px solid transparent; }
+.ctabs button:hover { color: var(--text); }
+.ctabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.ctabs button small { font-size: 12px; color: var(--text-muted); }
+.ctabs button:disabled { opacity: .4; cursor: default; }
+.ctool { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--border); }
+.ctool .search { flex: 1; max-width: 520px; }
+.ctool .sp { flex: 1; }
+.cbody { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 0 24px 24px; align-items: start; }
+.list { overflow: hidden; }
+.lgroup { padding: 12px 16px 8px; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 8px; background: var(--card-bg-soft); border-top: 1px solid var(--border); }
+.lgroup:first-child { border-top: 0; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--border); cursor: pointer; }
+.lgroup + .row { border-top: 0; }
+.row:hover { background: var(--nav-hover); }
+.row.sel { background: var(--select-bg); box-shadow: inset 3px 0 0 var(--select-border); }
+.row .ic { width: 40px; height: 40px; font-size: 14px; border-radius: 8px; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { font-weight: 600; font-size: 14px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .t span { font-size: 13px; color: var(--text-muted); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row.off .t b, .row.off .ic { opacity: .5; }
+.row .act { display: flex; align-items: center; gap: 8px; }
+.empty { padding: 48px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.empty .i { font-size: 32px; color: var(--text-muted); }
+.side { position: sticky; top: 80px; padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.side h3 { font-size: 16px; }
+.side .grp { display: flex; flex-direction: column; gap: 8px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tags button { height: 28px; padding: 0 12px; border-radius: 6px; background: var(--secondary-bg); font-size: 13px; color: var(--text-muted); }
+.tags button.on { background: var(--accent-soft); color: var(--accent-ink); }
+.detail-h { display: flex; gap: 12px; align-items: center; }
+.detail-h .ic { width: 56px; height: 56px; font-size: 20px; border-radius: 12px; }
+.stat { display: flex; gap: 16px; font-size: 13px; color: var(--text-muted); }
+.hint { font-size: 13px; color: var(--text-muted); }
+.hint b { color: var(--text); font-weight: 400; }
+.back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--text-muted); }
+.back:hover { color: var(--text); }
+
+/* ---------- 모드팩 마켓 ---------- */
+.page { padding: 24px 32px 32px; }
+.page-h { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.page-h h1 { font-size: 24px; }
+.page-h .sp { flex: 1; }
+.market { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+.mfilter { position: sticky; top: 24px; display: flex; flex-direction: column; gap: 16px; }
+.srcs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.srcs button { height: 56px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); font-size: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-muted); }
+.srcs button.on { border-color: var(--select-border); background: var(--select-bg); color: var(--text); }
+.srcs .i { font-size: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.pcard { overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+.pcard:hover { border-color: var(--select-border); }
+.pcard .ph { aspect-ratio: 16/8; background-size: cover; background-position: center; position: relative; }
+.pcard .ph .chip { position: absolute; left: 8px; top: 8px; background: var(--glass-pill); color: var(--photo-text); }
+.pcard .bd { padding: 12px 16px 16px; display: flex; flex-direction: column; gap: 4px; }
+.pcard .bd b { font-weight: 600; font-size: 16px; }
+.pcard .bd p { font-size: 13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pcard .ft { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.pdetail { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+.pdetail .gal { aspect-ratio: 16/7; border-radius: var(--radius-panel); background-size: cover; background-position: center; }
+.facts4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+.facts4 div { padding: 12px 16px; }
+.facts4 small { display: block; font-size: 12px; color: var(--text-muted); }
+.facts4 b { font-weight: 600; font-size: 16px; }
+.ibox { padding: 16px; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; }
+
+/* ---------- 설정 (인스턴스·전체 같은 모양) ---------- */
+.set { display: grid; grid-template-columns: 200px minmax(0, 720px); gap: 32px; padding: 24px; align-items: start; }
+.snav { position: sticky; top: 88px; display: flex; flex-direction: column; gap: 4px; }
+.snav button { height: 36px; padding: 0 12px; border-radius: 6px; text-align: left; color: var(--text-muted); display: flex; align-items: center; gap: 12px; }
+.snav button .i { font-size: 16px; }
+.snav button:hover { background: var(--nav-hover); color: var(--text); }
+.snav button.on { background: var(--nav-active); color: var(--text); }
+.sgroup { margin-bottom: 24px; }
+.sgroup > h3 { font-size: 16px; margin-bottom: 12px; }
+.srow { display: flex; align-items: center; gap: 16px; padding: 16px; border-top: 1px solid var(--border); }
+.srow:first-child { border-top: 0; }
+.srow .i.lead { font-size: 20px; color: var(--text-muted); width: 24px; }
+.srow .t { flex: 1; min-width: 0; }
+.srow .t b { font-weight: 400; display: flex; align-items: center; gap: 8px; }
+.srow .t span { font-size: 13px; color: var(--text-muted); }
+.srow .ctl { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+.srow .ctl select.sel { width: 200px; }
+.from { height: 20px; padding: 0 8px; border-radius: 4px; font-size: 12px; background: var(--secondary-bg); color: var(--text-muted); display: inline-flex; align-items: center; }
+.from.mine { background: var(--accent-soft); color: var(--accent-ink); }
+.loaders { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 16px; }
+.loaders button { height: 72px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg-soft); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; }
+.loaders button .i { font-size: 20px; color: var(--text-muted); }
+.loaders button.on { border-color: var(--select-border); background: var(--select-bg); }
+.loaders button.on .i { color: var(--accent-ink); }
+.ram { padding: 0 16px 16px 56px; }
+.ram input { width: 100%; accent-color: var(--accent); }
+.ram .ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
+
+/* ---------- 내 자료 ---------- */
+.me { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 24px; align-items: start; }
+.acct { padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.skin { width: 120px; height: 200px; border-radius: 12px; background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom)); display: grid; place-items: center; font-size: 48px; color: var(--text-muted); }
+.igrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.icard { padding: 16px; display: flex; flex-direction: column; gap: 12px; cursor: pointer; }
+.icard:hover { border-color: var(--select-border); }
+.icard .top { display: flex; gap: 12px; align-items: center; }
+.icard .top .ic { width: 44px; height: 44px; }
+.icard .top b { font-weight: 600; display: block; }
+.icard .bt { display: flex; gap: 8px; align-items: center; }
+.icard .bt .sp { flex: 1; }
+.icard.on { border-color: var(--select-border); }
+
+/* ---------- 겹쳐 뜨는 것 ---------- */
+.pop { position: fixed; z-index: 80; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: 0 12px 40px var(--shadow); padding: 4px; min-width: 220px; }
+.pop .mi { width: 100%; height: 36px; padding: 0 12px; border-radius: 6px; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 14px; }
+.pop .mi:hover { background: var(--nav-hover); }
+.pop .mi .i { width: 16px; color: var(--text-muted); }
+.pop .mi.danger { color: var(--danger); }
+.pop .mi.danger .i { color: var(--danger); }
+.pop hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.pop .ph { padding: 8px 12px 4px; font-size: 12px; color: var(--text-muted); }
+.tasks { width: 360px; padding: 8px; }
+.task { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.task .tt { display: flex; gap: 8px; align-items: center; }
+.task .tt b { font-weight: 400; flex: 1; }
+.scrim { position: fixed; inset: 0; z-index: 70; background: var(--scrim); display: grid; place-items: center; }
+.scrim.clear { background: transparent; }
+.dlg { width: 640px; max-width: calc(100vw - 48px); max-height: calc(100vh - 80px); overflow: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 24px 64px var(--shadow); }
+.dlg .dh { padding: 20px 24px 0; display: flex; align-items: center; gap: 12px; }
+.dlg .dh h2 { font-size: 20px; flex: 1; }
+.dlg .db { padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+.dlg .df { padding: 16px 24px 20px; display: flex; gap: 8px; justify-content: flex-end; border-top: 1px solid var(--border); }
+.ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ways button { padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg-soft); text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.ways button b { font-weight: 600; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.ways button span { font-size: 12px; color: var(--text-muted); }
+.ways button.on { border-color: var(--select-border); background: var(--select-bg); }
+.field input { width: 100%; height: 36px; border-radius: var(--radius-control); border: 1px solid var(--field-border); background: var(--log-bg); padding: 0 12px; outline: none; }
+.dlg .loaders { padding: 0; }
+.quick { width: 600px; align-self: start; margin-top: 80px; }
+.quick .search { margin: 12px; border: 0; background: transparent; height: 44px; font-size: 16px; }
+.quick .search input { font-size: 16px; }
+.quick ul { list-style: none; margin: 0; padding: 0 8px 8px; max-height: 420px; overflow: auto; border-top: 1px solid var(--border); }
+.quick .qg { padding: 12px 12px 4px; font-size: 12px; color: var(--text-muted); }
+.quick .qi { width: 100%; padding: 8px 12px; border-radius: 6px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.quick .qi.on { background: var(--nav-active); }
+.quick .qi .i { width: 16px; color: var(--text-muted); }
+.quick .qi span:not(.i) { flex: 1; }
+.quick .qi small { font-size: 12px; color: var(--text-muted); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 95; background: var(--tooltip-bg); color: var(--tooltip-text); padding: 12px 16px; border-radius: 8px; font-size: 13px; box-shadow: 0 8px 24px var(--tooltip-shadow); }
+.mocknote { position: fixed; right: 16px; bottom: 16px; z-index: 85; display: flex; gap: 4px; align-items: center; padding: 4px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 8px 24px var(--shadow); }
+.mocknote span { padding: 0 8px; color: var(--text-muted); }
+.mocknote button { height: 28px; padding: 0 8px; border-radius: 6px; background: var(--secondary-bg); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="titlebar">
+  <span class="name">MyLauncher</span>
+  <button class="tb-btn tb-quick" data-act="quick"><span class="i">&#xE721;</span><span>무엇이든 찾기</span><kbd>Ctrl K</kbd></button>
+  <button class="tb-btn" data-act="tasks" id="tbTasks"><span class="i">&#xE896;</span><span>받는 중</span><span class="tb-badge" id="taskCount">0</span></button>
+  <div class="winbtns"><span>&#x2014;</span><span>&#x25A1;</span><span>&#x2715;</span></div>
+</div>
+<div class="app">
+  <nav class="rail" id="rail"></nav>
+  <main id="main"></main>
+</div>
+<div id="layer"></div>
+<div class="mocknote"><span>목업 · 실제로 받거나 지우지 않아요</span><button data-act="theme">밝게/어둡게</button><button data-act="palette">포인트 색</button></div>
+
+<script>
+// ===================== 목업 자료 =====================
+const IMG = (n) => `../../public/images/home/${n}.webp`;
+const INST = [
+  { id: 'rpg', name: 'RPG 서버', short: 'RPG', cls: 'rpg', mc: '1.20.1', loader: 'Forge', lv: '47.4.26', managed: true, img: 1, play: '42시간', last: '어제', ram: '6GB' },
+  { id: 'atm', name: 'All the Mods 9', short: 'A9', cls: 'c1', mc: '1.20.1', loader: 'Forge', lv: '47.3.0', pack: { src: 'CurseForge', ver: '0.3.2', latest: '0.3.5' }, img: 4, play: '7시간', last: '3일 전' },
+  { id: 'fab', name: '최적화 1.21.1', short: '최', cls: 'c2', mc: '1.21.1', loader: 'Fabric', lv: '0.16.9', img: 3, play: '2시간', last: '지난주' },
+  { id: 'van', name: '바닐라 1.21.4', short: '바', cls: 'c3', mc: '1.21.4', loader: '바닐라', lv: '', img: 6, play: '처음', last: '아직 안 함' },
+];
+const KINDS = [
+  { id: 'mods', label: '모드', icon: '&#xEA86;', word: '모드' },
+  { id: 'resourcepacks', label: '리소스 팩', icon: '&#xEB9F;', word: '리소스 팩' },
+  { id: 'shaderpacks', label: '셰이더 팩', icon: '&#xE706;', word: '셰이더 팩' },
+  { id: 'worlds', label: '월드', icon: '&#xE774;', word: '월드' },
+];
+const C = {
+  rpg: {
+    mods: [
+      { id: 'core', name: 'RPG 서버 코어', by: '서버', desc: '서버 전용 기능', v: '3.2.0', lock: true, on: true },
+      { id: 'iss', name: "Iron's Spells 'n Spellbooks", by: 'iron431', desc: '마법과 주문서', v: '3.4.0', lock: true, on: true },
+      { id: 'apo', name: 'Apotheosis', by: 'Shadows', desc: '마법 부여·보스·보석', v: '7.4.2', lock: true, on: true, upd: true },
+      { id: 'cat', name: "L_Ender's Cataclysm", by: 'L_Ender', desc: '새 보스와 던전', v: '2.05', lock: true, on: true, upd: true },
+      { id: 'create', name: 'Create', by: 'simibubi', desc: '기계 장치와 자동화', v: '0.5.1j', lock: true, on: true },
+      { id: 'xmap', name: "Xaero's Minimap", by: 'xaero96', desc: '작은 지도', v: '24.6.1', opt: true, on: true },
+      { id: 'jade', name: 'Jade', by: 'Snownee', desc: '보고 있는 블록 정보', v: '11.12', opt: true, on: true },
+      { id: 'ocu', name: 'Oculus', by: 'Asek3', desc: '셰이더 쓰기 (끄면 조금 빨라져요)', v: '1.8.0', opt: true, on: false },
+      { id: 'mt', name: 'Mouse Tweaks', by: 'YaLTeR', desc: '마우스로 아이템 옮기기 편하게', v: '2.25', opt: true, on: true },
+    ],
+    resourcepacks: [
+      { id: 'srv', name: 'RPG 서버 리소스', by: '서버', desc: '서버가 넣은 팩 (지울 수 없어요)', v: '1.4', lock: true, on: true },
+      { id: 'fresh', name: 'Fresh Animations', by: 'FreshLX', desc: '몹 움직임을 부드럽게', v: '1.9', on: true },
+    ],
+    shaderpacks: [{ id: 'comp', name: 'Complementary Reimagined', by: 'EminGT', desc: '밝고 따뜻한 셰이더', v: 'r5.2', on: true }],
+    worlds: [{ id: 'w1', name: '싱글 연습 세계', by: '서바이벌', desc: '마지막 플레이 어제 · 120MB', v: '' }],
+  },
+  atm: {
+    mods: Array.from({ length: 8 }, (_, n) => ({ id: 'a' + n, name: ['Mekanism', 'Applied Energistics 2', 'Botania', 'Ars Nouveau', 'Twilight Forest', 'Thermal Expansion', 'Refined Storage', 'JEI'][n], by: '모드팩', desc: ['기계와 에너지', '디지털 저장소', '꽃으로 하는 마법', '주문 만들기', '황혼의 숲 차원', '기계와 에너지', '저장소 네트워크', '아이템 목록·조합법'][n], v: '1.20.1', on: true, pack: true })),
+    resourcepacks: [], shaderpacks: [],
+    worlds: [{ id: 'w1', name: 'ATM9 세계', by: '서바이벌', desc: '마지막 플레이 3일 전 · 1.4GB', v: '' }, { id: 'w2', name: '시험용 세계', by: '창작', desc: '마지막 플레이 지난달 · 80MB', v: '' }],
+  },
+  fab: {
+    mods: [
+      { id: 'sod', name: 'Sodium', by: 'jellysquid3', desc: '화면 그리기를 훨씬 빠르게', v: '0.6.0', on: true, src: 'Modrinth' },
+      { id: 'lith', name: 'Lithium', by: 'jellysquid3', desc: '게임 계산을 빠르게', v: '0.14.3', on: true, src: 'Modrinth', upd: true },
+      { id: 'iris', name: 'Iris Shaders', by: 'coderbot', desc: '셰이더 쓰기', v: '1.8.1', on: true, src: 'Modrinth' },
+      { id: 'fapi', name: 'Fabric API', by: 'modmuss50', desc: '다른 모드들이 필요로 해요', v: '0.110', on: true, src: 'Modrinth' },
+      { id: 'mm', name: 'Mod Menu', by: 'Prospector', desc: '게임 안에서 모드 목록 보기', v: '12.0', on: false, src: 'Modrinth' },
+    ],
+    resourcepacks: [], shaderpacks: [{ id: 'bsl', name: 'BSL Shaders', by: 'capttatsu', desc: '가볍고 예쁜 셰이더', v: '8.4', on: true }],
+    worlds: [],
+  },
+  van: { mods: [], resourcepacks: [{ id: 'faith', name: 'Faithful 32x', by: 'Faithful', desc: '기본 모양 그대로, 두 배 선명하게', v: '1.21', on: true }], shaderpacks: [], worlds: [{ id: 'w1', name: '새로운 세계', by: '서바이벌', desc: '아직 안 함 · 2MB', v: '' }] },
+};
+const MARKET = {
+  mods: [
+    { id: 'm1', name: 'Entity Culling', by: 'tr7zw', desc: '안 보이는 몹은 그리지 않아서 빨라져요', dl: '9,800만', src: 'Modrinth', deps: 0 },
+    { id: 'm2', name: "Xaero's Minimap", by: 'xaero96', desc: '작은 지도와 웨이포인트', dl: '1.2억', src: 'CurseForge', deps: 0 },
+    { id: 'm3', name: 'Zoomify', by: 'isXander', desc: 'C 키로 확대해서 보기', dl: '3,100만', src: 'Modrinth', deps: 2 },
+    { id: 'm4', name: 'Continuity', by: 'PepperCode1', desc: '유리·책장이 이어져 보이는 모양', dl: '2,600만', src: 'Modrinth', deps: 1 },
+    { id: 'm5', name: 'Sodium Extra', by: 'FlashyReese', desc: 'Sodium에 설정 더하기', dl: '4,300만', src: 'Modrinth', deps: 1 },
+  ],
+  resourcepacks: [
+    { id: 'r1', name: 'Faithful 32x', by: 'Faithful', desc: '기본 모양 그대로, 두 배 선명하게', dl: '2,000만', src: 'Modrinth', deps: 0 },
+    { id: 'r2', name: 'Fresh Animations', by: 'FreshLX', desc: '몹 움직임을 부드럽게', dl: '3,400만', src: 'CurseForge', deps: 0 },
+    { id: 'r3', name: 'Stay True', by: 'haych', desc: '기본 모양을 조금 더 자연스럽게', dl: '1,100만', src: 'Modrinth', deps: 0 },
+  ],
+  shaderpacks: [
+    { id: 's1', name: 'Complementary Reimagined', by: 'EminGT', desc: '밝고 따뜻한 셰이더', dl: '4,700만', src: 'Modrinth', deps: 0 },
+    { id: 's2', name: 'BSL Shaders', by: 'capttatsu', desc: '가볍고 예쁜 셰이더', dl: '3,900만', src: 'CurseForge', deps: 0 },
+    { id: 's3', name: 'Photon', by: 'SixthSurge', desc: '사진처럼 진한 빛', dl: '900만', src: 'Modrinth', deps: 0 },
+  ],
+};
+const PACKS = [
+  { id: 'p1', name: 'All the Mods 10', by: 'ATMTeam', desc: '모드 400개 이상을 담은 큰 모드팩. 기계·마법·탐험을 모두.', mc: '1.21.1', loader: 'NeoForge', dl: '120만', size: '1.3GB', mods: 432, src: 'CurseForge', img: 4, cat: '기술' },
+  { id: 'p2', name: 'Prominence II', by: 'Elcolosso', desc: '퀘스트와 보스를 따라가는 RPG 모드팩.', mc: '1.20.1', loader: 'Fabric', dl: '450만', size: '980MB', mods: 310, src: 'CurseForge', img: 2, cat: '모험' },
+  { id: 'p3', name: 'Cobblemon Official', by: 'Cobblemon', desc: '포켓몬처럼 몹을 잡고 키우는 모드팩.', mc: '1.21.1', loader: 'Fabric', dl: '800만', size: '210MB', mods: 48, src: 'Modrinth', img: 5, cat: '모험' },
+  { id: 'p4', name: 'Fabulously Optimized', by: 'robotkoer', desc: '바닐라 그대로, 훨씬 빠르게. 처음 쓰는 사람에게 좋아요.', mc: '1.21.4', loader: 'Fabric', dl: '1,200만', size: '90MB', mods: 92, src: 'Modrinth', img: 6, cat: '최적화' },
+  { id: 'p5', name: 'Create: Above and Beyond', by: 'simibubi', desc: 'Create 기계로 단계를 밟아 가는 모드팩.', mc: '1.16.5', loader: 'Forge', dl: '600만', size: '420MB', mods: 180, src: 'CurseForge', img: 3, cat: '기술' },
+  { id: 'p6', name: 'FTB StoneBlock 3', by: 'FTB', desc: '돌 속에서 시작하는 생존 모드팩.', mc: '1.18.2', loader: 'Forge', dl: '300만', size: '700MB', mods: 250, src: 'FTB', img: 1, cat: '도전' },
+];
+
+// ===================== 상태 =====================
+const S = {
+  inst: 'rpg', route: 'home', kind: 'mods', mode: 'installed', sel: null, q: '',
+  section: 'general', gsection: 'general', pack: null, src: 'all', cat: '', running: false,
+  progress: null, tasks: [], pending: 3, toast: '', newPack: null,
+};
+const inst = () => INST.find((i) => i.id === S.inst);
+const items = (i = inst(), k = S.kind) => C[i.id][k] || [];
+const hasMods = (i) => i.loader !== '바닐라';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ===================== 그리기 =====================
+const $main = document.getElementById('main');
+const $rail = document.getElementById('rail');
+const $layer = document.getElementById('layer');
+
+function go(patch) { Object.assign(S, patch); closeLayer(); render(); }
+
+function render() {
+  renderRail();
+  const r = S.route;
+  $main.className = r === 'home' ? 'home' : '';
+  $main.innerHTML = r === 'home' ? Home() : r === 'content' ? Content() : r === 'market' ? Market() : r === 'isettings' ? ISettings() : r === 'settings' ? GSettings() : r === 'me' ? Me() : Log();
+  document.getElementById('taskCount').textContent = S.tasks.length;
+  document.getElementById('taskCount').style.display = S.tasks.length ? '' : 'none';
+  if (r === 'home') onScroll();
+}
+
+function renderRail() {
+  const pageOn = (r) => (S.route === r ? ' page-on' : '');
+  $rail.innerHTML = `
+    <button class="rb${pageOn('me')}" data-act="route" data-route="me" data-tip="내 자료|계정 · 모든 인스턴스"><span class="avatar">K</span></button>
+    <button class="rb${pageOn('market')}" data-act="route" data-route="market" data-tip="모드팩 마켓|새 인스턴스로 설치"><span class="i">&#xE719;</span></button>
+    <hr>
+    ${INST.map((i) => `
+      <button class="rb inst${i.id === S.inst ? ' on' : ''}" data-act="inst" data-id="${i.id}" data-ctx="inst" data-tip="${esc(i.name)}|${i.mc} · ${i.loader}${i.id === S.inst ? ' · 지금 고른 것' : ''}">
+        <span class="ic ${i.cls}">${i.short}</span>
+        ${i.id === 'rpg' && S.pending ? '<span class="dot"></span>' : ''}
+        ${S.progress && S.progress.inst === i.id ? '<span class="ring"></span>' : ''}
+      </button>`).join('')}
+    ${S.newPack ? `<button class="rb inst" data-tip="${esc(S.newPack.name)}|설치하는 중"><span class="ic c4">${S.newPack.name[0]}</span><span class="ring"></span></button>` : ''}
+    <button class="rb" data-act="new" data-tip="새 인스턴스|직접 만들기 · 모드팩 · 파일"><span class="i">&#xE710;</span></button>
+    <div class="grow"></div>
+    <button class="rb" data-act="check" id="checkBtn" data-tip="업데이트 확인|서버 모드 · 모드팩 · 런처"><span class="i${S.checking ? ' spinning' : ''}">&#xE72C;</span>${updCount() ? '<span class="dot"></span>' : ''}</button>
+    <button class="rb${pageOn('log')}" data-act="route" data-route="log" data-tip="로그|문제가 생겼을 때"><span class="i">&#xE9D9;</span></button>
+    <button class="rb${pageOn('settings')}" data-act="route" data-route="settings" data-tip="전체 설정|모든 인스턴스에 적용"><span class="i">&#xE713;</span></button>`;
+}
+
+// 플레이 버튼: 모든 인스턴스 화면에서 같은 자리(머리 오른쪽), 홈 첫 화면에서만 크게
+function Play(big) {
+  const i = inst();
+  if (S.progress && S.progress.inst === i.id)
+    return `<div class="play${big ? ' big' : ''} busy"><button class="go" data-act="tasks"><span class="small">${S.progress.label} · ${S.progress.pct}%</span><span class="bar"><i style="width:${S.progress.pct}%"></i></span></button><button class="more" data-act="cancel" title="그만하기"><span class="i">&#xE711;</span></button></div>`;
+  if (S.running) return `<div class="play${big ? ' big' : ''} running"><button class="go" data-act="stop"><span class="i">&#xE73E;</span>게임 켜져 있음</button><button class="more" data-act="gear"><span class="i">&#xE70D;</span></button></div>`;
+  return `<div class="play${big ? ' big' : ''}"><button class="go" data-act="play"><span class="i">&#xE768;</span>플레이</button><button class="more" data-act="gear" title="더 보기"><span class="i">&#xE70D;</span></button></div>`;
+}
+
+function IHead(here) {
+  const i = inst();
+  return `<div class="ihead">
+    <span class="ic ${i.cls}">${i.short}</span>
+    <div class="crumb">
+      ${here ? `<button class="back" data-act="home"><h2>${esc(i.name)}</h2></button><span class="sep i">&#xE76C;</span><span class="here">${here}</span>` : `<h2>${esc(i.name)}</h2>`}
+    </div>
+    <span class="chip">${i.mc}</span>${hasMods(i) ? `<span class="chip">${i.loader} ${i.lv}</span>` : '<span class="chip">바닐라</span>'}
+    <span class="sp"></span>
+    ${Play(false)}
+  </div>`;
+}
+
+// ---------- 홈: 스크롤 한 장 ----------
+function Home() {
+  const i = inst();
+  const count = (k) => items(i, k).length;
+  const on = (k) => items(i, k).filter((x) => x.on !== false).length;
+  const card = (k) => {
+    const K = KINDS.find((x) => x.id === k);
+    const list = items(i, k);
+    const off = k === 'mods' && !hasMods(i);
+    const sub = k === 'worlds' ? '저장된 세계' : k === 'mods' && i.managed ? `${list.filter((x) => x.opt).length}개는 골라 쓰기` : list.length ? `${on(k)}개 켜짐` : '아직 없어요';
+    const canGet = !(k === 'mods' && (i.managed || off)) && k !== 'worlds';
+    return `<div class="card ccard${off ? ' off' : ''}">
+      <div class="top"><span class="i">${K.icon}</span><h3>${K.label}</h3></div>
+      ${off ? '<p class="small muted">바닐라에는 모드를 넣을 수 없어요. 설정에서 모드 로더를 고르면 돼요.</p>' : `<div class="num">${count(k)}<small>${sub}</small></div>
+      <div class="faces">${list.slice(0, 6).map((x) => `<span>${esc(x.name[0])}</span>`).join('')}</div>`}
+      <div class="acts">
+        ${off ? '<button class="btn sm" data-act="isettings" data-section="version">모드 로더 고르기</button>' : `<button class="btn sm" data-act="content" data-kind="${k}">관리</button>
+        ${canGet ? `<button class="btn sm" data-act="content" data-kind="${k}" data-mode="market"><span class="i">&#xE896;</span>받기</button>` : ''}`}
+      </div>
+    </div>`;
+  };
+  return `
+  ${IHead('')}
+  <section class="hero">
+    <div class="photo" style="background-image:url(${IMG(i.img)})"></div>
+    <div class="heroicons">
+      <button class="glass" data-act="toast" data-msg="인스턴스 폴더를 열어요" title="폴더 열기"><span class="i">&#xE8B7;</span></button>
+      <button class="glass" data-act="isettings" title="인스턴스 설정"><span class="i">&#xE713;</span></button>
+    </div>
+    <div class="who">
+      ${i.managed ? `<div class="pills"><span class="pill glass"><span class="d"></span>서버 열림 · 23명 접속</span><span class="pill glass">play.rpg-server.kr</span></div>` : ''}
+      <h1>${esc(i.name)}</h1>
+      <div class="facts">
+        <div><small>버전</small><b>${i.mc}${hasMods(i) ? ` · ${i.loader} ${i.lv}` : ''}</b></div>
+        <div><small>플레이 시간</small><b>${i.play}</b></div>
+        <div><small>마지막 플레이</small><b>${i.last}</b></div>
+        ${i.pack ? `<div><small>모드팩</small><b>${i.pack.src} ${i.pack.ver}</b></div>` : ''}
+      </div>
+    </div>
+    ${Play(true)}
+  </section>
+  ${i.managed && S.pending ? `<div class="sect"><div class="notice"><span class="i">&#xE896;</span><span>서버 모드 <b>${S.pending}개</b>가 새로 나왔어요. 플레이를 누르면 먼저 받아요.</span><span class="sp"></span><button class="btn sm" data-act="content" data-kind="mods">무엇이 바뀌나요</button></div></div>` : ''}
+  ${i.pack && i.pack.ver !== i.pack.latest ? `<div class="sect"><div class="notice"><span class="i">&#xE895;</span><span>모드팩 새 버전 <b>${i.pack.latest}</b>이 나왔어요. (지금 ${i.pack.ver})</span><span class="sp"></span><button class="btn sm primary" data-act="toast" data-msg="모드팩 업데이트는 '받는 중'에서 볼 수 있어요">업데이트</button></div></div>` : ''}
+  <div class="sect">
+    <div class="sect-h"><h3>콘텐츠</h3></div>
+    <div class="cards">${KINDS.map((k) => card(k.id)).join('')}</div>
+  </div>
+  ${i.managed ? `<div class="sect">
+    <div class="sect-h"><h3>서버 소식</h3><span class="sp"></span><button class="btn sm ghost" data-act="toast" data-msg="패치노트 화면을 열어요">패치노트 전체</button></div>
+    <div class="news">
+      <div class="card n big" style="background-image:url(${IMG(2)})"><span class="chip accent">이벤트</span><h3>겨울 축제 던전이 열렸어요</h3><p class="small" style="color:var(--photo-text-muted)">12월 1일 ~ 12월 31일</p></div>
+      <div class="card n"><span class="chip">패치</span><h3>3.2 패치노트</h3><p class="small muted">마법 균형 조정, 보스 보상 변경</p></div>
+      <div class="card n"><span class="chip">공지</span><h3>점검 안내</h3><p class="small muted">수요일 오전 6시 ~ 8시</p></div>
+    </div></div>` : ''}
+  ${i.pack ? `<div class="sect"><div class="sect-h"><h3>모드팩</h3></div>
+    <div class="packinfo">
+      <div class="card">
+        <div class="vrow"><span class="chip accent">새 버전</span><b style="font-weight:600">${i.pack.latest}</b><span class="muted small">2일 전</span><span class="sp"></span><button class="btn sm primary" data-act="toast" data-msg="업데이트를 시작해요">업데이트</button></div>
+        <div class="vrow"><span class="chip ok">지금</span><b style="font-weight:600">${i.pack.ver}</b><span class="muted small">지난달</span><span class="sp"></span><button class="btn sm" data-act="toast" data-msg="빠진 파일을 다시 받아요">고치기</button></div>
+        <div class="vrow"><span class="chip">이전</span><b style="font-weight:400">0.3.0</b><span class="muted small">두 달 전</span><span class="sp"></span><button class="btn sm ghost" data-act="toast" data-msg="이 버전으로 되돌려요">이 버전으로</button></div>
+      </div>
+      <div class="card"><dl class="kv"><dt>받은 곳</dt><dd>${i.pack.src}</dd><dt>만든 사람</dt><dd>ATMTeam</dd><dt>분류</dt><dd>기술 · 마법</dd><dt>모드</dt><dd>${items(i, 'mods').length}개</dd></dl></div>
+    </div></div>` : ''}
+  <div class="sect">
+    <div class="sect-h"><h3>스크린샷</h3><span class="sp"></span><button class="btn sm ghost" data-act="toast" data-msg="스크린샷 폴더를 열어요">폴더 열기</button></div>
+    ${i.id === 'van' ? '<div class="card empty"><span class="i">&#xE722;</span><p class="muted small">게임에서 F2를 누르면 여기에 모여요.</p></div>' : `<div class="shots">${[2, 5, 3, 1].map((n) => `<div style="background-image:url(${IMG(n)})"></div>`).join('')}</div>`}
+  </div>`;
+}
+
+// ---------- 콘텐츠 틀 ----------
+function Content() {
+  const i = inst();
+  const K = KINDS.find((k) => k.id === S.kind);
+  const modsOff = S.kind === 'mods' && !hasMods(i);
+  const marketOk = S.kind !== 'worlds' && !(S.kind === 'mods' && (i.managed || modsOff)) && !(i.pack && S.kind === 'mods' && false);
+  if (!marketOk && S.mode === 'market') S.mode = 'installed';
+  const mine = items(i);
+  const q = S.q.trim().toLowerCase();
+  const hit = (x) => !q || (x.name + x.desc).toLowerCase().includes(q);
+  const tabs = KINDS.map((k) => `<button class="${k.id === S.kind ? 'on' : ''}" data-act="kind" data-kind="${k.id}">${k.label}<small>${k.id === 'mods' && !hasMods(i) ? '' : items(i, k.id).length}</small></button>`).join('');
+
+  const row = (x, installed) => `<div class="row${S.sel === x.id ? ' sel' : ''}${installed && x.on === false ? ' off' : ''}" data-act="sel" data-id="${x.id}">
+      <span class="ic ${installed ? 'c3' : 'c2'}">${esc(x.name[0])}</span>
+      <div class="t"><b>${esc(x.name)}</b><span>${esc(x.desc)}${x.by ? ` · ${esc(x.by)}` : ''}</span></div>
+      <div class="act">
+        ${x.upd ? '<span class="chip warn">업데이트</span>' : ''}
+        ${x.lock ? '<span class="chip"><span class="i">&#xE72E;</span>서버가 정함</span>' : ''}
+        ${x.src && !installed ? `<span class="chip">${x.src}</span>` : ''}
+        ${installed && S.kind !== 'worlds' ? `<span class="switch${x.on ? ' on' : ''}${x.lock || x.pack ? ' lock' : ''}" data-act="toggle" data-id="${x.id}" title="${x.lock ? '서버가 정한 것이라 끌 수 없어요' : '켜기/끄기'}"></span>` : ''}
+        ${!installed ? (mine.some((m) => m.name === x.name) ? '<span class="chip ok">이미 있어요</span>' : `<button class="btn sm" data-act="get" data-id="${x.id}"><span class="i">&#xE896;</span>받기</button>`) : ''}
+      </div>
+    </div>`;
+
+  let list;
+  if (modsOff) list = `<div class="card empty"><span class="i">&#xEA86;</span><h3>바닐라에는 모드를 넣을 수 없어요</h3><p class="muted small">인스턴스 설정 › 버전에서 Forge·Fabric 같은 모드 로더를 고르면 모드를 넣을 수 있어요.</p><button class="btn primary" data-act="isettings" data-section="version">모드 로더 고르기</button></div>`;
+  else if (S.mode === 'installed') {
+    const shown = mine.filter(hit);
+    if (!mine.length) list = `<div class="card empty"><span class="i">${K.icon}</span><h3>아직 ${K.word}${S.kind === 'worlds' ? '가' : '이'} 없어요</h3>${marketOk ? `<button class="btn primary" data-act="mode" data-mode="market"><span class="i">&#xE896;</span>${K.word} 받으러 가기</button>` : S.kind === 'worlds' ? '<p class="muted small">게임에서 세계를 만들면 여기에 나와요. 다른 곳의 세계 폴더를 끌어다 놓아도 돼요.</p>' : ''}</div>`;
+    else if (!shown.length) list = `<div class="card empty"><span class="i">&#xE721;</span><p class="muted">'${esc(S.q)}'와 맞는 것이 없어요.</p>${marketOk ? `<button class="btn" data-act="mode" data-mode="market">받기에서 찾아보기</button>` : ''}</div>`;
+    else if (i.managed && S.kind === 'mods') {
+      const opt = shown.filter((x) => x.opt), req = shown.filter((x) => x.lock);
+      list = `<div class="card list">
+        ${opt.length ? `<div class="lgroup"><span class="i">&#xE70F;</span>골라 쓰기 · 켜고 끌 수 있어요</div>${opt.map((x) => row(x, true)).join('')}` : ''}
+        ${req.length ? `<div class="lgroup"><span class="i">&#xE72E;</span>서버 필수 · 서버가 알아서 맞춰요</div>${req.map((x) => row(x, true)).join('')}` : ''}
+      </div>`;
+    } else list = `<div class="card list">${shown.map((x) => row(x, true)).join('')}</div>`;
+  } else {
+    const res = (MARKET[S.kind] || []).filter(hit).filter((x) => S.src === 'all' || x.src === S.src);
+    const already = mine.filter(hit).filter((x) => q);
+    list = `<div class="card list">
+      ${already.length ? `<div class="lgroup">이미 설치된 것</div>${already.map((x) => row(x, true)).join('')}` : ''}
+      <div class="lgroup">${q ? `'${esc(S.q)}' 찾은 결과` : '인기 있는 것'} · ${i.mc} ${S.kind === 'mods' ? i.loader : ''}에 맞는 것만</div>
+      ${res.length ? res.map((x) => row(x, false)).join('') : '<div class="empty"><p class="muted">맞는 것이 없어요.</p></div>'}
+    </div>`;
+  }
+
+  return `${IHead(K.label)}
+  <div class="ctabs">${tabs}</div>
+  <div class="ctool">
+    <label class="search"><span class="i muted">&#xE721;</span><input id="q" value="${esc(S.q)}" placeholder="${S.mode === 'installed' ? `설치된 ${K.word} 찾기` : `받을 ${K.word} 찾기 (Modrinth · CurseForge)`}" ${modsOff ? 'disabled' : ''}></label>
+    <div class="seg">
+      <button class="${S.mode === 'installed' ? 'on' : ''}" data-act="mode" data-mode="installed">설치됨 <small class="muted">${modsOff ? 0 : mine.length}</small></button>
+      <button class="${S.mode === 'market' ? 'on' : ''}" data-act="mode" data-mode="market" ${marketOk ? '' : 'disabled'} title="${i.managed && S.kind === 'mods' ? '서버 모드는 서버가 정해요' : ''}"><span class="i">&#xE896;</span>받기</button>
+    </div>
+    <span class="sp"></span>
+    <button class="btn sm ghost" data-act="toast" data-msg="${K.word} 폴더를 열어요"><span class="i">&#xE8B7;</span>폴더</button>
+  </div>
+  <div class="cbody">
+    <div>${list}</div>
+    ${Side(i, K, mine, marketOk, modsOff)}
+  </div>`;
+}
+
+function Side(i, K, mine, marketOk, modsOff) {
+  if (modsOff) return '<div></div>';
+  const x = S.sel && (mine.find((m) => m.id === S.sel) || (MARKET[S.kind] || []).find((m) => m.id === S.sel));
+  if (x) {
+    const installed = mine.some((m) => m.id === x.id || m.name === x.name);
+    const m = mine.find((y) => y.id === x.id || y.name === x.name) || x;
+    return `<aside class="card side">
+      <button class="back" data-act="sel" data-id=""><span class="i">&#xE72B;</span>상세 닫기</button>
+      <div class="detail-h"><span class="ic ${installed ? 'c3' : 'c2'}">${esc(x.name[0])}</span><div><h3>${esc(x.name)}</h3><p class="small muted">${esc(x.by || '')}</p></div></div>
+      ${x.dl ? `<div class="stat"><span><span class="i">&#xE896;</span> ${x.dl}</span><span>${x.src}</span></div>` : ''}
+      <p class="small">${esc(x.desc)}</p>
+      ${installed ? `
+        <div class="grp"><span class="label">지금 버전</span><div style="display:flex;gap:8px;align-items:center"><b style="font-weight:400">${m.v || '-'}</b>${m.upd ? '<span class="chip warn">새 버전 있음</span>' : '<span class="chip ok">최신</span>'}</div></div>
+        ${m.lock ? `<p class="hint"><span class="i">&#xE72E;</span> 서버가 정한 ${K.word}예요. 서버에 맞춰 자동으로 받고, 끄거나 지울 수 없어요.</p>` : m.pack ? '<p class="hint">모드팩에 들어 있는 모드예요. 끄면 모드팩이 제대로 안 될 수 있어요.</p>' : `
+        <div style="display:flex;gap:8px">${m.upd ? '<button class="btn sm primary" data-act="toast" data-msg="업데이트했어요">업데이트</button>' : ''}<button class="btn sm" data-act="toggle" data-id="${m.id}">${m.on ? '끄기' : '켜기'}</button><button class="btn sm danger" data-act="toast" data-msg="휴지통으로 옮겼어요">지우기</button></div>`}
+      ` : `
+        <div class="grp"><span class="label">버전</span><select class="sel"><option>${i.mc}용 최신 (${S.kind === 'mods' ? i.loader : '모든 로더'})</option><option>이전 버전…</option></select></div>
+        <button class="btn primary" data-act="get" data-id="${x.id}" style="justify-content:center"><span class="i">&#xE896;</span>'${esc(i.name)}'에 받기</button>
+        <p class="hint">${x.deps ? `꼭 필요한 모드 <b>${x.deps}개</b>도 같이 받아요.` : '같이 받을 것이 없어요.'}</p>
+      `}
+    </aside>`;
+  }
+  if (S.mode === 'installed')
+    return `<aside class="card side">
+      <h3>정렬 · 거르기</h3>
+      <div class="grp"><span class="label">정렬</span><select class="sel"><option>이름순</option><option>최근 넣은 순</option><option>켜진 것 먼저</option></select></div>
+      ${S.kind !== 'worlds' ? `<div class="grp"><span class="label">보기</span><div class="tags"><button class="on">모두</button><button>켜진 것</button><button>꺼진 것</button>${mine.some((m) => m.upd) ? '<button>업데이트 있음</button>' : ''}</div></div>` : ''}
+      ${S.kind === 'mods' && !i.managed && !i.pack ? '<button class="btn sm" data-act="toast" data-msg="업데이트 확인: 1개 있어요"><span class="i">&#xE72C;</span>업데이트 확인</button>' : ''}
+      <p class="hint">파일을 이 창에 끌어다 놓으면 ${K.word}${S.kind === 'worlds' ? '를' : '을'} 넣을 수 있어요.</p>
+      ${i.managed && S.kind === 'mods' ? '<p class="hint"><span class="i">&#xE946;</span> RPG 서버는 서버가 모드를 정해요. 그래서 여기서는 받기가 없고, 골라 쓰는 모드만 켜고 끌 수 있어요.</p>' : ''}
+    </aside>`;
+  return `<aside class="card side">
+    <h3>찾기 조건</h3>
+    <div class="grp"><span class="label">받을 곳</span><div class="tags">${['all', 'Modrinth', 'CurseForge'].map((s) => `<button class="${S.src === s ? 'on' : ''}" data-act="src" data-src="${s}">${s === 'all' ? '모두' : s}</button>`).join('')}</div></div>
+    <div class="grp"><span class="label">정렬</span><select class="sel"><option>관련 높은 순</option><option>많이 받은 순</option><option>최근 업데이트 순</option><option>새로 나온 순</option></select></div>
+    <div class="grp"><span class="label">분류</span><div class="tags">${['최적화', '지도', '꾸미기', '편의', '모험', '기술'].map((c) => `<button class="${S.cat === c ? 'on' : ''}" data-act="cat" data-cat="${c}">${c}</button>`).join('')}</div></div>
+    <p class="hint">'${esc(i.name)}'의 <b>${i.mc}${S.kind === 'mods' ? ` · ${i.loader}` : ''}</b>에 맞는 것만 보여요.</p>
+  </aside>`;
+}
+
+// ---------- 모드팩 마켓 ----------
+function Market() {
+  if (S.pack) {
+    const p = PACKS.find((x) => x.id === S.pack);
+    return `<div class="page">
+      <button class="back" data-act="pack" data-id=""><span class="i">&#xE72B;</span>모드팩 마켓</button>
+      <div class="page-h" style="margin-top:12px"><span class="ic c1" style="width:56px;height:56px;font-size:20px;border-radius:12px">${p.name[0]}</span><div><h1>${esc(p.name)}</h1><p class="muted small">${p.by} · ${p.src}</p></div></div>
+      <div class="pdetail">
+        <div>
+          <div class="gal" style="background-image:url(${IMG(p.img)})"></div>
+          <div class="facts4"><div class="card"><small>받은 수</small><b>${p.dl}</b></div><div class="card"><small>모드</small><b>${p.mods}개</b></div><div class="card"><small>크기</small><b>${p.size}</b></div><div class="card"><small>업데이트</small><b>5일 전</b></div></div>
+          <h3 style="font-size:16px;margin-bottom:8px">소개</h3><p class="muted">${esc(p.desc)} 모드팩 만든 사람이 쓴 설명이 여기에 나와요. 사진·변경 내역도 이 아래에 이어져요.</p>
+        </div>
+        <aside class="card ibox">
+          <h3>새 인스턴스로 설치</h3>
+          <div class="grp"><span class="label">버전</span><select class="sel"><option>최신 (${p.mc} · ${p.loader})</option><option>이전 버전…</option></select></div>
+          <div class="grp field"><span class="label">인스턴스 이름</span><input value="${esc(p.name)}"></div>
+          <dl class="kv" style="padding:0"><dt>마인크래프트</dt><dd>${p.mc}</dd><dt>모드 로더</dt><dd>${p.loader}</dd><dt>받을 크기</dt><dd>약 ${p.size}</dd></dl>
+          <button class="btn primary" style="justify-content:center" data-act="install" data-id="${p.id}"><span class="i">&#xE896;</span>설치</button>
+          <p class="hint">설치하는 동안 다른 일을 해도 돼요. 진행은 위쪽 '받는 중'에서 봐요.</p>
+        </aside>
+      </div></div>`;
+  }
+  const list = PACKS.filter((p) => (S.src === 'all' || p.src === S.src) && (!S.cat || p.cat === S.cat) && (!S.q || p.name.toLowerCase().includes(S.q.toLowerCase())));
+  return `<div class="page">
+    <div class="page-h"><h1>모드팩 마켓</h1><span class="sp"></span><button class="btn" data-act="new" data-way="import"><span class="i">&#xE8E5;</span>파일 불러오기</button></div>
+    <div class="market">
+      <aside class="mfilter">
+        <label class="search"><span class="i muted">&#xE721;</span><input id="q" value="${esc(S.q)}" placeholder="모드팩 찾기"></label>
+        <div><span class="label">받을 곳</span><div class="srcs">${[['all', '모두', '&#xE80A;'], ['Modrinth', 'Modrinth', '&#xE774;'], ['CurseForge', 'CurseForge', '&#xE7B8;']].map(([v, l, ic]) => `<button class="${S.src === v ? 'on' : ''}" data-act="src" data-src="${v}"><span class="i">${ic}</span>${l}</button>`).join('')}</div><div class="tags" style="margin-top:4px"><button class="${S.src === 'FTB' ? 'on' : ''}" data-act="src" data-src="FTB">FTB</button></div></div>
+        <div><span class="label">정렬</span><select class="sel"><option>많이 받은 순</option><option>관련 높은 순</option><option>최근 업데이트 순</option></select></div>
+        <div><span class="label">마인크래프트</span><select class="sel"><option>모든 버전</option><option>1.21.1</option><option>1.20.1</option></select></div>
+        <div><span class="label">모드 로더</span><div class="tags"><button class="on">모두</button><button>Forge</button><button>NeoForge</button><button>Fabric</button><button>Quilt</button></div></div>
+        <div><span class="label">분류</span><div class="tags">${['모험', '기술', '최적화', '도전'].map((c) => `<button class="${S.cat === c ? 'on' : ''}" data-act="cat" data-cat="${c}">${c}</button>`).join('')}</div></div>
+      </aside>
+      <div class="grid">${list.map((p) => `<div class="card pcard" data-act="pack" data-id="${p.id}">
+        <div class="ph" style="background-image:url(${IMG(p.img)})"><span class="chip">${p.src}</span></div>
+        <div class="bd"><b>${esc(p.name)}</b><p>${esc(p.desc)}</p>
+        <div class="ft"><span class="chip">${p.mc}</span><span class="chip">${p.loader}</span><span class="chip">모드 ${p.mods}</span><span class="chip">${p.size}</span></div></div>
+      </div>`).join('') || '<p class="muted">맞는 모드팩이 없어요.</p>'}</div>
+    </div></div>`;
+}
+
+// ---------- 설정 공통 ----------
+function SetPage(nav, sel, act, body, head) {
+  return `${head || ''}<div class="set">
+    <nav class="snav">${nav.map(([id, label, ic]) => `<button class="${sel === id ? 'on' : ''}" data-act="${act}" data-section="${id}"><span class="i">${ic}</span>${label}</button>`).join('')}</nav>
+    <div>${body}</div></div>`;
+}
+const srow = (ic, title, desc, ctl) => `<div class="srow"><span class="i lead">${ic}</span><div class="t"><b>${title}</b><span>${desc}</span></div><div class="ctl">${ctl}</div></div>`;
+
+function ISettings() {
+  const i = inst();
+  const nav = [['general', '일반', '&#xE713;'], ['version', '버전', '&#xE7B8;'], ['memory', '메모리 · Java', '&#xE950;'], ['launch', '창 · 실행', '&#xE737;'], ['danger', '지우기', '&#xE74D;']];
+  const B = {
+    general: `<div class="sgroup"><h3>일반</h3><div class="card">
+      ${srow('&#xE8AC;', '이름', '왼쪽 줄과 홈에 보이는 이름', `<input class="sel" style="width:200px;padding:0 12px" value="${esc(i.name)}" ${i.managed ? 'disabled' : ''}>`)}
+      ${srow('&#xEB9F;', '아이콘', '왼쪽 줄에 보이는 그림', `<span class="ic ${i.cls}" style="width:36px;height:36px">${i.short}</span><button class="btn sm">바꾸기</button>`)}
+      ${srow('&#xE8B7;', '인스턴스 폴더', 'mods · saves · config가 들어 있는 곳', '<button class="btn sm">열기</button>')}
+    </div></div>`,
+    version: i.managed ? `<div class="sgroup"><h3>버전</h3><div class="card">${srow('&#xE72E;', `${i.mc} · ${i.loader} ${i.lv}`, 'RPG 서버는 서버가 버전을 정해요. 바꿀 수 없어요.', '<span class="from">서버가 정함</span>')}</div></div>` : `<div class="sgroup"><h3>모드 로더</h3><div class="card">
+      <div class="loaders">${[['바닐라', '&#xE80F;'], ['Forge', '&#xE90F;'], ['NeoForge', '&#xE945;'], ['Fabric', '&#xE8B9;'], ['Quilt', '&#xE81E;']].map(([n, ic]) => `<button class="${i.loader === n ? 'on' : ''}"><span class="i">${ic}</span>${n}</button>`).join('')}</div>
+      ${srow('&#xE7B8;', '마인크래프트 버전', '정식 버전만 보여요', `<select class="sel"><option>${i.mc}</option><option>1.21.4</option><option>1.20.1</option></select>`)}
+      ${hasMods(i) ? srow('&#xEA86;', `${i.loader} 버전`, '보통은 추천 버전이면 돼요', `<select class="sel"><option>${i.lv} (추천)</option></select>`) : ''}
+    </div><p class="hint" style="margin-top:8px">버전을 바꿔도 모드·세계 파일은 그대로 두고, 다음에 플레이할 때 새 버전을 받아요.</p></div>`,
+    memory: `<div class="sgroup"><h3>메모리 · Java</h3><div class="card">
+      ${srow('&#xE950;', `최대 메모리 <span class="from${i.id === 'atm' ? ' mine' : ''}">${i.id === 'atm' ? '이 인스턴스만' : '전체 설정 따름'}</span>`, i.id === 'atm' ? '8GB · 모드팩 권장 8GB' : '6GB · 전체 설정 값', i.id === 'atm' ? '<button class="btn sm ghost">전체 설정으로</button>' : '<button class="btn sm">이 인스턴스만 바꾸기</button>')}
+      ${i.id === 'atm' ? '<div class="ram"><input type="range" min="2" max="16" value="8"><div class="ticks"><span>2GB</span><span>권장 8GB</span><span>16GB</span></div></div>' : ''}
+      ${srow('&#xE943;', 'Java <span class="from">전체 설정 따름</span>', `자동 (Java ${i.mc >= '1.20.5' ? 21 : 17}, 런처가 받아요)`, '<button class="btn sm">이 인스턴스만 바꾸기</button>')}
+      ${srow('&#xE90F;', 'JVM 인자 <span class="from">전체 설정 따름</span>', '잘 모르면 그대로 두세요', '<button class="btn sm">이 인스턴스만 바꾸기</button>')}
+    </div></div>`,
+    launch: `<div class="sgroup"><h3>창 · 실행</h3><div class="card">
+      ${srow('&#xE737;', '창 크기 <span class="from">전체 설정 따름</span>', '1280 × 720', '<button class="btn sm">이 인스턴스만 바꾸기</button>')}
+      ${i.managed ? '' : srow('&#xE774;', '켜면 바로 서버 접속', '마인크래프트 1.20 이상', '<input class="sel" style="width:200px;padding:0 12px" placeholder="서버 주소">')}
+    </div></div>`,
+    danger: `<div class="sgroup"><h3>지우기</h3><div class="card">${i.managed ? srow('&#xE72E;', 'RPG 서버 인스턴스는 지울 수 없어요', '서버 모드 동기화에 쓰여요', '') : srow('&#xE74D;', '인스턴스 지우기', '폴더 전체를 휴지통으로 옮겨요. 세계·스크린샷도 같이 옮겨져요.', '<button class="btn sm danger">지우기</button>')}</div></div>`,
+  };
+  return SetPage(nav, S.section, 'isection', B[S.section], IHead('설정'));
+}
+
+function GSettings() {
+  const nav = [['general', '일반', '&#xE713;'], ['look', '외관', '&#xE790;'], ['account', '계정', '&#xE77B;'], ['memory', '메모리 · Java', '&#xE950;'], ['update', '런처 업데이트', '&#xE895;'], ['help', '문제 해결', '&#xE90F;']];
+  const B = {
+    general: `<div class="sgroup"><h3>일반</h3><div class="card">
+      ${srow('&#xE8B7;', '게임 폴더', 'C:\\Users\\…\\MyLauncher-Web', '<button class="btn sm">바꾸기</button>')}
+      ${srow('&#xE7E8;', '게임을 켜면 런처 숨기기', '게임을 끄면 다시 보여요', '<span class="switch on" data-act="sw"></span>')}
+      ${srow('&#xE896;', '동시에 받을 파일 수', '인터넷이 느리면 줄이세요', '<select class="sel"><option>8개</option></select>')}
+    </div></div>`,
+    look: `<div class="sgroup"><h3>외관</h3><div class="card">
+      ${srow('&#xE793;', '테마', '어둡게 · 밝게', '<div class="seg"><button class="on" data-act="theme">어둡게</button><button data-act="theme">밝게</button></div>')}
+      ${srow('&#xE790;', '포인트 색', '횃불 · 숲 · 금색', '<div class="seg"><button class="on" data-act="palette">횃불</button><button data-act="palette">숲</button><button data-act="palette">금색</button></div>')}
+      ${srow('&#xE916;', '움직임 줄이기', '화면 전환 애니메이션을 짧게', '<span class="switch" data-act="sw"></span>')}
+    </div></div>`,
+    account: `<div class="sgroup"><h3>계정</h3><div class="card">${srow('&#xE77B;', 'Kindeo', 'Microsoft 계정 · 로그인됨', '<button class="btn sm">계정 바꾸기</button><button class="btn sm ghost">로그아웃</button>')}</div></div>`,
+    memory: `<div class="sgroup"><h3>메모리 · Java (모든 인스턴스 기본값)</h3><div class="card">
+      ${srow('&#xE950;', '최대 메모리', '6GB · PC 메모리 32GB', '')}
+      <div class="ram"><input type="range" min="2" max="16" value="6"><div class="ticks"><span>2GB</span><span>권장 6GB</span><span>16GB · 절반</span></div></div>
+      ${srow('&#xE943;', 'Java 8', '자동 (런처가 받아요)', '<button class="btn sm">직접 고르기</button>')}
+      ${srow('&#xE943;', 'Java 17', '자동 (런처가 받아요)', '<button class="btn sm">직접 고르기</button>')}
+      ${srow('&#xE943;', 'Java 21', '자동 (런처가 받아요)', '<button class="btn sm">직접 고르기</button>')}
+    </div><p class="hint" style="margin-top:8px">인스턴스 설정에서 '이 인스턴스만'으로 바꾼 곳은 이 값을 쓰지 않아요.</p></div>`,
+    update: `<div class="sgroup"><h3>런처 업데이트</h3><div class="card">${srow('&#xE895;', '지금 버전 2.1.0', '최신이에요 · 5분 전에 확인', '<button class="btn sm">지금 확인</button>')}${srow('&#xE7BA;', '시험판 받기', '새 기능을 먼저 써 보기 (불안정할 수 있어요)', '<span class="switch" data-act="sw"></span>')}</div></div>`,
+    help: `<div class="sgroup"><h3>문제 해결</h3><div class="card">${srow('&#xE9D9;', '로그 보기', '게임과 런처가 남긴 기록', '<button class="btn sm" data-act="route" data-route="log">열기</button>')}${srow('&#xE8BD;', '문제 보고', '로그와 PC 정보를 묶어서 보내요', '<button class="btn sm">보고하기</button>')}${srow('&#xE774;', '연결 진단', '서버·받기 서버에 닿는지 확인', '<button class="btn sm">진단</button>')}</div></div>`,
+  };
+  return `<div class="page" style="padding-bottom:0"><div class="page-h"><h1>전체 설정</h1><span class="muted small">모든 인스턴스에 적용돼요. 인스턴스마다 다르게 하려면 인스턴스 설정에서 바꿔요.</span></div></div>` + SetPage(nav, S.gsection, 'gsection', B[S.gsection]);
+}
+
+// ---------- 업데이트 확인 (왼쪽 줄 ↻): 받을 것을 한곳에 모아 보여 준다 ----------
+function updCount() {
+  const atm = INST.find((i) => i.id === 'atm');
+  return (S.pending ? 1 : 0) + (atm.pack.ver !== atm.pack.latest ? 1 : 0) + (S.launcherUpd ? 1 : 0) + (C.fab.mods.find((m) => m.id === 'lith').upd ? 1 : 0);
+}
+function checkPop() {
+  const atm = INST.find((i) => i.id === 'atm');
+  const rows = [];
+  if (S.pending) rows.push(`<div class="urow"><span class="ic rpg">RPG</span><div class="t"><b>RPG 서버 모드 ${S.pending}개</b><span>Apotheosis 7.4.2 → 7.5.0 외 ${S.pending - 1}개</span></div><button class="btn sm primary" data-act="updrpg">받기</button></div>`);
+  if (atm.pack.ver !== atm.pack.latest) rows.push(`<div class="urow"><span class="ic c1">A9</span><div class="t"><b>All the Mods 9 · 모드팩 ${atm.pack.latest}</b><span>지금 ${atm.pack.ver} · 2일 전에 나옴</span></div><button class="btn sm" data-act="inst" data-id="atm">보기</button></div>`);
+  if (C.fab.mods.find((m) => m.id === 'lith').upd) rows.push(`<div class="urow"><span class="ic c2">최</span><div class="t"><b>최적화 1.21.1 · 모드 1개</b><span>Lithium 0.14.3 → 0.14.4 (Modrinth)</span></div><button class="btn sm" data-act="updmod">받기</button></div>`);
+  rows.push(S.launcherUpd ? `<div class="urow"><span class="i okk" style="color:var(--accent-ink)">&#xE895;</span><div class="t"><b>런처 2.2.0</b><span>다시 켜면 설치돼요</span></div><button class="btn sm primary" data-act="toast" data-msg="런처를 다시 켜서 업데이트해요 (목업)">다시 켜기</button></div>` : `<div class="urow"><span class="i okk">&#xE73E;</span><div class="t"><b>런처 2.1.0</b><span>최신이에요</span></div></div>`);
+  popAt(document.getElementById('checkBtn'), `<div class="upd"><div class="uh"><b>업데이트</b><span class="muted tiny">방금 확인</span></div>${rows.join('')}</div>`, 'left');
+  const p = document.getElementById('pop');
+  const r = document.getElementById('checkBtn').getBoundingClientRect();
+  p.style.left = document.getElementById('rail').getBoundingClientRect().right + 8 + 'px';
+  p.style.top = Math.max(40, r.bottom - p.offsetHeight) + 'px';
+}
+
+// ---------- 내 자료 ----------
+function Me() {
+  return `<div class="page"><div class="page-h"><h1>내 자료</h1></div>
+    <div class="me">
+      <div class="card acct"><div class="skin"><span class="i">&#xE77B;</span></div><h3>Kindeo</h3><p class="muted small">Microsoft 계정</p><div style="display:flex;gap:8px"><button class="btn sm">스킨 바꾸기</button><button class="btn sm ghost">계정 바꾸기</button></div></div>
+      <div>
+        <div class="sect-h"><h3>모든 인스턴스</h3><span class="muted small">${INST.length}개</span><span class="sp"></span><button class="btn sm" data-act="new"><span class="i">&#xE710;</span>새 인스턴스</button></div>
+        <div class="igrid">${INST.map((i) => `<div class="card icard${i.id === S.inst ? ' on' : ''}" data-act="inst" data-id="${i.id}">
+          <div class="top"><span class="ic ${i.cls}">${i.short}</span><div><b>${esc(i.name)}</b><span class="muted small">${i.mc} · ${i.loader}</span></div></div>
+          <div class="bt"><span class="muted tiny">마지막 ${i.last}</span><span class="sp"></span><button class="btn sm primary" data-act="playinst" data-id="${i.id}"><span class="i">&#xE768;</span>플레이</button></div>
+        </div>`).join('')}</div>
+      </div>
+    </div></div>`;
+}
+
+function Log() {
+  return `<div class="page"><div class="page-h"><h1>로그</h1><span class="sp"></span><button class="btn sm">문제 보고</button><button class="btn sm ghost">폴더 열기</button></div>
+    <div class="card" style="padding:16px;font:13px/1.7 Consolas,monospace;background:var(--log-bg);color:var(--text-muted)">[12:01:03] 런처 2.1.0 켜짐<br>[12:01:04] RPG 서버 모드 목록 확인 · 받을 것 3개<br>[12:01:09] 계정 확인 완료</div></div>`;
+}
+
+// ===================== 겹쳐 뜨는 것 =====================
+function closeLayer() { $layer.innerHTML = ''; }
+function popAt(el, html, align = 'right') {
+  const r = el.getBoundingClientRect();
+  $layer.innerHTML = `<div class="scrim clear" data-act="close"></div><div class="pop" id="pop">${html}</div>`;
+  const p = document.getElementById('pop');
+  const w = p.offsetWidth;
+  p.style.top = Math.min(r.bottom + 4, innerHeight - p.offsetHeight - 8) + 'px';
+  p.style.left = (align === 'right' ? Math.max(8, r.right - w) : r.left) + 'px';
+}
+function gearMenu(el) {
+  const i = inst();
+  popAt(el, `<div class="ph">${esc(i.name)}</div>
+    <button class="mi" data-act="isettings"><span class="i">&#xE713;</span>인스턴스 설정</button>
+    <button class="mi" data-act="toast" data-msg="폴더를 열어요"><span class="i">&#xE8B7;</span>폴더 열기</button>
+    <button class="mi" data-act="route" data-route="log"><span class="i">&#xE9D9;</span>로그</button>
+    ${i.managed ? '' : '<button class="mi" data-act="toast" data-msg="복제했어요"><span class="i">&#xE8C8;</span>복제</button><button class="mi" data-act="toast" data-msg="모드팩 파일로 내보내요"><span class="i">&#xEDE1;</span>모드팩으로 내보내기</button>'}
+    <button class="mi" data-act="toast" data-msg="바탕 화면에 바로가기를 만들었어요"><span class="i">&#xE71B;</span>바로가기 만들기</button>`);
+}
+function instMenu(el, id) {
+  const i = INST.find((x) => x.id === id);
+  const r = el.getBoundingClientRect();
+  $layer.innerHTML = `<div class="scrim clear" data-act="close"></div><div class="pop" id="pop" style="left:${r.right + 8}px;top:${r.top}px">
+    <div class="ph">${esc(i.name)}</div>
+    <button class="mi" data-act="inst" data-id="${id}"><span class="i">&#xE80F;</span>열기</button>
+    <button class="mi" data-act="playinst" data-id="${id}"><span class="i">&#xE768;</span>플레이</button>
+    <button class="mi" data-act="toast" data-msg="폴더를 열어요"><span class="i">&#xE8B7;</span>폴더 열기</button>
+    <hr>
+    ${i.managed ? '<button class="mi" disabled style="opacity:.5"><span class="i">&#xE72E;</span>서버 인스턴스는 지울 수 없어요</button>' : `<button class="mi" data-act="toast" data-msg="복제했어요"><span class="i">&#xE8C8;</span>복제</button><button class="mi danger" data-act="toast" data-msg="휴지통으로 옮겼어요"><span class="i">&#xE74D;</span>지우기</button>`}
+  </div>`;
+}
+function tasksPop(el) {
+  popAt(el, `<div class="tasks">
+    ${S.tasks.length ? S.tasks.map((t) => `<div class="task"><div class="tt"><b>${esc(t.name)}</b><span class="muted tiny">${t.pct}%</span><button class="btn sm ghost" data-act="cancel"><span class="i">&#xE711;</span></button></div><span class="bar"><i style="width:${t.pct}%"></i></span><span class="muted tiny">${t.label}</span></div>`).join('') : '<div class="empty" style="padding:24px"><span class="i">&#xE896;</span><p class="muted small">지금 받는 것이 없어요.</p></div>'}
+  </div>`);
+}
+function newDialog(way = 'create') {
+  $layer.innerHTML = `<div class="scrim" data-act="close"><div class="dlg" data-stop>
+    <div class="dh"><h2>새 인스턴스</h2><button class="btn sm ghost" data-act="close"><span class="i">&#xE711;</span></button></div>
+    <div class="db">
+      <div class="ways">
+        <button class="${way === 'create' ? 'on' : ''}" data-act="way" data-way="create"><b><span class="i">&#xE710;</span>직접 만들기</b><span>버전과 모드 로더를 골라요</span></button>
+        <button data-act="route" data-route="market"><b><span class="i">&#xE719;</span>모드팩 찾기</b><span>마켓에서 골라 설치해요</span></button>
+        <button class="${way === 'import' ? 'on' : ''}" data-act="way" data-way="import"><b><span class="i">&#xE8E5;</span>파일 불러오기</b><span>.mrpack · .zip · 다른 런처</span></button>
+      </div>
+      ${way === 'create' ? `
+      <div class="field"><span class="label">이름</span><input value="새 인스턴스"></div>
+      <div><span class="label">모드 로더</span><div class="loaders">${[['바닐라', '&#xE80F;'], ['Forge', '&#xE90F;'], ['NeoForge', '&#xE945;'], ['Fabric', '&#xE8B9;'], ['Quilt', '&#xE81E;']].map(([n, ic], k) => `<button class="${k === 3 ? 'on' : ''}" data-act="pick"><span class="i">${ic}</span>${n}</button>`).join('')}</div></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><span class="label">마인크래프트 버전</span><select class="sel"><option>1.21.4 (최신)</option><option>1.21.1</option><option>1.20.1</option></select></div><div><span class="label">Fabric 버전</span><select class="sel"><option>0.16.9 (추천)</option></select></div></div>
+      <p class="hint">메모리·Java는 전체 설정을 따라요. 만든 뒤 인스턴스 설정에서 바꿀 수 있어요.</p>` : `
+      <div class="card empty" style="border-style:dashed"><span class="i">&#xE8E5;</span><h3>모드팩 파일을 여기에 끌어다 놓으세요</h3><p class="muted small">.mrpack, CurseForge zip, 프리즘 런처·MultiMC zip</p><button class="btn">파일 고르기</button></div>`}
+    </div>
+    <div class="df"><button class="btn ghost" data-act="close">취소</button>${way === 'create' ? '<button class="btn primary" data-act="toast" data-msg="새 인스턴스를 만들었어요 (목업)">만들기</button>' : ''}</div>
+  </div></div>`;
+}
+let qIndex = 0;
+function quickItems() {
+  const i = inst();
+  return [
+    ...INST.map((x) => ({ g: '인스턴스', icon: '&#xE80F;', t: x.name, s: `${x.mc} · ${x.loader}`, run: () => go({ inst: x.id, route: 'home', sel: null }) })),
+    ...KINDS.filter((k) => k.id !== 'mods' || hasMods(i)).map((k) => ({ g: `'${i.name}'`, icon: k.icon, t: `${k.label} 관리`, run: () => go({ route: 'content', kind: k.id, mode: 'installed', sel: null, q: '' }) })),
+    ...KINDS.filter((k) => k.id !== 'worlds' && !(k.id === 'mods' && (i.managed || !hasMods(i)))).map((k) => ({ g: `'${i.name}'`, icon: '&#xE896;', t: `${k.label} 받기`, run: () => go({ route: 'content', kind: k.id, mode: 'market', sel: null, q: '' }) })),
+    { g: `'${i.name}'`, icon: '&#xE713;', t: '인스턴스 설정', run: () => go({ route: 'isettings', section: 'general' }) },
+    { g: '할 일', icon: '&#xE768;', t: '플레이', s: i.name, run: () => (closeLayer(), startPlay()) },
+    { g: '할 일', icon: '&#xE710;', t: '새 인스턴스 만들기', run: () => newDialog() },
+    { g: '할 일', icon: '&#xE719;', t: '모드팩 마켓', run: () => go({ route: 'market', pack: null }) },
+    { g: '설정', icon: '&#xE950;', t: '최대 메모리', s: '전체 설정 › 메모리 · Java', run: () => go({ route: 'settings', gsection: 'memory' }) },
+    { g: '설정', icon: '&#xE793;', t: '테마 바꾸기', s: '어둡게 · 밝게', run: () => (toggleTheme(), closeLayer()) },
+    { g: '설정', icon: '&#xE9D9;', t: '로그', run: () => go({ route: 'log' }) },
+  ];
+}
+function quick() {
+  $layer.innerHTML = `<div class="scrim" data-act="close"><div class="dlg quick" data-stop><label class="search"><span class="i muted">&#xE721;</span><input id="qq" placeholder="인스턴스 · 할 일 · 설정 찾기"></label><ul id="ql"></ul></div></div>`;
+  const inp = document.getElementById('qq');
+  const draw = () => {
+    const q = inp.value.trim().toLowerCase();
+    const list = quickItems().filter((x) => !q || `${x.g} ${x.t} ${x.s || ''}`.toLowerCase().includes(q));
+    qIndex = Math.min(qIndex, Math.max(list.length - 1, 0));
+    let last = '';
+    document.getElementById('ql').innerHTML = list.map((x, n) => { const h = x.g !== last ? `<li class="qg">${esc(x.g)}</li>` : ''; last = x.g; return `${h}<li><button class="qi${n === qIndex ? ' on' : ''}" data-q="${n}"><span class="i">${x.icon}</span><span>${esc(x.t)}</span>${x.s ? `<small>${esc(x.s)}</small>` : ''}</button></li>`; }).join('') || '<li class="qg">찾는 것이 없어요</li>';
+    return list;
+  };
+  let cur = draw();
+  inp.oninput = () => { qIndex = 0; cur = draw(); };
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { qIndex = (qIndex + 1) % cur.length; cur = draw(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { qIndex = (qIndex - 1 + cur.length) % cur.length; cur = draw(); e.preventDefault(); }
+    if (e.key === 'Enter' && cur[qIndex]) cur[qIndex].run();
+  };
+  document.getElementById('ql').onclick = (e) => { const b = e.target.closest('[data-q]'); if (b) cur[+b.dataset.q].run(); };
+  inp.focus();
+}
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+// ===================== 흉내 내기 (플레이·받기) =====================
+let timer = null;
+function startPlay() {
+  const i = inst();
+  if (S.running) return toast('게임이 이미 켜져 있어요');
+  const steps = i.managed && S.pending ? ['서버 모드 받는 중', '게임 파일 확인 중', '게임 켜는 중'] : ['게임 파일 확인 중', '게임 켜는 중'];
+  let n = 0, pct = 0;
+  S.progress = { inst: i.id, label: steps[0], pct: 0 };
+  S.tasks = [{ name: `${i.name} 플레이 준비`, label: steps[0], pct: 0 }];
+  render();
+  clearInterval(timer);
+  timer = setInterval(() => {
+    pct += 4;
+    if (pct >= 100) { n++; pct = 0; if (n >= steps.length) { clearInterval(timer); S.progress = null; S.tasks = []; S.running = true; if (i.managed) S.pending = 0; render(); toast('게임이 켜졌어요 (목업)'); return; } }
+    S.progress = { inst: i.id, label: steps[n], pct };
+    S.tasks = [{ name: `${i.name} 플레이 준비`, label: steps[n], pct }];
+    if (!$layer.innerHTML) render(); else refreshPlay();
+  }, 60);
+}
+function refreshPlay() { document.querySelectorAll('.play').forEach((p) => { const big = p.classList.contains('big'); p.outerHTML = Play(big); }); }
+function installPack(id) {
+  const p = PACKS.find((x) => x.id === id);
+  S.newPack = p; S.tasks = [{ name: `${p.name} 설치`, label: '모드팩 받는 중', pct: 0 }];
+  render(); toast(`'${p.name}' 설치를 시작했어요. 다른 일을 해도 돼요.`);
+  let pct = 0;
+  const t = setInterval(() => { pct += 5; S.tasks = S.tasks.map((x) => (x.name.includes(p.name) ? { ...x, pct } : x)); if (pct >= 100) { clearInterval(t); S.tasks = S.tasks.filter((x) => !x.name.includes(p.name)); S.newPack = null; INST.push({ id: 'n' + id, name: p.name, short: p.name[0], cls: 'c4', mc: p.mc, loader: p.loader, lv: '최신', img: p.img, play: '처음', last: '아직 안 함', pack: { src: p.src, ver: '1.0', latest: '1.0' } }); C['n' + id] = { mods: C.atm.mods, resourcepacks: [], shaderpacks: [], worlds: [] }; toast(`'${p.name}' 설치가 끝났어요. 왼쪽 줄에 생겼어요.`); } render(); }, 120);
+}
+
+// ===================== 이벤트 =====================
+function toggleTheme() { const h = document.documentElement; h.dataset.theme = h.dataset.theme === 'light' ? '' : 'light'; }
+const PAL = ['', 'forest', 'gold'];
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  if (el.dataset.act === 'close' && e.target.closest('[data-stop]') && e.target !== el && !e.target.closest('.btn')) return;
+  const d = el.dataset;
+  switch (d.act) {
+    case 'route': go({ route: d.route, pack: null, q: '', sel: null }); break;
+    case 'inst': go({ inst: d.id, route: 'home', sel: null, q: '' }); $main.scrollTop = 0; break;
+    case 'playinst': e.stopPropagation(); go({ inst: d.id, route: 'home' }); startPlay(); break;
+    case 'home': go({ route: 'home', sel: null }); break;
+    case 'content': go({ route: 'content', kind: d.kind, mode: d.mode || 'installed', sel: null, q: '' }); $main.scrollTop = 0; break;
+    case 'kind': go({ kind: d.kind, sel: null, q: '' }); break;
+    case 'mode': go({ mode: d.mode, sel: null }); break;
+    case 'sel': go({ sel: d.id || null }); break;
+    case 'src': go({ src: d.src }); break;
+    case 'cat': go({ cat: S.cat === d.cat ? '' : d.cat }); break;
+    case 'toggle': {
+      e.stopPropagation();
+      const x = items().find((m) => m.id === d.id);
+      if (!x) break;
+      if (x.lock) { toast('서버가 정한 것이라 끌 수 없어요'); break; }
+      if (x.pack) { toast('모드팩에 들어 있는 모드예요 (목업에서는 막아 둠)'); break; }
+      x.on = !x.on; render(); break;
+    }
+    case 'get': {
+      e.stopPropagation();
+      const x = (MARKET[S.kind] || []).find((m) => m.id === d.id);
+      items().push({ ...x, id: 'got' + x.id, on: true, v: '최신' });
+      toast(`'${x.name}'을 '${inst().name}'에 받았어요${x.deps ? ` (필수 모드 ${x.deps}개 같이)` : ''}`);
+      render(); break;
+    }
+    case 'pack': go({ pack: d.id || null }); $main.scrollTop = 0; break;
+    case 'install': installPack(d.id); go({ pack: null }); break;
+    case 'isettings': go({ route: 'isettings', section: d.section || 'general' }); $main.scrollTop = 0; break;
+    case 'isection': go({ section: d.section }); break;
+    case 'gsection': go({ gsection: d.section }); break;
+    case 'play': startPlay(); break;
+    case 'stop': S.running = false; render(); toast('게임을 껐다고 치고 (목업)'); break;
+    case 'cancel': clearInterval(timer); S.progress = null; S.tasks = []; closeLayer(); render(); toast('그만했어요'); break;
+    case 'gear': gearMenu(el); break;
+    case 'tasks': tasksPop(document.getElementById('tbTasks')); break;
+    case 'check': S.checking = true; closeLayer(); render(); setTimeout(() => { S.checking = false; render(); checkPop(); }, 900); break;
+    case 'updrpg': closeLayer(); go({ inst: 'rpg', route: 'home' }); startPlay(); break;
+    case 'updmod': { const l = C.fab.mods.find((m) => m.id === 'lith'); l.upd = false; l.v = '0.14.4'; closeLayer(); render(); toast("'최적화 1.21.1'의 Lithium을 업데이트했어요"); break; }
+    case 'new': newDialog(d.way); break;
+    case 'way': newDialog(d.way); break;
+    case 'pick': el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el)); break;
+    case 'quick': quick(); break;
+    case 'close': closeLayer(); break;
+    case 'toast': closeLayer(); toast(d.msg); break;
+    case 'sw': el.classList.toggle('on'); break;
+    case 'theme': toggleTheme(); break;
+    case 'palette': { const h = document.documentElement; h.dataset.palette = PAL[(PAL.indexOf(h.dataset.palette || '') + 1) % 3]; break; }
+  }
+});
+document.addEventListener('contextmenu', (e) => { const el = e.target.closest('[data-ctx="inst"]'); if (el) { e.preventDefault(); instMenu(el, el.dataset.id); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); } });
+document.addEventListener('keydown', (e) => { if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); $layer.innerHTML ? closeLayer() : quick(); } if (e.key === 'Escape') closeLayer(); });
+function onScroll() { $main.classList.toggle('scrolled', S.route === 'home' && $main.scrollTop > 260); }
+$main.addEventListener('scroll', onScroll);
+// 말풍선
+let tipEl = null;
+document.addEventListener('mouseover', (e) => {
+  const el = e.target.closest('[data-tip]');
+  tipEl?.remove(); tipEl = null;
+  if (!el) return;
+  const [a, b] = el.dataset.tip.split('|');
+  const r = el.getBoundingClientRect();
+  tipEl = document.createElement('div'); tipEl.className = 'tip';
+  tipEl.innerHTML = `${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}`;
+  document.body.appendChild(tipEl);
+  tipEl.style.left = r.right + 12 + 'px'; tipEl.style.top = r.top + r.height / 2 - tipEl.offsetHeight / 2 + 'px';
+});
+render();
+</script>
+</body>
+</html>
