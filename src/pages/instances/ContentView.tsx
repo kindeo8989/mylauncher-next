@@ -39,6 +39,14 @@ interface Item {
   raw: InstMod | InstPack | InstWorld;
 }
 
+// 이름 비교용: 'Cloth Config v15'와 'Cloth Config API'를 같은 것으로 본다 (API·Mod·버전 꼬리를 뗀다)
+const baseName = (name: string) =>
+  name
+    .toLowerCase()
+    .split(/[^a-z0-9가-힣]+/)
+    .filter((w) => w && !/^(api|mod|mods|fabric|forge|neoforge|quilt|v?\d[\w.]*)$/.test(w))
+    .join('');
+
 const modName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
 
 function toItems(kind: ContentKind, r: { mods?: InstMod[]; packs?: InstPack[]; worlds?: InstWorld[] }): Item[] {
@@ -304,7 +312,12 @@ export default function ContentView({ inst, kind, mode: startMode, busy, askUser
   const shownVersions = allTypes || !releases.length ? versions : releases;
   const versionLabel = (v: ModVersion) => `${v.number || v.name}${v.type !== 'release' ? ` (${TYPE_LABEL[v.type] ?? v.type})` : ''} · ${v.date.slice(0, 10)}`;
   const fitLine = `마인크래프트 ${inst.mcVersion}${kind === 'mods' ? ` · ${loaderLabel(inst.loader)}` : ''}`;
-  const already = (h: Hit) => (items ?? []).some((it) => it.name.toLowerCase() === h.title.toLowerCase());
+  const already = (h: Hit) => {
+    // 꼬리를 떼고 남는 게 없으면('Fabric API') 이름 전체로 비교한다
+    const key = (n: string) => baseName(n) || n.toLowerCase();
+    const want = key(h.title);
+    return (items ?? []).some((it) => key(it.name) === want);
+  };
 
   const switchMode = (m: ContentMode) => {
     setMode(m);

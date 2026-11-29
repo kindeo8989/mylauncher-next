@@ -2,11 +2,10 @@
 // RPG 서버(서버 모드로 관리하는 인스턴스)는 늘 맨 위. 아래 ＋는 새 인스턴스 메뉴.
 // 목록이 길면 이 칸만 스크롤된다. 스크롤 칸 안에서는 CSS 말풍선(.nav-item::after)이 잘리므로, 말풍선은 body에 고정 위치로 따로 그린다.
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openInstance, openNewInstance, type NewInstanceKind } from '../lib/playFlow';
-import { serverDotVisible, subscribePlay } from '../lib/playStore';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 import { usePresence } from '../lib/usePresence';
 
@@ -50,7 +49,6 @@ export default function InstanceRail({ page }: { page: PageName }) {
   const [tip, setTip] = useState<Tip | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuTop, setMenuTop] = useState(0);
-  const serverDot = useSyncExternalStore(subscribePlay, serverDotVisible);
   const plus = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const { hidden, closing } = usePresence(menuOpen, menu);
@@ -138,7 +136,6 @@ export default function InstanceRail({ page }: { page: PageName }) {
                 onBlur={hideTip}
               >
                 <RailIcon inst={i} />
-                {i.managed && serverDot && <span className="nav-dot" aria-hidden="true"></span>}
               </button>
             </li>
           );

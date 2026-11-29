@@ -211,7 +211,7 @@ export function ShaderSection({ shaders, result, query, hidden }: { shaders: Sha
         <ul className="mod-list" id="shader-list" role="radiogroup" aria-label="셰이더 팩">
           {row(null, data !== null && !data.selected)}
           {packs.map((p) => row(p, data?.selected === p.name))}
-          {data && data.packs.length === 0 && <li className="mod-row mod-simple shader-empty">추가한 셰이더 팩이 없어요. [셰이더 팩 추가]로 zip 파일을 넣어 주세요.</li>}
+          {data && data.packs.length === 0 && <li className="mod-row mod-simple shader-empty">추가한 셰이더 팩이 없어요. 위의 셰이더 팩 추가 버튼으로 zip 파일을 넣어 주세요.</li>}
         </ul>
       </div>
     </section>

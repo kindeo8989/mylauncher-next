@@ -25,7 +25,7 @@ export default function InstanceSettings({ inst, start, busy, askUser, onChanged
   return (
     <div className="iset" ref={box}>
       <nav className="iset-nav" aria-label="인스턴스 설정 메뉴">
-        {NAV.map((n) => (
+        {NAV.filter((n) => n.id !== 'danger' || !inst.locked).map((n) => (
           <button key={n.id} type="button" onClick={() => go(n.id)}>
             <span className="icon" aria-hidden="true">
               {n.icon}
@@ -102,6 +102,9 @@ export default function InstanceSettings({ inst, start, busy, askUser, onChanged
           <SettingsPanel key={inst.id} id={inst.id} server={Boolean(inst.managed)} />
         </section>
 
+        {inst.locked ? (
+          <p className="versions">이 인스턴스는 서버 모드 동기화에 쓰여서 지울 수 없어요.</p>
+        ) : (
         <section data-set="danger">
           <h2>지우기</h2>
           <div className="card iset-card">
@@ -121,6 +124,7 @@ export default function InstanceSettings({ inst, start, busy, askUser, onChanged
             </div>
           </div>
         </section>
+        )}
       </div>
     </div>
   );

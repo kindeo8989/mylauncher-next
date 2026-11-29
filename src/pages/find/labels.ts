@@ -4,17 +4,17 @@ import { LOADERS, loaderLabel, type Hit } from '../instances/types';
 export const TYPE_LABEL: Record<string, string> = { release: '정식', beta: '베타', alpha: '알파' };
 
 export const SORTS = [
-  { value: 'relevance', label: '관련성순' },
-  { value: 'downloads', label: '다운로드순' },
-  { value: 'follows', label: '팔로우순' },
-  { value: 'newest', label: '최신순' },
-  { value: 'updated', label: '업데이트순' },
+  { value: 'relevance', label: '관련 있는 순' },
+  { value: 'downloads', label: '많이 받은 순' },
+  { value: 'follows', label: '팔로워 많은 순' },
+  { value: 'newest', label: '새로 나온 순' },
+  { value: 'updated', label: '최근 업데이트 순' },
 ];
 
 // Modrinth 분류 이름의 한국어 (없는 것은 영문 그대로 보여 준다)
 const CATEGORY_LABEL: Record<string, string> = {
   adventure: '모험',
-  cursed: '저주',
+  cursed: '엉뚱한',
   decoration: '장식',
   economy: '경제',
   equipment: '장비',

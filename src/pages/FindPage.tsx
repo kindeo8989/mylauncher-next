@@ -351,7 +351,7 @@ export default function FindPage({ active }: { active: boolean }) {
         </aside>
         <div className="market-main">
           {cfBlocked && <p className="versions">CurseForge는 아직 쓸 수 없어요. Modrinth나 FTB에서 찾아보세요.</p>}
-          {total > 0 && <p className="versions market-count">{count(total)}개 찾음</p>}
+          {total > 0 && <p className="versions market-count">{count(total)} 개 찾음 · 소개는 만든 사람이 써서 영어일 수 있어요</p>}
           {/* 결과는 한 줄에 하나씩 아래로 (CurseForge 앱처럼): 큰 아이콘 · 이름·만든 사람 · 설명 한 줄 · 아래 정보 줄 · 오른쪽 [설치] */}
           <ul className="market-list">
             {hits.map((h) => (
@@ -370,7 +370,7 @@ export default function FindPage({ active }: { active: boolean }) {
                       <span className="icon" aria-hidden="true">
                         {''}
                       </span>
-                      {count(h.downloads ?? 0)}
+                      {count(h.downloads ?? 0)}회
                     </span>
                     {h.follows ? (
                       <span>
@@ -391,7 +391,7 @@ export default function FindPage({ active }: { active: boolean }) {
                   </div>
                 </div>
                 <button type="button" className="outline-button market-row-install" onClick={(e) => (e.stopPropagation(), choose(h))}>
-                  설치
+                  보기
                 </button>
               </li>
             ))}

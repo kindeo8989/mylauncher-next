@@ -211,13 +211,13 @@ export function renderPlay() {
       sub = '잠깐만 기다려 주세요';
     }
   } else if (!loggedIn && needsDownload()) {
-    // 로그인 없이도 게임은 받을 수 있다 (받기만 하고 게임은 켜지 않는다). 플레이할 때만 로그인한다.
-    mark = 'update';
-    title = '먼저 게임 파일을 받아요';
-    // 로그인 안내는 왼쪽 계정 칸이 이미 하므로, 여기서는 무엇을 얼마나 받는지 알려 준다
-    sub = managed && play.getCount ? `게임 본체와 서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)} · 처음 한 번만` : '게임 본체를 받아요 · 처음 한 번만';
-    label = '게임 받기';
-    icon = '';
+    // 차례대로: 먼저 로그인 → 받기 → 플레이. 큰 버튼은 늘 지금 할 일 하나만 말한다.
+    // (로그인 없이 먼저 받고 싶으면 플레이 메뉴의 '로그인 없이 먼저 받기')
+    mark = 'login';
+    title = '먼저 Microsoft 계정으로 로그인해요';
+    sub = managed && play.getCount ? `로그인하면 게임 본체와 서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)}를 받아요` : '로그인하면 게임 본체를 받아요 · 처음 한 번만';
+    label = 'Microsoft로 로그인';
+    icon = '';
   } else if (!loggedIn) {
     // 로그인 안내는 왼쪽 계정 칸("로그인 안 함")과 버튼("Microsoft로 로그인")이 이미 한다.
     // 가운데 칸까지 같은 말을 하지 않고, 게임이 준비됐는지(서버 모드가 최신인지)를 알려 준다.
@@ -281,6 +281,8 @@ export function renderPlay() {
     phase: String(play.phase ?? ''),
     update: String(play.update ?? ''),
     packUpdate: play.packUpdate ?? null,
+    step: !loggedIn ? 'login' : needsDownload() || (managed && play.update === 'new') ? 'download' : 'play',
+    prefetch: !loggedIn && needsDownload() && !play.running,
   });
   // 모드 화면의 알약도 받는 중·진행률을 따라간다
   setDownloadState({ running: Boolean(play.running), phase: String(play.phase ?? ''), stage: String(play.stage ?? ''), progress: play.progress ?? null });
@@ -335,11 +337,7 @@ let memoryAdviceSkipped: unknown = null;
 // 플레이 바의 큰 버튼
 function primaryAction() {
   if (play.running) return;
-  if (!play.account) {
-    if (needsDownload())
-      startGame('update'); // 로그인 없이 받기만 한다
-    else doLogin();
-  }
+  if (!play.account) doLogin(); // 차례대로: 먼저 로그인 (받기만 먼저 하려면 플레이 메뉴)
   // 새 버전이 있으면 기본은 업데이트만 하고 게임은 켜지 않는다. 설정에서 "업데이트 후 바로 게임 시작"을 켰으면 받은 뒤 게임까지 켠다.
   else if (play.update === 'new' && !play.playAfterUpdate) startGame('update');
   else startGame('play');

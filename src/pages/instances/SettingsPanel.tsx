@@ -35,6 +35,7 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
   const [on, setOn] = useState({ memory: false, window: false, java: false, jvm: false, server: false });
   const [v, setV] = useState({ maxRam: 4096, width: 854, height: 480, fullScreen: false, javaPath: '', jvmArgs: '', autoConnect: '' });
   const [note, setNote] = useState('');
+  const [adv, setAdv] = useState(false);
   const [saved, setSaved] = useState(''); // 마지막으로 저장(또는 읽은) 내용 · 바뀌었는지 비교한다
   const noteRef = useRef<HTMLParagraphElement>(null);
   // 설정이 길어서 안내 글이 화면 밖에 있을 수 있다: 글이 생기면 보이는 곳으로 스크롤한다
@@ -104,10 +105,10 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
     <div className={`inst-group${on[key] ? ' on' : ''}`}>
       <div className="inst-group-top">
         <span className="inst-group-head">{title}</span>
-        <span className={`iset-from${on[key] ? ' mine' : ''}`}>{on[key] ? '이 인스턴스만' : '전체 설정 따름'}</span>
+        <span className={`iset-from${on[key] ? ' mine' : ''}`}>{on[key] ? '여기만 따로' : '전체 설정 따름'}</span>
         <span className="versions inst-group-state">{on[key] ? '' : globalText}</span>
         <button className="link-button inst-group-toggle" type="button" aria-expanded={on[key]} onClick={() => setOn((x) => ({ ...x, [key]: !x[key] }))}>
-          {on[key] ? '전체 설정으로 되돌리기' : '이 인스턴스만 바꾸기'}
+          {on[key] ? '전체 설정으로 되돌리기' : '여기만 따로 정하기'}
         </button>
       </div>
       {on[key] && body}
@@ -126,6 +127,8 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
     />
   );
 
+  // 잘 안 바꾸는 것(Java·JVM 인자, 서버 인스턴스는 게임 창도)은 '고급' 안에. 이미 따로 정한 것은 늘 보인다
+  const showAdv = adv || on.java || on.jvm || (server && on.window);
   const g = info?.global;
   const all = getSettingsData();
   const ram = info ? { totalRam: all?.totalRam ?? info.ramCeiling * 2, ramStep: info.ramStep, floor: info.ramFloor, ceiling: info.ramCeiling, recommendedRam: all?.recommendedRam ?? 4096 } : null;
@@ -145,7 +148,8 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
               <RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={v.maxRam} onInput={(mb) => setV((x) => ({ ...x, maxRam: mb }))} />
             </div>,
           )}
-          {group(
+          {(!server || showAdv) &&
+            group(
             'window',
             '게임 창',
             `${g.width}×${g.height}${g.fullScreen ? ' · 전체 화면' : ''}`,
@@ -160,7 +164,11 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
               </label>
             </div>,
           )}
-          {group(
+          <button type="button" className="link-button iset-adv" aria-expanded={showAdv} onClick={() => setAdv(!showAdv)}>
+            {showAdv ? '고급 설정 접기' : server ? '고급 설정 보기 (게임 창 · Java · JVM 인자)' : '고급 설정 보기 (Java · JVM 인자)'}
+          </button>
+          {showAdv &&
+            group(
             'java',
             'Java',
             '버전에 맞는 Java를 알아서 골라요',
@@ -182,7 +190,8 @@ export function SettingsPanel({ id, server = false }: { id: string; server?: boo
               <span className="versions">게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상에서 동작해요.</span>
             </div>,
           )}
-          {group(
+          {showAdv &&
+            group(
             'jvm',
             'JVM 인자',
             g.jvmArgs.trim() ? '전체 설정의 인자' : '없음',

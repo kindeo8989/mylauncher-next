@@ -58,6 +58,8 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
     fn();
   };
   const all: PlayMenuItem[] = [
+    // 로그인 전이라도 게임 파일은 먼저 받아 둘 수 있다 (큰 버튼은 로그인부터)
+    ...(view?.prefetch ? [{ label: '로그인 없이 먼저 받기', icon: '', onClick: () => actions.startGame('update') }] : []),
     ...items,
     { label: '게임 파일 검사하고 고치기', icon: '', onClick: () => actions.startGame('verify') },
     { label: '로그 보기', icon: '', onClick: () => showPage('log') },

@@ -11,7 +11,6 @@ import { NetPill, ServerPill } from '../components/HomePills';
 import { useApp } from '../app/AppContext';
 import { inTauri, invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/playStore';
-import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
 import { getMods, subscribeMods } from '../lib/modsStore';
 import { instanceChanged, openNewInstance } from '../lib/playFlow';
 import type { ContentMode } from './instances/ContentView';
@@ -157,7 +156,6 @@ export default function HomePage({ active }: { active: boolean }) {
   const { inst, reload } = useCurrentInstance();
   const busy = usePacksBusy();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
-  const account = useSyncExternalStore(subscribeAccount, getAccount).name;
   const modResult = useSyncExternalStore(subscribeMods, getMods).result;
   // RPG 서버에서 받아야 할 서버 모드 수 (홈 모드 카드에 '0'이 아니라 이 수를 보인다)
   const serverPending = modResult && modResult.ok && !modResult.unmanaged ? modResult.required.filter((m) => m.status !== 'installed').length + modResult.optional.filter((m) => m.pending === 'download').length : 0;
@@ -387,24 +385,41 @@ export default function HomePage({ active }: { active: boolean }) {
         </div>
         <div className="ihero-play">
           <PlayButton big items={menu} />
-          <p className="ihero-status" aria-live="polite">
-            {view?.busy && !view.playing ? '' : (view?.title ?? '')}
-            {view?.errorLink && (
-              <button type="button" className="link-button" onClick={() => showPage('log')}>
-                로그 보기
-              </button>
-            )}
-          </p>
-          {/* 로그인 안 했으면 받기 전에 미리 알린다 (받은 뒤에야 로그인 벽을 만나지 않게). 버튼이 이미 '로그인'이면 겹치지 않게 숨긴다 */}
-          {!account && view?.label !== 'Microsoft로 로그인' && (
-            <p className="ihero-login">
-              <span className="icon" aria-hidden="true">
-                {''}
-              </span>
-              플레이하려면 로그인이 필요해요
-              <button type="button" className="link-button" onClick={doLogin}>
-                Microsoft로 로그인
-              </button>
+          {view && view.step !== 'play' && !view.busy ? (
+            // 플레이까지 남은 차례: 로그인 → 받기 → 플레이 (큰 버튼은 지금 차례 하나만 말한다)
+            <>
+              <ol className="ihero-steps" aria-label="플레이까지 남은 차례">
+                {(
+                  [
+                    ['login', '로그인'],
+                    ['download', '받기'],
+                    ['play', '플레이'],
+                  ] as const
+                ).map(([id, text], i) => {
+                  const cur = ['login', 'download', 'play'].indexOf(view.step);
+                  const state = i < cur ? 'done' : i === cur ? 'now' : 'todo';
+                  return (
+                    <li key={id} className={state} aria-current={state === 'now' ? 'step' : undefined}>
+                      <span className="icon" aria-hidden="true">
+                        {state === 'done' ? '' : String(i + 1)}
+                      </span>
+                      {text}
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="ihero-status" aria-live="polite">
+                {view.sub}
+              </p>
+            </>
+          ) : (
+            <p className="ihero-status" aria-live="polite">
+              {view?.busy && !view.playing ? '' : (view?.title ?? '')}
+              {view?.errorLink && (
+                <button type="button" className="link-button" onClick={() => showPage('log')}>
+                  로그 보기
+                </button>
+              )}
             </p>
           )}
         </div>
@@ -416,7 +431,7 @@ export default function HomePage({ active }: { active: boolean }) {
             <span className="icon" aria-hidden="true">
               {''}
             </span>
-            <span>새 서버 모드가 있어요. 플레이를 누르면 먼저 받아요.</span>
+            <span>서버 모드{serverPending ? ` ${serverPending}개가` : '가'} 새로 나왔어요. 다음에 플레이할 때 자동으로 받아요.</span>
             <span className="ihead-space"></span>
             <button type="button" className="outline-button" onClick={() => setTab('mods')}>
               무엇이 바뀌나요

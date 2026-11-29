@@ -1995,3 +1995,75 @@ button.market-row-name:hover:not(:disabled) {
 :root[data-theme='light'] .ihero-photo .hero::after {
   background: linear-gradient(180deg, var(--hero-scrim-low) 0%, transparent 30%, var(--hero-scrim) 90%, var(--bg) 100%);
 }
+
+/* ---- 두 번째 점검 뒤 다듬기 ---- */
+/* 플레이까지 남은 차례: 로그인 → 받기 → 플레이 */
+.ihero-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 16px;
+  color: var(--photo-text-muted);
+  font-size: 13px;
+}
+.ihero-steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ihero-steps .icon {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--glass-edge);
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.ihero-steps li.done .icon {
+  font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
+  border-color: transparent;
+  color: var(--ok);
+}
+.ihero-steps li.now {
+  color: var(--photo-text);
+}
+.ihero-steps li.now .icon {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* 인스턴스 설정: '고급 설정 보기' 줄과 아래에 붙는 저장 줄 */
+.iset-adv {
+  align-self: flex-start;
+  font-size: 13px;
+}
+.iset .inst-settings-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  padding: 12px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+/* 위에 붙는 머리: 아래 내용과 겹치는 경계를 부드럽게 */
+.ihome.scrolled .ihead,
+.ihome-sub .ihead {
+  box-shadow: 0 8px 16px var(--shadow);
+}
+/* 왼쪽 줄: 다른 화면을 볼 때 고른 인스턴스는 짧은 막대만 (지금 화면 표시와 겹치지 않게) */
+.rail-item.selected:not(.active) .rail-icon {
+  outline-color: transparent;
+}
+.rail-item.selected:not(.active)::before {
+  height: 8px;
+}
+/* 전체 설정 제목도 다른 화면(마켓·내 자료)과 같은 크기 */
+.page[data-page='settings'] .page-head h1 {
+  font-size: 24px;
+}
+.ihero-status {
+  max-width: 400px;
+}

@@ -373,7 +373,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                       직접 받을 파일 {i.manualCount}개
                     </button>
                   )}
-                  {!i.installed && !busyHere && <span className="ichip">처음 실행 때 설치</span>}
+                  {!i.installed && !busyHere && <span className="ichip">처음 실행 때 받아요</span>}
                 </div>
               )}
             </article>

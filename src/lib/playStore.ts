@@ -22,6 +22,8 @@ export interface PlayView {
   phase: string; // 'prep'(받는 중·준비 중) 또는 'playing'(게임 창이 뜬 뒤)
   update: string; // 서버 모드: 'pending' / 'ok' / 'new' / 'failed'
   packUpdate: string | null; // 고른 인스턴스의 모드팩에 새 버전이 있으면 그 이름
+  step: 'login' | 'download' | 'play'; // 플레이까지 남은 차례 (홈의 3단계 표시: 로그인 → 받기 → 플레이)
+  prefetch: boolean; // 로그인 전이라도 게임 파일을 먼저 받을 수 있다 (플레이 메뉴의 '로그인 없이 먼저 받기')
 }
 
 // 런처 자신의 업데이트 상태 (메인 프로세스가 알려 준다)
@@ -82,8 +84,6 @@ export function setServerPending(next: boolean) {
   serverPending = next;
   emit();
 }
-// 왼쪽 줄의 RPG 서버 아이콘 점: 다른 인스턴스를 골라 둔 동안 서버 모드에 받을 것이 있을 때
-export const serverDotVisible = () => serverPending;
 export function navDotVisible() {
   return view?.update === 'new' || update.status === 'ready' || Boolean(view?.packUpdate) || serverPending;
 }

@@ -260,7 +260,7 @@ export default function ModsPage({ active }: { active: boolean }) {
       const bytes = toGet.reduce((sum, m) => sum + (m.size || 0), 0);
       pillText = `받을 모드 ${toGet.length}개 · ${formatSize(bytes)}`;
       pillButton = '모드 받기'; // 홈·인스턴스 카드와 같은 이름
-      sub = `게임을 시작할 때도 자동으로 받아요 · ${checked}`;
+      sub = `플레이를 누르면 자동으로 받아요 · ${checked}`;
     }
   }
   // 먼저 받아 보기를 켠 경우, 어떤 목록을 쓰는지 한 줄 덧붙인다 (시험판은 문제가 있을 수 있어서)
@@ -336,7 +336,7 @@ export default function ModsPage({ active }: { active: boolean }) {
           className="outline-button"
           id="mods-pill-button"
           type="button"
-          hidden={!pillButton}
+          hidden={!pillButton || kind === 'new'}
           disabled={kind === 'new' && download.running}
           onClick={() => (kind === 'new' ? window.dispatchEvent(new Event('mylauncher:start-update')) : loadModList(true))}
         >
