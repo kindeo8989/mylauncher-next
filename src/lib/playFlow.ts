@@ -548,10 +548,12 @@ export function openNewInstance(kind: NewInstanceKind) {
   setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);
 }
 
-// 어느 화면에서든 인스턴스 관리 화면의 탭을 연다 (InstancesPage가 이 알림을 받는다)
-export function openInstanceManage(id: string, tab: string) {
-  showPage('instances');
-  setTimeout(() => window.dispatchEvent(new CustomEvent('mylauncher:open-instance', { detail: { id, tab } })), 0);
+// 어느 화면에서든 인스턴스 화면(홈)의 탭을 연다: 그 인스턴스를 고르고 홈으로 간 뒤 탭을 바꾼다 (HomePage가 mylauncher:home-tab을 받는다).
+// 실패하면(게임이 켜져 있는 등) 이유를 돌려준다.
+export async function openInstanceManage(id: string, tab: string): Promise<string | null> {
+  const err = await openInstance(id);
+  if (!err) window.dispatchEvent(new CustomEvent<string>('mylauncher:home-tab', { detail: tab }));
+  return err;
 }
 
 // 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 것이 있는지 확인해 왼쪽 아래 ↻ 점에 알린다.

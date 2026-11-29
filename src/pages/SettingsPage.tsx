@@ -14,13 +14,13 @@ import { AccountChip, AccountPanel } from './settings/AccountPanel';
 import UpdateStatusCard from './settings/UpdateStatusCard';
 import { RuntimeVersions, VersionInstallCard } from './settings/VersionInstallCard';
 import { updateSkin } from '../lib/accountStore';
+import { openInstanceManage } from '../lib/playFlow';
 import WindowPanel from './settings/WindowPanel';
 
 // 설정 화면 맨 위의 안내 칸 (새로 만든 부분): 아래 설정은 모든 인스턴스에 적용되고, 고른 인스턴스가 따로 정한 항목이 있으면 알려 준다.
 const OVERRIDE_LABEL: Record<string, string> = { maxRam: '메모리', minRam: '메모리', width: '게임 창', height: '게임 창', fullScreen: '게임 창', javaPath: 'Java', jvmArgs: 'JVM 인자' };
 
 function InstanceNotice({ active }: { active: boolean }) {
-  const { showPage } = useApp();
   const [info, setInfo] = useState<{ id: string; name: string; labels: string[] } | null>(null);
   const [slots, setSlots] = useState<Element[]>([]); // 탭 안에 한 줄을 넣을 자리들 (Body가 그린 뒤에 찾는다)
   useEffect(() => setSlots([...document.querySelectorAll('[data-instance-line]')]), []);
@@ -48,11 +48,8 @@ function InstanceNotice({ active }: { active: boolean }) {
   }, [load]);
 
   if (!info || !slots.length) return null;
-  // 인스턴스 화면으로 가서 그 인스턴스의 설정 창을 연다 (화면이 보이게 된 뒤에 열어야 해서 잠깐 기다린다)
-  const open = () => {
-    showPage('instances');
-    setTimeout(() => window.dispatchEvent(new CustomEvent('mylauncher:open-instance-settings', { detail: info.id })), 150);
-  };
+  // 고른 인스턴스 화면(홈)의 설정 탭을 연다
+  const open = () => openInstanceManage(info.id, 'settings');
   // 탭 설명 바로 아래의 안내 상자 (실행·게임 창·메모리 탭에만 자리가 있다).
   // 예전에는 설정 화면 맨 위에 있었는데, 탭마다 나타났다 사라지며 아래 높이가 출렁여서 탭 안으로 옮겼다.
   const line = (

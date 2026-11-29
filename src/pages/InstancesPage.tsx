@@ -1,5 +1,5 @@
-import { instanceChanged, playInstance, type NewInstanceKind } from '../lib/playFlow';
-// 인스턴스 화면: 인스턴스 목록, 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
+import { instanceChanged, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
+// 모든 인스턴스 화면: 인스턴스 목록(카드), 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
 // 이 화면은 처음부터 React로 만들었다 .
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -9,7 +9,7 @@ import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListR
 import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
 import { PackDialog } from './instances/PackDialog';
-import { ManageView, defaultTab, type ManageTab } from './instances/ManageView';
+import { defaultTab } from './instances/InstanceTabs';
 import { useFileDrop } from './instances/useFileDrop';
 
 // ---- 화면 ----
@@ -22,8 +22,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const note = noteState.text;
   const [creating, setCreating] = useState(false);
   const [finding, setFinding] = useState(false);
-  const [manageId, setManageId] = useState<string | null>(null); // 관리 화면을 연 인스턴스 (없으면 목록)
-  const [manageTab, setManageTab] = useState<ManageTab>('version');
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -52,32 +50,17 @@ export default function InstancesPage({ active }: { active: boolean }) {
   }, [apply, setNote]);
 
   useEffect(() => registerRefresh('instances', reload), [registerRefresh, reload]);
-  // 다른 화면이 관리 화면을 열어 달라고 보낸다: 설정 화면의 "인스턴스 설정 열기", 서버 모드 화면의 "모드 관리" 등
+  // 왼쪽 줄 ＋ 메뉴: 고른 창을 띄운다
   useEffect(() => {
-    const openSettings = (e: Event) => {
-      setManageTab('settings');
-      setManageId((e as CustomEvent<string>).detail);
-    };
-    const open = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; tab: ManageTab }>).detail;
-      setManageTab(d.tab);
-      setManageId(d.id);
-    };
-    // 왼쪽 줄 ＋ 메뉴: 목록으로 돌아가서 고른 창을 띄운다
     const newInstance = (e: Event) => {
       const kind = (e as CustomEvent<NewInstanceKind>).detail;
-      setManageId(null);
       if (kind === 'create') setCreating(true);
       else if (kind === 'pack') setFinding(true);
       else if (kind === 'import') importRef.current();
     };
-    window.addEventListener('mylauncher:open-instance-settings', openSettings);
-    window.addEventListener('mylauncher:open-instance', open);
     window.addEventListener('mylauncher:new-instance', newInstance);
     return () => {
-      window.removeEventListener('mylauncher:open-instance-settings', openSettings);
-      window.removeEventListener('mylauncher:open-instance', open);
-    window.removeEventListener('mylauncher:new-instance', newInstance);
+      window.removeEventListener('mylauncher:new-instance', newInstance);
     };
   }, []);
   // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
@@ -89,10 +72,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
   useEffect(() => {
     if (active) reload();
   }, [active, reload]);
-  // 다른 화면으로 떠나면 관리 화면은 닫는다 (다시 오면 인스턴스 목록이 보인다). 설정 화면의 "인스턴스 설정 열기"는 떠나 있는 동안 열 곳을 정해 두므로 영향이 없다.
-  useEffect(() => {
-    if (!active) setManageId(null);
-  }, [active]);
 
   // 모드팩 설치 진행 알림
   useEffect(() => {
@@ -220,10 +199,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
 
   importRef.current = importFile;
 
-  const managedInst = manageId ? list.find((i) => i.id === manageId) : undefined; // 지워졌으면 목록으로 돌아간다
-  const openManage = (id: string, tab: ManageTab) => {
-    setManageTab(tab);
-    setManageId(id);
+  // 카드의 "관리": 그 인스턴스를 고르고 인스턴스 화면(홈)의 탭을 연다
+  const openManage = async (i: Instance) => {
+    const err = await openInstanceManage(i.id, defaultTab(i));
+    if (err) setNote(err, true);
   };
 
   // 모드팩 파일(.mrpack, .zip)을 화면 위로 끌어다 놓으면 새 모드팩 인스턴스로 설치한다. 관리 화면·창이 열려 있을 때는 그쪽이 받는다.
@@ -238,15 +217,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
     },
     [busy, setNote],
   );
-  const dragging = useFileDrop(active && !managedInst && !creating && !finding && !ask, onDropPack);
+  const dragging = useFileDrop(active && !creating && !finding && !ask, onDropPack);
 
   return (
     <section className={`page inst-page${dragging ? " dragging" : ""}`} data-page="instances" hidden={!active}>
-      {!managedInst && (
       <div className="inst-list-view">
       <div className="page-head">
         <div>
-          <h1>인스턴스</h1>
+          <h1>모든 인스턴스</h1>
           <p className="page-sub">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
         </div>
         <div className="page-head-actions">
@@ -356,7 +334,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <button className={i.id === current ? 'outline-button inst-primary' : 'outline-button'} type="button" title="이 인스턴스로 게임을 시작해요" onClick={() => playWith(i.id)} disabled={busy}>
                   플레이
                 </button>
-                <button className="outline-button" type="button" title="모드·세계·설정 등을 관리해요" onClick={() => openManage(i.id, defaultTab(i))}>
+                <button className="outline-button" type="button" title="모드·세계·설정 등을 관리해요" onClick={() => openManage(i)}>
                   관리
                 </button>
                 <span className="inst-tools">
@@ -395,22 +373,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </article>
         )}
       </div>
-      </div>)}
-      {managedInst && (
-        <ManageView
-          inst={managedInst}
-          tab={manageTab}
-          onTab={setManageTab}
-          onBack={() => setManageId(null)}
-          onPlay={() => playInstance(managedInst.id)}
-          busy={busy}
-          askUser={askUser}
-          onChanged={(r) => {
-            apply(r);
-            if (managedInst.id === current) instanceChanged(); // 고른 인스턴스의 버전이 바뀌었으니 홈의 버전 줄도 맞춘다
-          }}
-        />
-      )}
+      </div>
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
       <PackDialog open={finding} onClose={() => setFinding(false)} onStarted={(title) => setInstalling({ id: null, name: title, text: '준비하는 중', percent: null, detail: '' })} />
 

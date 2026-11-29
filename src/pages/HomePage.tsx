@@ -1,128 +1,18 @@
-import { instanceChanged } from '../lib/playFlow';
-// 기존 런처(Electron) src/renderer/index.html에서 자동 변환한 모양. 
+// 홈 = 지금 고른 인스턴스의 화면. 위쪽 탭(개요·모드·리소스 팩·셰이더 팩·월드·스크린샷·버전·설정) + 아래 플레이 바.
+// 개요는 예전 홈(배경 사진·큰 제목·소식). 나머지 탭은 사진 위에 뜬 판 안에 instances/InstanceTabs의 내용을 그린다.
+// 왼쪽 줄의 인스턴스 아이콘을 누르면 그 인스턴스를 고르고 이 화면이 그 인스턴스로 바뀐다.
 import PlayBar from '../components/PlayBar';
 import UpdatePill from '../components/UpdatePill';
 import HeroSlides from '../components/HeroSlides';
 import { NetPill, ServerPill } from '../components/HomePills';
 import NewsPanel from '../components/NewsPanel';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useApp } from '../app/AppContext';
+import { memo, useCallback, useEffect, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { inTauri, invoke } from '../lib/tauri';
-import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
-import { usePresence } from '../lib/usePresence';
-
-// 홈에서 바로 인스턴스를 바꾸는 알약 (새로 만든 부분, React가 직접 그린다). 누르면 목록이 펼쳐진다.
-interface HomeInstance {
-  id: string;
-  name: string;
-  mcVersion: string;
-  loader: string;
-  loaderVersion: string;
-}
-const LOADER_NAME: Record<string, string> = { vanilla: '바닐라', forge: 'Forge', neoforge: 'NeoForge', fabric: 'Fabric', quilt: 'Quilt' };
-
-function InstancePill() {
-  const { showPage } = useApp();
-  const [list, setList] = useState<HomeInstance[]>([]);
-  const [active, setActive] = useState('');
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState('');
-  const wrap = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const { hidden, closing } = usePresence(open, menu); // 닫을 때도 부드럽게 접히도록, 애니메이션이 끝난 뒤에 숨긴다
-
-  const reload = useCallback(async () => {
-    if (!inTauri) return;
-    try {
-      const r = await invoke<{ ok: boolean; active?: string; instances?: HomeInstance[] }>('instances_list');
-      if (r.ok) {
-        setList(r.instances ?? []);
-        setActive(r.active ?? '');
-      }
-    } catch {
-      // 못 읽으면 예전 목록을 그대로 둔다
-    }
-  }, []);
-
-  // 처음 한 번, 그리고 다른 화면에서 인스턴스가 바뀌었을 때(기존 화면 코드가 알려 준다) 다시 읽는다
-  useEffect(() => {
-    reload();
-    window.addEventListener('mylauncher:instance', reload);
-    return () => window.removeEventListener('mylauncher:instance', reload);
-  }, [reload]);
-
-  // 바깥을 누르거나 Esc를 누르면 닫는다
-  useEffect(() => {
-    if (!open) return;
-    focusFirstItem(menu.current); // 열리면 지금 고른 인스턴스로 포커스 (화살표로 옮겨 다닐 수 있게)
-    const onDown = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      trigger.current?.focus(); // 닫으면 연 버튼으로 돌아간다
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-
-  const toggle = () => {
-    setError('');
-    if (!open) reload();
-    setOpen(!open);
-  };
-
-  const pick = async (id: string) => {
-    if (id === active) return setOpen(false);
-    const r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id });
-    if (!r.ok) return setError(r.error ?? '바꾸지 못했어요.');
-    setActive(id);
-    setOpen(false);
-    instanceChanged(); // 홈의 버전 줄·플레이 버튼·모드 목록을 새 인스턴스로 맞춘다
-  };
-
-  const current = list.find((i) => i.id === active);
-  return (
-    <div className="net-wrap home-inst" ref={wrap}>
-      <button ref={trigger} className="server-pill net-pill" type="button" aria-haspopup="menu" aria-expanded={open} title="인스턴스 바꾸기" onClick={toggle}>
-        <span className="icon" aria-hidden="true">
-          {''}
-        </span>
-        <strong>{current?.name ?? '인스턴스'}</strong>
-        <span className="icon chev" aria-hidden="true">
-          {''}
-        </span>
-      </button>
-      <div ref={menu} className={`pop-menu home-inst-menu${closing ? ' closing' : ''}`} role="menu" hidden={hidden} onKeyDown={onMenuKeyDown}>
-        {list.map((i) => (
-          <button key={i.id} type="button" role="menuitemradio" aria-checked={i.id === active} className={i.id === active ? 'home-inst-item selected' : 'home-inst-item'} onClick={() => pick(i.id)}>
-            <span>{i.name}</span>
-            <small>
-              {i.mcVersion} · {i.loader === 'vanilla' ? '바닐라' : `${LOADER_NAME[i.loader] ?? i.loader} ${i.loaderVersion}`}
-            </small>
-          </button>
-        ))}
-        {error && <p className="home-inst-error">{error}</p>}
-        <button
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            setOpen(false);
-            showPage('instances');
-          }}
-        >
-          인스턴스 관리…
-        </button>
-      </div>
-    </div>
-  );
-}
+import { instanceChanged, openNewInstance } from '../lib/playFlow';
+import { PROVIDER_LABEL, type Instance, type ListResult, type PackState } from './instances/types';
+import { AskDialog, CardMenu, InstIcon, type Ask } from './instances/parts';
+import { InstanceTabBody, TABS, fixedVersion, versionLine, type ManageTab } from './instances/InstanceTabs';
 
 // 화면 안쪽 내용은 처음 한 번만 그린다. 옛 방식으로 그린 부분이 남아 있어서, React가 다시 그리며 덮어쓰지 않게 한다.
 const Body = memo(function Body() {
@@ -131,8 +21,6 @@ const Body = memo(function Body() {
       <HeroSlides />
       {" "}
       <div className="home-pills">
-        {/* 인스턴스 알약: 지금 고른 인스턴스. 누르면 바꿀 수 있다 */}
-        <InstancePill />
         {/* 서버 상태 알약: 처음에는 회색 점과 "확인 중"이다. 어느 인스턴스를 골라도 늘 보인다 */}
         <ServerPill />
         {/* 연결 상태 알약: 문제가 있을 때만 보인다 (정상이면 서버 상태와 겹치는 말이라 숨긴다). 누르면 아래로 목록이 펼쳐진다 */}
@@ -160,10 +48,121 @@ const Body = memo(function Body() {
   );
 });
 
+
+// 지금 고른 인스턴스 (목록이나 선택이 바뀌면 다시 읽는다)
+function useCurrentInstance() {
+  const [inst, setInst] = useState<Instance | null>(null);
+  const reload = useCallback(async () => {
+    if (!inTauri) return;
+    try {
+      const r = await invoke<ListResult>('instances_list');
+      if (r.ok) setInst(r.instances?.find((i) => i.id === r.active) ?? null);
+    } catch {
+      // 못 읽으면 예전 것을 그대로 둔다
+    }
+  }, []);
+  useEffect(() => {
+    reload();
+    window.addEventListener('mylauncher:instance', reload);
+    window.addEventListener('mylauncher:instances', reload);
+    return () => {
+      window.removeEventListener('mylauncher:instance', reload);
+      window.removeEventListener('mylauncher:instances', reload);
+    };
+  }, [reload]);
+  return { inst, reload };
+}
+
+// 모드팩을 받는 동안에는 파일을 바꾸는 버튼을 막는다 (게임이 켜져 있을 때는 Rust가 거부한다)
+function usePacksBusy() {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!inTauri) return;
+    const stop = listen<PackState>('packs:state', (e) => setBusy(e.payload.state === 'running'));
+    return () => {
+      stop.then((f) => f());
+    };
+  }, []);
+  return busy;
+}
+
 export default function HomePage({ active }: { active: boolean }) {
+  const { inst, reload } = useCurrentInstance();
+  const busy = usePacksBusy();
+  const [tab, setTab] = useState<ManageTab>('overview');
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [note, setNote] = useState('');
+  const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
+
+  // 다른 화면이 탭을 열어 달라고 보낸다 (playFlow.openInstanceManage: 모든 인스턴스의 "관리", 설정 화면의 "인스턴스 설정 열기" 등)
+  useEffect(() => {
+    const onTab = (e: Event) => setTab((e as CustomEvent<ManageTab>).detail);
+    window.addEventListener('mylauncher:home-tab', onTab);
+    return () => window.removeEventListener('mylauncher:home-tab', onTab);
+  }, []);
+  useEffect(() => setNote(''), [inst?.id, tab]);
+
+  const tabs = inst ? TABS.filter((t) => t.id !== 'version' || !fixedVersion(inst)) : TABS.filter((t) => t.id === 'overview');
+  const shown: ManageTab = tabs.some((t) => t.id === tab) ? tab : 'overview'; // 버전 탭이 없는 인스턴스로 바꾸면 개요로
+
+  const changed = (r: ListResult) => {
+    if (!r.ok) return setNote(r.error ?? '바꾸지 못했어요.');
+    window.dispatchEvent(new Event('mylauncher:instances'));
+    instanceChanged(); // 버전·이름이 바뀌었으니 플레이 바와 큰 제목도 맞춘다
+  };
+  const rename = async (i: Instance) => {
+    const name = await askUser({ title: '이름 바꾸기', text: '', okLabel: '바꾸기', input: i.name });
+    if (name && name.trim()) changed(await invoke<ListResult>('instance_rename', { id: i.id, name }));
+  };
+  const remove = async (i: Instance) => {
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
+    if (ok === null) return;
+    const r = await invoke<ListResult>('instance_delete', { id: i.id });
+    changed(r);
+    if (r.ok) setTab('overview');
+  };
+
+  const source = inst?.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} ${inst.source.versionName}` : '';
   return (
-    <section className="page home" data-page="home" hidden={!active}>
+    <section className={`page home${shown === 'overview' ? '' : ' home-tabbed'}`} data-page="home" hidden={!active}>
       <Body />
+      <nav className="home-tabs" aria-label="인스턴스 메뉴">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" className={`home-tab${shown === t.id ? ' active' : ''}`} aria-current={shown === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {inst && shown !== 'overview' && (
+        <div className="home-panel inst-manage">
+          <div className="home-panel-head">
+            <InstIcon icon={inst.icon} server={Boolean(inst.managed)} name={inst.name} />
+            <div className="inst-card-title">
+              <h2>{inst.name}</h2>
+              <span className="versions">{[versionLine(inst), source].filter(Boolean).join(' · ')}</span>
+            </div>
+            <span className="inst-tools">
+              <CardMenu
+                items={[
+                  { label: '인스턴스 폴더 열기', onClick: () => invoke('instance_open_folder', { id: inst.id }) },
+                  { label: '이름 바꾸기', onClick: () => rename(inst) },
+                  ...(inst.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(inst) }]),
+                  { label: '모든 인스턴스 보기', onClick: () => openNewInstance('list') },
+                ]}
+              />
+            </span>
+          </div>
+          {note && (
+            <p className="versions bad" role="status">
+              {note}
+            </p>
+          )}
+          <div className="home-panel-body">
+            <InstanceTabBody inst={inst} tab={shown} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} />
+          </div>
+        </div>
+      )}
+      <AskDialog ask={ask} onDone={() => setAsk(null)} />
     </section>
   );
 }

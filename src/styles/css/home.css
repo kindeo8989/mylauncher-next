@@ -1054,3 +1054,100 @@ html:not(.pills-clear) .server-return {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+/* ---- 홈 = 인스턴스 화면 (HomePage.tsx) ----
+   위쪽 탭 줄: 사진 위에 뜬 유리 알약. 개요에서는 오른쪽 소식 칸을 비켜 두고, 그 아래 줄에 서버 상태 알약이 온다.
+   다른 탭: 큰 제목·소식·알약을 숨기고, 탭 줄과 플레이 바 사이를 짙은 판(home-panel)이 채운다. */
+.home-tabs {
+  position: absolute;
+  z-index: 3;
+  top: 24px;
+  left: 24px;
+  max-width: calc(100% - 48px);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-pill);
+  background: var(--glass-pill);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page.home:not(.home-tabbed) .home-tabs {
+  max-width: calc(100% - clamp(300px, 31%, 460px) - 72px);
+}
+.home-tab {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--pill-muted);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.home-tab:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.home-tab.active {
+  background: var(--glass-active);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.page.home:not(.home-tabbed) .home-pills {
+  top: 84px;
+}
+.home-tabbed .hero-title,
+.home-tabbed .news,
+.home-tabbed .home-pills {
+  display: none;
+}
+
+.home-panel {
+  position: absolute;
+  z-index: 2;
+  top: 84px;
+  left: 24px;
+  right: 24px;
+  bottom: calc(var(--playbar-height) + 4px);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 8px 0 24px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-panel);
+  background: color-mix(in srgb, var(--bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 12px 32px var(--glass-shadow);
+  animation: rise-in var(--motion-normal) var(--ease-enter) backwards;
+}
+.home-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 16px;
+}
+.home-panel-head .inst-card-title {
+  flex: 1;
+  min-width: 0;
+}
+.home-panel-head h2 {
+  margin: 0;
+  color: var(--text-title);
+  font-size: 20px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 0 16px 24px 0;
+}
