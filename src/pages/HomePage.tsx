@@ -354,7 +354,7 @@ export default function HomePage({ active }: { active: boolean }) {
         <div className="ihero-play">
           <PlayButton big items={menu} />
           <p className="ihero-status" aria-live="polite">
-            {view?.title ?? ''}
+            {view?.busy && !view.playing ? '' : (view?.title ?? '')}
             {view?.errorLink && (
               <button type="button" className="link-button" onClick={() => showPage('log')}>
                 로그 보기

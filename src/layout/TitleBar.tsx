@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { cursorPosition } from '@tauri-apps/api/window';
 import { appWindow } from '../lib/tauri';
+import TasksButton from '../components/TasksButton';
 
 interface Props {
   canBack: boolean;
@@ -35,6 +36,8 @@ export default function TitleBar({ canBack, canForward, onBack, onForward, onRef
         빠른 찾기
         <kbd>Ctrl+K</kbd>
       </button>
+      {/* 받는 중: 게임 받기·모드팩 설치·런처 업데이트를 한곳에서 (components/TasksButton) */}
+      <TasksButton />
       <WindowControls />
     </header>
   );

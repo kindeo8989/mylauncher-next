@@ -1467,3 +1467,194 @@ button.ichip.cv-upd {
   height: 36px;
   min-height: 0;
 }
+
+/* ---- 제목 줄 "받는 중" 버튼과 창 (TasksButton) ---- */
+.titlebar .tb-tasks {
+  margin-right: 12px;
+  height: 24px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  -webkit-app-region: no-drag;
+}
+.titlebar .tb-tasks:hover {
+  background: var(--nav-hover);
+  color: var(--titlebar-text);
+}
+.titlebar .tb-tasks.busy {
+  color: var(--titlebar-text);
+}
+.titlebar .tb-tasks .icon {
+  width: 12px;
+  font-size: 12px;
+}
+.titlebar .tb-tasks.busy .icon {
+  color: var(--accent-ink);
+  animation: tasks-bob 1.2s ease-in-out infinite;
+}
+@keyframes tasks-bob {
+  50% {
+    transform: translateY(2px);
+  }
+}
+.tb-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  line-height: 1;
+}
+.tasks-pop,
+.upd-pop {
+  position: fixed;
+  z-index: 120;
+  width: 380px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  box-shadow: 0 16px 40px var(--shadow);
+}
+.tasks-pop h2,
+.upd-head h2 {
+  margin: 0;
+  padding: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.task-row {
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+}
+.task-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.task-top strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-top .icon-button {
+  width: 28px;
+  height: 28px;
+}
+.task-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--switch-off);
+  overflow: hidden;
+}
+.task-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width var(--motion-fast) var(--motion-ease);
+}
+.task-bar.unknown i {
+  width: 30%;
+  animation: task-slide 1.4s ease-in-out infinite;
+}
+@keyframes task-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+.task-sub {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-empty,
+.task-done,
+.upd-none {
+  padding: 12px 8px;
+  border-top: 1px solid var(--border);
+}
+.task-done.bad {
+  color: var(--danger);
+}
+
+/* ---- 업데이트 확인 창 (UpdateCheck): 왼쪽 줄 옆 ---- */
+.upd-pop {
+  left: calc(var(--sidebar-width) + 8px);
+  width: 420px;
+}
+.upd-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-right: 8px;
+}
+.upd-row {
+  padding: 12px 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+}
+.upd-row .inst-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-card);
+}
+.upd-row .inst-letter {
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+.upd-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.upd-text strong {
+  font-weight: 400;
+}
+.upd-row .outline-button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.upd-lead {
+  width: 36px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--ok);
+}
+.upd-lead.ready {
+  color: var(--accent-ink);
+}
+.icon.spinning {
+  animation: spin var(--motion-spin) linear infinite;
+}
+.task-top .icon-button .icon {
+  font-size: 12px;
+}
