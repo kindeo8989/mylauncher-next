@@ -1,16 +1,13 @@
 // 관리 화면의 "모드" 탭: 이 인스턴스의 mods 폴더를 보고, 켜고 끄고, 지우고(휴지통), 파일을 추가한다 (고른 인스턴스와 상관없이 id로 동작).
-// 서버 모드로 관리하는 인스턴스(기본 인스턴스)는 서버 목록이 정하므로 안내만 보여 준다.
+// 서버 모드로 관리하는 인스턴스(기본 인스턴스)의 모드 탭은 서버 모드 화면(ModsPage)이 맡는다.
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '../../lib/tauri';
-import { useApp } from '../../app/AppContext';
-import { instanceChanged } from '../../lib/playFlow';
 import { formatSize } from '../../lib/format';
 import { GLYPH, Icon, ModIconBox, NameEl, RowSwitch } from '../mods/helpers';
 import type { InstMod, InstModsResult, Instance, ModUpdate } from './types';
 import { useFileDrop } from './useFileDrop';
 import { FindDialog } from './FindDialog';
 import { CardMenu } from './parts';
-import { ServerModList } from '../mods/ServerModList';
 
 const displayName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
 
@@ -21,14 +18,7 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false); // 바꾸는 동안 또 누르지 않게
   const [finding, setFinding] = useState(false); // 모드 받기 창
-  const { showPage } = useApp();
   const id = inst.id;
-  const [selected, setSelected] = useState(false); // 이 인스턴스를 지금 골라 두었는지 (서버 인스턴스 안내에 쓴다)
-  useEffect(() => {
-    invoke<{ ok: boolean; active?: string }>('instances_list')
-      .then((r) => setSelected(r.ok && r.active === id))
-      .catch(() => {});
-  }, [id]);
 
   // 결과를 화면에 반영한다. 실패하면 이유만 보여 주고 목록은 그대로 둔다.
   const apply = useCallback((r: InstModsResult, okNote?: string) => {
@@ -112,32 +102,8 @@ export function ModsTab({ inst, busy }: { inst: Instance; busy: boolean }) {
   const onDrop = useCallback((files: string[]) => run('inst_mods_add_paths', { files }), [run]);
   const dragging = useFileDrop(!managed, onDrop);
 
-  // 서버 인스턴스: 모드는 서버 목록이 정한다. 목록은 여기서 바로 보여 주고(읽기 전용),
-  // 골라 쓰는 모드 켜고 끄기는 서버 모드 화면에서 한다. 그 화면은 "고른 인스턴스"를 보므로, 다른 인스턴스를 골라 둔 동안에는 바꾼다고 버튼에 적는다.
-  if (managed) {
-    const openServerMods = async () => {
-      if (!selected) {
-        const r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id }).catch((e) => ({ ok: false, error: String(e) }));
-        if (!r.ok) return setNote(r.error ?? '열지 못했어요.');
-        await instanceChanged();
-      }
-      showPage('mods');
-    };
-    return (
-      <div className="inst-panel inst-server-mods">
-        <div className="inst-server-head">
-          <p className="versions">이 인스턴스의 모드는 서버 목록이 정해요. 게임을 켤 때 서버와 같게 자동으로 받아요.</p>
-          <span>
-            <button className="outline-button" type="button" onClick={openServerMods} title={selected ? undefined : `'${inst.name}'로 바꾼 뒤 서버 모드 화면을 열어요`}>
-              {selected ? '골라 쓰는 모드 켜고 끄기' : `'${inst.name}'로 바꾸고 켜고 끄기`}
-            </button>
-          </span>
-        </div>
-        {note && <p className="versions" role="status">{note}</p>}
-        <ServerModList active getHint="플레이하면 자동으로 받아요" />
-      </div>
-    );
-  }
+  // 서버 인스턴스의 모드 탭은 InstanceTabBody가 서버 모드 화면(ModsPage)으로 그린다. 여기에 오는 일은 없지만, 오면 안내만 한다.
+  if (managed) return <p className="versions">이 인스턴스의 모드는 서버 목록이 정해요.</p>;
 
   const q = query.trim().toLowerCase();
   const shown = (mods ?? []).filter((m) => !q || displayName(m).toLowerCase().includes(q) || m.file.toLowerCase().includes(q));

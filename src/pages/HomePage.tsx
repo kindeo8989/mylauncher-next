@@ -10,7 +10,7 @@ import { memo, useCallback, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { inTauri, invoke } from '../lib/tauri';
 import { instanceChanged, openNewInstance } from '../lib/playFlow';
-import { PROVIDER_LABEL, type Instance, type ListResult, type PackState } from './instances/types';
+import { PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShotsResult, type InstWorldsResult, type Instance, type ListResult, type PackState } from './instances/types';
 import { AskDialog, CardMenu, InstIcon, type Ask } from './instances/parts';
 import { InstanceTabBody, TABS, fixedVersion, versionLine, type ManageTab } from './instances/InstanceTabs';
 
@@ -86,6 +86,54 @@ function usePacksBusy() {
   return busy;
 }
 
+// RPG 서버가 아닌 인스턴스의 개요: 소식 대신 오른쪽에 이 인스턴스의 요약 (누르면 그 탭으로)
+function OverviewCards({ inst, active, onTab }: { inst: Instance; active: boolean; onTab: (t: ManageTab) => void }) {
+  const [counts, setCounts] = useState<Partial<Record<ManageTab, number>>>({});
+  useEffect(() => {
+    if (!active || !inTauri) return;
+    let stale = false;
+    const id = inst.id;
+    const count = <T,>(cmd: string, args: Record<string, unknown>, pick: (r: T) => unknown[] | undefined, tab: ManageTab) =>
+      invoke<T>(cmd, { id, ...args })
+        .then((r) => !stale && setCounts((c) => ({ ...c, [tab]: pick(r)?.length ?? 0 })))
+        .catch(() => {});
+    setCounts({});
+    count<InstModsResult>('inst_mods_list', {}, (r) => r.mods, 'mods');
+    count<InstPacksResult>('inst_packs_list', { kind: 'resourcepacks' }, (r) => r.packs, 'resourcepacks');
+    count<InstPacksResult>('inst_packs_list', { kind: 'shaderpacks' }, (r) => r.packs, 'shaderpacks');
+    count<InstWorldsResult>('inst_worlds_list', {}, (r) => r.worlds, 'worlds');
+    count<InstShotsResult>('inst_shots_list', {}, (r) => r.shots, 'shots');
+    return () => {
+      stale = true;
+    };
+  }, [inst.id, active]);
+  const vanilla = inst.loader === 'vanilla';
+  const rows: { tab: ManageTab; label: string; unit: string }[] = [
+    ...(vanilla ? [] : [{ tab: 'mods' as ManageTab, label: '모드', unit: '개' }]),
+    { tab: 'resourcepacks', label: '리소스 팩', unit: '개' },
+    ...(vanilla ? [] : [{ tab: 'shaderpacks' as ManageTab, label: '셰이더 팩', unit: '개' }]),
+    { tab: 'worlds', label: '월드', unit: '개' },
+    { tab: 'shots', label: '스크린샷', unit: '장' },
+  ];
+  const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} 모드팩 · ${inst.source.versionName}` : '';
+  return (
+    <aside className="home-summary" aria-label="이 인스턴스 요약">
+      <h2>이 인스턴스</h2>
+      {source && <p className="versions">{source}</p>}
+      <div className="home-summary-list">
+        {rows.map((r) => (
+          <button key={r.tab} type="button" className="home-summary-row" onClick={() => onTab(r.tab)}>
+            <span>{r.label}</span>
+            <strong>{counts[r.tab] === undefined ? '…' : `${counts[r.tab]}${r.unit}`}</strong>
+            <span className="icon" aria-hidden="true">{''}</span>
+          </button>
+        ))}
+      </div>
+      {vanilla && <p className="versions">바닐라는 모드 없는 원래 게임이에요. 모드를 쓰려면 버전 탭에서 모드 로더를 골라요.</p>}
+    </aside>
+  );
+}
+
 export default function HomePage({ active }: { active: boolean }) {
   const { inst, reload } = useCurrentInstance();
   const busy = usePacksBusy();
@@ -124,7 +172,7 @@ export default function HomePage({ active }: { active: boolean }) {
 
   const source = inst?.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} ${inst.source.versionName}` : '';
   return (
-    <section className={`page home${shown === 'overview' ? '' : ' home-tabbed'}`} data-page="home" hidden={!active}>
+    <section className={`page home${shown === 'overview' ? '' : ' home-tabbed'}${inst && !inst.managed ? ' home-local' : ''}`} data-page="home" hidden={!active}>
       <Body />
       <nav className="home-tabs" aria-label="인스턴스 메뉴">
         {tabs.map((t) => (
@@ -133,6 +181,7 @@ export default function HomePage({ active }: { active: boolean }) {
           </button>
         ))}
       </nav>
+      {inst && !inst.managed && shown === 'overview' && <OverviewCards inst={inst} active={active} onTab={setTab} />}
       {inst && shown !== 'overview' && (
         <div className="home-panel inst-manage">
           <div className="home-panel-head">
@@ -157,8 +206,8 @@ export default function HomePage({ active }: { active: boolean }) {
               {note}
             </p>
           )}
-          <div className="home-panel-body">
-            <InstanceTabBody inst={inst} tab={shown} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} />
+          <div className={`home-panel-body${shown === 'mods' && inst.managed ? ' fill' : ''}`}>
+            <InstanceTabBody inst={inst} tab={shown} active={active} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} />
           </div>
         </div>
       )}

@@ -1,6 +1,7 @@
 // 홈 오른쪽의 소식 패널: 첫 소식은 큰 카드, 나머지는 한 줄. 누르면 크게 본다.
 // 글자는 React가 글자로만 넣어서, 내용에 HTML이 섞여도 실행되지 않는다.
 import { useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useApp } from '../app/AppContext';
 import { getNews, hasNoticePhoto, NEWS_COLLAPSED_COUNT, NOTICE_LABEL_KIND, noticeDate, openAllNews, openNotice, subscribeNews, type Notice } from '../lib/newsStore';
 
 // 라벨 알약 (공지·업데이트·이벤트·점검)
@@ -52,12 +53,15 @@ function Row({ notice }: { notice: Notice }) {
 export default function NewsPanel() {
   const { result } = useSyncExternalStore(subscribeNews, getNews);
   const shown = (result?.notices ?? []).slice(0, NEWS_COLLAPSED_COUNT); // 홈에는 처음 몇 개만 보인다 (큰 카드 1장 + 한 줄 2개)
+  const { showPage } = useApp();
   return (
     <aside className="news" aria-label="소식">
       <div className="news-head">
         <h2>소식</h2>
         {" "}
         {/* 소식이 없거나 3개 이하여도 항상 누를 수 있다 (없으면 "소식이 없어요"가 보인다) */}
+        {/* 패치노트(모드팩·런처 바뀐 점)도 여기서 연다 (왼쪽 메뉴에서는 뺐다) */}
+        <button className="link-button news-patchnotes" type="button" onClick={() => showPage('patchnotes')}>패치노트</button>
         <button className="link-button" id="news-toggle" type="button" onClick={openAllNews}>전체 보기 →</button>
       </div>
       <div className="news-list stagger" id="news-list">

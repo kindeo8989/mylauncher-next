@@ -1151,3 +1151,86 @@ html:not(.pills-clear) .server-return {
   scrollbar-gutter: stable;
   padding: 0 16px 24px 0;
 }
+
+/* 소식 칸 머리: 제목 · (오른쪽) 패치노트 · 전체 보기 */
+.news-head .news-patchnotes {
+  margin-left: auto;
+  margin-right: var(--space-4);
+}
+
+/* RPG 서버가 아닌 인스턴스의 개요: 소식 대신 이 인스턴스 요약 (서버 상태 알약은 컴포넌트가 스스로 숨는다) */
+.home-local .news {
+  display: none;
+}
+.home-summary {
+  position: absolute;
+  z-index: 2;
+  top: 24px;
+  right: 28px;
+  width: clamp(300px, 31%, 460px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-card);
+  background: linear-gradient(180deg, var(--glass-panel-top), var(--glass-panel-bottom));
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px var(--glass-shadow);
+  animation: rise-in var(--motion-normal) var(--ease-enter) backwards;
+}
+.home-summary h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--hero-title-text);
+}
+.home-summary .versions {
+  margin: 0;
+  color: var(--pill-muted);
+}
+.home-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+.home-summary-row:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+.home-summary-row strong {
+  margin-left: auto;
+  font-weight: 600;
+}
+.home-summary-row .icon {
+  width: 12px;
+  font-size: 12px;
+  color: var(--pill-muted);
+}
+
+/* RPG 서버의 모드 탭: 서버 모드 화면을 판 안에 꽉 채우고, 목록은 그 안에서만 스크롤한다 */
+.home-panel-body.fill {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 16px;
+}
+.mods-embedded {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

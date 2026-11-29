@@ -35,16 +35,7 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
       {/* 인스턴스 목록(아이콘) + 새 인스턴스(＋). 아이콘을 누르면 그 인스턴스를 고르고 홈을 연다. 홈·인스턴스 메뉴는 이것으로 바뀌었다 */}
       <InstanceRail page={page} />
       <span className="nav-divider" aria-hidden="true"></span>
-      {/* 서버 모드: RPG 서버 인스턴스의 모드 목록(서버와 맞추기). 다른 인스턴스의 모드·스크린샷은 인스턴스 관리 화면의 탭에 있다 */}
-      <button {...item('mods')} type="button" data-nav="mods" data-tip="서버 모드" aria-label="서버 모드">
-        {/* 구름 모양: 서버와 맞추는 모드 (관리 화면의 '모드' 탭 상자 아이콘과 구별) */}
-        <span className="icon" aria-hidden="true">{"\uE753"}</span>
-      </button>
-      {" "}
-      <button {...item('patchnotes')} type="button" data-nav="patchnotes" data-tip="패치노트" aria-label="패치노트">
-        <span className="icon" aria-hidden="true">{"\uE81C"}</span>
-      </button>
-      {" "}
+      {/* 서버 모드는 RPG 서버 인스턴스의 모드 탭, 패치노트는 RPG 서버 개요의 소식 칸에서 연다 */}
       <button {...item('log')} type="button" data-nav="log" data-tip="로그" aria-label="로그">
         <span className="icon" aria-hidden="true">{"\uE7C3"}</span>
       </button>

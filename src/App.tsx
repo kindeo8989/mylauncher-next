@@ -10,7 +10,6 @@ import { closeDialog, sleep, startSpin, stopSpin, topDialog } from './lib/ui';
 import TitleBar from './layout/TitleBar';
 import Sidebar from './layout/Sidebar';
 import HomePage from './pages/HomePage';
-import ModsPage from './pages/ModsPage';
 import InstancesPage from './pages/InstancesPage';
 import PatchnotesPage from './pages/PatchnotesPage';
 import LogPage from './pages/LogPage';
@@ -213,7 +212,6 @@ export default function App() {
           <InstancesPage active={page === 'instances'} />
           <PatchnotesPage active={page === 'patchnotes'} />
           <LogPage active={page === 'log'} />
-          <ModsPage active={page === 'mods'} />
           <SettingsPage active={page === 'settings'} />
         </main>
       </div>

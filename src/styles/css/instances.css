@@ -837,64 +837,6 @@
   flex: none;
   color: var(--accent-ink);
 }
-/* 서버 모드 화면: 다른 인스턴스를 골라 두었을 때 위쪽 안내 줄 + 읽기 전용 목록 */
-.mods-readonly-banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 24px;
-  margin-bottom: 12px;
-  padding: 16px;
-  border: 1px solid var(--select-border);
-  border-radius: var(--radius-panel);
-  background: var(--accent-soft);
-}
-.mods-readonly-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 280px;
-}
-.mods-readonly-text strong {
-  color: var(--text-title);
-  font-size: 14px;
-  font-weight: 600;
-}
-.mods-readonly-banner .inst-actions {
-  margin-top: 0;
-}
-.mods-readonly-sub {
-  margin: 0 0 12px;
-}
-.mods-readonly {
-  max-width: 820px;
-}
-/* 관리 화면 › 모드 탭(서버 인스턴스): 안내 한 줄 + 오른쪽 버튼, 아래 목록은 탭 안쪽 여백에 맞춘다 */
-.inst-server-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-.inst-server-head p {
-  flex: 1;
-  min-width: 240px;
-  margin: 0;
-}
-.inst-server-mods .mods-readonly-sub {
-  margin: 0;
-  font-size: 14px;
-}
-.inst-server-mods .mods-lists {
-  overflow: visible;
-  padding: 0;
-  margin: 0;
-}
-.mod-row-static {
-  cursor: default;
-}
-
 /* 인스턴스별 설정: 묶음 머리 한 줄(이름 · 지금 값 · 바꾸기), 켠 묶음만 입력칸을 연다 */
 .inst-group-top {
   display: flex;

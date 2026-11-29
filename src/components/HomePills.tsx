@@ -1,11 +1,9 @@
-import { instanceChanged } from '../lib/playFlow';
 // 홈 위쪽의 알약들: 서버 상태 알약과 연결 상태 알약, 그리고 연결 진단 목록(설정 > 정보도 같이 쓴다).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 import { overlayUsable } from '../lib/skin';
 import { type NetResult, getServer, getNet, runNetCheck, subscribeNet, subscribeServer } from '../lib/statusStores';
 import { getSettingsData, subscribeSettings } from '../lib/settingsStore';
-import { getMods, subscribeMods } from '../lib/modsStore';
 import { usePresence } from '../lib/usePresence';
 
 
@@ -67,26 +65,11 @@ function Face({ uuid }: { uuid: string }) {
   return <span className="player-face">{img ? <canvas width="8" height="8" ref={draw}></canvas> : <span className="icon" aria-hidden="true">{""}</span>}</span>;
 }
 
-// ---- 서버 상태 알약: 처음에는 회색 점과 "확인 중"이다. 어느 인스턴스를 골라도 늘 보인다 ----
+// ---- 서버 상태 알약: 처음에는 회색 점과 "확인 중"이다. RPG 서버 인스턴스의 개요에만 보인다 (다른 인스턴스로 바꾸는 일은 왼쪽 줄이 맡는다) ----
 export function ServerPill() {
   const { status } = useSyncExternalStore(subscribeServer, getServer);
   const meta = useSyncExternalStore(subscribeSettings, getSettingsData);
-  const running = useSyncExternalStore(subscribeMods, getMods).download.running; // 게임을 받는 중·실행 중
-  const [returning, setReturning] = useState(false);
-
-  // 다른 인스턴스를 고른 동안: 서버로 바로 돌아가는 버튼
-  const away = meta?.info.managed === false;
-  const returnToServer = async () => {
-    if (running) return; // 게임을 받는 중·실행 중에는 바꾸지 않는다
-    setReturning(true);
-    try {
-      const r = await window.launcher.selectInstance('rpg-server');
-      if (r && r.ok) await instanceChanged();
-    } catch {
-      // 못 바꾸면 그대로 둔다. 인스턴스 버튼으로 다시 고를 수 있다
-    }
-    setReturning(false);
-  };
+  if (meta?.info.managed === false) return null;
 
   const online = Boolean(status?.online);
   // 켜져 있으면 응답 속도(ms)도 보여 준다.
@@ -109,7 +92,6 @@ export function ServerPill() {
         </span>
         <span className="server-players" id="server-players" title={hasCount ? `최대 ${status?.maxPlayers}명` : undefined}>{hasCount ? `${status?.players}명 접속 중` : ''}</span>
       </span>
-      <button type="button" className="server-return" id="server-return" hidden={!away} disabled={returning} onClick={returnToServer}>RPG 서버로 바꾸기</button>
     </div>
   );
 }

@@ -40,8 +40,9 @@
     홈의 탭 내용(아래 "인스턴스 관리 화면")도 여기: `InstanceTabs`(탭 목록 + 버전 탭 + `InstanceTabBody`), `VersionPicker`(버전·로더 고르기, 새 인스턴스 창과 같이 씀), `ModsTab`, `PacksTab`(리소스 팩·셰이더 팩), `WorldsTab`, `ShotsTab`, `SettingsPanel`(인스턴스별 설정), `FindDialog`(찾아서 받기), `useFileDrop`(끌어다 놓기).
   - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
     무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
-  - **서버 모드** 화면(왼쪽 메뉴): `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭), 목록 정보는 `lib/modsStore.ts`. 기본 인스턴스 전용이라, 다른 인스턴스를 골라 두면 RPG 서버 모드를 **읽기 전용**으로 보여 주고(`mods::list::server_mods_view`, 고른 인스턴스와 상관없이 서버 인스턴스 폴더를 본다). 그 목록은 `pages/mods/ServerModList.tsx`가 그리고, 홈의 서버 인스턴스 모드 탭도 같이 쓴다. 위쪽에 "서버로 바꾸기 / 그 인스턴스 모드 관리" 안내를 둔다. 켜기·끄기·받기는 게임 시작 흐름이 고른 인스턴스를 쓰므로 서버로 바꾼 뒤에만 된다.
-    왼쪽 아래 ↻의 빨간 점은 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 게 있으면 켜진다(`playFlow.refreshServerDot` → `playStore.setServerPending`).
+  - **서버 모드** = RPG 서버 인스턴스의 홈 › 모드 탭: `pages/ModsPage.tsx`(+`pages/mods/` 줄·셰이더 탭, `InstanceTabBody`가 서버 인스턴스일 때 그린다), 목록 정보는 `lib/modsStore.ts`. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다 (따로 있던 서버 모드 화면·읽기 전용 보기는 없앴다).
+    RPG 서버 개요에만 서버 상태 알약(`HomePills.ServerPill`이 스스로 숨는다)·소식·패치노트 링크가 있다. 다른 인스턴스의 개요는 오른쪽에 요약(`HomePage.OverviewCards`: 모드·팩·월드·스크린샷 개수, 누르면 그 탭).
+    왼쪽 아래 ↻와 왼쪽 줄의 RPG 아이콘 빨간 점은 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 게 있으면 켜진다(`playFlow.refreshServerDot` → `playStore.setServerPending`).
     다른 인스턴스의 모드·스크린샷은 홈(인스턴스 화면)의 탭에서만 다룬다 (따로 있던 스크린샷 화면은 없앴다).
   - 인스턴스 카드의 "플레이"는 `lib/playFlow.ts`의 `playInstance(id)`(바꾸고 홈으로 가서 플레이 바의 큰 버튼과 같은 일).
   - `pages/LogPage.tsx`·`PatchnotesPage.tsx`·`SettingsPage.tsx`(+`pages/settings/` 탭별 파일)·`ModsPage.tsx`: React로 다시 쓴 옛 화면 (로그 줄은 `lib/logStore.ts`, 설정 값은 `lib/settingsStore.ts`, 모드 목록은 `lib/modsStore.ts`(결과 모양은 `lib/modTypes.ts`: Rust `mods/list.rs`·`shaders.rs`가 보내는 모양과 같이 고친다), 공지는 `lib/newsStore.ts`, 서버 상태·연결 진단은 `lib/statusStores.ts`, 로그인한 계정·스킨은 `lib/accountStore.ts`, 플레이 바에 보일 모양·런처 업데이트 상태는 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`가 정한다), "내 버전" 정보는 `lib/launcherInfo.ts`). 설정 화면의 "버전 골라서 설치" 칸은 `settings/VersionInstallCard.tsx`.
@@ -69,7 +70,7 @@
 
 ## 인스턴스 관리 화면 (홈의 탭)
 - 홈 위쪽 탭(모드·리소스 팩·셰이더 팩·월드·스크린샷·버전·설정). 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.
-- 기본(서버) 인스턴스는 서버 목록이 버전·모드를 정하므로 버전 바꾸기·모드 받기·추가를 막는다 (버전 탭은 숨기고, 모드 탭은 서버 모드 목록을 읽기 전용으로 보여 주고 켜고 끄기는 서버 모드 화면으로 안내, Rust도 거부). 리소스·셰이더 팩은 내가 넣은 것만 넣고 지울 수 있다(서버가 받은 팩은 못 지움). 월드·스크린샷·설정은 쓸 수 있다.
+- 기본(서버) 인스턴스는 서버 목록이 버전·모드를 정하므로 버전 바꾸기·모드 받기·추가를 막는다 (버전 탭은 숨기고, 모드 탭은 서버 모드 화면(골라 쓰는 모드 켜고 끄기·받기)이고 모드 받기·추가는 Rust도 거부). 리소스·셰이더 팩은 내가 넣은 것만 넣고 지울 수 있다(서버가 받은 팩은 못 지움). 월드·스크린샷·설정은 쓸 수 있다.
 - 모든 인스턴스의 "관리"로 열 때의 탭은 `InstanceTabs.defaultTab`: 모드를 쓰는 인스턴스는 모드, 바닐라·서버 인스턴스는 월드.
 - 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령(버전 바꾸기, 모드/팩 켜기·지우기·추가·받기, 세계 지우기·백업)을 거부한다.
 - 지우기는 모두 휴지통 (인스턴스 통째 지우기도 `system::move_dir_to_trash_warn`: 휴지통보다 커서 영구 삭제될 때는 윈도우가 먼저 묻는다). 켜기/끄기는 파일 이름 끝 `.disabled`. 추가는 복사(같은 이름은 덮어쓰지 않음). 화면에서 온 파일·세계 이름은 믿지 않고 목록에 있는 것만 쓴다.
