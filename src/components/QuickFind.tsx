@@ -73,7 +73,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
           if (cur) {
             for (const t of TABS.filter((t) => t.id !== 'version' || !fixedVersion(cur)))
               list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: `${t.label} 탭`, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
-            if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '찾기 화면에서 이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
+            if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });
             list.push({ id: 'find:sp', group: `'${cur.name}'`, label: '셰이더 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'shaderpacks', id: cur.id }) });
             list.push({ id: 'folder', group: `'${cur.name}'`, label: '인스턴스 폴더 열기', keys: 'mods saves config 탐색기', run: () => invoke('instance_open_folder', { id: cur.id }) });
@@ -84,11 +84,11 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       }
     }
     list.push(
-      { id: 'new:pack', group: '새 인스턴스', label: '모드팩 찾아서 설치', keys: 'modrinth curseforge ftb 찾기', run: () => openFind({ kind: 'modpacks' }) },
+      { id: 'new:pack', group: '새 인스턴스', label: '모드팩 마켓에서 찾기', keys: 'modrinth curseforge ftb 찾기 설치', run: () => openFind({ kind: 'modpacks' }) },
       { id: 'new:create', group: '새 인스턴스', label: '직접 만들기', sub: '버전·모드 로더 고르기', keys: '만들기 추가 forge fabric', run: () => openNewInstance('create') },
       { id: 'new:import', group: '새 인스턴스', label: '모드팩 파일 불러오기', sub: '.mrpack · .zip', keys: '불러오기 가져오기', run: () => openNewInstance('import') },
-      { id: 'page:find', group: '화면', label: '찾기', keys: '모드팩 모드 스토어', run: () => showPage('find') },
-      { id: 'page:instances', group: '화면', label: '모든 인스턴스', keys: '목록 카드', run: () => openNewInstance('list') },
+      { id: 'page:find', group: '화면', label: '모드팩 마켓', keys: '찾기 모드팩 스토어', run: () => showPage('find') },
+      { id: 'page:instances', group: '화면', label: '내 자료', sub: '계정 · 모든 인스턴스', keys: '목록 카드 계정 로그인', run: () => openNewInstance('list') },
       { id: 'page:patchnotes', group: '화면', label: '패치노트', keys: '바뀐 점 업데이트', run: () => showPage('patchnotes') },
       { id: 'page:log', group: '화면', label: '로그', keys: '오류 문제 보고', run: () => showPage('log') },
       { id: 'page:settings', group: '화면', label: '설정', keys: '메모리 java 계정 외관', run: () => showPage('settings') },

@@ -10,6 +10,7 @@ import { AskDialog, CardMenu, InstIcon, InstallProgress, type Ask } from './inst
 import { CreateDialog } from './instances/CreateDialog';
 import { defaultTab } from './instances/InstanceTabs';
 import { useFileDrop } from './instances/useFileDrop';
+import AccountCard from '../components/AccountCard';
 
 // ---- 화면 ----
 export default function InstancesPage({ active }: { active: boolean }) {
@@ -222,21 +223,24 @@ export default function InstancesPage({ active }: { active: boolean }) {
 
   return (
     <section className={`page inst-page${dragging ? " dragging" : ""}`} data-page="instances" hidden={!active}>
+      <h1 className="me-title">내 자료</h1>
+      <div className="me-layout">
+      <AccountCard />
       <div className="inst-list-view">
-      <div className="page-head">
+      <div className="me-head">
         <div>
-          <h1>모든 인스턴스</h1>
-          <p className="page-sub">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
+          <h2>모든 인스턴스 <small>{list.length}개</small></h2>
+          <p className="versions">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
         </div>
         <div className="page-head-actions">
           <button className="outline-button" type="button" onClick={() => openFind({ kind: 'modpacks' })} disabled={busy}>
-            모드팩 찾기
+            모드팩 마켓
           </button>
           <button className="outline-button" type="button" onClick={importFile} disabled={busy} title="받아 둔 .mrpack·.zip 모드팩 파일로 만들어요. 창 위로 끌어다 놓아도 돼요.">
             파일 불러오기
           </button>
           <button className="outline-button" type="button" onClick={() => setCreating(true)} disabled={busy}>
-            + 직접 만들기
+            + 새 인스턴스
           </button>
         </div>
       </div>
@@ -373,6 +377,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
             <InstallProgress p={installing} />
           </article>
         )}
+      </div>
       </div>
       </div>
       <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />

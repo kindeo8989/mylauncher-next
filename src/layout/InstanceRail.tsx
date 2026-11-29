@@ -38,10 +38,10 @@ function RailIcon({ inst }: { inst: RailInstance }) {
 }
 
 const NEW_ITEMS: { kind: NewInstanceKind | 'pack'; label: string }[] = [
-  { kind: 'pack', label: '모드팩 찾아서 설치' },
+  { kind: 'pack', label: '모드팩 마켓에서 찾기' },
   { kind: 'create', label: '직접 만들기 (버전·모드 로더 고르기)' },
   { kind: 'import', label: '모드팩 파일 불러오기' },
-  { kind: 'list', label: '모든 인스턴스 보기' },
+  { kind: 'list', label: '내 자료 (모든 인스턴스)' },
 ];
 
 export default function InstanceRail({ page }: { page: PageName }) {
@@ -148,7 +148,7 @@ export default function InstanceRail({ page }: { page: PageName }) {
         <button
           ref={plus}
           type="button"
-          className={`nav-item rail-add${page === 'instances' ? ' active' : ''}`}
+          className="nav-item rail-add"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           aria-label="새 인스턴스"

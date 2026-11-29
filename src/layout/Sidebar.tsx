@@ -27,9 +27,9 @@ export default function Sidebar({ page, onNav }: { page: PageName; onNav: (name:
   return (
     <nav className="sidebar" aria-label="메뉴">
       {/* 계정: 얼굴을 누르면 계정 메뉴 (로그인·로그아웃·계정 설정·모든 인스턴스) */}
-      <RailAccount />
+      <RailAccount page={page} />
       {/* 찾기: 모드팩·모드·리소스 팩·셰이더 팩을 한 곳에서 찾아 받는다 */}
-      <button {...item('find')} type="button" data-nav="find" data-tip="찾기 (모드팩·모드)" aria-label="찾기">
+      <button {...item('find')} type="button" data-nav="find" data-tip="모드팩 마켓" aria-label="모드팩 마켓">
         <span className="icon" aria-hidden="true">{""}</span>
       </button>
       <span className="nav-divider" aria-hidden="true"></span>
