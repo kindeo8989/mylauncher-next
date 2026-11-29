@@ -1345,3 +1345,125 @@ button.ichip.cv-upd {
   min-height: 40px;
   flex: none;
 }
+
+/* ---- 인스턴스 설정 (InstanceSettings): 전체 설정과 같은 짜임 ---- */
+.iset {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 760px);
+  gap: 32px;
+  align-items: start;
+}
+.iset-nav {
+  position: sticky;
+  top: 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.iset-nav button {
+  height: 40px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 400;
+  text-align: left;
+}
+.iset-nav button:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.iset-nav .icon {
+  width: auto;
+  font-size: 16px;
+}
+.iset-hint {
+  margin-top: 12px;
+  padding: 0 12px;
+}
+.iset-body {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.iset-body > section {
+  scroll-margin-top: 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.iset-body > section > h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.card.iset-card {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+.iset-row {
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--border);
+}
+.iset-row:first-child {
+  border-top: 0;
+}
+.iset-lead {
+  width: 24px;
+  font-size: 20px;
+  color: var(--text-muted);
+}
+.iset-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.iset-text strong {
+  font-weight: 400;
+}
+.iset-text span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.iset-row .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.iset-from {
+  height: 20px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: 4px;
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.iset-from.mine {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.iset .inst-panel,
+.iset .inst-manage-card {
+  max-width: none;
+}
+.iset .inst-group-top {
+  gap: 12px;
+}
+.iset .inst-version-search {
+  height: 36px;
+  min-height: 0;
+}

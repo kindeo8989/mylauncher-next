@@ -104,7 +104,8 @@ export function SettingsPanel({ id }: { id: string }) {
     <div className={`inst-group${on[key] ? ' on' : ''}`}>
       <div className="inst-group-top">
         <span className="inst-group-head">{title}</span>
-        <span className="versions inst-group-state">{on[key] ? '이 인스턴스만 따로 정해요' : `전체 설정 따름 · ${globalText}`}</span>
+        <span className={`iset-from${on[key] ? ' mine' : ''}`}>{on[key] ? '이 인스턴스만' : '전체 설정 따름'}</span>
+        <span className="versions inst-group-state">{on[key] ? '' : globalText}</span>
         <button className="link-button inst-group-toggle" type="button" aria-expanded={on[key]} onClick={() => setOn((x) => ({ ...x, [key]: !x[key] }))}>
           {on[key] ? '전체 설정으로 되돌리기' : '이 인스턴스만 바꾸기'}
         </button>
@@ -130,7 +131,6 @@ export function SettingsPanel({ id }: { id: string }) {
   const ram = info ? { totalRam: all?.totalRam ?? info.ramCeiling * 2, ramStep: info.ramStep, floor: info.ramFloor, ceiling: info.ramCeiling, recommendedRam: all?.recommendedRam ?? 4096 } : null;
   return (
     <div className="inst-panel inst-settings">
-      <p className="versions">따로 정하지 않은 것은 설정 화면의 전체 설정을 그대로 따라요.</p>
       {info && g && (
         <>
           {group(

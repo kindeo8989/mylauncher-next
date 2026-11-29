@@ -16,6 +16,7 @@ import type { ContentMode } from './instances/ContentView';
 import { PROVIDER_LABEL, loaderLabel, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type InstWorldsResult, type Instance, type ListResult, type PackState } from './instances/types';
 import { AskDialog, InstIcon, type Ask } from './instances/parts';
 import { InstanceTabBody, TABS, fixedVersion, type ManageTab } from './instances/InstanceTabs';
+import InstanceSettings from './instances/InstanceSettings';
 
 // 지금 고른 인스턴스 (목록이나 선택이 바뀌면 다시 읽는다)
 function useCurrentInstance() {
@@ -217,7 +218,23 @@ export default function HomePage({ active }: { active: boolean }) {
 
   // ---- 개요가 아닌 칸: 머리 + 칸 줄 + 내용 ----
   if (shown !== 'overview') {
-    const group = CONTENT_TABS.includes(shown) ? CONTENT_TABS : SETTING_TABS;
+    const isSettings = SETTING_TABS.includes(shown);
+    if (isSettings)
+      return (
+        <section className="page ihome ihome-sub" data-page="home" hidden={!active} ref={page}>
+          <InstanceHeader inst={inst} here="설정" onHome={() => setTab('overview')} menu={menu} />
+          {note && (
+            <p className="versions bad isub-note" role="status">
+              {note}
+            </p>
+          )}
+          <div key={openSeq} className="isub-body">
+            <InstanceSettings inst={inst} start={shown} busy={busy} askUser={askUser} onChanged={(r) => (changed(r), reload())} onRename={() => rename(inst)} onRemove={() => remove(inst)} />
+          </div>
+          <AskDialog ask={ask} onDone={() => setAsk(null)} />
+        </section>
+      );
+    const group = CONTENT_TABS;
     return (
       <section className="page ihome ihome-sub" data-page="home" hidden={!active} ref={page}>
         <InstanceHeader inst={inst} here={label} onHome={() => setTab('overview')} menu={menu} />

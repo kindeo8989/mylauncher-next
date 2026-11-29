@@ -141,7 +141,10 @@ export default function SettingsPage({ active }: { active: boolean }) {
     // data-tab: 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
     <section className="page" data-page="settings" data-tab={tab} hidden={!active}>
       <div className="page-head">
-        <h1>설정</h1>
+        <div>
+          <h1>전체 설정</h1>
+          <p className="page-sub">모든 인스턴스에 적용돼요. 인스턴스마다 다르게 하려면 그 인스턴스의 설정에서 바꿔요.</p>
+        </div>
         {" "}
         {/* 바꾼 값이 저장됐는지 잠깐 알려 주는 한 줄 */}
         <p className={`settings-toast${toast?.failed ? ' failed' : ''}`} id="settings-toast" role="status" aria-live="polite" hidden={!toast}>{toast?.text}</p>

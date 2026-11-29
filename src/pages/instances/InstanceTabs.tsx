@@ -33,7 +33,7 @@ export type AskUser = (a: Omit<Ask, 'resolve'>) => Promise<string | null>;
 export const versionLine = (i: Instance) => `마인크래프트 ${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : `${loaderLabel(i.loader)} ${i.loaderVersion}`}`;
 
 // ---- 버전 탭 ----
-function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
+export function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
   const fixed = inst.locked || Boolean(inst.managed); // 서버 인스턴스는 서버가 버전을 정한다
   const p = useVersionPicker(!fixed, { mc: inst.mcVersion, loader: inst.loader, lv: inst.loaderVersion });
   const [msg, setMsg] = useState('');
