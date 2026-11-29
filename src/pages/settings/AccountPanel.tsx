@@ -1,6 +1,6 @@
 // 설정의 계정: 왼쪽 메뉴 맨 위의 계정 미니 카드와 계정 탭. 홈의 계정 칩과 같은 정보(lib/accountStore.ts)를 보여 준다.
 import { useSyncExternalStore } from 'react';
-import { FaceBox } from '../../components/AccountMenu';
+import { FaceBox } from '../../components/FaceBox';
 import { doLogin, getAccount, requestLogout, subscribeAccount } from '../../lib/accountStore';
 import { drawSkin } from '../../lib/skin';
 

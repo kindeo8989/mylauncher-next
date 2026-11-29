@@ -2,7 +2,7 @@
 // 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만 본다 (Rust core/first_run.rs가 정한다).
 // 고르는 즉시 적용·저장되는 기능들(테마, 게임 폴더 옮기기, 로그인)을 그대로 불러 쓴다.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { FaceBox } from '../components/AccountMenu';
+import { FaceBox } from '../components/FaceBox';
 import StepProgress from '../components/StepProgress';
 import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
 import { formatBytes } from '../lib/format';

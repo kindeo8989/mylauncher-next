@@ -576,16 +576,6 @@ button.ihead-name:hover:not(:disabled) {
   width: auto;
   font-size: 16px;
 }
-.rail-account-head {
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 4px;
-}
-.rail-account-head strong {
-  font-weight: 600;
-}
 
 /* ---- 콘텐츠 틀 (ContentView): 모드 · 리소스 팩 · 셰이더 팩 · 월드 모두 같은 모양 ---- */
 .cv {

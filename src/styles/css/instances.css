@@ -26,8 +26,7 @@
   border-color: var(--select-border);
 }
 
-.inst-card-head,
-.inst-pack-row {
+.inst-card-head {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -119,14 +118,12 @@
   overflow-y: auto;
 }
 /* 모드 로더 고르기: 창이 좁으면 다음 줄로 넘긴다 (글자는 한 줄로) */
-.inst-dialog .filter-chips,
-.inst-manage .filter-chips {
+.inst-dialog .filter-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.inst-dialog .filter-chip,
-.inst-manage .filter-chip {
+.inst-dialog .filter-chip {
   flex: none;
   white-space: nowrap;
 }
@@ -146,24 +143,8 @@
   color: var(--text-muted);
 }
 
-/* 모드 로더 고르기: 다섯 개가 한 줄에 같은 폭으로 (줄이 넘어가 하나만 남지 않게) */
-.inst-dialog .filter-chips.inst-loaders,
-.inst-manage .filter-chips.inst-loaders {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
-}
-.inst-dialog .inst-loaders .filter-chip,
-.inst-manage .inst-loaders .filter-chip {
-  min-width: 0;
-  height: 40px;
-  padding: 0 4px;
-  font-size: 14px;
-  text-align: center;
-}
 /* 창 안의 안내 줄과 버튼 줄 사이를 좁혀서 빈 공간이 생기지 않게 */
-.inst-dialog .inst-note,
-.inst-manage .inst-note {
+.inst-dialog .inst-note {
   min-height: 20px; /* 안내가 생겼다 사라져도 창 높이가 변하지 않게 한 줄 자리를 늘 둔다 */
   margin: 0;
 }
@@ -183,44 +164,6 @@
 .inst-pack-tools .search-box {
   flex: 1;
   min-width: 200px;
-}
-
-.inst-pack-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-y: auto;
-  min-height: 240px;
-  max-height: 46vh;
-}
-.inst-pack-hit {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-panel);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.inst-pack-hit:hover {
-  background: var(--nav-hover);
-  border-color: var(--border);
-}
-.inst-pack-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.inst-pack-text .versions {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .inst-mono {
@@ -388,8 +331,7 @@
   display: flex;
   gap: 8px;
 }
-.inst-dialog .inst-version-search,
-.inst-manage .inst-version-search {
+.inst-dialog .inst-version-search {
   flex: 0 0 176px;
   height: 36px;
   padding: 0 12px;
@@ -397,8 +339,7 @@
   border-radius: var(--radius-card);
   background: var(--log-bg);
 }
-.inst-dialog .inst-version-search input,
-.inst-manage .inst-version-search input {
+.inst-dialog .inst-version-search input {
   font-size: 13px;
 }
 
@@ -463,12 +404,6 @@
   padding: var(--space-3) 0 var(--space-5);
   border-top: 1px solid var(--border);
   background: var(--card-bg);
-}
-
-/* 입력 칸·고르기 칸·찾기 칸의 테두리 (theme.css --field-border, 바탕과 3:1 이상).
-   화면마다 테두리를 따로 정한 규칙보다 앞서도록 맨 마지막 파일에 두고, 마우스·포커스 때의 포인트 색 테두리는 그대로 둔다 */
-:root :is(.text-input, .select-box, .dd-button, .search-box):not(:hover):not(:focus):not(:focus-within):not([aria-expanded='true']) {
-  border-color: var(--field-border);
 }
 
 /* "⋯" 메뉴를 홈의 메뉴(.pop-menu)와 같은 크기로: 바깥 여백 8px, 항목 14px 글자·12px 16px 여백·굵기 500 */
@@ -547,11 +482,6 @@
 /* 인스턴스 관리 화면: 위에 이름 줄, 아래는 설정 화면과 같은 왼쪽 탭 + 오른쪽 내용 */
 .inst-ask-text {
   white-space: pre-line;
-}
-.inst-manage {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .inst-panel {
@@ -677,8 +607,7 @@
   flex-direction: column;
   gap: var(--space-4);
 }
-.inst-list-view,
-.inst-manage {
+.inst-list-view {
   animation: rise-in var(--motion-normal) var(--ease-enter) backwards;
 }
 
@@ -726,106 +655,6 @@
 .page[data-page='find'] {
   height: 100%;
   min-height: 0;
-}
-.find-layout {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: 24px;
-}
-.find-side {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding-right: 4px;
-}
-.find-kinds {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--card-bg);
-}
-.find-kind {
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 14px;
-  font-weight: 500;
-}
-.find-kind:hover:not(:disabled) {
-  background: var(--nav-hover);
-  color: var(--text);
-}
-.find-kind.active {
-  background: var(--glass-active);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-.find-side .filter-chips {
-  flex-wrap: wrap;
-}
-.find-clear {
-  align-self: flex-start;
-}
-.find-main {
-  min-width: 0;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-right: 8px;
-  padding-bottom: 24px;
-}
-.find-main .search-box {
-  flex: none;
-}
-.find-main > .versions,
-.find-detail .versions {
-  margin: 0;
-}
-.find-detail {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 720px;
-}
-.find-detail .link-button {
-  align-self: flex-start;
-}
-.find-where,
-.find-done {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.find-done {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-.find-side .filter-chips {
-  gap: 4px;
-}
-.find-side .filter-chip {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-.find-results {
-  max-height: none;
-  flex: none;
-  min-height: 0;
-  overflow: visible;
 }
 
 /* 인스턴스별 설정: 메모리 슬라이더(전체 설정과 같은 모양), 조용한 바꾸기 버튼, 저장 안 한 변경 표시 */

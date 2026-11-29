@@ -327,8 +327,7 @@
 
 /* 이 화면이 떠 있는 동안(<html class="setup-open">)만: 제목 줄의 글래스·바탕을 비워서 설정 화면 배경이 맨 위까지 이어진다.
    뒤로·앞으로·새로고침·창 버튼은 그대로 남는다. */
-html.setup-open body .titlebar,
-html.setup-open body:has(.page.home:not([hidden])) .titlebar {
+html.setup-open body .titlebar {
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

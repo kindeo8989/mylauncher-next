@@ -216,7 +216,6 @@ h1 {
   color: var(--text-title);
 }
 
-
 /* 낮은 창(900×600 등): 화면 위쪽 여백과 제목을 줄여 목록·설정 내용이 더 보이게 한다 */
 @media (max-height: 700px) {
   .page {

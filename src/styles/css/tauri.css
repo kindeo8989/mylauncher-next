@@ -64,9 +64,3 @@
   outline: none;
 }
 
-/* 받기 실패 카드의 "로그 보기" 링크 */
-.error-log-link {
-  align-self: flex-start;
-  margin-top: var(--space-1);
-  padding-left: 0;
-}

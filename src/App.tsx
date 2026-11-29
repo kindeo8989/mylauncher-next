@@ -92,11 +92,6 @@ export default function App() {
     return () => document.removeEventListener('cancel', onCancel, true);
   }, []);
 
-  // 홈 등장 연출은 앱을 켤 때 한 번만: 다른 화면에 한 번 가면 표시를 붙여 둔다 (motion.css "움직임 조정" 층)
-  useEffect(() => {
-    if (page !== 'home') document.documentElement.classList.add('home-intro-done');
-  }, [page]);
-
   // 화면이 바뀐 뒤 그 화면이 할 일(목록 다시 읽기 등)을 기존 화면 코드에 알린다.
   const firstPage = useRef(true);
   useEffect(() => {
@@ -163,18 +158,6 @@ export default function App() {
       } else if (event.key === 'F5') {
         event.preventDefault();
         refreshCurrentPage();
-      } else if (import.meta.env.DEV && event.key === 'F6') {
-        // 개발할 때만(배포판에는 없음): 홈 등장 연출 다시 보기. 앱을 다시 켜지 않고 애니메이션을 확인하려고 둔다.
-        event.preventDefault();
-        showPage('home');
-        document.documentElement.classList.remove('home-intro-done');
-        requestAnimationFrame(() => {
-          const home = document.querySelector<HTMLElement>('[data-page="home"]');
-          if (!home) return;
-          home.hidden = true; // 숨겼다 다시 보이면 CSS 애니메이션이 처음부터 다시 돈다
-          void home.offsetWidth;
-          home.hidden = false;
-        });
       }
     };
     const onMouse = (event: MouseEvent) => {

@@ -1,5 +1,7 @@
 # 화면 새로 짜기 계획 (2026-11-29)
 
+> **진행 상황**: 1~6단계 모두 끝. 단계마다 실제 런처(시험용 데이터)로 확인하고 커밋했다.
+
 목업: `docs/mockup/index.html` (`npx vite --port 1420` 뒤 http://localhost:1420/docs/mockup/index.html). 분석: `docs/xmcl-analysis.md`.
 속(Rust 명령·playFlow·정보 저장소)은 그대로 쓰고 **화면만 새로** 만든다. 색·글꼴은 theme.css 그대로.
 

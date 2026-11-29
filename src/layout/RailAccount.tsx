@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
 import { useApp } from '../app/AppContext';
-import { FaceBox } from '../components/AccountMenu';
+import { FaceBox } from '../components/FaceBox';
 import { getAccount, subscribeAccount } from '../lib/accountStore';
 
 export default function RailAccount({ page }: { page: PageName }) {

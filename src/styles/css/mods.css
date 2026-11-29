@@ -19,39 +19,9 @@
   display: contents;
 }
 
-.mods-page .page-head .mods-meta {
-  grid-column: 1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-
-/* 인스턴스 이름 줄(14px)과 같은 크기·여백으로 맞춘다 */
-.mods-meta .instance-tag,
-.mods-meta .page-sub {
-  margin: 0;
-  font-size: 14px;
-}
-
-/* 인스턴스 이름 줄이 있을 때만 두 글자 사이에 점을 넣는다 */
-.mods-meta .instance-tag + .page-sub::before {
-  content: '·';
-  margin-right: var(--space-2);
-}
-
 .mods-page .page-head-actions {
   grid-column: 2;
   grid-row: 1;
-}
-
-/* 제목 + 상태 알약 한 줄 */
-.mods-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
 }
 
 /* 상태 알약: 홈의 런처 업데이트 알약(home.css .update-pill)과 같은 모양. 받을 게 있을 때만 금색, 평소엔 조용한 회색 */
@@ -166,8 +136,6 @@
 }
 
 /* 검색칸: 목록 칸 안의 맨 위에 붙어 있어서 스크롤해도 그대로 보이고, 아래 줄들과 같은 폭을 쓴다 */
-
-
 
 /* 오른쪽 상세 칸: 내용만큼만 높이를 차지하는 작은 패널. 아래 줄에 버튼 */
 .mod-detail {
@@ -377,13 +345,6 @@
   white-space: nowrap;
 }
 
-/* 검색 칸과 종류 필터 */
-.mods-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-}
-
 .search-box {
   flex: 1;
   min-width: 0;
@@ -568,12 +529,6 @@
 
 .mod-desc {
   color: var(--text-muted);
-}
-
-.mod-file {
-  color: var(--text-muted);
-  font-size: var(--font-small);
-  word-break: break-all;
 }
 
 .mod-pending {
@@ -796,19 +751,6 @@
 .mod-detail {
   border: 1px solid var(--border);
   border-radius: 20px;
-  background: var(--card-bg);
-}
-
-/* 검색칸 줄: 스크롤하는 목록 위에 패널과 같은 단색으로 덮는다 (유리·흐림 효과는 사진 위인 홈에만 쓴다) */
-.mods-lists .mods-tools {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  flex: none;
-  padding: var(--space-3) 0 var(--space-2);
-  /* 목록의 안쪽 여백(왼쪽 24px, 오른쪽 4px)까지 흐림 칸을 넓혀서 양끝에도 흐림이 걸리게 한다. 검색칸 위치는 안쪽 여백으로 그대로 유지 */ margin: 0 -4px 0 -24px;
-  padding-left: 24px;
-  padding-right: 4px;
   background: var(--card-bg);
 }
 

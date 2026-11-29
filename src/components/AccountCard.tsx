@@ -2,7 +2,7 @@
 // (예전에는 홈 하단 플레이 바의 계정 칩 메뉴에 있던 일)
 import { useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
-import { FaceBox } from './AccountMenu';
+import { FaceBox } from './FaceBox';
 import { doLogin, getAccount, requestLogout, subscribeAccount } from '../lib/accountStore';
 import { showSettingsTab } from '../lib/settingsStore';
 
