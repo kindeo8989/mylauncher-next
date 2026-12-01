@@ -296,7 +296,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
   };
   const step = (n: number) => setBig((b) => (b === null ? b : (b + n + gallery.length) % gallery.length));
 
-  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], `받은 수 ${count(hit.downloads ?? 0)}`, content ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
+  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
 
   return (
     <section className="page pd" data-page={content ? 'instances' : 'find'} hidden={!active} ref={scroller}>

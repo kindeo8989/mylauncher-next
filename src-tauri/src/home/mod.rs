@@ -1,4 +1,5 @@
 // 홈 화면 창구 (기존 ipc/home.js): 서버 상태, 연결 진단, 공지(소식), 패치노트.
+pub mod minecraft;
 pub mod net;
 pub mod notices;
 pub mod patchnotes;

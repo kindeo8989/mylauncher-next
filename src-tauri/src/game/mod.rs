@@ -4,6 +4,7 @@ pub mod control;
 pub mod download;
 pub mod install;
 pub mod instance;
+pub mod instance_export;
 pub mod instance_files;
 pub mod instance_logs;
 pub mod java;

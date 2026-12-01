@@ -56,6 +56,16 @@ export default function FindPage({ active }: { active: boolean }) {
     return () => window.removeEventListener('mylauncher:find', onFind);
   }, []);
 
+  // 다른 화면(인스턴스 개요)에서 모드팩 상세를 바로 열어 달라고 보낸다
+  useEffect(() => {
+    const onPack = (e: Event) => {
+      setStartTab('intro');
+      setChosen((e as CustomEvent<Found>).detail);
+    };
+    window.addEventListener('mylauncher:find-pack', onPack);
+    return () => window.removeEventListener('mylauncher:find-pack', onPack);
+  }, []);
+
   // 상세를 보는 중에 뒤로 가면 목록으로
   usePageBack(Boolean(chosen), 'find', () => setChosen(null));
 

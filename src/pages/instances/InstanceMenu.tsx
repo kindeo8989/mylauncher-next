@@ -1,0 +1,121 @@
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 지우기.
+// 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
+import { G, Ico } from '../../components/Ico';
+import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
+import { packStarted } from '../../lib/playFlow';
+import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
+import { invoke } from '../../lib/tauri';
+import { showToast } from '../../lib/toast';
+import ExportDialog from './ExportDialog';
+import type { AskUser } from './InstanceTabs';
+import type { Instance } from './types';
+
+interface Item {
+  label: string;
+  sub?: string;
+  icon: string;
+  run: () => void;
+  off?: boolean;
+  danger?: boolean;
+}
+
+export default function InstanceMenu({ inst, selected, busy, askUser, onRename, onRemove }: { inst: Instance; selected: boolean; busy: boolean; askUser: AskUser; onRename: () => void; onRemove: () => void }) {
+  const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const [open, setOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [pos, setPos] = useState({ top: 0, right: 0 });
+  const toggle = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const working = busy || Boolean(view?.busy);
+  const pack = inst.source && inst.source.provider !== 'file' && inst.source.versionId ? inst.source : null;
+
+  useEffect(() => {
+    if (!open) return;
+    focusFirstItem(menu.current);
+    const onDown = (e: MouseEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    const onScroll = () => setOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('scroll', onScroll, true);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('scroll', onScroll, true);
+    };
+  }, [open]);
+
+  const reinstall = async () => {
+    if (!pack) return void getPlayActions().startGame('verify');
+    const ok = await askUser({ title: `'${inst.name}' 모드팩을 다시 설치할까요?`, text: `${pack.versionName} 버전의 모드와 설정 파일을 다시 받아요. 월드는 그대로 둬요.`, okLabel: '다시 설치' });
+    if (ok === null) return;
+    const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: inst.id, versionId: pack.versionId });
+    if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
+    packStarted(inst.name, inst.icon);
+  };
+
+  const items: Item[] = [
+    { label: '이름 바꾸기', icon: '', run: onRename },
+    { label: '폴더 열기', icon: G.folder, run: () => void invoke('instance_open_folder', { id: inst.id }) },
+    { label: '내보내기', sub: '인스턴스 zip · CurseForge · Modrinth', icon: '', run: () => setExporting(true) },
+    pack
+      ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.refresh, run: reinstall, off: working }
+      : { label: '다시 설치', sub: '게임 파일을 검사하고 고쳐요', icon: G.refresh, run: reinstall, off: working || !selected },
+    { label: '지우기', icon: '', run: onRemove, danger: true },
+  ];
+
+  return (
+    <>
+      <button
+        ref={toggle}
+        type="button"
+        className="ip-sq"
+        title="더 보기"
+        aria-label="인스턴스 메뉴"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+          setOpen(!open);
+        }}
+      >
+        <Ico g={G.more} />
+      </button>
+      {open &&
+        createPortal(
+          <div ref={menu} className="pop-menu play2-menu" role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
+            {items.map((m) => (
+              <button
+                key={m.label}
+                type="button"
+                role="menuitem"
+                className={m.danger ? 'danger' : undefined}
+                disabled={m.off}
+                onClick={() => {
+                  setOpen(false);
+                  m.run();
+                }}
+              >
+                <Ico g={m.icon} />
+                <span className="play2-label">
+                  {m.label}
+                  {m.sub && <small>{m.sub}</small>}
+                </span>
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+      <ExportDialog inst={inst} open={exporting} onClose={() => setExporting(false)} />
+    </>
+  );
+}

@@ -1,3 +1,4 @@
+import type { Found } from '../pages/find/useFindSearch';
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
 import { invoke } from './tauri';
@@ -611,6 +612,12 @@ export function openLogs(launcher = false) {
   const id = settingsMeta?.info.instanceId as string | undefined;
   if (id) void openInstanceManage(id, launcher ? 'logs:launcher' : 'logs');
   else showPage('log');
+}
+
+// 모드팩 찾기 화면의 상세를 바로 연다 (인스턴스 개요의 [보기]). FindPage가 mylauncher:find-pack을 받는다.
+export function openPackDetail(hit: Found) {
+  showPage('find');
+  setTimeout(() => window.dispatchEvent(new CustomEvent<Found>('mylauncher:find-pack', { detail: hit })), 0);
 }
 
 // 새 인스턴스: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.

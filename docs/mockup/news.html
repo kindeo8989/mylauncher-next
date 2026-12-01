@@ -1,0 +1,109 @@
+<!doctype html>
+<!-- 소식 화면 목업 v2: 큰 대표 사진 + 사진 카드 격자. 색(theme.css)만 쓴다.
+     보기: npx vite --port 1420 뒤 http://localhost:1420/docs/mockup/news.html (#feed #mc #read) -->
+<html lang="ko" data-theme="dark" data-palette="torch">
+<head>
+<meta charset="utf-8" />
+<title>소식 목업</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<style>
+@font-face { font-family: 'Google Sans Flex'; font-weight: 1 1000; src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations'); }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); overflow: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; text-align: left; }
+h1, h2, h3, p { margin: 0; } h1, h2, h3 { font-weight: 600; color: var(--text-title); }
+img { display: block; object-fit: cover; width: 100%; height: 100%; }
+small { font-size: 12px; color: var(--text-muted); }
+.i { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-size: 16px; }
+.top { height: 44px; display: flex; align-items: center; gap: 24px; padding: 0 32px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
+.top b { color: var(--text-title); font-weight: 600; } .top .on { color: var(--text-title); box-shadow: 0 2px 0 var(--accent); padding: 12px 0; }
+.page { height: calc(100% - 44px); overflow-y: auto; padding: 24px 32px 64px; scrollbar-gutter: stable; }
+.wrap { max-width: 1000px; margin: 0 auto; }
+.screen { display: none; } #feed:target, #mc:target, #read:target { display: block; } #feed { display: block; } :target ~ #feed { display: none; }
+
+/* 대표 */
+.hero { position: relative; display: block; width: 100%; height: 280px; border-radius: 12px; overflow: hidden; }
+.hero::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, var(--photo-fade-strong), transparent 70%); }
+.hero div { position: absolute; z-index: 1; left: 32px; right: 32px; bottom: 24px; display: grid; gap: 8px; }
+.hero h2 { font-size: 32px; line-height: 1.2; color: var(--photo-text); text-shadow: var(--hero-text-shadow); }
+.hero p { color: var(--photo-text-muted); max-width: 56ch; }
+.tag { display: inline-block; padding: 0 8px; border-radius: 4px; font-size: 12px; line-height: 20px; background: var(--accent-soft); color: var(--accent-ink); justify-self: start; }
+.hero .tag { background: var(--accent); color: var(--on-accent); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--notice); margin-left: 8px; }
+
+/* 필터 줄 */
+.bar { display: flex; align-items: center; gap: 4px; margin: 24px 0 16px; }
+.bar button { height: 32px; padding: 0 16px; border-radius: 16px; color: var(--text-muted); }
+.bar button:hover { color: var(--text); }
+.bar button.on { background: var(--accent-soft); color: var(--accent-ink); }
+.bar .sp { margin-left: auto; color: var(--text-muted); }
+
+/* 카드 격자 */
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 20px; }
+.card { display: grid; gap: 8px; align-content: start; }
+.card .pic { aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--card-bg); transition: transform .15s; }
+.card:hover .pic { transform: translateY(-2px); }
+.card h3 { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card p { color: var(--text-muted); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card .meta { display: flex; gap: 8px; align-items: center; color: var(--text-muted); font-size: 12px; }
+.card .meta .k { color: var(--accent-ink); }
+.ver { height: 100%; display: grid; place-content: center; text-align: center; gap: 4px; background: linear-gradient(135deg, var(--thumb-from), var(--thumb-to)); }
+.ver b { font-size: 32px; color: var(--accent-ink); font-weight: 600; } .ver small { font-size: 12px; }
+h2.sec { font-size: 16px; margin: 40px 0 16px; display: flex; align-items: baseline; gap: 12px; } h2.sec small { font-weight: 400; }
+
+/* 패치노트 줄 */
+.pn { display: grid; grid-template-columns: 96px 1fr auto; gap: 16px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--border); }
+.pn b { color: var(--accent-ink); font-weight: 600; } .pn span { color: var(--text-muted); }
+
+/* 읽기 */
+.read { max-width: 680px; margin: 0 auto; }
+.read .cover { height: 240px; border-radius: 12px; overflow: hidden; margin: 16px 0 24px; }
+.read h1 { font-size: 32px; line-height: 1.25; margin: 12px 0 8px; }
+.read ul { padding-left: 20px; font-size: 16px; line-height: 1.75; } .read li { margin-top: 12px; } .read li strong { display: block; color: var(--text-title); }
+.back { color: var(--text-muted); }
+</style>
+</head>
+<body>
+<div class="top"><b>MyLauncher</b><span>홈</span><span>인스턴스</span><span>모드팩 찾기</span><span class="on">소식</span></div>
+<div class="page"><div class="wrap">
+
+<div class="screen" id="feed">
+  <button class="hero"><img src="../../public/images/home/2.webp" alt="" />
+    <div><span class="tag">RPG 공지 · 11월 25일</span><h2>정식 출시<span class="dot"></span></h2><p>오랜 준비 끝에 RPG 서버가 정식으로 문을 열었어요. 새 직업과 던전을 만나 보세요.</p></div></button>
+  <div class="bar"><button class="on">전체</button><button>RPG 서버</button><button>마인크래프트</button><button>런처·모드팩</button><span class="sp i">&#xE721;</span></div>
+  <div class="grid">
+    <button class="card"><div class="pic"><div class="ver"><b>2.1.0</b><small>런처 업데이트</small></div></div><div class="meta"><span class="k">런처</span>오늘<span class="dot" style="margin:0"></span></div><h3>화면을 새로 짰어요</h3><p>위쪽 메뉴 줄, 홈, 인스턴스 화면이 새로 바뀌었어요.</p></button>
+    <button class="card"><div class="pic"><div class="ver"><b>5</b><small>RPG 패치</small></div></div><div class="meta"><span class="k">RPG 서버</span>11월 24~25일<span class="dot" style="margin:0"></span></div><h3>스킬 이펙트 외 패치 5개</h3><p>모드 1.0.17 ~ 1.1.1 · 성장 템포, 사냥터 세트 등</p></button>
+    <button class="card"><div class="pic"><img src="https://launchercontent.mojang.com/v2/images/MCD2DLCMinecraftLauncher772x350.png" alt="" /></div><div class="meta"><span class="k">마인크래프트</span>11월 27일</div><h3>New on Java Realms: Frankenstein's Map</h3><p>A monstrous release of 26 new map experiments!</p></button>
+    <button class="card"><div class="pic"><img src="https://launchercontent.mojang.com/v2/images/540x540.jpg" alt="" /></div><div class="meta"><span class="k">마인크래프트 패치</span>12월 1일</div><h3>Minecraft 26.4 Pre-Release 3</h3><p>The third pre-release for Deep Freeze is here!</p></button>
+    <button class="card"><div class="pic"><div class="ver"><b>1.0.2</b><small>모드팩 업데이트</small></div></div><div class="meta"><span class="k">모드팩</span>11월 20일</div><h3>처음 켤 때 설정 화면과 설치 프로그램</h3><p>런처 2.0.0-beta.4</p></button>
+    <button class="card"><div class="pic"><img src="../../public/images/home/4.webp" alt="" /></div><div class="meta"><span class="k">RPG 서버</span>11월 18일</div><h3>겨울 이벤트 안내</h3><p>눈 내리는 마을에서 한정 보상을 받아 가세요.</p></button>
+  </div>
+  <p style="text-align:center;margin-top:32px"><small>지난 소식 더 보기</small></p>
+</div>
+
+<div class="screen" id="mc">
+  <div class="bar" style="margin-top:0"><button>전체</button><button>RPG 서버</button><button class="on">마인크래프트</button><button>런처·모드팩</button></div>
+  <h2 class="sec" style="margin-top:8px">마인크래프트 소식 <small>영어 원문 · minecraft.net</small></h2>
+  <div class="grid">
+    <button class="card"><div class="pic"><img src="https://launchercontent.mojang.com/v2/images/MCD2DLCMinecraftLauncher772x350.png" alt="" /></div><h3>New on Java Realms: Frankenstein's Map</h3><div class="meta">11월 27일 ↗</div></button>
+    <button class="card"><div class="pic"><img src="https://launchercontent.mojang.com/v2/images/MCD2DLCSnowGolemCapeLauncher772x350.png" alt="" /></div><h3>Halloween on Realms</h3><div class="meta">10월 30일 ↗</div></button>
+    <button class="card"><div class="pic"><img src="https://launchercontent.mojang.com/v2/images/540x540.jpg" alt="" /></div><h3>Are you ready for 9 new fun maps?</h3><div class="meta">7월 29일 ↗</div></button>
+  </div>
+  <h2 class="sec">버전별 패치노트 <small>정식 · 시험판</small></h2>
+  <div class="pn"><b>26.4-pre-3</b><div>Minecraft 26.4 Pre-Release 3</div><span>12월 1일</span></div>
+  <div class="pn"><b>26.3</b><div>Wilderness Bound is out now in Minecraft Java Edition!</div><span>9월 15일</span></div>
+  <div class="pn"><b>26.2</b><div>Chaos Cubed has landed in Minecraft Java Edition!</div><span>6월 16일</span></div>
+</div>
+
+<div class="screen" id="read">
+  <button class="back">← 소식</button>
+  <div class="read"><div class="cover"><img src="../../public/images/home/2.webp" alt="" /></div>
+  <span class="tag">RPG 공지 · 11월 25일</span><h1>정식 출시</h1>
+  <ul><li><strong>새 직업</strong>검사, 궁수, 마법사 세 가지로 시작해요.</li><li><strong>던전</strong>파티로 도는 던전이 열렸어요.</li></ul></div>
+</div>
+
+</div></div>
+</body>
+</html>

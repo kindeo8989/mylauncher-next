@@ -2,11 +2,10 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import InstArt from '../../components/InstArt';
 import PlayButton, { type PlayMenuItem } from '../../components/PlayButton';
-import { G, Ico } from '../../components/Ico';
-import { invoke } from '../../lib/tauri';
 import { usePhoto } from '../../lib/photos';
 import { getPlayView, subscribePlay } from '../../lib/playStore';
 import { StatusLine } from '../HomePage';
+import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';
 import { InstanceTabBody, TABS, type AskUser, type ManageTab } from './InstanceTabs';
 import Overview from './Overview';
@@ -61,9 +60,7 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
               <StatusLine inst={inst} />
             </p>
           </div>
-          <button type="button" className="ip-sq" title="인스턴스 폴더 열기" aria-label="인스턴스 폴더 열기" onClick={() => invoke('instance_open_folder', { id: inst.id })}>
-            <Ico g={G.folder} />
-          </button>
+          <InstanceMenu inst={inst} selected={selected} busy={busy} askUser={askUser} onRename={onRename} onRemove={onRemove} />
           {otherRunning ? (
             <span className="ip-wait">지금 하는 일이 끝나면 플레이할 수 있어요</span>
           ) : (

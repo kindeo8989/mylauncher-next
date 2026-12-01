@@ -41,7 +41,7 @@
     플레이 글자: 로그인 전 "Microsoft로 로그인" → "받고 플레이"(처음) / "업데이트 후 플레이"(서버 모드) / "플레이". 받을 게 있어도 누르면 받고 바로 켠다. 받기만은 ⌃ 메뉴. 모드팩 새 버전은 저절로 올리지 않는다.
     홈의 소식 판·소식 점은 RPG 서버가 없는 사람에게 RPG 소식을 보이지 않는다(`newsFeed.relevant`).
     선반에서 고르면 화면은 바로 바꾸고(preview) 실제 고르기(`playFlow.selectInstance`)는 멈춘 뒤 한 번. 그동안 `holdPlay`로 플레이를 막는다.
-  - **인스턴스 화면** `pages/InstancesPage.tsx`: 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이·설치 진행), 오른쪽 `pages/instances/InstancePane.tsx`(사진 머리 + 칸 줄). 칸: 개요(`Overview`) · 모드 · 리소스 팩 · 셰이더 팩 · 월드 · 스크린샷 · 로그 · 설정.
+  - **인스턴스 화면** `pages/InstancesPage.tsx`(머리의 ⋯ 메뉴 `instances/InstanceMenu`: 이름 바꾸기·폴더 열기·내보내기(`instances/ExportDialog`: 형식 인스턴스 zip(프리즘)·CurseForge·Modrinth, 이름·버전, 담을 파일 트리, 저장 위치. Rust `game/instance_export.rs`: 모드는 파일 지문으로 Modrinth(sha1)·CurseForge(murmur2)에서 찾아 주소·번호로 적고 못 찾은 것은 overrides에 담는다. 개발용 `MYLAUNCHER_TEST_EXPORT_DIR=폴더`면 저장 창 없이 그 폴더에 저장)·다시 설치(모드팩이면 같은 버전 다시 받기, 아니면 게임 파일 고치기)·지우기): 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이·설치 진행), 오른쪽 `pages/instances/InstancePane.tsx`(사진 머리 + 칸 줄). 칸: 개요(`Overview`: 버전·모드 로더·로더 버전·모드 수 카드 + 모드팩 카드 [홈페이지 열기]·[보기](모드팩 상세) + 할 일·월드·스크린샷) · 모드 · 리소스 팩 · 셰이더 팩 · 월드 · 스크린샷 · 로그 · 설정.
     칸 열기: `playFlow.openInstanceManage(id, tab)` → `mylauncher:inst-tab`(`{ id, tab }`, tab은 `mods`·`mods:market`·`settings:pack`처럼). 게임 중이라 고르지 못해도 볼 수는 있다(플레이만 막힘).
     새 인스턴스 창 `CreateDialog`, 파일 불러오기·끌어다 놓기, 직접 받을 파일, 모드팩 업데이트도 이 화면. `playFlow.openNewInstance(kind)` → `mylauncher:new-instance`.
   - 인스턴스 목록 `lib/instancesStore.ts`(`useInstances`, 사진·"어제"·플레이 시간 글자). 목록이 바뀌면 `mylauncher:instances`, 고른 것이 바뀌면 `mylauncher:instance`.

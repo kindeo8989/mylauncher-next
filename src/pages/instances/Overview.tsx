@@ -1,12 +1,15 @@
-// 인스턴스 화면의 "개요" 칸: 할 일 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷 · 들어 있는 것.
+// 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드, 아래에 할 일 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
 import { getPlayView, subscribePlay } from '../../lib/playStore';
-import { getMods, subscribeMods } from '../../lib/modsStore';
-import { ago, canEnterWorld, playTime } from '../../lib/instancesStore';
+import { getMods, loadModList, subscribeMods } from '../../lib/modsStore';
+import { ago, canEnterWorld } from '../../lib/instancesStore';
 import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/newsFeed';
 import { enterWorld, useWorlds } from '../../lib/worlds';
+import { InstIcon } from './parts';
+import { showToast } from '../../lib/toast';
+import { openPackDetail } from '../../lib/playFlow';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
 
 // "6.5.0으로" "8.5.2로": 끝 숫자를 읽는 소리에 맞춘다 (영·삼·육은 '으로')
@@ -66,6 +69,11 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   const worlds = useWorlds(inst, active);
   const vanilla = inst.loader === 'vanilla';
   const server = Boolean(inst.managed);
+  // 서버 인스턴스의 모드는 서버 목록이 정한다(폴더를 훑어서는 0개로 나온다). 고른 인스턴스일 때만 목록이 있다
+  const needList = server && active && selected && !modResult;
+  useEffect(() => {
+    if (needList) loadModList(false);
+  }, [needList]);
 
   // RPG 서버에서 받아야 할 서버 모드 수
   const pending = server && modResult && modResult.ok && !modResult.unmanaged ? modResult.required.filter((m) => m.status !== 'installed').length + modResult.optional.filter((m) => m.pending === 'download').length : 0;
@@ -78,6 +86,30 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   if (pack) todo.push({ icon: G.down, title: `모드팩 ${pack} 버전이 나왔어요`, sub: `지금 ${inst.source?.versionName ?? ''}`, label: `${withTo(pack)} 업데이트`, run: () => onUpdatePack(update!.latest!.id), more: { label: '바뀐 점', run: () => onTab('settings:pack') }, off: busy || Boolean(view?.busy) });
   if (inst.manualCount > 0) todo.push({ icon: G.file, title: `직접 받을 파일 ${inst.manualCount}개`, sub: '만든 사람이 런처에서 받는 것을 막아 둔 파일이에요', label: '받으러 가기', run: onManual });
   if (fresh && !pending) todo.push({ icon: G.down, title: '아직 게임 파일을 받지 않았어요', sub: '처음 플레이할 때 받아요', label: '', run: () => {} });
+
+  const modCount = server ? (selected && modResult && modResult.ok && !modResult.unmanaged ? modResult.required.length + modResult.optional.length : undefined) : counts.mods;
+  // 위쪽 카드: 모드 로더가 있으면 버전·로더·로더 버전·모드, 없으면(바닐라) 버전·리소스 팩·셰이더 팩·월드
+  const cards: { icon: string; value: string; label: string }[] = vanilla
+    ? [
+        { icon: G.world, value: inst.mcVersion, label: '마인크래프트 버전' },
+        { icon: G.photo, value: counts.resourcepacks === undefined ? '…' : `${counts.resourcepacks}개`, label: '리소스 팩' },
+        { icon: G.file, value: counts.shaderpacks === undefined ? '…' : `${counts.shaderpacks}개`, label: '셰이더 팩' },
+        { icon: G.world, value: `${worlds.length}개`, label: '월드' },
+      ]
+    : [
+        { icon: G.world, value: inst.mcVersion, label: '마인크래프트 버전' },
+        { icon: G.tune, value: loaderLabel(inst.loader), label: '모드 로더' },
+        { icon: G.gear, value: inst.loaderVersion || '-', label: '모드 로더 버전' },
+        { icon: G.mods, value: modCount === undefined ? '…' : `${modCount}개`, label: pending ? `모드 (받을 것 ${pending}개)` : '모드' },
+      ];
+  // 모드팩으로 만든 인스턴스: 어디서 온 모드팩인지
+  const src = inst.source && inst.source.provider !== 'file' ? inst.source : null;
+  const openSite = async () => {
+    if (!src) return;
+    const d = await invoke<{ ok: boolean; page?: string | null }>('packs_detail', { provider: src.provider, projectId: src.projectId }).catch(() => null);
+    if (!d?.ok || !d.page) return showToast('이 모드팩은 홈페이지 주소가 없어요.', true);
+    invoke('packs_open_link', { url: d.page });
+  };
 
   const rpg = server ? items.filter((i) => i.kind === 'notice' || i.kind === 'server').slice(0, 3) : [];
   const line = (icon: string, title: string, sub: string) => (
@@ -92,6 +124,38 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
 
   return (
     <div className="ov">
+      <div className="ov-top">
+        <div className="ov-cards">
+          {cards.map((c) => (
+            <div key={c.label} className="ov-card">
+              <Ico g={c.icon} />
+              <span>
+                <strong title={c.value}>{c.value}</strong>
+                <small>{c.label}</small>
+              </span>
+            </div>
+          ))}
+        </div>
+        {src && (
+          <div className="ov-pack">
+            {inst.icon && <img className="ov-pack-blur" src={inst.icon} alt="" aria-hidden="true" draggable={false} />}
+            <InstIcon icon={inst.icon} name={src.title} />
+            <span className="ov-text">
+              <strong title={src.title}>{src.title}</strong>
+              <small>{[PROVIDER_LABEL[src.provider] ?? src.provider, src.versionName].filter(Boolean).join(' · ')}</small>
+            </span>
+            <button type="button" className="outline-button" onClick={openSite}>
+              홈페이지 열기
+              <Ico g={'\uE8A7'} />
+            </button>
+            <button type="button" className="outline-button inst-primary" onClick={() => openPackDetail({ id: src.projectId, title: src.title, description: '', icon: inst.icon, downloads: 0, author: null, provider: src.provider as 'modrinth' | 'curseforge' | 'ftb' })}>
+              보기
+              <Ico g={G.right} />
+            </button>
+          </div>
+        )}
+        {server && !selected && <p className="versions">다른 인스턴스로 게임을 하는 중이라 서버 모드 정보는 게임이 끝난 뒤 새로 확인해요.</p>}
+      </div>
       <div className="ov-main">
         {todo.length > 0 && (
           <section>
@@ -181,42 +245,6 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
           )}
         </section>
       </div>
-      <aside className="ov-side">
-        <h2>들어 있는 것</h2>
-        <dl>
-          <dt>버전</dt>
-          <dd>{inst.mcVersion}</dd>
-          <dt>모드 로더</dt>
-          <dd>{vanilla ? '없음' : `${loaderLabel(inst.loader)} ${inst.loaderVersion}`}</dd>
-          {inst.source && inst.source.provider !== 'file' && (
-            <>
-              <dt>모드팩</dt>
-              <dd>
-                {PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} {inst.source.versionName}
-              </dd>
-            </>
-          )}
-          {!vanilla && (
-            <>
-              <dt>모드</dt>
-              <dd>{counts.mods === undefined ? '…' : `${counts.mods}개${pending ? ` (받을 것 ${pending}개)` : ''}`}</dd>
-            </>
-          )}
-          <dt>리소스 팩</dt>
-          <dd>{counts.resourcepacks === undefined ? '…' : `${counts.resourcepacks}개`}</dd>
-          <dt>셰이더 팩</dt>
-          <dd>{counts.shaderpacks === undefined ? '…' : `${counts.shaderpacks}개`}</dd>
-          <dt>월드</dt>
-          <dd>{worlds.length}개</dd>
-          {inst.playSeconds >= 60 && (
-            <>
-              <dt>플레이</dt>
-              <dd>{playTime(inst.playSeconds)}</dd>
-            </>
-          )}
-        </dl>
-        {server && !selected && <p className="versions">다른 인스턴스로 게임을 하는 중이라 서버 모드 정보는 게임이 끝난 뒤 새로 확인해요.</p>}
-      </aside>
     </div>
   );
 }

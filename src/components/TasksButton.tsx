@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
 import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/playStore';
 import { getPackDone, getPackTask, subscribePackTask } from '../lib/packTaskStore';
+import { getExportDone, getExportTask, subscribeExport } from '../lib/exportStore';
 import { loadModList } from '../lib/modsStore';
 import { openInstanceManage, selectInstance } from '../lib/playFlow';
 import { useInstances } from '../lib/instancesStore';
@@ -29,6 +30,8 @@ export default function TasksButton() {
   const blocked = useSyncExternalStore(subscribePlay, installBlockedReason);
   const pack = useSyncExternalStore(subscribePackTask, getPackTask);
   const done = useSyncExternalStore(subscribePackTask, getPackDone);
+  const exporting = useSyncExternalStore(subscribeExport, getExportTask);
+  const exportDone = useSyncExternalStore(subscribeExport, getExportDone);
   const { list } = useInstances();
   const { updates, checking, checkedAt } = useUpdates();
   const d = useDrop();
@@ -38,6 +41,7 @@ export default function TasksButton() {
   // 모드팩 설치는 게임 받기와 같은 진행을 쓰므로, 설치 중에는 모드팩 한 줄만 보인다 (같은 일이 두 줄로 나오지 않게)
   if (view?.busy && !view.playing && !pack) tasks.push({ key: 'game', title: view.title, sub: view.sub, percent: view.progress, cancel: view.cancellable ? () => getPlayActions().cancel() : undefined });
   if (pack) tasks.push({ key: 'pack', title: `${pack.name} 설치`, sub: [pack.text, pack.detail].filter(Boolean).join(' · '), percent: pack.percent, cancel: () => invoke('game_cancel') });
+  if (exporting) tasks.push({ key: 'export', title: `${exporting.name} 내보내기`, sub: exporting.text, percent: exporting.percent });
   if (launcher.status === 'downloading') tasks.push({ key: 'launcher', title: `런처 ${launcher.version ?? ''} 받는 중`, sub: '다 받으면 다시 시작할 때 설치해요', percent: launcher.percent ?? null });
   const playing = Boolean(view?.playing);
 
@@ -125,6 +129,7 @@ export default function TasksButton() {
             </div>
           )}
           {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
+          {exportDone && !exporting && <p className={`versions task-done${exportDone.bad ? ' bad' : ''}`}>{exportDone.text}</p>}
           {done && !pack && <p className={`versions task-done${done.bad ? ' bad' : ''}`}>{done.text}</p>}
 
           <div className="tasks-head">

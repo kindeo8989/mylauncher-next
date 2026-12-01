@@ -8,7 +8,7 @@ import { markdownToHtml } from './markdown';
 const ALLOWED = new Set(['p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 'del', 's', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'center', 'details', 'summary', 'sub', 'sup']);
 const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'svg', 'math', 'video', 'audio', 'link', 'meta', 'base', 'title', 'head', 'noscript', 'template']);
 // tauri.conf.json의 img-src와 같은 목록
-const IMAGE_HOSTS = new Set(['cdn.modrinth.com', 'media.forgecdn.net', 'cdn.feed-the-beast.com', 'i.imgur.com', 'raw.githubusercontent.com', 'user-images.githubusercontent.com', 'i.ibb.co', 'wsrv.nl', 'i.postimg.cc', 'img.shields.io', 'cdn.jsdelivr.net', 'bisecthosting.com', 'www.bisecthosting.com']);
+const IMAGE_HOSTS = new Set(['cdn.modrinth.com', 'media.forgecdn.net', 'cdn.feed-the-beast.com', 'i.imgur.com', 'raw.githubusercontent.com', 'user-images.githubusercontent.com', 'i.ibb.co', 'wsrv.nl', 'i.postimg.cc', 'img.shields.io', 'cdn.jsdelivr.net', 'bisecthosting.com', 'www.bisecthosting.com', 'launchercontent.mojang.com']);
 // Rust packs_open_link가 열어 주는 곳
 const LINK_HOSTS = new Set(['www.curseforge.com', 'legacy.curseforge.com', 'modrinth.com', 'github.com']);
 const MAX_NODES = 6000;
