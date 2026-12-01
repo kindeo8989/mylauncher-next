@@ -34,6 +34,7 @@ pub struct Config {
     pub seq: u64,
     pub server: Option<(String, u16)>,
     pub mods: Vec<ModInfo>,
+    pub curseforge_cdn_off: bool, // CurseForge에서 막힌 파일을 CDN에서 받는 것을 끈다
 }
 
 static CURRENT: Mutex<Option<Config>> = Mutex::new(None);
@@ -41,6 +42,11 @@ static CURRENT: Mutex<Option<Config>> = Mutex::new(None);
 // 지금 쓸 서버 주소 (원격 설정이 있으면 그것, 없으면 기본값)
 pub fn server_address() -> (String, u16) {
     CURRENT.lock().unwrap().as_ref().and_then(|c| c.server.clone()).unwrap_or((DEFAULT_SERVER.0.to_string(), DEFAULT_SERVER.1))
+}
+
+// CurseForge에서 막힌 파일을 CDN에서 받지 않기로 했는지 (원격 설정이 없으면 받는다)
+pub fn curseforge_cdn_off() -> bool {
+    CURRENT.lock().unwrap().as_ref().is_some_and(|c| c.curseforge_cdn_off)
 }
 
 // 원격 설정에 있는 모드 설명 (없으면 None → 기본 설명을 쓴다)
@@ -77,7 +83,7 @@ pub fn parse_config(bytes: &[u8]) -> Result<Config, String> {
         }
         mods.push(ModInfo { id: id.into(), name, desc: text(&i["desc"], 200).unwrap_or_default(), own: i["own"] == true, author: text(&i["author"], 40).unwrap_or_default() });
     }
-    Ok(Config { seq, server, mods })
+    Ok(Config { seq, server, mods, curseforge_cdn_off: v["curseforgeCdn"] == false })
 }
 
 // 설정을 받을 곳들: GitHub 고정 릴리스, 예비로 Supabase 버킷. 서명이 맞는 것 중 번호가 가장 큰 것을 쓴다.
@@ -206,6 +212,10 @@ mod tests {
         assert!(c.server.is_none());
         let c = parse_config(br#"{"schema":1,"seq":1,"server":{"host":"a.example.com","port":0}}"#).unwrap();
         assert!(c.server.is_none());
+        // CDN 받기는 false라고 적었을 때만 꺼진다
+        assert!(!c.curseforge_cdn_off);
+        assert!(parse_config(br#"{"schema":1,"seq":1,"curseforgeCdn":false}"#).unwrap().curseforge_cdn_off);
+        assert!(!parse_config(br#"{"schema":1,"seq":1,"curseforgeCdn":true}"#).unwrap().curseforge_cdn_off);
         assert!(parse_config(br#"{"schema":2,"seq":1}"#).is_err());
         assert!(parse_config(br#"{"schema":1}"#).is_err());
         assert!(parse_config(b"x").is_err());

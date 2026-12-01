@@ -32,6 +32,31 @@ tokio-util = "0.7.20"
 url = "2.5.8"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
+flate2 = "1" # 압축된 예전 게임 로그(.log.gz) 읽기 (zip이 이미 쓰는 것)
+
+# 개발용 빌드에서도 그림·압축·지문 계산은 빠르게 (모드 수백 개를 읽을 때 차이가 크다)
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.zlib-rs]
+opt-level = 3
+[profile.dev.package.flate2]
+opt-level = 3
+[profile.dev.package.zip]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.sha1]
+opt-level = 3
+[profile.dev.package.serde_json]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"

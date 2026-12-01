@@ -1,8 +1,6 @@
-// 인스턴스 화면의 작은 부품: 아이콘, 카드 ⋯ 메뉴, 설치 진행 막대, 창 열고 닫기, 확인·이름 묻기 창.
+// 인스턴스 화면의 작은 부품: 아이콘, 설치 진행 막대, 창 열고 닫기, 확인·이름 묻기 창.
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
-import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
-import { usePresence } from '../../lib/usePresence';
 import type { Installing } from './types';
 
 // 그림이 있으면 그 그림, 서버 인스턴스는 서버 사진, 그 밖에는 아무것도 그리지 않는다
@@ -20,60 +18,6 @@ export function InstIcon({ icon, server, name }: { icon: string | null; server?:
   );
 }
 
-// 카드의 덜 쓰는 도구(폴더 열기·이름 바꾸기·지우기)를 묶은 "⋯" 메뉴. 바깥을 누르거나 Esc를 누르면 닫힌다.
-export function CardMenu({ items }: { items: { label: string; danger?: boolean; disabled?: boolean; onClick: () => void }[] }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLSpanElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const { hidden, closing } = usePresence(open, menu); // 닫을 때도 부드럽게 사라지도록, 애니메이션이 끝난 뒤에 숨긴다
-  useEffect(() => {
-    if (!open) return;
-    focusFirstItem(menu.current); // 열리면 첫 항목으로 (화살표로 옮겨 다닐 수 있게)
-    const onDown = (e: MouseEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      trigger.current?.focus(); // 닫으면 메뉴를 연 버튼으로 돌아간다
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-  return (
-    <span className="inst-menu-wrap" ref={wrap}>
-      <button ref={trigger} className="icon-button" type="button" title="더 보기" aria-label="더 보기" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="icon" aria-hidden="true">
-          {''}
-        </span>
-      </button>
-      <div ref={menu} className={`inst-menu${closing ? ' closing' : ''}`} role="menu" hidden={hidden} onKeyDown={onMenuKeyDown}>
-        {items.map((it) => (
-          <button
-            key={it.label}
-            type="button"
-            role="menuitem"
-            className={it.danger ? 'danger' : undefined}
-            disabled={it.disabled}
-            onClick={() => {
-              setOpen(false);
-              it.onClick();
-            }}
-          >
-            {it.label}
-          </button>
-        ))}
-      </div>
-    </span>
-  );
-}
-
-// 설치 진행 막대: 퍼센트를 모르면(준비·푸는 중) 흐르는 막대
 export function InstallProgress({ p }: { p: Installing }) {
   return (
     <div className="inst-progress">

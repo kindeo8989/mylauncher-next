@@ -57,28 +57,6 @@ button:focus-visible {
   background: var(--hover-strong);
 }
 
-/* 소식 목록 창의 돌아가기(←): 동그라미 테두리와 배경 없이 화살표만 보인다 */
-#news-all-close {
-  border-color: transparent;
-  background: none;
-}
-
-#news-all-close:hover:not(:disabled),
-#news-all-close:focus-visible {
-  background: none;
-  color: var(--accent-ink);
-}
-
-/* ← 글리프가 옆의 "소식" 글자보다 위로 떠 보여서 살짝 내린다 */
-#news-all-close .icon {
-  transform: translateY(2px);
-}
-
-/* 창이 열릴 때 ←에 자동으로 포커스가 가서 금색 동그라미가 생기므로, 이 버튼만 동그라미 대신 색으로 표시한다 */
-#news-all-close:focus-visible {
-  outline: none;
-}
-
 /* 글자만 있는 금색 링크 버튼 (전체 보기, 기본값으로 등) */
 .link-button {
   padding: 0;
@@ -188,7 +166,7 @@ button:focus-visible {
 .slider {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 12px; /* 높이(24px)의 절반: 양 끝이 둥근 알약 모양 */
   background: var(--switch-off);
 }
 

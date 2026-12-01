@@ -49,43 +49,13 @@
 }
 
 /* 버튼: 색은 부드럽게 바뀌고, 누르면 살짝 눌린다 */
-button,
-.news-feature,
-.news-row,
-.news-card {
+button {
   transition:
     background-color var(--motion-fast),
     color var(--motion-fast),
     border-color var(--motion-fast),
     box-shadow var(--motion-fast),
     transform var(--motion-fast);
-}
-
-/* 소식 카드(홈 큰 카드·한 줄, 전체 보기 카드): 마우스를 올리면 1px 떠오르며 그림자가 생기고, 눌리면 제자리로 돌아온다.
-   사진이 있는 카드는 사진이 카드 안에서 천천히 1.03배로 커진다. */
-.news-feature:hover,
-.news-row:hover,
-.news-card:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 20px var(--shadow);
-}
-
-.news-feature:active,
-.news-row:active,
-.news-card:active {
-  transform: translateY(0);
-  box-shadow: none;
-}
-
-/* 사진 확대는 카드가 떠오르는 것과 같은 시간·같은 곡선으로 움직여서, 카드와 사진이 따로 놀지 않고 한 덩어리로 반응한다 */
-.news-photo,
-img.news-card-thumb {
-  transition: transform 1.4s var(--motion-ease);
-}
-
-.news-feature:hover .news-photo,
-.news-card:hover img.news-card-thumb {
-  transform: scale(1.03);
 }
 
 button:active:not(:disabled) {
@@ -324,12 +294,6 @@ button:active:not(:disabled) {
   transition-duration: var(--motion-normal);
 }
 
-@media (min-width: 900px) {
-  .notice-dialog:has(.notice-dialog-photo:not([hidden])) {
-    flex-direction: row;
-  }
-}
-
 @starting-style {
   .notice-dialog[open] {
     opacity: 0;
@@ -343,8 +307,7 @@ button:active:not(:disabled) {
 
 /* 작은 메뉴·드롭다운·패치노트 탭 내용이 사라질 때도 같은 곡선 (시간은 원래대로 짧게 둔다) */
 .pop-menu.closing:not(.net-menu),
-.dd-list.closing,
-.patch-split[data-dir].leaving {
+.dd-list.closing {
   animation-timing-function: var(--ease-exit);
 }
 
@@ -368,12 +331,6 @@ button:active:not(:disabled) {
   }
 }
 
-.patch-view-main[data-slide] .patch-view-title,
-.patch-view-main[data-slide] .patch-notes li {
-  animation: patch-line-in 0.45s var(--ease-enter) backwards; /* 긴 패치노트도 0.8초 안에 다 보이게: 줄 간격 0.04초, 줄마다 0.45초 */
-  animation-delay: var(--base, 0ms);
-}
-
 /* 화면 바꾸기(사이드바·뒤로/앞으로): 새 화면이 아주 살짝 작은 크기(0.985배)에서 제자리로 오며 나타난다.
    작게 시작해서 원래 크기로 커지므로 화면 밖으로 넘치지 않아 스크롤바가 깜빡이지 않는다(아래에서 올라오게 하면 그랬다).
    클릭을 막지 않아서 빠르게 연달아 눌러도 바로 반응한다. (예전에 쓴 View Transitions는 도는 동안 클릭을 막았다) */
@@ -387,11 +344,6 @@ button:active:not(:disabled) {
 .page:not([hidden]) {
   animation: page-in 1s var(--ease-enter);
   transform-origin: 50% 30%;
-}
-
-/* 버튼을 누르면 살짝 작아진다 (사이드바 아이콘도 같다). 마우스를 올렸을 때 커지거나 도는 움직임은 쓰지 않는다 */
-.nav-item:active:not(:disabled) {
-  transform: scale(0.97);
 }
 
 /* 새 버전 빨간 점: 톡 부풀지 않고 조용히 나타난다 */
@@ -410,16 +362,6 @@ button:active:not(:disabled) {
   animation-duration: 0.45s;
 }
 
-/* 아이콘 글자색·그림자도 유리 ↔ 어두운 판에 맞춰 같이 천천히 바뀐다 */
-.sidebar > .nav-item,
-.sidebar > .nav-item .icon {
-  transition:
-    background-color var(--motion-fast),
-    color 1.1s var(--ease-exit),
-    text-shadow 1.1s var(--ease-exit),
-    transform 1s var(--ease-enter);
-}
-
 /* ---- 패치노트 ---- */
 /* 탭을 바꿀 때: 나가는 시간(0.16초)과 들어오는 시간의 차이를 줄이고, 들어오는 거리도 28px → 16px */
 @keyframes patch-tab-next {
@@ -436,18 +378,6 @@ button:active:not(:disabled) {
   }
 }
 
-.patch-split[data-dir='next']:not([hidden]):not(.leaving) {
-  animation-name: patch-tab-next;
-}
-
-.patch-split[data-dir='prev']:not([hidden]):not(.leaving) {
-  animation-name: patch-tab-prev;
-}
-
-.patch-split[data-dir].leaving {
-  animation-duration: 0.45s;
-}
-
 /* "새로 받을 내용" 금색 점: 목록을 새로 불러오면 한 번 은은하게 빛난다 */
 @keyframes dot-glow {
   0% {
@@ -458,14 +388,9 @@ button:active:not(:disabled) {
   }
 }
 
-.patch-list.glow-dots .patch-dot {
-  animation: dot-glow 1.4s var(--ease-exit) 0.3s 2;
-}
-
 /* ---- 불러오는 중 뼈대 화면 (소식·모드·패치노트) ----
    움직이지 않는 옅은 회색 칸. */
 .skeleton-line,
-.skeleton-block,
 .skeleton-dot {
   display: block;
   border-radius: 6px;
@@ -493,7 +418,6 @@ button:active:not(:disabled) {
 .skeleton .w-85 { width: 85%; }
 .skeleton .w-90 { width: 90%; }
 
-.patch-skeleton[hidden],
 .mods-skeleton[hidden] {
   display: none;
 }
@@ -518,22 +442,6 @@ button:active:not(:disabled) {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-}
-
-.news-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.news-skeleton .skeleton-block.feature {
-  height: 220px;
-  border-radius: var(--radius-panel);
-}
-
-.news-skeleton .skeleton-block.row {
-  height: 44px;
-  border-radius: var(--radius-control);
 }
 
 /* ---- 플레이 바 ---- */
@@ -591,28 +499,6 @@ button:active:not(:disabled) {
 
 .shot-card:hover:not(:disabled) .shot-thumb img {
   transform: scale(1.03);
-}
-
-/* 패치노트 뼈대: 실제 두 판(.patch-side, .patch-view)을 그대로 쓰고 안만 채운다 */
-.skeleton-side {
-  gap: 8px;
-  padding: 12px;
-}
-
-.skeleton-side .skeleton-block.search {
-  height: 40px;
-  margin-bottom: 8px;
-  border-radius: var(--radius-control);
-}
-
-.skeleton-side .skeleton-block.item {
-  height: 54px;
-  border-radius: var(--radius-control);
-}
-
-.skeleton-view {
-  gap: 16px;
-  padding: 32px 40px;
 }
 
 /* 뼈대는 0.35초 넘게 기다릴 때만 서서히 보인다. 금방 오면(기억해 둔 목록 등) 아예 안 보여서, 탭을 바꿀 때 "두 번 바뀌는" 느낌이 없다 */

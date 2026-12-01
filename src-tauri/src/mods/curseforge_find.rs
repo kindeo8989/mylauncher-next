@@ -1,6 +1,6 @@
 // 인스턴스 관리 화면의 "찾아서 받기" (CurseForge): 이 인스턴스에 맞는 모드·리소스 팩·셰이더 팩을 CurseForge에서 찾아 받는다.
 // API 열쇠가 필요하다 (packs/curseforge.rs의 열쇠를 같이 쓴다. 열쇠가 없으면 안내만 한다). 받는 주소는 forgecdn(https)만, 지문(sha1)을 확인한다.
-// 만든 사람이 외부 받기를 막은 파일은 우회하지 않고, 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
+// 만든 사람이 외부 받기를 막은 파일은 Modrinth → 내 PC → CDN(packs/blocked.rs) 순서로 받아 보고, 안 되면 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
 // 이미 들어 있는지는 파일 이름으로만 본다 (CurseForge에는 Modrinth 같은 지문 조회를 쓰지 않는다).
 use super::instance_mods::view_async;
 use super::modrinth_find::{editable, fail, file_name_ok, safe_category, target, Kind};
@@ -119,7 +119,10 @@ pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort:
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter_map(|h| Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"] })))
+                .filter_map(|h| {
+                    let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
+                    Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "tags": tags, "updated": h["dateModified"] }))
+                })
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["pagination"]["totalCount"] })
         }
@@ -189,7 +192,7 @@ pub(super) async fn versions(id: &str, kind: Kind, project_id: &str) -> Value {
                 .take(50)
                 .filter_map(|f| {
                     let mc: Vec<&str> = f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
-                    Some(json!({ "id": f["id"].as_u64()?.to_string(), "name": f["displayName"], "number": f["displayName"], "type": release_type(f), "date": f["fileDate"], "mc": mc }))
+                    Some(json!({ "id": f["id"].as_u64()?.to_string(), "name": f["displayName"], "number": f["displayName"], "type": release_type(f), "date": f["fileDate"], "mc": mc, "loaders": file_loaders(f).into_iter().filter(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())).collect::<Vec<_>>(), "downloads": f["downloadCount"] }))
                 })
                 .collect();
             json!({ "ok": true, "versions": rows })
@@ -232,12 +235,28 @@ async fn modrinth_copy(f: &Value, dir: &Path, kind: Kind) -> Option<(String, DlF
     Some((name.to_string(), DlFile { url, path: dir.join(name), sha1: Some(sha1), size }))
 }
 
+// Modrinth에도 없는 막힌 파일: 내 PC의 똑같은 파일이나 CDN에서 받을 정보 (지문을 모르거나 너무 크면 None)
+fn blocked_file(f: &Value, dir: &Path, kind: Kind) -> Option<(String, DlFile)> {
+    let name = f["fileName"].as_str().filter(|n| file_name_ok(kind, n))?;
+    let sha1 = hash_of(f)?;
+    let size = f["fileLength"].as_u64().filter(|s| *s <= kind.max_bytes())?;
+    Some((name.to_string(), DlFile { url: crate::packs::blocked::cdn_url(f).unwrap_or_default(), path: dir.join(name), sha1: Some(sha1), size: Some(size) }))
+}
+
 const BLOCKED_MSG: &str = "만든 사람이 런처에서 받는 것을 막아 두었어요. CurseForge 페이지에서 직접 받은 뒤 '파일 추가'로 넣어 주세요.";
 
 // 막힌 파일의 사이트 페이지 주소 (열 수 있는 주소는 www.curseforge.com만)
 async fn page_url(project_id: &str) -> Option<String> {
     let v = request(&format!("{API}/mods/{project_id}"), None).await.ok()?;
     v["data"]["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"])).map(String::from)
+}
+
+async fn blocked_fail(project_id: &str) -> Value {
+    let mut r = fail(BLOCKED_MSG);
+    if let Some(u) = page_url(project_id).await {
+        r["openUrl"] = u.into();
+    }
+    r
 }
 
 pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str) -> Value {
@@ -252,6 +271,7 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
         return fail("정보가 올바르지 않아요.");
     }
     let mut plan: Vec<(String, DlFile)> = vec![];
+    let mut extra: Vec<(String, String, DlFile)> = vec![]; // 막힌 파일: (모드 번호, 이름, 받기 정보)
     let mut notes: Vec<String> = vec![];
     let mut seen: HashSet<String> = HashSet::new();
     let mut queue: Vec<(String, Option<String>)> = vec![(project_id.to_string(), Some(file_id.to_string()))];
@@ -259,7 +279,7 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
         if !seen.insert(pid.clone()) {
             continue;
         }
-        if plan.len() >= MAX_MODS_PER_INSTALL {
+        if plan.len() + extra.len() >= MAX_MODS_PER_INSTALL {
             notes.push("의존 모드가 너무 많아 일부는 받지 않았어요".into());
             break;
         }
@@ -292,14 +312,11 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
         };
         match picked {
             Ok((name, f)) => plan.push((name, f)),
-            Err(Pick::Blocked) if main => {
-                let mut r = fail(BLOCKED_MSG);
-                if let Some(u) = page_url(&pid).await {
-                    r["openUrl"] = u.into();
-                }
-                return r;
-            }
-            Err(Pick::Blocked) => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
+            Err(Pick::Blocked) => match blocked_file(&file, &dir, kind) {
+                Some((name, f)) => extra.push((pid.clone(), name, f)),
+                None if main => return blocked_fail(&pid).await,
+                None => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
+            },
             Err(Pick::Bad(e)) if main => return fail(e),
             Err(Pick::Bad(e)) => notes.push(format!("의존 모드 {pid}: {e}")),
         }
@@ -325,10 +342,23 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
             files.push(f);
         }
     }
-    if files.is_empty() && !notes.is_empty() {
+    // 막힌 파일을 먼저 받아 본다: 고른 파일(맨 앞)을 못 받으면 의존 모드도 받지 않고 멈춘다
+    let sub = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    for (pid, name, f) in extra {
+        if f.path.exists() || dir.join(format!("{name}.disabled")).exists() {
+            notes.push(format!("{name}: 같은 이름의 파일이 이미 있어요"));
+            continue;
+        }
+        match crate::packs::blocked::get(&f, &sub, &CancellationToken::new()).await {
+            Ok(()) => names.push(name),
+            Err(_) if pid == project_id => return blocked_fail(&pid).await,
+            Err(_) => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
+        }
+    }
+    if names.is_empty() && !notes.is_empty() {
         return fail(notes.join(" / "));
     }
-    if let Err(e) = download::download_all(files, "받는 중", true, CancellationToken::new(), &|_| {}).await {
+    if let Err(e) = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await {
         return fail(e);
     }
     let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { super::instance_packs::view(&dir) };
@@ -351,6 +381,8 @@ mod tests {
         let ok = file("a.jar", json!("https://edge.forgecdn.net/files/1/2/a.jar"));
         assert_eq!(pick_file(&ok, dir, Kind::Mod).ok().unwrap().0, "a.jar");
         assert!(matches!(pick_file(&file("a.jar", Value::Null), dir, Kind::Mod), Err(Pick::Blocked)));
+        assert_eq!(blocked_file(&file("a.jar", Value::Null), dir, Kind::Mod).unwrap().0, "a.jar");
+        assert!(blocked_file(&file("../a.jar", Value::Null), dir, Kind::Mod).is_none() && blocked_file(&json!({ "fileName": "a.jar", "fileLength": 1 }), dir, Kind::Mod).is_none());
         assert!(matches!(pick_file(&file("a.jar", json!("https://evil.example/a.jar")), dir, Kind::Mod), Err(Pick::Bad(_))));
         assert!(matches!(pick_file(&file("../a.jar", json!("https://edge.forgecdn.net/a.jar")), dir, Kind::Mod), Err(Pick::Bad(_))));
         assert!(matches!(pick_file(&file("a.zip", json!("https://edge.forgecdn.net/a.zip")), dir, Kind::Mod), Err(Pick::Bad(_))));

@@ -5,6 +5,7 @@ pub mod download;
 pub mod install;
 pub mod instance;
 pub mod instance_files;
+pub mod instance_logs;
 pub mod java;
 pub mod launch;
 pub mod layout_upgrade;
@@ -103,7 +104,8 @@ pub fn ensure_default_options(game: &Path, log: &dyn Fn(&str)) -> bool {
 
 #[tauri::command]
 pub fn game_installed() -> bool {
-    install::is_installed(&library::meta_dir(), &instance::active())
+    let inst = instance::active();
+    !inst.id.is_empty() && install::is_installed(&library::meta_dir(), &inst)
 }
 
 #[tauri::command]
@@ -119,9 +121,10 @@ pub fn game_open_folder(app: AppHandle) -> String {
 }
 
 // 화면에서 "게임 시작"을 요청하면 바로 돌려주고(진행 상황은 로그로), 뒤에서 시작 과정을 돌린다.
+// world: 켜자마자 들어갈 월드 폴더 이름 (지금 고른 인스턴스의 saves에 실제로 있을 때만 쓴다)
 // mode는 정해진 셋('play' 게임 실행, 'update' 업데이트만, 'verify' 무결성 검사) 중 하나로만 받는다.
 #[tauri::command]
-pub fn game_start(app: AppHandle, mode: String) {
+pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
     let log = {
         let app = app.clone();
         move |t: &str| logbus::log(&app, t)
@@ -145,6 +148,11 @@ pub fn game_start(app: AppHandle, mode: String) {
         log("이미 실행 중이에요.");
         return;
     }
+    if instance::active().id.is_empty() {
+        log("켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
+        let _ = app.emit("game:state", "idle");
+        return;
+    }
     let control = Arc::new(RunControl::default());
     with_state(|s| s.control = Some(control.clone()));
     set_state(&app, true);
@@ -154,7 +162,7 @@ pub fn game_start(app: AppHandle, mode: String) {
             let app = app.clone();
             move |t: &str| logbus::log(&app, t)
         };
-        match start(&app, &mode, &control, &log).await {
+        match start(&app, &mode, world, &control, &log).await {
             Ok(Some(child)) => watch_game(app.clone(), child.0, child.1, child.2),
             Ok(None) => set_state(&app, false),
             Err(e) => {
@@ -216,7 +224,7 @@ pub async fn install_game(inst: &mut instance::Instance, verify: bool, java: &se
 }
 
 // 게임 시작: 로그인 확인 → 본체 받기 → Java 확인 → 모드 로더 설치 → (기본 인스턴스면) 모드 맞추기 → 실행.
-async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime)>, String> {
+async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime)>, String> {
     let mut inst = instance::active();
     let s = instance::effective_settings(&settings::load(), &inst.settings); // 인스턴스만의 설정이 있으면 그것이 먼저
     let managed = inst.managed.as_deref() == Some(instance::MANAGED_RPG);
@@ -273,6 +281,8 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
     let (min_mem, max_mem) = (s["minRam"].as_i64().unwrap_or(1024), s["maxRam"].as_i64().unwrap_or(4096));
     let server = crate::update::config::server_address();
     instance::mark_played(&inst.id);
+    // 화면에서 온 월드 이름은 믿지 않는다: 안전한 이름이고 이 인스턴스의 saves에 있을 때만
+    let world = world.filter(|w| backup::is_safe_world_name(w) && game.join("saves").join(w).join("level.dat").is_file());
     let input = launch::LaunchInput {
         meta: &meta,
         game: &game,
@@ -288,7 +298,10 @@ async fn start(app: &AppHandle, mode: &str, control: &Arc<RunControl>, log: &(dy
         height: s["height"].as_i64().unwrap_or(480),
         fullscreen: s["fullScreen"] == true,
         // 서버 인스턴스는 설정의 "자동 접속"과 서버 주소, 그 밖의 인스턴스는 인스턴스 설정에 적은 서버 주소
-        quick_play_multiplayer: if managed { (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1)) } else { inst.settings.auto_connect.clone() },
+        quick_play_multiplayer: if world.is_some() {
+            None
+        } else if managed { (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1)) } else { inst.settings.auto_connect.clone() },
+        quick_play_singleplayer: world,
     };
     let args = launch::build_args(&input)?;
     // 여기부터는 취소할 수 없다 (게임 프로세스를 만드는 중이다).
@@ -356,7 +369,9 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
 
 fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
     app.state::<crate::core::tray::TrayHider>().game_ended(app); // 숨겨 둔 창을 다시 띄운다 (튕김 안내 창도 보이게)
-    let game = instance::dir_of(&last_instance().id);
+    let id = last_instance().id;
+    instance::add_play_time(&id, started.elapsed().map(|d| d.as_secs()).unwrap_or(0));
+    let game = instance::dir_of(&id);
     let crash = report::find_crash_files(&game, started);
     with_state(|s| s.last_exit = Some((code, system::now_ko())));
     if !report::is_abnormal_exit(code, &crash) {

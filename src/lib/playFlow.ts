@@ -2,7 +2,9 @@ import { refreshAccount, doLogin, getAccount, subscribeAccount } from './account
 import { addLog } from './logStore';
 import { invoke } from './tauri';
 
-import { publishPlayView, registerPlayActions, setServerPending } from './playStore';
+import { publishPlayView, registerPlayActions } from './playStore';
+import { checkUpdates } from './updateStore';
+import { hasServer } from './instancesStore';
 import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
 import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
@@ -34,7 +36,6 @@ export const play: Record<string, any> = {
   error: false, // 지난 시작이 오류로 끝났는지
   errorText: '', // 그 오류 줄의 글자 ("오류: " 뒤). 쉬운 설명으로 바꿔 보여 주는 데 쓴다
   maxRam: 4096,
-  playAfterUpdate: false, // 설정의 "업데이트 후 바로 게임 시작"
   backupWorlds: false, // 설정의 "모드팩 업데이트 전에 월드 백업"
   backupNoticeSeen: false, // 첫 업데이트 전 백업 안내를 이미 봤는지
   serverVersion: null, // 서버 모드 목록의 모드팩 버전
@@ -49,7 +50,6 @@ subscribeSettings(() => {
   if (!s || s === lastSettings) return;
   lastSettings = s;
   play.maxRam = s.maxRam;
-  play.playAfterUpdate = s.playAfterUpdate;
   play.backupWorlds = s.backupWorlds;
   play.backupNoticeSeen = s.backupNoticeSeen;
   renderPlay();
@@ -67,12 +67,7 @@ let settingsMeta: SettingsData | null = getSettingsData();
 export async function applyInstanceInfo(data: SettingsData) {
   setSettingsData(data);
   const info = data.info;
-  // 홈 큰 제목 = 고른 인스턴스 이름 (플레이 버튼이 무엇을 켜는지 바로 보이게), 그 아래 줄 = 버전
-  document.querySelectorAll<HTMLElement>('[data-info="title"]').forEach((el) => (el.textContent = info.instance || 'MyLauncher'));
-  document.getElementById('play-main')?.setAttribute('title', info.instance ? `'${info.instance}' 시작` : '');
-  document.querySelectorAll<HTMLElement>('[data-info="loader"]').forEach((el) => (el.textContent = `마인크래프트 ${info.minecraft} · ${info.forge}`));
-  // 서버 상태는 늘 보인다. 다른 인스턴스를 고른 동안에는 서버로 돌아가는 버튼을 붙인다 (서버가 홈에서 사라지지 않게)
-  window.dispatchEvent(new Event('mylauncher:instance')); // 홈의 인스턴스 알약(React)이 이름을 다시 읽는다
+  window.dispatchEvent(new Event('mylauncher:instance')); // 인스턴스 목록(lib/instancesStore)이 고른 것을 다시 읽는다
   play.maxRam = info.maxRam || data.settings.maxRam;
   play.packUpdate = null;
   renderPlay();
@@ -246,7 +241,7 @@ export function renderPlay() {
     mark = 'update';
     title = fresh ? '먼저 게임 파일을 받아요' : '새 버전이 있어요';
     if (play.getCount) sub = `${fresh ? '게임 본체와 ' : ''}서버 모드 ${play.getCount}개 · ${formatSize(play.getBytes)}`;
-    label = fresh ? (play.playAfterUpdate ? '받고 시작' : '게임 받기') : play.playAfterUpdate ? '받고 시작' : '모드 받기';
+    label = fresh ? '받고 플레이' : '업데이트 후 플레이';
     icon = '';
   } else if (managed && play.update === 'failed') {
     mark = 'login';
@@ -258,6 +253,12 @@ export function renderPlay() {
   } else if (!managed && play.packUpdate) {
     mark = 'update';
     title = '모드팩 새 버전이 있어요';
+  }
+
+  // 아직 게임 파일이 없는 인스턴스
+  if (loggedIn && label === '플레이' && play.installed === false) {
+    label = '받고 플레이';
+    icon = '\uE896';
   }
 
   if (sub !== packSub) subAccent = ''; // 다른 상태(실행 중, 받는 중 등)의 문구에는 금색 부분을 붙이지 않는다
@@ -284,6 +285,7 @@ export function renderPlay() {
     step: !loggedIn ? 'login' : needsDownload() || (managed && play.update === 'new') ? 'download' : 'play',
     fresh: needsDownload(),
     prefetch: !loggedIn && needsDownload() && !play.running,
+    getOnly: loggedIn && !play.running && (needsDownload() || (managed && play.update === 'new')),
   });
   // 모드 화면의 알약도 받는 중·진행률을 따라간다
   setDownloadState({ running: Boolean(play.running), phase: String(play.phase ?? ''), stage: String(play.stage ?? ''), progress: play.progress ?? null });
@@ -328,7 +330,8 @@ function needsBackupNotice() {
 function launchGame(mode: string) {
   play.error = false;
   play.mode = mode;
-  window.launcher.startGame(mode);
+  window.launcher.startGame(mode, mode === 'play' ? pendingWorld : null);
+  pendingWorld = null;
 }
 
 // ---- 메모리 안내 ----
@@ -336,13 +339,17 @@ function launchGame(mode: string) {
 let memoryAdviceSkipped: unknown = null;
 
 // 플레이 바의 큰 버튼
-function primaryAction() {
-  if (play.running) return;
+function primaryAction(world?: string) {
+  if (play.running || holds > 0 || (settingsMeta && !settingsMeta.info.instanceId)) return;
+  pendingWorld = null;
   if (!play.account) doLogin(); // 차례대로: 먼저 로그인 (받기만 먼저 하려면 플레이 메뉴)
-  // 새 버전이 있으면 기본은 업데이트만 하고 게임은 켜지 않는다. 설정에서 "업데이트 후 바로 게임 시작"을 켰으면 받은 뒤 게임까지 켠다.
-  else if (play.update === 'new' && !play.playAfterUpdate) startGame('update');
-  else startGame('play');
+  // 받을 게 있으면 받은 뒤 바로 켠다 (받기만 하려면 플레이 메뉴의 '받기만 하기')
+  else {
+    pendingWorld = world ?? null;
+    startGame('play');
+  }
 }
+let pendingWorld: string | null = null; // 켜자마자 들어갈 월드 (메모리 안내 창을 거쳐도 남아 있다가 시작할 때 쓴다)
 // 취소(X): 받는 중·준비 중인 게임 시작을 멈춘다. 이미 게임 창이 뜬 뒤에는 메인 프로세스가 받아들이지 않는다.
 async function cancelGame() {
   if (!play.running || play.phase !== 'prep' || play.cancelling) return;
@@ -360,7 +367,7 @@ async function cancelGame() {
   }
 }
 registerPlayActions({
-  primary: primaryAction,
+  primary: () => primaryAction(),
   startGame: (mode) => startGame(mode),
   cancel: cancelGame,
   launch: launchGame,
@@ -443,7 +450,8 @@ function listenGame() {
     // 게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
     if (!running) {
       refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
-      loadModList(true);
+      loadModList(true).finally(() => checkUpdates());
+      window.dispatchEvent(new Event('mylauncher:game-ended')); // 홈 배경(최근 스크린샷)을 다시 읽는다
     }
   });
 }
@@ -454,8 +462,10 @@ function listenGame() {
 // 처음 켤 때 설정 화면(SetupWizard)이 떠 있으면 팝업을 미뤘다가, 설정을 끝낸 뒤 띄운다 (App.tsx가 알려 준다).
 let setupShowing = false;
 let whatsNewWaiting: Settings | null = null;
-export function setSetupShowing(showing: boolean) {
+let newUser = false; // 처음 쓰는 사람: 업데이트한 것이 아니니 "바뀐 점"을 띄우지 않는다
+export function setSetupShowing(showing: boolean, full = false) {
   setupShowing = showing;
+  if (full) newUser = true;
   if (!showing && whatsNewWaiting) {
     const s = whatsNewWaiting;
     whatsNewWaiting = null;
@@ -469,6 +479,10 @@ async function checkWhatsNew(settings: Settings) {
     return;
   }
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
+  if (newUser) {
+    saveSettings({ lastSeenVersion: current });
+    return;
+  }
   let result;
   try {
     result = await window.launcher.getPatchNotes('launcher');
@@ -499,11 +513,9 @@ export function startPlay() {
   window.launcher
     .getSettings()
     .then((data) => {
-      play.playAfterUpdate = data.settings.playAfterUpdate;
       play.backupWorlds = data.settings.backupWorlds;
       play.backupNoticeSeen = data.settings.backupNoticeSeen;
       applyInstanceInfo(data); // 고른 인스턴스에 맞춰 홈을 맞춘다 (버전 줄·서버 상태·메모리·모드팩 새 버전)
-      refreshServerDot(); // 다른 인스턴스를 골라 둔 채 켰어도 RPG 서버 모드 새 버전을 알린다
       // 홈이 다 나타난 뒤(약 1.5초 뒤)에 팝업을 띄운다
       setTimeout(() => checkWhatsNew(data.settings), 1500);
     })
@@ -514,22 +526,27 @@ export function startPlay() {
 }
 
 // ---- 홈 새로고침과 인스턴스 (App.tsx·React 화면들이 부른다) ----
-// 인스턴스 카드·관리 화면의 "플레이": 그 인스턴스로 바꾸고 홈으로 가서 플레이 바의 큰 버튼을 누른 것처럼 한다.
-// 로그인·받기·메모리 안내는 홈의 플레이 바가 그대로 맡는다. 바꾸지 못하면(게임이 켜져 있는 등) 이유를 돌려준다.
-export async function playInstance(id: string): Promise<string | null> {
-  const err = await openInstance(id);
+// 홈의 선반·인스턴스 목록의 "바로 플레이": 그 인스턴스를 고르고 (보던 화면은 그대로) 플레이 버튼을 누른 것처럼 한다.
+// 로그인·받기·메모리 안내는 플레이 버튼이 그대로 맡는다. 바꾸지 못하면(게임이 켜져 있는 등) 이유를 돌려준다.
+// world를 주면 게임이 켜지자마자 그 월드로 들어간다 (마인크래프트 1.20+, Rust가 월드 이름을 다시 검사한다).
+export async function playInstance(id: string, world?: string): Promise<string | null> {
+  const err = await selectInstance(id);
   if (err) return err;
-  primaryAction();
+  primaryAction(world);
   return null;
 }
 
-// 왼쪽 줄의 인스턴스 아이콘: 그 인스턴스를 고르고 홈(인스턴스 화면)을 연다. 이미 고른 것이면 화면만 연다. 실패하면 이유를 돌려준다.
-export async function openInstance(id: string): Promise<string | null> {
-  if (settingsMeta?.info.instanceId === id) {
-    showPage('home');
-    showOverview();
-    return null;
-  }
+// 인스턴스를 고르기만 한다 (화면은 그대로). 실패하면 이유를 돌려준다.
+let selecting: Promise<unknown> = Promise.resolve();
+let holds = 0; // 고르는 중이면 0보다 크다. 그동안은 플레이를 막는다 (옛 인스턴스가 켜지지 않게)
+export function selectInstance(id: string): Promise<string | null> {
+  holds++;
+  const job = selecting.then(() => doSelect(id)).finally(() => holds--);
+  selecting = job.catch(() => {});
+  return job;
+}
+async function doSelect(id: string): Promise<string | null> {
+  if (settingsMeta?.info.instanceId === id) return null;
   if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 바꿀 수 있어요.';
   let r: { ok: boolean; error?: string };
   try {
@@ -538,15 +555,30 @@ export async function openInstance(id: string): Promise<string | null> {
     return String(e);
   }
   if (!r.ok) return r.error ?? '인스턴스를 바꾸지 못했어요.';
-  showPage('home');
-  showOverview();
+  await instanceChanged(false);
+  return null;
+}
+// RPG 서버 추가 (빈 홈의 추천 카드·새 인스턴스 창). 실패하면 이유를 돌려준다.
+export async function addServer(): Promise<string | null> {
+  let r: { ok: boolean; error?: string };
+  try {
+    r = await invoke<{ ok: boolean; error?: string }>('instance_add_server');
+  } catch (e) {
+    return String(e);
+  }
+  if (!r.ok) return r.error ?? '추가하지 못했어요.';
   await instanceChanged();
   return null;
 }
 
-// 홈을 개요(맨 위)로: 왼쪽 줄 아이콘을 누르면 어느 칸을 보고 있었든 그 인스턴스의 첫 화면으로 간다
-function showOverview() {
-  window.dispatchEvent(new CustomEvent<string>('mylauncher:home-tab', { detail: 'overview' }));
+// 홈에서 화살표로 빠르게 넘기는 동안(아직 고르기 전) 플레이를 막는다
+export function holdPlay(on: boolean) {
+  holds += on ? 1 : -1;
+}
+
+// 그 인스턴스를 고르고 인스턴스 화면(개요)을 연다. 실패해도(게임 중) 화면은 열어서 볼 수 있게 한다.
+export async function openInstance(id: string): Promise<string | null> {
+  return openInstanceManage(id, 'overview');
 }
 
 // 찾기 화면을 열고 종류(모드팩·모드·리소스 팩·셰이더 팩)와 넣을 인스턴스를 맞춘다 (FindPage가 mylauncher:find를 받는다)
@@ -564,40 +596,49 @@ export function openFind(target: FindTarget) {
   setTimeout(() => window.dispatchEvent(new CustomEvent<FindTarget>('mylauncher:find', { detail: target })), 0);
 }
 
-// 왼쪽 줄 ＋ 메뉴: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
+// 모드팩 설치를 시작했다: 인스턴스 화면으로 가서 설치하는 모습을 보여 준다 (InstancesPage·packTaskStore가 mylauncher:pack-started를 받는다)
+export interface PackStarted {
+  title: string;
+  icon: string | null;
+}
+export function packStarted(title: string, icon: string | null) {
+  window.dispatchEvent(new CustomEvent<PackStarted>('mylauncher:pack-started', { detail: { title, icon } }));
+  showPage('instances');
+}
+
+// 고른 인스턴스의 로그 칸을 연다 (launcher: 받기가 실패했을 때처럼 런처 기록부터). 인스턴스가 없으면 로그 화면
+export function openLogs(launcher = false) {
+  const id = settingsMeta?.info.instanceId as string | undefined;
+  if (id) void openInstanceManage(id, launcher ? 'logs:launcher' : 'logs');
+  else showPage('log');
+}
+
+// 새 인스턴스: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
 export type NewInstanceKind = 'create' | 'import' | 'list';
 export function openNewInstance(kind: NewInstanceKind) {
   showPage('instances');
   setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);
 }
 
-// 어느 화면에서든 인스턴스 화면(홈)의 탭을 연다: 그 인스턴스를 고르고 홈으로 간 뒤 탭을 바꾼다 (HomePage가 mylauncher:home-tab을 받는다).
+// 어느 화면에서든 인스턴스 화면의 칸을 연다: 그 인스턴스를 고르고 칸을 바꾼다 (InstancesPage가 mylauncher:inst-tab을 받는다). 'mods:market'·'settings:pack'처럼 안쪽 칸도 적을 수 있다.
 // 실패하면(게임이 켜져 있는 등) 이유를 돌려준다.
 export async function openInstanceManage(id: string, tab: string): Promise<string | null> {
-  const err = await openInstance(id);
-  if (!err) window.dispatchEvent(new CustomEvent<string>('mylauncher:home-tab', { detail: tab }));
-  return err;
+  showPage('instances');
+  // 게임 중이라 고르지 못해도 그 인스턴스의 화면은 보여 준다 (플레이만 막힌다)
+  window.dispatchEvent(new CustomEvent<{ id: string; tab: string }>('mylauncher:inst-tab', { detail: { id, tab } }));
+  const err = await selectInstance(id);
+  return err && !play.running ? err : null;
 }
 
-// 다른 인스턴스를 골라 둔 동안에도 RPG 서버 모드에 받을 것이 있는지 확인해 왼쪽 아래 ↻ 점에 알린다.
-// (서버 인스턴스를 골랐을 때는 플레이 바의 '새 버전' 상태가 이미 점을 켠다)
-export async function refreshServerDot() {
-  if (isManagedInstance()) return setServerPending(false);
-  try {
-    const r = await invoke<{ ok: boolean; hasUpdate?: boolean }>('server_update_check', { force: false });
-    setServerPending(Boolean(r.ok && r.hasUpdate));
-  } catch {
-    // 확인하지 못하면 점은 그대로 둔다
-  }
-}
-
-// 제목 줄 새로고침(F5): 홈이면 서버 상태·소식·런처 업데이트를 다시 확인한다.
+// 새로고침(F5): 홈이면 서버 상태·소식·런처 업데이트를 다시 확인한다.
 export async function refreshHome() {
-  await Promise.all([refreshServerStatus(true), refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
+  await Promise.all([hasServer() ? refreshServerStatus(true) : null, refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
 }
 
 // 고른 인스턴스가 바뀌었다: 홈의 버전 줄·설치 여부·모드 목록을 새 인스턴스 기준으로 다시 읽는다.
-export async function instanceChanged() {
+// announce=false면 목록 다시 읽기는 부르는 쪽이 한다 (고르기만 했을 때)
+export async function instanceChanged(announce = true) {
+  if (announce) window.dispatchEvent(new Event('mylauncher:instances'));
   try {
     applyInstanceInfo(await window.launcher.getSettings()); // 모드팩 새 버전 확인은 뒤에서 이어진다
   } catch {
@@ -605,9 +646,9 @@ export async function instanceChanged() {
   }
   // 패치노트(모드팩 탭)와 셰이더 정보는 인스턴스마다 다르다 (React 화면들이 이 알림을 듣고 옛 정보를 버린다)
   window.dispatchEvent(new Event('mylauncher:instance-changed'));
-  await Promise.all([refreshInstalled(), loadModList(true)]);
+  await refreshInstalled();
+  loadModList(true); // 인터넷이 느려도 고르기는 기다리지 않는다
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
-  refreshServerDot();
   renderPlay();
 }
 

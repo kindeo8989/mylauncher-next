@@ -24,6 +24,7 @@ pub struct LaunchInput<'a> {
     pub height: i64,
     pub fullscreen: bool,
     pub quick_play_multiplayer: Option<String>,
+    pub quick_play_singleplayer: Option<String>, // 켜면 바로 들어갈 월드 폴더 이름 (마인크래프트 1.20+)
 }
 
 // 라이브러리 이름에서 버전을 뺀 열쇠 (같은 라이브러리가 로더와 본체에 둘 다 있으면 로더 것을 쓴다)
@@ -130,9 +131,11 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
     extract_natives(&natives, &natives_dir)?;
 
     let quick_mp = i.quick_play_multiplayer.is_some();
+    let quick_sp = i.quick_play_singleplayer.is_some();
     let features = move |f: &str| match f {
         "has_custom_resolution" => true,
         "is_quick_play_multiplayer" => quick_mp,
+        "is_quick_play_singleplayer" => quick_sp,
         _ => false,
     };
     let mut vars: HashMap<&str, String> = HashMap::new();
@@ -154,6 +157,7 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
     vars.insert("user_properties", "{}".into());
     vars.insert("resolution_width", i.width.to_string());
     vars.insert("resolution_height", i.height.to_string());
+    vars.insert("quickPlaySingleplayer", i.quick_play_singleplayer.clone().unwrap_or_default());
     vars.insert("quickPlayMultiplayer", i.quick_play_multiplayer.clone().unwrap_or_default());
     vars.insert("natives_directory", natives_dir.to_string_lossy().into());
     vars.insert("launcher_name", "MyLauncher".into());
@@ -262,7 +266,31 @@ mod tests {
             height: 480,
             fullscreen: false,
             quick_play_multiplayer: None,
+            quick_play_singleplayer: None,
         }
+    }
+
+    // 월드로 바로 들어가기: 월드를 골랐을 때만 그 인자가 붙고, 서버 접속과 섞이지 않는다
+    #[test]
+    fn quick_play_world_args() {
+        let d = std::env::temp_dir().join(format!("mln-quick-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (meta, game) = (d.join("meta"), d.join("inst"));
+        let v = meta.join("versions").join("1.21.4");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join("1.21.4.jar"), b"x").unwrap();
+        let rule = |f: &str, flag: &str, var: &str| json!({"rules":[{"action":"allow","features":{f:true}}],"value":[flag, var]});
+        let args = json!(["--a", rule("is_quick_play_singleplayer", "--quickPlaySingleplayer", "${quickPlaySingleplayer}"), rule("is_quick_play_multiplayer", "--quickPlayMultiplayer", "${quickPlayMultiplayer}")]);
+        let info = json!({ "id": "1.21.4", "mainClass": "M", "arguments": { "game": args, "jvm": ["-cp", "${classpath}"] }, "libraries": [] });
+        std::fs::write(v.join("1.21.4.json"), info.to_string()).unwrap();
+        let mut i = input(&meta, &game, "1.21.4");
+        assert!(!build_args(&i).unwrap().iter().any(|a| a.starts_with("--quickPlay")));
+        i.quick_play_singleplayer = Some("우리 마을".into());
+        let out = build_args(&i).unwrap();
+        let at = out.iter().position(|a| a == "--quickPlaySingleplayer").unwrap();
+        assert_eq!(out[at + 1], "우리 마을");
+        assert!(!out.contains(&"--quickPlayMultiplayer".to_string()));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // 옛 버전(minecraftArguments)과 로더 버전(inheritsFrom) 인자 만들기

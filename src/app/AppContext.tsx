@@ -5,6 +5,7 @@ import type { PageName } from './pages';
 export interface AppApi {
   page: PageName;
   showPage: (name: PageName) => void;
+  goBack: () => void;
   // 제목 줄 새로고침(F5)을 눌렀을 때 그 페이지가 할 일. 페이지 컴포넌트가 등록한다.
   registerRefresh: (name: PageName, fn: () => Promise<unknown> | void) => () => void;
 }

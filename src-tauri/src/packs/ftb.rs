@@ -6,11 +6,11 @@ use crate::game::instance::{safe_version, PackSource};
 use serde_json::{json, Value};
 use std::time::Duration;
 
-const API: &str = "https://api.feed-the-beast.com/v1/modpacks/public/modpack";
+pub const API: &str = "https://api.feed-the-beast.com/v1/modpacks/public/modpack";
 pub const DOWNLOAD_HOSTS: [&str; 4] = ["files.feed-the-beast.com", "cdn.feed-the-beast.com", "edge.forgecdn.net", "mediafilez.forgecdn.net"];
 const PAGE: usize = 20;
 
-async fn get(url: &str) -> Result<Value, String> {
+pub async fn get(url: &str) -> Result<Value, String> {
     let v = http::get_json_limited(&http::client(), url, MAX_API_BYTES, Duration::from_secs(25)).await.map_err(|e| format!("FTB에서 받지 못했어요. ({e})"))?;
     if v["status"] == "error" {
         return Err("FTB에서 모드팩 정보를 찾지 못했어요.".into());

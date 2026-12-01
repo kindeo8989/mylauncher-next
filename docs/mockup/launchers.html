@@ -1,0 +1,257 @@
+<!doctype html>
+<!-- 목업: 여러 런처를 참고한 개선 (docs/launchers-plan.md 0단계). 실제 런처의 CSS를 그대로 쓴다. 자료는 모두 예시.
+     보기: npx vite --port 1420 뒤 http://localhost:1420/docs/mockup/launchers.html -->
+<html lang="ko" data-theme="dark" data-palette="torch" class="playbar-full">
+<head>
+<meta charset="utf-8" />
+<title>MyLauncher 목업 — 여러 런처 참고</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<link rel="stylesheet" href="../../src/styles/css/base.css" />
+<link rel="stylesheet" href="../../src/styles/css/layout.css" />
+<link rel="stylesheet" href="../../src/styles/css/components.css" />
+<link rel="stylesheet" href="../../src/styles/css/home.css" />
+<link rel="stylesheet" href="../../src/styles/css/dialogs.css" />
+<link rel="stylesheet" href="../../src/styles/css/mods.css" />
+<link rel="stylesheet" href="../../src/styles/css/screenshots.css" />
+<link rel="stylesheet" href="../../src/styles/css/patchnotes.css" />
+<link rel="stylesheet" href="../../src/styles/css/log.css" />
+<link rel="stylesheet" href="../../src/styles/css/settings.css" />
+<link rel="stylesheet" href="../../src/styles/css/glass.css" />
+<link rel="stylesheet" href="../../src/styles/css/motion.css" />
+<link rel="stylesheet" href="../../src/styles/css/tauri.css" />
+<link rel="stylesheet" href="../../src/styles/css/instances.css" />
+<link rel="stylesheet" href="../../src/styles/css/ihome.css" />
+<link rel="stylesheet" href="../../src/styles/css/setup.css" />
+<style>
+/* 목업에만 있는 새 모양. 색은 theme.css 변수, 글자 12·13·14·16·20·24, 굵기 600 이하, 4px 눈금 */
+.mock-bar { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 300; display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 10px; background: var(--tooltip-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px var(--shadow); font-size: 13px; }
+.mock-bar b { font-weight: 400; color: var(--text-muted); padding: 0 8px 0 12px; }
+.mock-bar button { border: 0; background: none; color: var(--tooltip-text); font: inherit; padding: 8px 12px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.mock-bar button:hover { background: var(--nav-hover); }
+.mock-bar button.on { background: var(--accent); color: var(--on-accent); }
+.mock-bar .sep { width: 1px; height: 20px; background: var(--border); }
+body { overflow: hidden; } .app { height: calc(100vh - 31px - 52px) !important; min-height: 0 !important; }
+[hidden] { display: none !important; }
+
+/* 1. 모드팩 칸 */
+.mp-head { display: flex; align-items: center; gap: 16px; }
+.mp-head img { width: 56px; height: 56px; border-radius: 10px; object-fit: cover; }
+.mp-head .row-text { flex: 1; min-width: 0; }
+.mp-pick { display: flex; align-items: flex-end; gap: 12px; }
+.mp-pick .inst-field { flex: 1; margin: 0; }
+.mp-rel { position: relative; }
+.mp-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--card-bg); box-shadow: 0 8px 24px var(--shadow); }
+.mp-list button { display: flex; width: 100%; gap: 8px; align-items: center; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; padding: 8px 12px; border-radius: 6px; cursor: pointer; }
+.mp-list button:hover { background: var(--nav-hover); }
+.mp-list button.on { background: var(--select-bg); }
+.mp-list small { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.mp-notes h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.mp-notes ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14px; line-height: 1.6; max-width: 65ch; }
+.mp-warn { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 12%, transparent); font-size: 13px; line-height: 1.6; }
+.mp-warn .icon { color: var(--warn); font-size: 16px; line-height: 20px; }
+
+/* 2. 내 인스턴스 */
+.mi-tool { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+.mi-tool .search-box { flex: 1; max-width: 360px; }
+.mi-tool .mp-rel { width: 176px; }
+.mi-tool .search-box, .mi-tool .dd-button { height: 40px; min-height: 0; box-sizing: border-box; font-size: 14px; }
+.mi-tool .search-box input { font-size: 14px; }
+.mi-played { display: block; padding: 0 12px 12px; font-size: 12px; color: var(--text-muted); }
+.mi-group { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; margin: 12px 0 0; font-size: 14px; font-weight: 600; }
+.mi-group:first-child { margin-top: 0; }
+.mi-group small { font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.mi-empty { grid-column: 1 / -1; padding: 48px 0; text-align: center; color: var(--text-muted); }
+
+/* 3. 모드 목록 */
+.ml-check { flex: none; width: 18px; height: 18px; margin: 0 0 0 4px; accent-color: var(--accent); cursor: pointer; opacity: 0; transition: opacity .15s; }
+.cv-row:hover .ml-check, .ml-check:checked, .ml-check:focus-visible, .picking .ml-check { opacity: 1; }
+.ml-letter { display: grid; place-items: center; font-size: 14px; color: var(--text-muted); background: var(--secondary-bg); }
+.ml-upd { height: 28px; padding: 0 12px; border: 1px solid var(--accent); border-radius: 6px; background: none; color: var(--accent-ink); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; }
+.ml-upd:hover { background: var(--accent-soft); }
+.ml-grp { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; color: var(--text-title); font: inherit; font-size: 14px; font-weight: 600; padding: 16px 12px 8px; cursor: pointer; text-align: left; }
+.ml-grp small { font-weight: 400; font-size: 12px; color: var(--text-muted); }
+.ml-grp .icon { font-size: 12px; color: var(--text-muted); }
+.ml-bar { position: fixed; z-index: 50; bottom: 64px; left: 112px; width: min(560px, calc(100vw - 420px)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--hover-strong); box-shadow: 0 8px 24px var(--shadow); font-size: 14px; }
+.ml-bar span { flex: 1; }
+
+/* 4. 복제 */
+.dup-checks { display: grid; grid-template-columns: 1fr; }
+.dup-checks label { display: flex; align-items: center; gap: 12px; min-height: 40px; font-size: 14px; cursor: pointer; }
+.dup-checks input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.dup-checks small { margin-left: auto; font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.dup-sum { margin: 12px 0 0; font-size: 13px; color: var(--text-muted); }
+
+/* 5. 플레이 메뉴 */
+.pop-menu.play2-menu.pm { position: absolute; left: auto; right: 0; top: auto; bottom: calc(100% + 8px); width: 252px; z-index: 30; display: flex; flex-direction: column; }
+.pm > button { width: 100%; }
+.pm .w > .icon { font-size: 14px; color: var(--text-muted); }
+.pm h3 { margin: 0; padding: 8px 12px 4px; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.pm .w { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; }
+.pm .w img { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
+.pm .w span:not(.icon) { flex: 1; min-width: 0; text-align: left; }
+.pm .w strong { display: block; font-weight: 400; font-size: 14px; }
+.pm .w small { font-size: 12px; color: var(--text-muted); }
+.pm hr { width: 100%; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.ihero-play { z-index: 5; }
+</style>
+</head>
+<body>
+<div id="root"><header class="titlebar" id="titlebar" data-tauri-drag-region="true"><button class="tb-button" id="tb-back" type="button" title="뒤로 (Alt+←)" aria-label="뒤로"><span class="icon" aria-hidden="true"></span></button><button class="tb-button" id="tb-forward" type="button" title="앞으로 (Alt+→)" aria-label="앞으로" disabled=""><span class="icon" aria-hidden="true"></span></button><button class="tb-button" id="tb-refresh" type="button" title="새로고침 (F5)" aria-label="새로고침"><span class="icon" aria-hidden="true"></span></button><span class="titlebar-title" data-tauri-drag-region="true">MyLauncher</span><button class="tb-quick" type="button" title="빠른 찾기 (Ctrl+K)"><span class="icon" aria-hidden="true"></span>빠른 찾기<kbd>Ctrl+K</kbd></button><button type="button" class="tb-tasks" aria-haspopup="dialog" aria-expanded="false" title="받는 중인 것" aria-label="받는 중인 것"><span class="icon" aria-hidden="true"></span></button><div class="win-controls"><button class="win-btn" type="button" aria-label="최소화" tabindex="-1"></button><button class="win-btn" type="button" aria-label="최대화" tabindex="-1"></button><button class="win-btn win-close" type="button" aria-label="닫기" tabindex="-1"></button></div></header><div class="app" id="app"><nav class="sidebar" aria-label="메뉴"><button type="button" class="nav-item rail-account" aria-label="내 인스턴스 (로그인 안 함)" data-tip="내 인스턴스 · 로그인이 필요해요" aria-current="page"><span class="rail-face"><canvas id="rail-face" width="8" height="8" aria-hidden="true" hidden=""></canvas><span class="icon" id="rail-face-icon" aria-hidden="true"></span></span></button><button class="nav-item" type="button" data-nav="find" data-tip="모드팩 찾기" aria-label="모드팩 찾기"><span class="icon" aria-hidden="true"></span></button><span class="nav-divider" aria-hidden="true"></span><ul class="rail-list" aria-label="인스턴스"><li><button type="button" class="rail-item" aria-label="RPG 서버 (1.20.1 · Forge)"><img class="rail-icon" alt="" draggable="false" src="/images/home/1.webp"></button></li><li><button type="button" class="rail-item selected" aria-label="예시 모험 모드팩"><img class="rail-icon" alt="" src="/images/home/5.webp"></button></li><li><button type="button" class="rail-item" aria-label="바닐라 1.21.4 (1.21.4 · 바닐라)"><span class="rail-icon rail-letter" aria-hidden="true">바</span></button></li></ul><div class="rail-add-wrap"><button type="button" class="nav-item rail-add" aria-haspopup="menu" aria-expanded="false" aria-label="새 인스턴스" data-tip="새 인스턴스"><span class="icon" aria-hidden="true"></span></button></div><span class="nav-divider" aria-hidden="true"></span><button class="nav-item" type="button" data-nav="log" data-tip="로그" aria-label="로그"><span class="icon" aria-hidden="true"></span></button> <button class="nav-item nav-bottom" id="nav-update" type="button" aria-haspopup="dialog" aria-expanded="false" data-tip="업데이트 확인" aria-label="업데이트 확인"><span class="icon" aria-hidden="true"></span><span class="nav-dot" id="nav-update-dot"></span></button> <button class="nav-item" type="button" data-nav="settings" data-tip="전체 설정" aria-label="전체 설정"><span class="icon" aria-hidden="true"></span></button></nav><main class="content"></main></div></div>
+<div class="mock-bar" role="toolbar" aria-label="목업 고르기">
+  <b>목업</b>
+  <button data-m="pack">1 모드팩 칸</button>
+  <button data-m="inst">2 내 인스턴스</button>
+  <button data-m="mods">3 모드 목록</button>
+  <button data-m="dup">4 복제·고치기</button>
+  <button data-m="play">5 플레이 메뉴</button>
+  <span class="sep"></span>
+  <button id="m-alt"></button>
+  <button id="m-theme">밝게</button>
+</div>
+<template id="t-home"><section class="page ihome" data-page="home"><header class="ihead" inert=""><span class="inst-icon inst-letter" aria-hidden="true">F</span><div class="ihead-crumb"><span class="ihead-name">예시 모험 모드팩</span></div><span class="ichip">1.20.1</span><span class="ichip">Forge 47.4.26</span><span class="ihead-space"></span><div class="play2"><button type="button" class="play2-main" title="'예시 모험 모드팩' 시작" style="--p: 0%;"><span class="icon" aria-hidden="true">&#xE768;</span><span>플레이</span></button><button type="button" class="play2-side" aria-haspopup="menu" aria-expanded="false" aria-label="이 인스턴스 메뉴" title="더 보기"><span class="icon" aria-hidden="true"></span></button></div></header><div class="ihero"><div class="ihero-photo"><div class="hero" aria-hidden="true"><img class="hero-slide is-active" data-src="/images/home/4.webp" alt="" draggable="false" src="/images/home/4.webp"><img class="hero-slide is-active" data-src="/images/home/5.webp" alt="" draggable="false" src="/images/home/5.webp"></div></div><div class="ihero-icons"><button type="button" class="glass" title="인스턴스 폴더 열기" aria-label="인스턴스 폴더 열기"><span class="icon" aria-hidden="true"></span></button><button type="button" class="glass" title="인스턴스 설정" aria-label="인스턴스 설정"><span class="icon" aria-hidden="true"></span></button></div><div class="ihero-who"><div class="ihero-pills"><div class="update-pill" aria-live="polite" hidden=""><span class="icon" aria-hidden="true"></span><span>새 런처 받는 중 0%</span><span class="update-pill-bar" aria-hidden="true" hidden=""><span style="transform: scaleX(0);"></span></span><button type="button" class="update-pill-install" hidden="">다시 시작하고 설치</button><span class="update-pill-note" hidden=""></span></div></div><h1 data-info="title">예시 모험 모드팩</h1><dl class="ihero-facts"><div><dt>버전</dt><dd>마인크래프트 1.20.1</dd></div><div><dt>모드 로더</dt><dd>Forge 47.4.26</dd></div></dl></div><div class="ihero-play"><div class="play2 big"><button type="button" class="play2-main" style="--p: 0%;"><span class="icon" aria-hidden="true">&#xE768;</span><span>플레이</span></button><button type="button" class="play2-side" aria-haspopup="menu" aria-expanded="false" aria-label="이 인스턴스 메뉴" title="더 보기"><span class="icon" aria-hidden="true"></span></button></div></div></div><div class="isect"><div class="isect-head"><h2>콘텐츠</h2></div><div class="icards"><div class="card icard"><div class="icard-top"><span class="icon" aria-hidden="true"></span><h3>모드</h3></div><div class="icard-num">2<small>2개 켜짐</small></div><div class="icard-faces" aria-hidden="true"><span><img alt="" src=""></span><span><img alt="" src=""></span></div><div class="icard-acts"><button type="button" class="outline-button">관리</button><button type="button" class="outline-button"><span class="icon" aria-hidden="true"></span>받기</button></div></div><div class="card icard"><div class="icard-top"><span class="icon" aria-hidden="true"></span><h3>리소스 팩</h3></div><div class="icard-num">0<small>아직 없어요</small></div><div class="icard-faces" aria-hidden="true"></div><div class="icard-acts"><button type="button" class="outline-button">관리</button><button type="button" class="outline-button"><span class="icon" aria-hidden="true"></span>받기</button></div></div><div class="card icard"><div class="icard-top"><span class="icon" aria-hidden="true"></span><h3>셰이더 팩</h3></div><div class="icard-num">0<small>아직 없어요</small></div><div class="icard-faces" aria-hidden="true"></div><div class="icard-acts"><button type="button" class="outline-button">관리</button><button type="button" class="outline-button"><span class="icon" aria-hidden="true"></span>받기</button></div></div><div class="card icard"><div class="icard-top"><span class="icon" aria-hidden="true"></span><h3>월드</h3></div><div class="icard-num">0<small>저장된 세계</small></div><div class="icard-faces" aria-hidden="true"></div><div class="icard-acts"><button type="button" class="outline-button">관리</button></div></div></div></div><div class="isect"><div class="isect-head"><h2>스크린샷</h2><span class="ihead-space"></span><button type="button" class="link-button">폴더 열기</button></div><div class="card ihome-none"><span class="icon" aria-hidden="true"></span><span class="versions">게임에서 F2를 누르면 스크린샷이 여기에 모여요.</span></div></div></section></template>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const main = $('main.content');
+const ic = (c) => `<span class="icon" aria-hidden="true">&#x${c};</span>`;
+const sw = (on, label) => `<label class="switch"><input type="checkbox" role="switch" aria-label="${label} 켜기" ${on ? 'checked' : ''}><span class="slider" style="background:var(${on ? '--accent' : '--switch-off'})"><i class="knob" style="width:18px;transform:translateX(${on ? 20 : 0}px);background:var(${on ? '--switch-knob-on' : '--switch-knob'})"></i></span></label>`;
+const PACK = '예시 모험 모드팩';
+const art = (n) => `/images/home/${n}.webp`;
+
+const head = (here, tab, rpg) => `<header class="ihead"><img class="inst-icon" src="${art(rpg ? 1 : 5)}" alt=""><div class="ihead-crumb"><button type="button" class="ihead-name link">${rpg ? 'RPG 서버' : PACK}</button><span class="icon ihead-sep" aria-hidden="true">&#xe76c;</span><span class="ihead-here">${here}</span></div><span class="ichip">1.20.1</span><span class="ichip">Forge 47.4.26</span><span class="ihead-space"></span><div class="play2"><button type="button" class="play2-main" style="--p:0%">${ic('E768')}<span>플레이</span></button><button type="button" class="play2-side" aria-label="더 보기">${ic('E70D')}</button></div></header>
+<nav class="isubtabs">${['모드', '리소스 팩', '셰이더 팩', '월드', '스크린샷', '설정'].map((t) => `<button type="button" class="${t === tab ? 'active' : ''}">${t}</button>`).join('')}</nav>`;
+const settings = (on, rpg, body) => `<section class="page ihome ihome-sub" data-page="home">${head('설정', '설정', rpg)}<div class="isub-body"><div class="settings-layout iset2"><nav class="settings-tabs">${[['일반', 'E713'], rpg ? ['서버 모드', 'E719'] : ['모드팩', 'E719'], ...(rpg ? [] : [['버전', 'E7B8']]), ['메모리 · Java', 'E950'], ['게임 창', 'E7F4']].map(([t, g]) => `<button type="button" class="settings-tab${t === on ? ' active' : ''}" data-tab="${t}">${ic(g)}${t}</button>`).join('')}</nav><div class="settings-body"><div class="settings-panel">${body}</div></div></div></div></section>`;
+
+/* ---------- 1. 모드팩 칸 ---------- */
+const VERS = [
+  ['8.5.2', '10월 21일', ['보석을 끼울 때 사라지던 문제를 고쳤어요.', '모드 3개를 새 버전으로 바꿨어요.']],
+  ['8.5.1', '10월 20일', ['게임을 켤 때 튕기던 문제를 고쳤어요.']],
+  ['8.5', '10월 9일', ['새 던전 두 곳이 생겼어요.', '보스 체력을 조금 낮췄어요.', '겹치던 모드 하나를 뺐어요.']],
+  ['8.4', '9월 16일', ['무기 균형을 다시 맞췄어요.']],
+  ['8.3.1', '7월 27일', ['번역을 고쳤어요.']],
+  ['8.3', '7월 22일', ['새 지역을 더했어요.']],
+];
+let pick = 0, open = false, rpgView = false;
+const NOW = 3;
+function pack() {
+  if (rpgView) return settings('서버 모드', true, `<h2 class="tab-title">서버 모드</h2><div class="card"><div class="row"><div class="row-text"><h2>받을 서버 모드 3개</h2><p class="versions">12.4MB · 플레이를 누르면 알아서 받아요.</p></div><button type="button" class="outline-button">다시 확인</button></div><div class="card-line"></div><div class="row"><div class="row-text"><h2>버전</h2><p class="versions">마인크래프트 1.20.1 · Forge 47.4.26</p></div><span class="row-scope">서버가 정함</span></div></div>`);
+  const [v, d, notes] = VERS[pick];
+  const down = pick > NOW, same = pick === NOW;
+  return settings('모드팩', false, `<h2 class="tab-title">모드팩</h2>
+  <div class="card"><div class="mp-head"><img src="${art(5)}" alt=""><div class="row-text"><h2>${PACK}</h2><p class="versions">CurseForge · 지금 ${VERS[NOW][0]} · 모드 417개</p></div><button type="button" class="outline-button">페이지 열기</button><button type="button" class="outline-button">다시 확인</button></div></div>
+  <div class="card">
+    <div class="mp-pick"><div class="inst-field"><span>바꿀 버전</span><div class="mp-rel dd dd-field"><button type="button" class="dd-button" id="mp-dd" aria-expanded="${open}"><span>${v}${pick === 0 ? ' · 새 버전' : ''}${same ? ' · 지금 버전' : ''}</span></button>${open ? `<ul class="mp-list">${VERS.map((x, i) => `<li><button type="button" data-v="${i}" class="${i === pick ? 'on' : ''}">${x[0]}${i === 0 ? '<span class="ichip accent">새 버전</span>' : ''}${i === NOW ? '<span class="ichip">지금 버전</span>' : ''}<small>${x[1]}</small></button></li>`).join('')}</ul>` : ''}</div></div>
+    <button type="button" class="outline-button${down ? '' : ' inst-primary'}" ${same ? 'disabled' : ''}>${same ? '지금 쓰는 버전' : down ? `${v}로 내리기` : `${v}로 업데이트`}</button></div>
+    ${down ? `<p class="mp-warn">${ic('E7BA')}<span>옛 버전으로 내리면 지금 월드가 안 열리거나 아이템이 사라질 수 있어요. 월드를 먼저 백업하세요.</span></p>` : ''}
+    ${same ? '' : `<label class="inst-check"><input type="checkbox" checked><span>바꾸기 전에 월드 백업하기</span></label>`}
+    <div class="card-line"></div>
+    <div class="mp-notes"><h3>${v}에서 바뀐 점 <span class="versions">${d}</span></h3><ul>${notes.map((n) => `<li>${n}</li>`).join('')}</ul></div>
+  </div>
+  <p class="versions">내가 따로 넣은 모드와 월드·스크린샷은 그대로 둬요.</p>`);
+}
+
+/* ---------- 2. 내 인스턴스 ---------- */
+const INST = [
+  ['RPG 서버', '서버 모드 자동 관리', 'Forge', '1.20.1', 1, 0, 312, ''],
+  [PACK, 'CurseForge 모드팩 · 8.4', 'Forge', '1.20.1', 5, 1, 41, '모드팩'],
+  ['친구들과 바닐라', '직접 만든 인스턴스', '', '1.21.4', 3, 3, 88, '직접 만든 것'],
+  ['Fabric 시험', '직접 만든 인스턴스', 'Fabric', '1.21.1', 4, 6, 2, '직접 만든 것'],
+  ['예시 기술 모드팩', 'Modrinth 모드팩 · 4.1', 'NeoForge', '1.21.1', 2, 12, 23, '모드팩'],
+  ['예시 농장 모드팩', 'FTB 모드팩 · 1.9', 'Forge', '1.20.1', 6, 30, 64, '모드팩'],
+  ['셰이더 구경', '직접 만든 인스턴스', 'Fabric', '1.21.4', 1, 45, 5, '직접 만든 것'],
+  ['옛날 월드', '직접 만든 인스턴스', '', '1.16.5', 3, -1, 0, '직접 만든 것'],
+];
+const SORTS = { recent: '최근 플레이', most: '많이 플레이', name: '이름순' };
+let q = '', sort = 'recent', sortOpen = false, grouped = false;
+const ago = (d) => (d < 0 ? '아직 안 함' : d === 0 ? '오늘' : d === 1 ? '어제' : d < 30 ? `${d}일 전` : `${Math.floor(d / 30)}달 전`);
+const tile = (i) => `<article class="inst-tile${i[0] === 'RPG 서버' ? ' selected' : ''}"><button type="button" class="inst-tile-art"><img src="${art(i[4])}" alt=""><span class="inst-tile-badges">${i[2] ? `<span class="inst-tile-badge">${i[2]}</span>` : ''}<span class="inst-tile-badge">${ic('E7FC')}${i[3]}</span></span>${i[0] === 'RPG 서버' ? '<span class="inst-tile-current">선택됨</span>' : ''}<span class="inst-tile-play">${ic('E768')}</span></button><div class="inst-tile-info"><div class="inst-tile-text"><strong>${i[0]}</strong><span>${i[1]}</span></div><span class="inst-menu-wrap"><button class="icon-button" type="button" title="인스턴스 설정" aria-label="${i[0]} 설정">${ic('E713')}</button></span></div><span class="mi-played">${ago(i[5])}${i[6] ? ` · 모두 ${i[6]}시간` : ''}</span>${i[0] === PACK ? '<div class="inst-tile-notes"><button type="button" class="ichip accent">모드팩 8.5.2 업데이트</button></div>' : ''}</article>`;
+function tiles() {
+  const l = INST.filter((i) => `${i[0]} ${i[1]} ${i[2]} ${i[3]}`.toLowerCase().includes(q.toLowerCase()));
+  const rest = l.slice().sort((a, b) => (sort === 'name' ? a[0].localeCompare(b[0], 'ko') : sort === 'most' ? b[6] - a[6] : (a[5] < 0 ? 1e9 : a[5]) - (b[5] < 0 ? 1e9 : b[5])));
+  rest.sort((a, b) => (b[0] === 'RPG 서버') - (a[0] === 'RPG 서버'));
+  if (!rest.length) return '<p class="mi-empty">맞는 인스턴스가 없어요. 검색어를 지워 보세요.</p>';
+  if (!grouped) return rest.map(tile).join('');
+  return ['', '모드팩', '직접 만든 것'].map((g) => { const x = rest.filter((i) => i[7] === g); return x.length ? `<h3 class="mi-group">${g || 'RPG 서버'} <small>${x.length}</small></h3>${x.map(tile).join('')}` : ''; }).join('');
+}
+const inst = () => `<section class="page inst-page" data-page="instances"><h1 class="me-title">내 인스턴스</h1><div class="me-layout"><aside class="card me-account"><span class="me-face">${ic('E77B')}</span><h2>예시 계정</h2><p class="versions">로그인됨</p><div class="me-account-btns"><button type="button" class="outline-button">계정 설정</button></div></aside><div class="inst-list-view"><div class="me-head"><div><h2>모든 인스턴스 <small>${INST.length}개</small></h2></div><div class="page-head-actions"><button class="outline-button" type="button">모드팩 찾기</button><button class="outline-button" type="button">파일 불러오기</button><button class="outline-button" type="button">+ 새 인스턴스</button></div></div>
+<div class="mi-tool"><label class="search-box">${ic('E721')}<input id="mi-q" type="search" placeholder="이름·버전으로 찾기" value="${q}"></label><div class="mp-rel dd dd-field"><button type="button" class="dd-button" id="mi-sort" aria-label="정렬"><span>${SORTS[sort]}</span></button>${sortOpen ? `<ul class="mp-list">${Object.entries(SORTS).map(([k, t]) => `<li><button type="button" data-s="${k}" class="${k === sort ? 'on' : ''}">${t}</button></li>`).join('')}</ul>` : ''}</div></div>
+<div class="inst-tiles">${tiles()}</div></div></div></section>`;
+
+/* ---------- 3. 모드 목록 ---------- */
+const MODS = [
+  ['미니맵', '4.2.1 · 예시 제작자', '2.1MB', 1, '', 'me'],
+  ['인벤토리 정리', '1.8.0 · 예시 제작자', '340KB', 1, '1.9.0', 'me'],
+  ['프레임 올리기', '0.5.11 · 예시 제작자', '1.4MB', 0, '', 'me'],
+  ['던전 더하기', '3.0.2 · 예시 제작자', '8.8MB', 1, '', 'pack'],
+  ['무기 더하기', '2.6.4 · 예시 제작자', '5.2MB', 1, '', 'pack'],
+  ['보석 세공', '1.1.0 · 예시 제작자', '900KB', 1, '', 'pack'],
+  ['새 지역', '7.3.0 · 예시 제작자', '12.0MB', 1, '', 'pack'],
+  ['동물 친구들', '2.0.1 · 예시 제작자', '3.3MB', 1, '', 'pack'],
+];
+let sel = new Set(), folded = { me: false, pack: false }, view = 'all';
+const row = (m, i) => `<li><div class="cv-row${m[3] ? '' : ' off'}${sel.has(i) ? ' sel' : ''}"><input type="checkbox" class="ml-check" data-i="${i}" ${sel.has(i) ? 'checked' : ''} aria-label="${m[0]} 고르기"><span class="cv-icon ml-letter">${m[0][0]}</span><button type="button" class="cv-text"><strong>${m[0]}</strong><span>${m[1]}</span></button><span class="cv-acts">${m[4] ? `<button type="button" class="ml-upd">${m[4]} 업데이트</button>` : ''}<span class="cv-size">${m[2]}</span>${sw(m[3], m[0])}</span></div></li>`;
+const grp = (k, t, n) => `<li><button type="button" class="ml-grp" data-g="${k}" aria-expanded="${!folded[k]}">${ic(folded[k] ? 'E76C' : 'E70D')}${t} <small>${n}</small></button></li>${folded[k] ? '' : MODS.map((m, i) => (m[5] === k && (view === 'all' || (view === 'upd' && m[4]) || (view === 'off' && !m[3]) || (view === 'on' && m[3])) ? row(m, i) : '')).join('')}`;
+const mods = () => `<section class="page ihome ihome-sub" data-page="home">${head('모드', '모드')}<div class="isub-body"><div class="cv"><div class="cv-tool"><label class="search-box">${ic('E721')}<input type="search" placeholder="설치된 모드 찾기"></label><div class="cv-seg"><button type="button" class="on">설치됨 <small>417</small></button><button type="button">${ic('E896')}받기</button></div><span class="ihead-space"></span><button type="button" class="outline-button cv-folder">${ic('E8B7')}폴더</button></div><div class="cv-body"><div class="cv-main card${sel.size ? ' picking' : ''}"><ul class="cv-list">${grp('me', '내가 넣은 모드', '3개')}${grp('pack', '모드팩이 넣은 모드', '414개 · 모드팩이 관리해요')}</ul>${sel.size ? `<div class="ml-bar"><span>${sel.size}개 골랐어요</span><button type="button" class="outline-button">켜기</button><button type="button" class="outline-button">끄기</button><button type="button" class="outline-button danger" id="ml-del">휴지통으로</button><button type="button" class="link-button" id="ml-clear">고르기 취소</button></div>` : ''}</div>
+<aside class="cv-side card"><h3>정렬 · 필터</h3><div class="inst-field"><span>정렬</span><div class="dd dd-field"><button type="button" class="dd-button"><span>이름순</span></button></div></div><div class="inst-field"><span>보기</span><div class="filter-chips">${[['all', '모두'], ['on', '켜진 것'], ['off', '꺼진 것'], ['upd', '업데이트 1']].map(([k, t]) => `<button type="button" class="filter-chip${view === k ? ' active' : ''}" data-view="${k}">${t}</button>`).join('')}</div></div><div class="cv-btns col"><button type="button" class="outline-button">모두 업데이트 (1)</button><button type="button" class="outline-button">파일에서 추가</button></div><p class="versions">모드팩이 넣은 모드는 모드팩을 업데이트할 때 같이 바뀌어요.</p></aside></div></div></div></section>`;
+
+/* ---------- 4. 복제·고치기 ---------- */
+const PARTS = [['모드', 1840, 1], ['리소스 팩·셰이더', 620, 1], ['게임 설정 (키·소리 등)', 2, 1], ['월드', 2300, 0], ['스크린샷', 140, 0]];
+const size = (mb) => (mb >= 1024 ? `${(mb / 1024).toFixed(1)}GB` : `${mb}MB`);
+let dup = true;
+const dupBody = () => `<h2 class="tab-title">일반</h2><div class="card"><div class="row"><div class="row-text"><h2>이름</h2><p class="versions">${PACK}</p></div><button type="button" class="outline-button">바꾸기</button></div><div class="card-line"></div><div class="row"><div class="row-text"><h2>인스턴스 폴더</h2><p class="versions">모드·월드·설정 파일이 들어 있는 곳</p></div><button type="button" class="outline-button">열기</button></div></div>
+<div class="card"><div class="row"><div class="row-text"><h2>게임 파일 고치기</h2><p class="versions">게임이 안 켜질 때 써 보세요. 게임 본체와 모드 로더만 다시 확인하고, 모드·월드는 건드리지 않아요.</p></div><button type="button" class="outline-button">고치기</button></div><div class="card-line"></div><div class="row"><div class="row-text"><h2>인스턴스 복제</h2><p class="versions">똑같은 인스턴스를 하나 더 만들어요.</p></div><button type="button" class="outline-button" id="dup-open">복제</button></div></div>
+<div class="card"><div class="row"><div class="row-text"><h2>인스턴스 지우기</h2><p class="versions">폴더 전체를 휴지통으로 보내요. 월드·스크린샷도 같이 가요.</p></div><button type="button" class="outline-button danger">지우기</button></div></div>`;
+const dupDialog = () => `<dialog class="notice-dialog inst-dialog inst-ask" id="dup-dlg"><form class="notice-dialog-body" method="dialog"><h2>인스턴스 복제</h2><label class="inst-field"><span>새 이름</span><input class="text-input" value="${PACK} 복사본"></label><div class="inst-field"><span>같이 복사할 것</span><div class="dup-checks">${PARTS.map((p, i) => `<label><input type="checkbox" data-p="${i}" ${p[2] ? 'checked' : ''}>${p[0]}<small>${size(p[1])}</small></label>`).join('')}</div></div><p class="dup-sum" id="dup-sum"></p><div class="logout-foot"><button class="secondary-button" type="submit">취소</button><button class="outline-button inst-primary" type="submit">복제</button></div></form></dialog>`;
+
+/* ---------- 5. 플레이 메뉴 ---------- */
+let menuOpen = true;
+function play() {
+  const t = document.createElement('div');
+  t.append($('#t-home').content.cloneNode(true));
+  return t.innerHTML;
+}
+const menu = () => `<div class="pop-menu play2-menu pm" role="menu"><h3>최근 월드로 바로 들어가기</h3>${[['우리 마을', '어제', 3], ['던전 연습장', '5일 전', 2]].map((w) => `<button type="button" class="w" role="menuitem"><img src="${art(w[2])}" alt=""><span><strong>${w[0]}</strong><small>${w[1]}</small></span>${ic('E768')}</button>`).join('')}<hr><button type="button" role="menuitem">${ic('E8B7')}인스턴스 폴더 열기</button><button type="button" role="menuitem">${ic('E713')}인스턴스 설정</button></div>`;
+
+/* ---------- 화면 바꾸기 ---------- */
+let cur = location.hash.slice(1).split('-')[0] || 'pack';
+const ALT = { pack: () => (rpgView ? '모드팩 인스턴스로 보기' : 'RPG 서버로 보기'), inst: () => (grouped ? '묶지 않기' : '묶어서 보기'), mods: () => (sel.size ? '고르기 전 모습' : '여러 개 고른 모습'), dup: () => (dup ? '창 닫기' : '복제 창 열기'), play: () => (menuOpen ? '메뉴 닫기' : '메뉴 열기') };
+function draw() {
+  const focus = document.activeElement?.id;
+  main.innerHTML = cur === 'pack' ? pack() : cur === 'inst' ? inst() : cur === 'mods' ? mods() : cur === 'dup' ? settings('일반', false, dupBody()) + dupDialog() : play();
+  document.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('on', b.dataset.m === cur));
+  $('#m-alt').textContent = ALT[cur]();
+  if (focus) { const f = document.getElementById(focus); f?.focus(); if (f?.setSelectionRange) f.setSelectionRange(f.value.length, f.value.length); }
+  if (cur === 'dup') {
+    const dlg = $('#dup-dlg');
+    const sum = () => { $('#dup-sum').textContent = `${size([...dlg.querySelectorAll('[data-p]')].reduce((n, c) => n + (c.checked ? PARTS[c.dataset.p][1] : 0), 0))}를 써요 · 남은 공간 182GB`; };
+    sum(); dlg.onchange = sum; dlg.onclose = () => { dup = false; $('#m-alt').textContent = ALT.dup(); };
+    if (dup) dlg.show();
+    Object.assign(dlg.style, { position: 'fixed', inset: '0', margin: 'auto', height: 'fit-content', zIndex: 200, opacity: 1 });
+  }
+  if (cur === 'play') { const p = $('.ihero-play .play2'); if (menuOpen) p.parentElement.insertAdjacentHTML('beforeend', menu()); $('.play2-side', p).onclick = () => { menuOpen = !menuOpen; draw(); }; }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, input');
+  const d = b?.dataset ?? {};
+  if (d.m) { cur = d.m; history.replaceState(null, '', '#' + cur); }
+  else if (b?.id === 'm-theme') { const l = document.documentElement.dataset.theme === 'light'; document.documentElement.dataset.theme = l ? 'dark' : 'light'; b.textContent = l ? '밝게' : '어둡게'; return; }
+  else if (b?.id === 'm-alt') { if (cur === 'pack') rpgView = !rpgView; if (cur === 'inst') grouped = !grouped; if (cur === 'mods') sel = sel.size ? new Set() : new Set([1, 2]); if (cur === 'dup') dup = !dup; if (cur === 'play') menuOpen = !menuOpen; }
+  else if (b?.id === 'mp-dd') open = !open;
+  else if (d.v) { pick = +d.v; open = false; }
+  else if (b?.id === 'mi-sort') sortOpen = !sortOpen;
+  else if (d.s) { sort = d.s; sortOpen = false; }
+  else if (d.i) { sel.has(+d.i) ? sel.delete(+d.i) : sel.add(+d.i); }
+  else if (d.g) folded[d.g] = !folded[d.g];
+  else if (d.view) view = d.view;
+  else if (b?.id === 'ml-clear') sel.clear();
+  else if (b?.id === 'dup-open') dup = true;
+  else if (open || sortOpen) open = sortOpen = false;
+  else return;
+  draw();
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'mi-q') { q = e.target.value; $('.inst-tiles').innerHTML = tiles(); } });
+draw();
+if (location.hash.endsWith('-alt')) $('#m-alt').click(); // 주소 끝 -alt: 다른 모습부터
+if (location.hash.endsWith('-old')) { pick = 4; draw(); }
+</script>
+</body>
+</html>

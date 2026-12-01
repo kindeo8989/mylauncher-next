@@ -33,7 +33,7 @@ versions.webview = (/Edg\/([\d.]+)/.exec(navigator.userAgent) || /Chrome\/([\d.]
 
 export const launcher = {
   versions,
-  startGame: (mode: unknown) => invoke('game_start', { mode: str(mode) }),
+  startGame: (mode: unknown, world?: string | null) => invoke('game_start', { mode: str(mode), world: world ?? null }),
   cancelGame: () => invoke('game_cancel'),
   isGameInstalled: () => invoke('game_installed'),
   authStatus: () => invoke('auth_status'),
@@ -48,7 +48,8 @@ export const launcher = {
   deleteMod: (fileName: unknown) => invoke('mods_delete', { fileName: str(fileName) }),
   moveDuplicateMod: (fileName: unknown) => invoke('mods_move_duplicate', { fileName: str(fileName) }),
   openModsFolder: () => invoke('mods_open_folder'),
-  getPatchNotes: (kind: unknown, fresh?: unknown) => invoke('patchnotes_get', { kind: kind === 'launcher' ? 'launcher' : 'mods', fresh: fresh === true }),
+  // kind: 'launcher'(런처) · 'server'(RPG 서버 모드) · 'pack'(id 인스턴스의 모드팩)
+  getPatchNotes: (kind: 'launcher' | 'server' | 'pack', fresh?: unknown, id?: string) => invoke('patchnotes_get', { kind, fresh: fresh === true, id: id ?? null }),
   listScreenshots: () => invoke('screenshots_list'),
   getScreenshotThumb: (name: unknown) => invoke('screenshots_thumb', { name: str(name) }),
   openScreenshot: (name: unknown) => invoke('screenshots_open', { name: str(name) }),

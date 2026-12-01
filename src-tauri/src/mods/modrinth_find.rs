@@ -110,7 +110,7 @@ pub(super) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static s
 }
 
 fn version_row(x: &Value) -> Value {
-    json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "type": x["version_type"], "date": x["date_published"], "mc": x["game_versions"] })
+    json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "type": x["version_type"], "date": x["date_published"], "mc": x["game_versions"], "loaders": x["loaders"], "downloads": x["downloads"] })
 }
 
 const SORTS: [&str; 5] = ["relevance", "downloads", "follows", "newest", "updated"];
@@ -173,7 +173,7 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "follows": h["follows"] }))
+                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "follows": h["follows"], "tags": h["display_categories"], "updated": h["date_modified"] }))
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["total_hits"] })
         }

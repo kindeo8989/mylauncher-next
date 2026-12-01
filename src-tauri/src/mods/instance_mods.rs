@@ -2,7 +2,7 @@
 // 서버 모드로 관리하는 인스턴스(기본 인스턴스)는 서버 목록이 정하므로 여기서 바꾸지 않는다 (모드 화면에서 본다).
 // 켜기·끄기는 파일 이름 끝의 .disabled, 지우기는 휴지통, 추가는 jar 복사. 게임이 켜져 있는 동안에는 바꾸지 않는다.
 use super::list::{list_local_mods, local_mod_name, rename_local_mod};
-use super::meta::load_mod_meta;
+use super::meta::{cached_mod_meta, load_mod_meta};
 use crate::core::{paths, system};
 use crate::game::instance;
 use serde_json::{json, Value};
@@ -32,9 +32,10 @@ fn editable_dir(id: &str) -> Result<PathBuf, String> {
 }
 
 // 목록 한 줄: 파일 정보 + jar 안에서 읽은 이름·버전·설명·제작자·아이콘
-fn view(id: &str, mods: &Path) -> Value {
+// quick: 기억해 둔 정보만 붙여 바로 돌려준다. 아직 안 읽은 파일이 있으면 pending이 true (화면이 이어서 다시 부른다).
+fn view(id: &str, mods: &Path, quick: bool) -> Value {
     let cache = paths::user_data().join("mod-meta").join(format!("{id}.json"));
-    let meta = load_mod_meta(mods, &cache);
+    let (meta, pending) = if quick { cached_mod_meta(mods, &cache) } else { (load_mod_meta(mods, &cache), false) };
     let mods_list: Vec<Value> = list_local_mods(mods)
         .into_iter()
         .map(|mut item| {
@@ -46,18 +47,19 @@ fn view(id: &str, mods: &Path) -> Value {
             item
         })
         .collect();
-    json!({ "ok": true, "managed": false, "mods": mods_list })
+    json!({ "ok": true, "managed": false, "pending": pending, "mods": mods_list })
 }
 
 pub(super) async fn view_async(id: String, mods: PathBuf) -> Value {
-    tauri::async_runtime::spawn_blocking(move || view(&id, &mods)).await.unwrap_or_else(|_| fail("모드 목록을 읽지 못했어요."))
+    tauri::async_runtime::spawn_blocking(move || view(&id, &mods, false)).await.unwrap_or_else(|_| fail("모드 목록을 읽지 못했어요."))
 }
 
 #[tauri::command]
-pub async fn inst_mods_list(id: String) -> Value {
+pub async fn inst_mods_list(id: String, quick: Option<bool>) -> Value {
     match mods_dir_of(&id) {
         Err(e) => fail(e),
         Ok(None) => json!({ "ok": true, "managed": true, "mods": [] }),
+        Ok(Some(dir)) if quick == Some(true) => tauri::async_runtime::spawn_blocking(move || view(&id, &dir, true)).await.unwrap_or_else(|_| fail("모드 목록을 읽지 못했어요.")),
         Ok(Some(dir)) => view_async(id, dir).await,
     }
 }

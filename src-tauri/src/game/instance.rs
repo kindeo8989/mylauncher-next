@@ -1,6 +1,6 @@
 // 인스턴스: 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더(mods·config·saves) 한 묶음.
 // 프리즘 런처처럼 여러 개를 만들어 두고 골라서 실행한다. 정보는 instances/<id>/instance.json에 둔다.
-// 기본 인스턴스(rpg-server)는 서버 모드 목록(rpg-mod-core)으로 관리되고 지울 수 없다.
+// RPG 서버 인스턴스(rpg-server)는 서버 모드 목록(rpg-mod-core)으로 관리된다. 없을 수도 있다.
 use super::library;
 use crate::core::{jsonfile, paths, system};
 use serde::{Deserialize, Serialize};
@@ -106,6 +106,7 @@ pub struct Instance {
     pub icon: Option<String>,
     pub created: String,
     pub last_played: Option<String>,
+    pub play_seconds: u64, // 게임을 켜 둔 시간을 모두 더한 값 (런처가 켜져 있는 동안 끝난 것만 센다)
     pub settings: Overrides,
     // 모드팩이 알려 준 권장 메모리(MB). FTB 모드팩만 알려 준다.
     pub recommended_ram: Option<i64>,
@@ -169,10 +170,22 @@ fn server_default() -> Instance {
     }
 }
 
-// 켤 때 한 번: 기본 인스턴스가 없으면 만들고, 고른 인스턴스를 읽는다.
+// RPG 서버 인스턴스를 저절로 만들지 정한다. 새로 설치한 사람에게는 만들지 않는다(홈에서 추가).
+//  - 1.x에서 옮겨 온 게임 폴더가 있으면(instance.json이 아직 없다) 만든다: 월드·모드가 그 안에 있다
+//  - 예전 버전에서 업데이트한 사람("look")도 만든다: 늘 있던 것이 사라지면 안 된다
+// 지운 사람(폴더가 없고 설정을 끝낸 사람)에게는 다시 만들지 않는다.
+fn should_create_server(dir_exists: bool, mode: &str) -> bool {
+    dir_exists || mode == "look"
+}
+
+// 켤 때 한 번: RPG 서버 인스턴스를 챙기고(있는 사람만), 고른 인스턴스를 읽는다.
 pub fn init() -> Result<(), String> {
     match read(SERVER_ID) {
-        None => write(&server_default())?,
+        None => {
+            if should_create_server(dir_of(SERVER_ID).is_dir(), crate::core::first_run::mode()) {
+                write(&server_default())?
+            }
+        }
         // 서버 버전이 올라가면(런처 업데이트) 기본 인스턴스도 따라간다
         Some(mut cur) => {
             let want = server_default();
@@ -187,21 +200,38 @@ pub fn init() -> Result<(), String> {
         }
     }
     let saved = jsonfile::read_json_value(&paths::user_data().join(ACTIVE_FILE)).and_then(|v| v["active"].as_str().map(String::from));
-    let active = saved.filter(|id| read(id).is_some()).unwrap_or_else(|| SERVER_ID.into());
-    *ACTIVE.lock().unwrap() = Some(active);
+    *ACTIVE.lock().unwrap() = saved.filter(|id| read(id).is_some()).or_else(|| list().first().map(|i| i.id.clone()));
     Ok(())
 }
 
+// 고른 인스턴스의 id. 인스턴스가 하나도 없으면 빈 글자.
 pub fn active_id() -> String {
-    ACTIVE.lock().unwrap().clone().unwrap_or_else(|| SERVER_ID.into())
+    ACTIVE.lock().unwrap().clone().unwrap_or_default()
 }
 
+// 고른 인스턴스의 폴더. 하나도 없으면 있을 수 없는 이름의 폴더(목록에 잡히지 않는다)라서 어떤 월드·모드도 건드리지 않는다.
 pub fn active_dir() -> PathBuf {
-    dir_of(&active_id())
+    let id = active_id();
+    dir_of(if id.is_empty() { ".none" } else { &id })
 }
 
+// 고른 인스턴스. 하나도 없으면 빈 인스턴스(id가 빈 글자, 바닐라)라서 서버 모드·게임 시작이 걸리지 않는다.
 pub fn active() -> Instance {
-    read(&active_id()).unwrap_or_else(server_default)
+    read(&active_id()).unwrap_or_else(|| Instance { loader: "vanilla".into(), ..Default::default() })
+}
+
+// 고른 인스턴스가 없거나 지워졌으면 남은 것 중 첫 번째를 고른다 (하나도 없으면 "없음").
+fn ensure_active() {
+    let id = active_id();
+    if !id.is_empty() && read(&id).is_some() {
+        return;
+    }
+    match list().first() {
+        Some(i) => {
+            let _ = set_active(&i.id.clone());
+        }
+        None => *ACTIVE.lock().unwrap() = None,
+    }
 }
 
 pub fn is_managed_active() -> bool {
@@ -265,6 +295,7 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
     };
     std::fs::create_dir_all(dir_of(&inst.id)).map_err(|e| e.to_string())?;
     write(&inst)?;
+    ensure_active(); // 첫 인스턴스면 바로 고른다
     Ok(inst)
 }
 
@@ -275,15 +306,24 @@ pub fn mark_played(id: &str) {
     }
 }
 
+// 게임이 끝났을 때: 켜 둔 시간을 더한다
+pub fn add_play_time(id: &str, seconds: u64) {
+    if let Some(mut i) = read(id) {
+        i.play_seconds = i.play_seconds.saturating_add(seconds);
+        let _ = write(&i);
+    }
+}
+
 fn to_view(i: &Instance) -> Value {
     let mut v = serde_json::to_value(i).unwrap_or(Value::Null);
     v["installed"] = super::install::is_installed(&library::meta_dir(), i).into();
-    v["locked"] = (i.id == SERVER_ID).into();
+    v["locked"] = false.into();
     v["manualCount"] = crate::packs::manual::pending(&dir_of(&i.id)).len().into();
     v
 }
 
 fn view_all() -> Value {
+    ensure_active();
     json!({ "ok": true, "active": active_id(), "instances": list().iter().map(to_view).collect::<Vec<_>>() })
 }
 
@@ -308,6 +348,24 @@ pub fn instance_create(name: String, mc_version: String, loader: String, loader_
     }
 }
 
+// RPG 서버 추가: 없으면 만들고 고른다. 이미 있으면 고르기만 한다.
+#[tauri::command]
+pub fn instance_add_server() -> Value {
+    if super::is_running() {
+        return fail("게임이 켜져 있거나 받는 중이에요. 끝난 뒤 추가할 수 있어요.");
+    }
+    if read(SERVER_ID).is_none() {
+        let made = std::fs::create_dir_all(dir_of(SERVER_ID)).map_err(|e| e.to_string()).and_then(|_| write(&server_default()));
+        if let Err(e) = made {
+            return fail(format!("추가하지 못했어요. ({e})"));
+        }
+    }
+    let _ = set_active(SERVER_ID);
+    let mut v = view_all();
+    v["created"] = SERVER_ID.into();
+    v
+}
+
 #[tauri::command]
 pub fn instance_select(id: String) -> Value {
     if super::is_running() {
@@ -329,13 +387,10 @@ pub fn instance_rename(id: String, name: String) -> Value {
     }
 }
 
-// 인스턴스 지우기: 폴더를 영구 삭제한다 (휴지통을 거치지 않아 되돌릴 수 없다. 화면이 그렇게 알리고 확인을 받는다). 기본 인스턴스는 지울 수 없다.
+// 인스턴스 지우기: 폴더째 휴지통으로 보낸다. RPG 서버도 지울 수 있고, 홈의 추천 카드나 새 인스턴스 창에서 다시 추가할 수 있다.
 // id는 read()가 검사해서 인스턴스 폴더 밖의 경로는 올 수 없다.
 #[tauri::command]
 pub async fn instance_delete(id: String) -> Value {
-    if id == SERVER_ID {
-        return fail("기본 인스턴스는 지울 수 없어요.");
-    }
     if super::is_running() {
         return fail("게임이 켜져 있거나 받는 중에는 지울 수 없어요.");
     }
@@ -347,9 +402,6 @@ pub async fn instance_delete(id: String) -> Value {
     let removed = tauri::async_runtime::spawn_blocking(move || crate::core::system::move_dir_to_trash_warn(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})"))).await.unwrap_or_else(|e| Err(e.to_string()));
     match removed {
         Ok(()) => {
-            if active_id() == id {
-                let _ = set_active(SERVER_ID);
-            }
             // 이 인스턴스만의 기억 파일(모드 정보)도 지운다
             let _ = std::fs::remove_file(paths::user_data().join("mod-meta").join(format!("{id}.json")));
             view_all()
@@ -487,6 +539,14 @@ mod tests {
     fn version_check() {
         assert!(check_version("1.20.1", "forge", "47.4.26").is_ok() && check_version("1.21", "vanilla", "").is_ok());
         assert!(check_version("1.20.1", "forge", "").is_err() && check_version("../x", "vanilla", "").is_err() && check_version("1.20.1", "bad", "1").is_err());
+    }
+
+    #[test]
+    fn server_instance_is_optional() {
+        assert!(!should_create_server(false, "full")); // 새로 설치한 사람
+        assert!(!should_create_server(false, "none")); // 지운 사람
+        assert!(should_create_server(false, "look")); // 예전 버전에서 업데이트한 사람
+        assert!(should_create_server(true, "none")); // 1.x에서 옮겨 온 폴더가 있다
     }
 
     #[test]

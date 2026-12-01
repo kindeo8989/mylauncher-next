@@ -1,3 +1,4 @@
+import BackButton from '../components/BackButton';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import InstanceTag from '../layout/InstanceTag';
 import { addLog, clearLog, getLogLines, subscribeLog } from '../lib/logStore';
@@ -92,6 +93,7 @@ export default function LogPage({ active }: { active: boolean }) {
   return (
     <section className="page log-page" data-page="log" hidden={!active}>
       <div className="page-head page-head-wide">
+        <BackButton className="back-sq page-back" />
         <div>
           <h1>로그</h1>
           {" "}

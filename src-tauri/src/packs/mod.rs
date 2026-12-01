@@ -4,8 +4,10 @@
 //  - 받는 주소는 https의 정해진 서버만 (Modrinth 규격의 허용 목록, CurseForge CDN)
 //  - 파일 경로는 인스턴스 폴더 밖으로 나갈 수 없다 (.., 절대 경로, 드라이브 글자 거부)
 //  - 지문(sha1)이 있으면 받은 뒤 확인한다
-// CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 우회하지 않고 "직접 받을 파일"로 알려 준다.
+// CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 blocked.rs의 방법으로 받고, 안 되면 "직접 받을 파일"로 알려 준다.
+pub mod blocked;
 pub mod curseforge;
+pub mod detail;
 mod ftb;
 mod github;
 pub mod manual;
@@ -46,6 +48,8 @@ pub struct Plan {
     pub files: Vec<PackFile>,
     pub overrides: Vec<String>,       // 압축 파일 안에서 인스턴스 폴더로 풀 폴더들 (끝에 '/')
     pub manual: Vec<Value>,           // 직접 받아야 하는 파일 { name, url, folder }
+    pub extra: Vec<blocked::Extra>,   // 막힌 파일: 내 PC·CDN에서 받아 보고, 안 되면 manual로 옮긴다
+    pub curseforge: bool,             // files의 주소를 CurseForge API가 알려 준 것 (받을 때 열쇠를 같이 보낸다)
     pub recommended_ram: Option<i64>, // 모드팩이 알려 준 권장 메모리(MB)
 }
 
@@ -167,6 +171,7 @@ pub struct Archive {
     pub file: DlFile,
     pub source: PackSource,
     pub keep: bool, // 사용자가 고른 파일이면 끝난 뒤 지우지 않는다
+    pub blocked: bool, // 만든 사람이 받기를 막아 둔 파일이라 CDN 주소로 받는다
 }
 
 // 프리즘 런처·MultiMC가 내보낸 인스턴스 zip: mmc-pack.json(버전·로더)과 .minecraft 폴더가 들어 있다.
@@ -214,18 +219,26 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
                 file: DlFile { url: String::new(), path: p.clone(), sha1: None, size: None },
                 source: PackSource { provider: "file".into(), title: p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() },
                 keep: true,
+                blocked: false,
             }),
             None,
         ),
     };
     control.check()?;
     // zip: (압축 파일 경로, 끝난 뒤 남겨 둘지)
-    let (plan, source, zip): (Plan, PackSource, Option<(PathBuf, bool)>) = match (archive, direct) {
+    let (mut plan, source, zip): (Plan, PackSource, Option<(PathBuf, bool)>) = match (archive, direct) {
         (_, Some((plan, source))) => (plan, source, None),
         (Some(archive), None) => {
             if !archive.keep {
                 log(&format!("단계: {STAGE}"));
-                download::download_all(vec![archive.file.clone()], STAGE, true, control.token(), log).await?;
+                let file = archive.file.clone();
+                if archive.blocked {
+                    blocked::get_archive(&file, &control.token()).await.map_err(|e| if control.cancelled() { e } else { format!("{} ({e})", curseforge::PACK_BLOCKED) })?;
+                } else if archive.source.provider == "curseforge" {
+                    download::download_curseforge(vec![file], STAGE, control.token(), log).await?;
+                } else {
+                    download::download_all(vec![file], STAGE, true, control.token(), log).await?;
+                }
             }
             let zip_path = archive.file.path.clone();
             // 모드팩 종류를 알아내고 무엇을 받을지 정한다
@@ -260,7 +273,7 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
     };
     control.check()?;
-    log(&format!("모드팩: {} · 마인크래프트 {} · {} {} · 파일 {}개", plan.name, plan.mc, plan.loader, plan.loader_version, plan.files.len()));
+    log(&format!("모드팩: {} · 마인크래프트 {} · {} {} · 파일 {}개", plan.name, plan.mc, plan.loader, plan.loader_version, plan.files.len() + plan.extra.len()));
 
     // 인스턴스를 만들거나(새로 설치) 고친다(업데이트)
     let mut source = source;
@@ -295,13 +308,18 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         r?;
     }
     let result: Result<usize, String> = async {
-        let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
+        let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
         system::ensure_free_space(&dir, need)?;
         let old = read_tracked(&dir);
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         log(&format!("단계: {STAGE}"));
-        download::download_all(files, STAGE, true, control.token(), log).await?;
+        if plan.curseforge {
+            download::download_curseforge(files, STAGE, control.token(), log).await?;
+        } else {
+            download::download_all(files, STAGE, true, control.token(), log).await?;
+        }
         control.check()?;
+        get_extra(&mut plan, &dir, control, log).await?;
         let extracted = match &zip {
             Some((zip_path, _)) => {
                 log("모드팩 설정 파일을 푸는 중...");
@@ -360,6 +378,34 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
     }
     Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note }))
+}
+
+// 막힌 파일을 하나씩 받아 본다. 받은 것은 files로, 못 받은 것은 직접 받을 파일(manual)로 옮긴다. 취소할 때만 오류.
+async fn get_extra(plan: &mut Plan, dir: &Path, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let extra = std::mem::take(&mut plan.extra);
+    if extra.is_empty() {
+        return Ok(());
+    }
+    let total = extra.len();
+    let mut failed = 0;
+    for (i, x) in extra.into_iter().enumerate() {
+        log(&format!("막힌 파일 받는 중 ({}/{total})...", i + 1));
+        let Some(rel) = safe_rel(&x.file.rel) else { continue };
+        let f = DlFile { url: x.file.url.clone(), path: dir.join(rel), sha1: x.file.sha1.clone(), size: x.file.size };
+        let folder = x.file.rel.split('/').next().unwrap_or("mods");
+        let r = blocked::get(&f, folder, &control.token()).await;
+        control.check()?;
+        match r {
+            Ok(()) => plan.files.push(x.file),
+            Err(e) => {
+                log(&format!(" - {}: {e}", x.file.rel));
+                failed += 1;
+                plan.manual.push(x.manual);
+            }
+        }
+    }
+    log(&format!("막힌 파일 {total}개 중 {}개를 받았어요.", total - failed));
+    Ok(())
 }
 
 // 화면에서 요청하면 바로 돌려주고, 뒤에서 설치한다. 진행 상황은 로그(game:log)와 packs:state 알림으로 보낸다.
@@ -625,7 +671,7 @@ pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
 #[tauri::command]
 pub fn packs_open_link(app: AppHandle, url: String) -> String {
     use tauri_plugin_opener::OpenerExt;
-    if !https_host_in(&url, &["www.curseforge.com", "modrinth.com", "github.com"]) {
+    if !https_host_in(&url, &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com"]) {
         return "열 수 없는 주소예요.".into();
     }
     app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())

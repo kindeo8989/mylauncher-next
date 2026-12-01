@@ -23,7 +23,8 @@
   background: var(--titlebar-overlay);
   color: var(--titlebar-text);
   font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
-  font-size: 12px;
+  font-size: 10px; /* 윈도우 창 버튼과 같은 크기 (글자가 아니라 기호) */
+  font-weight: 400;
   line-height: 1;
   cursor: default;
   transition: none;

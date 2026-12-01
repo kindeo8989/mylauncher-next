@@ -18,7 +18,7 @@
   --tooltip-bg: #000000; /* 사이드바 아이콘 말풍선 (디스코드처럼 어떤 테마에서도 짙은 바탕에 흰 글자) */
   --tooltip-text: #f2f0f7;
   --tooltip-shadow: rgba(0, 0, 0, 0.55);
-  --titlebar-height: 31px; /* 창 맨 위 제목 줄 높이 (main.js의 TITLEBAR_HEIGHT와 같아야 한다) */
+  --titlebar-height: 44px; /* 창 맨 위 메뉴 줄(제목 줄) 높이 (main.rs의 TITLEBAR_HEIGHT와 같아야 한다) */
   --titlebar-bg: #12100d; /* 제목 줄 배경. 화면 바탕 --bg와 같은 색이라 경계가 안 보인다 */
   --titlebar-overlay: #00000000; /* 윈도우 기본 버튼 바탕: 투명이라 제목 줄(홈에서는 글래스)이 그대로 비친다 (#rrggbbaa 모양) */
   --titlebar-text: #ede5d8; /* 윈도우 기본 버튼의 기호 색 */
@@ -62,6 +62,8 @@
   --ok: #8cc26f; /* 잎 초록 */
   --danger: #ff6b5e;
   --warn: #e9c46a;
+  --notice-photo: #ff5a50; /* 사진 위의 알림 점 (두 테마 모두) */
+  --notice: #ff4d42; /* 알림 점(새 소식·업데이트)에만 쓴다. 고른 것·버튼의 주황과 구별되게 */
 
   /* 켜기/끄기 스위치 */
   --switch-off: #38322a;
@@ -129,7 +131,6 @@
   --font-ui: 'Google Sans Flex', 'Malgun Gothic', 'Segoe UI', sans-serif;
   --font-display: var(--font-ui);
   --font-hero: var(--font-ui);
-  --sidebar-width: 72px;
   --playbar-height: 104px;
   --motion-fast: 0.45s;
   --motion-normal: 0.9s;
@@ -187,6 +188,7 @@
   --ok: #356b22; /* "최신" 칩 바탕 위에서도 4.5:1 */
   --danger: #a8202f; /* 빨간 글자(오류·지우기)가 회색 바탕에서도 4.5:1 이상 */
   --warn: #7a4805; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 */
+  --notice: #d3222f;
 
   --switch-off: #8f897d; /* 꺼진 스위치도 바탕과 3:1 이상 (옅으면 스위치가 안 보인다) */
   --switch-knob: #ffffff;

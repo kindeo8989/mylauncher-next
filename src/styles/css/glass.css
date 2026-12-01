@@ -3,8 +3,6 @@
    고른 항목은 회색 바탕 + 금 막대. 모드 화면은 mods.css 맨 아래에 같은 규칙이 따로 있다. */
 
 /* 큰 패널 */
-.patch-side,
-.patch-view,
 #log {
   border: 1px solid var(--border);
   border-radius: 20px;
@@ -19,7 +17,6 @@
 }
 
 /* 작은 알약·버튼 */
-.patch-tabs,
 .settings-account-chip {
   border-color: var(--border);
   background: var(--card-bg-soft);

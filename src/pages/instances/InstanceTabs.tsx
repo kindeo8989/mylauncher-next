@@ -1,15 +1,15 @@
-// 인스턴스 화면(홈)의 탭: 개요(홈 그림·소식) 말고 나머지 탭의 내용. 모든 탭이 인스턴스 id로 동작한다.
+// 인스턴스 화면의 칸: 개요·설정 말고 나머지 칸의 내용. 모든 탭이 인스턴스 id로 동작한다.
 import { useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { loaderLabel, type Instance, type ListResult } from './types';
 import type { Ask } from './parts';
 import ModsPage from '../ModsPage';
-import { SettingsPanel } from './SettingsPanel';
+import { LogsTab } from './LogsTab';
 import { ShotsTab } from './ShotsTab';
-import ContentView, { type ContentMode } from './ContentView';
+import ContentView from './ContentView';
 import { VersionFields, useVersionPicker } from './VersionPicker';
 
-export type ManageTab = 'overview' | 'version' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'settings';
+export type ManageTab = 'overview' | 'version' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'logs' | 'settings';
 
 // 아이콘은 설정 화면 탭과 같은 글꼴 아이콘 (서버 모드·스크린샷은 예전 왼쪽 메뉴와 같은 모양)
 export const TABS: { id: ManageTab; label: string; icon: string }[] = [
@@ -19,12 +19,11 @@ export const TABS: { id: ManageTab; label: string; icon: string }[] = [
   { id: 'shaderpacks', label: '셰이더 팩', icon: '' },
   { id: 'worlds', label: '월드', icon: '' },
   { id: 'shots', label: '스크린샷', icon: '' },
+  { id: 'logs', label: '로그', icon: '\uE7C3' },
   { id: 'version', label: '버전', icon: '' },
   { id: 'settings', label: '설정', icon: '' },
 ];
 
-// 이 인스턴스에서 "관리"를 눌렀을 때 열 탭: 모드를 쓰는 인스턴스는 모드, 바닐라·서버 인스턴스는 월드
-export const defaultTab = (i: Instance): ManageTab => (i.managed || i.locked || i.loader === 'vanilla' ? 'worlds' : 'mods');
 // 서버·잠긴 인스턴스는 서버가 버전을 정하므로 버전 탭이 없다
 export const fixedVersion = (i: Instance) => i.locked || Boolean(i.managed);
 
@@ -93,12 +92,12 @@ export function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance;
 }
 
 // 탭 내용. key: 다른 인스턴스로 바꾸면 탭 안의 입력을 새로 시작한다
-export function InstanceTabBody({ inst, tab, mode = 'installed', active, busy, askUser, onChanged }: { inst: Instance; tab: ManageTab; mode?: ContentMode; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
+export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onChanged, onMarket }: { inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void }) {
   // 서버 인스턴스의 모드는 서버 모드 화면 (콘텐츠 틀과 같은 도구 줄. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
-  if (tab === 'mods' && inst.managed) return <ModsPage active={active} />;
+  if (tab === 'mods' && inst.managed) return <ModsPage inst={inst} active={active} />;
   if (tab === 'version') return <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} />;
-  if (tab === 'mods' || tab === 'resourcepacks' || tab === 'shaderpacks' || tab === 'worlds') return <ContentView key={`${inst.id}:${tab}:${mode}`} inst={inst} kind={tab} mode={mode} busy={busy} askUser={askUser} />;
+  if (tab === 'mods' || tab === 'resourcepacks' || tab === 'shaderpacks' || tab === 'worlds') return <ContentView key={`${inst.id}:${tab}`} inst={inst} kind={tab} busy={busy} askUser={askUser} onMarket={(q) => onMarket(tab, q)} />;
+  if (tab === 'logs') return <LogsTab key={inst.id} inst={inst} active={active} start={inner} />;
   if (tab === 'shots') return <ShotsTab key={inst.id} inst={inst} />;
-  if (tab === 'settings') return <SettingsPanel key={inst.id} id={inst.id} />;
   return null;
 }

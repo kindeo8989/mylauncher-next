@@ -40,6 +40,12 @@ pub fn inst_shots_list(id: String) -> Value {
     }
 }
 
+// 이 인스턴스의 최근 스크린샷 (홈 배경·카드 그림)
+#[tauri::command]
+pub async fn inst_photo(id: String, wide: bool) -> Option<String> {
+    screenshots::latest_photo(shots_dir(&id).ok()?, wide).await
+}
+
 #[tauri::command]
 pub async fn inst_shots_thumb(id: String, name: String) -> Option<String> {
     screenshots::thumb_in(shots_dir(&id).ok()?, name).await

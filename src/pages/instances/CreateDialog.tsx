@@ -4,11 +4,14 @@ import { invoke } from '../../lib/tauri';
 import type { ListResult } from './types';
 import { useDialog } from './parts';
 import { VersionFields, useVersionPicker } from './VersionPicker';
-import { openFind, openNewInstance } from '../../lib/playFlow';
+import { useInstances } from '../../lib/instancesStore';
+import { showToast } from '../../lib/toast';
+import { addServer, openFind, openNewInstance } from '../../lib/playFlow';
 
 // ---- 새 인스턴스 만들기 ----
 export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {
   const ref = useDialog(open);
+  const { list } = useInstances();
   const [name, setName] = useState('');
   const p = useVersionPicker(open);
   const [msg, setMsg] = useState(''); // 만들기 실패 안내
@@ -38,7 +41,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="inst-create-title" onClose={onClose}>
       <div className="notice-dialog-body">
         <h2 id="inst-create-title">새 인스턴스</h2>
-        {/* 만드는 방법 세 가지: 직접 만들기(이 창) / 모드팩 마켓 / 파일 불러오기 */}
+        {/* 만드는 방법: 직접 만들기(이 창) / 모드팩 찾기 / 파일 불러오기 / (없으면) RPG 서버 추가 */}
         <div className="new-ways" role="group" aria-label="만드는 방법">
           <button type="button" className="on" aria-pressed="true">
             <strong>
@@ -70,6 +73,22 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             </strong>
             <span>.mrpack · .zip</span>
           </button>
+          {!list.some((i) => i.managed) && (
+            <button
+              type="button"
+              onClick={async () => {
+                const err = await addServer();
+                if (err) return setMsg(err);
+                onClose();
+                showToast('RPG 서버를 추가했어요.');
+              }}
+            >
+              <strong>
+                <span className="icon" aria-hidden="true">{'\uE774'}</span>RPG 서버
+              </strong>
+              <span>추천 서버 추가하기</span>
+            </button>
+          )}
         </div>
         <label className="inst-field">
           <span>이름</span>

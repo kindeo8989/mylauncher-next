@@ -47,18 +47,43 @@ pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
     }
 }
 
-async fn fetch_one(client: &reqwest::Client, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken) -> Result<(), String> {
+const KEY_HOST: &str = "edge.forgecdn.net";
+
+struct Keyed {
+    client: reqwest::Client, // 리다이렉트를 따라가지 않는다
+    key: String,
+}
+
+// 파일 받기 요청을 보낸다. 열쇠가 있고 CurseForge의 edge 주소이면 열쇠를 붙이되, 다른 서버로 넘어갈 때는(리다이렉트) 열쇠 없이 보낸다.
+async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str) -> Result<reqwest::Response, String> {
+    let short = |e: reqwest::Error| crate::core::http::short_error(&e);
+    if let Some(k) = key.filter(|_| crate::packs::https_host_in(url, &[KEY_HOST])) {
+        let res = k.client.get(url).header("x-api-key", &k.key).send().await.map_err(short)?;
+        if res.status().is_redirection() {
+            let next = res.headers().get("location").and_then(|l| l.to_str().ok()).and_then(|l| res.url().join(l).ok());
+            let next = next.filter(|u| crate::packs::https_host_in(u.as_str(), &crate::packs::curseforge::DOWNLOAD_HOSTS)).ok_or("받는 주소가 올바르지 않아요")?;
+            return client.get(next).send().await.map_err(short);
+        }
+        // 열쇠를 받아 주지 않으면 예전처럼 열쇠 없이 받아 본다
+        if !matches!(res.status().as_u16(), 401 | 403) {
+            return Ok(res);
+        }
+    }
+    client.get(url).send().await.map_err(short)
+}
+
+async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
     if let Some(dir) = f.path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }
     let mut last_err = String::new();
-    for attempt in 0..3 {
+    for attempt in 0..tries {
         if cancel.is_cancelled() {
             return Err(super::control::CANCELLED.into());
         }
         let mut got: u64 = 0;
         let result: Result<(), String> = async {
-            let res = client.get(&f.url).send().await.map_err(|e| crate::core::http::short_error(&e))?;
+            let res = open(client, key, &f.url).await?;
             if !res.status().is_success() {
                 return Err(format!("HTTP {}", res.status().as_u16()));
             }
@@ -98,7 +123,9 @@ async fn fetch_one(client: &reqwest::Client, f: &DlFile, done: &AtomicU64, cance
             Err(e) => {
                 done.fetch_sub(got, Ordering::Relaxed); // 다시 받을 것이므로 진행률에서 뺀다
                 last_err = e;
-                tokio::time::sleep(Duration::from_millis(500 * (attempt + 1))).await;
+                if attempt + 1 < tries {
+                    tokio::time::sleep(Duration::from_millis(500 * (attempt + 1))).await;
+                }
             }
         }
     }
@@ -106,9 +133,28 @@ async fn fetch_one(client: &reqwest::Client, f: &DlFile, done: &AtomicU64, cance
     Err(format!("{name} 받기 실패: {last_err}"))
 }
 
+// 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
+pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
+    let (client, done) = (crate::core::http::client(), AtomicU64::new(0));
+    tokio::select! {
+        _ = cancel.cancelled() => Err(super::control::CANCELLED.to_string()),
+        r = fetch_one(&client, None, f, &done, cancel, 1) => r,
+    }
+}
+
+// CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
+pub async fn download_curseforge(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let key = crate::packs::curseforge::key().map(|key| Keyed { client: crate::core::http::client_no_redirect(), key });
+    download_with(files, stage, true, key, cancel, log).await
+}
+
 // 목록의 파일을 받는다. full_check면 이미 있는 파일도 지문을 다시 계산한다 (무결성 검사).
 // log는 진행률 줄을 받는다. 취소되면 CANCELLED 오류.
 pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    download_with(files, stage, full_check, None, cancel, log).await
+}
+
+async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: Option<Keyed>, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let todo: Vec<DlFile> = crate::core::system::blocking(|| files.into_iter().filter(|f| !is_valid(f, full_check)).collect());
     // (아래 진행률 계산이 todo를 넘겨주기 전에 전체 크기를 먼저 구한다)
     if todo.is_empty() {
@@ -117,11 +163,12 @@ pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, can
     let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
     let done = Arc::new(AtomicU64::new(0));
     let client = crate::core::http::client();
+    let key = key.as_ref();
     let mut meter = SpeedMeter::default();
     let mut last = Instant::now() - Duration::from_secs(2);
     let mut work = stream::iter(todo.into_iter().map(|f| {
         let (client, done, cancel) = (client.clone(), done.clone(), cancel.clone());
-        async move { fetch_one(&client, &f, &done, &cancel).await }
+        async move { fetch_one(&client, key, &f, &done, &cancel, 3).await }
     }))
     .buffer_unordered(16);
     let mut ticker = tokio::time::interval(Duration::from_millis(250));

@@ -1,0 +1,363 @@
+<!doctype html>
+<!-- 목업: A(위쪽 메뉴·카드) + B(이름 목록·작업 칸) + C(사진 무대)를 합친 것. 색(theme.css)만 쓰고 지금 화면의 CSS는 쓰지 않는다. 자료는 모두 예시.
+     보기: npx vite --port 1420 뒤 http://localhost:1420/docs/mockup/fusion.html (#home #inst #find #news, #inst-설정 처럼 칸까지) -->
+<html lang="ko" data-theme="dark" data-palette="torch">
+<head>
+<meta charset="utf-8" />
+<title>MyLauncher — 합친 목업</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<style>
+@font-face { font-family: 'Google Sans Flex'; font-weight: 1 1000; src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+2000-206F; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); overflow: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; text-align: left; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; } ul { list-style: none; }
+h1, h2, h3 { font-weight: 600; color: var(--text-title); }
+h1 { font-size: 24px; line-height: 1.3; } h2 { font-size: 16px; } h3 { font-size: 14px; }
+img { display: block; object-fit: cover; }
+.i { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-style: normal; font-size: 16px; line-height: 1; }
+small, .m { font-size: 12px; color: var(--text-muted); font-weight: 400; }
+::selection { background: var(--highlight-bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+
+/* 공통 부품 */
+.b { height: 36px; padding: 0 16px; border-radius: 6px; background: var(--secondary-bg); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.b:hover { background: var(--hover-strong); }
+.b.p { background: var(--button-bg); color: var(--button-text); font-weight: 600; }
+.b.p:hover { background: var(--button-bg-hover); }
+.b.lg { height: 52px; padding: 0 32px; font-size: 16px; border-radius: 8px; }
+.b.q { background: none; color: var(--text-muted); } .b.q:hover { background: var(--nav-hover); color: var(--text); }
+.sq { width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); flex: none; }
+.sq:hover, .sq.on { background: var(--nav-active); color: var(--text); }
+.srch { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 6px; background: var(--log-bg); border: 1px solid var(--field-border); color: var(--text-muted); min-width: 0; }
+.srch input { border: 0; background: none; color: var(--text); font: inherit; width: 100%; outline: 0; }
+.srch input::placeholder { color: var(--text-muted); }
+.tag { font-size: 12px; padding: 0 8px; line-height: 20px; border-radius: 4px; background: var(--secondary-bg); color: var(--text-muted); white-space: nowrap; }
+.tag.a { background: var(--accent-soft); color: var(--accent-ink); }
+.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--ok); display: inline-block; }
+.sw { width: 36px; height: 20px; border-radius: 10px; background: var(--switch-off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--switch-knob); transition: transform .15s; }
+.sw.on { background: var(--accent); } .sw.on::after { transform: translateX(16px); background: var(--switch-knob-on); }
+.win { display: flex; height: 100%; flex: none; } .win span { width: 44px; display: grid; place-items: center; font-size: 12px; color: var(--titlebar-text); }
+.tabs { display: flex; gap: 4px; } .tabs button { padding: 8px 12px; color: var(--text-muted); border-radius: 6px; white-space: nowrap; }
+.tabs button:hover { color: var(--text); background: var(--nav-hover); } .tabs button.on { background: var(--nav-active); color: var(--text-title); }
+.grow { flex: 1; min-width: 0; } .r { display: flex; align-items: center; gap: 12px; } .r8 { display: flex; align-items: center; gap: 8px; }
+.el { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* 콘텐츠 표 */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 400; color: var(--text-muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+td { padding: 8px 12px; border-bottom: 1px solid var(--border); height: 52px; } tr:hover td { background: var(--nav-hover); }
+td .ltr { width: 32px; height: 32px; border-radius: 6px; background: var(--secondary-bg); display: grid; place-items: center; color: var(--text-muted); flex: none; }
+tr.off .nm { opacity: .5; } td.num { color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.upd { font-size: 12px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent-ink); white-space: nowrap; }
+
+/* 화면 틀 */
+#root { position: fixed; inset: 0 0 52px 0; overflow: hidden; }
+.bar { position: fixed; inset: auto 0 0 0; height: 52px; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--tooltip-bg); color: var(--tooltip-text); border-top: 1px solid var(--border); font-size: 13px; z-index: 99; }
+.bar button { padding: 8px 12px; border-radius: 6px; } .bar button:hover { background: var(--nav-hover); color: var(--text); } .bar button.on { background: var(--accent); color: var(--on-accent); }
+.bar i { width: 1px; height: 20px; background: var(--border); margin: 0 8px; }
+
+
+/* ===== 틀: 위쪽 메뉴는 늘 같은 자리 ===== */
+.F { height: 100%; position: relative; display: flex; flex-direction: column; }
+.top { height: 52px; flex: none; display: flex; align-items: center; gap: 4px; padding-left: 24px; position: relative; z-index: 10; background: var(--sidebar-bg); border-bottom: 1px solid var(--border); }
+.top b { font-weight: 600; font-size: 16px; color: var(--text-title); margin-right: 20px; }
+.nav { display: flex; height: 100%; } .nav button { padding: 0 16px; color: var(--text-muted); border-block: 2px solid transparent; white-space: nowrap; }
+.nav button:hover { color: var(--text); } .nav button.on { color: var(--text-title); border-bottom-color: var(--accent); }
+.top .sq { border-radius: 8px; } .top .win { margin-left: 8px; }
+.face { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; background: var(--skin-bg-top); color: var(--text); margin-left: 4px; }
+/* 홈에서는 메뉴가 사진 위에 얹힌다 */
+.F.home .top { background: none; border: 0; }
+.F.home .top b, .F.home .nav button.on { color: var(--photo-text); } .F.home .nav button, .F.home .sq, .F.home .win span { color: var(--photo-text-muted); } .F.home .nav button:hover, .F.home .sq:hover { color: var(--photo-text); background: none; }
+.F.home .face { background: var(--photo-fade-mid); color: var(--photo-text); }
+
+/* ===== 홈 (C) ===== */
+.bg, .sh { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bg:not(.still) { animation: in .5s var(--ease-enter); } @keyframes in { from { opacity: .4; filter: blur(8px); } }
+.sh { background: linear-gradient(0deg, var(--photo-fade-strong) 6%, var(--photo-fade-mid) 34%, transparent 66%), linear-gradient(180deg, var(--photo-fade-mid), transparent 120px); }
+.who { position: absolute; left: 40px; right: 40px; bottom: calc(var(--sh) + 36px); display: flex; align-items: flex-end; gap: 32px; color: var(--photo-text); }
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+.who h1 { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 34px; line-height: 1.25; color: var(--hero-title-text); text-shadow: var(--hero-text-shadow); }
+.who p { color: var(--photo-text-muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .who .new { color: var(--hero-link); }
+.who .news { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; color: var(--photo-text); } .who .news:hover { text-decoration: underline; text-underline-offset: 4px; }
+.acts { display: flex; gap: 8px; position: relative; }
+.g { height: 52px; padding: 0 16px; border-radius: 8px; background: var(--photo-fade-mid); color: var(--photo-text); display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); white-space: nowrap; } .g:hover { background: var(--photo-fade-strong); }
+.F.home .dot, .hd .dot { background: var(--swatch-forest); } .dot.off { background: var(--danger) !important; }
+.play { display: flex; border-radius: 8px; overflow: hidden; } .play .b { border-radius: 0; } .play .more { width: 44px; padding: 0; border-left: 1px solid color-mix(in srgb, var(--on-accent) 24%, transparent); }
+.menu { position: absolute; right: 0; bottom: calc(100% + 8px); width: 280px; padding: 8px; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--border); color: var(--text); box-shadow: 0 12px 32px var(--shadow); z-index: 20; }
+.menu .m { padding: 4px 8px; } .menu button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 6px; } .menu button:hover { background: var(--nav-hover); } .menu img { width: 36px; height: 36px; border-radius: 6px; } .menu .i { color: var(--text-muted); width: 20px; text-align: center; } .menu hr { border: 0; border-top: 1px solid var(--border); margin: 8px; } .menu small { display: block; }
+.F { --cw: clamp(124px, 10.4vw, 188px); --sh: calc(var(--cw) * .82 + 64px); }
+.shelf { position: absolute; left: 40px; right: 40px; bottom: 20px; height: var(--sh); display: flex; align-items: flex-end; gap: 12px; }
+.rail { flex: 1; min-width: 0; height: 100%; position: relative; }
+.scr { height: 100%; display: flex; gap: 12px; align-items: flex-end; overflow-x: auto; scrollbar-width: none; padding: 4px; margin: 0 -4px; scroll-behavior: smooth; }
+.it { width: var(--cw); flex: none; position: relative; color: var(--photo-text-muted); } .it.rpg { margin-right: 12px; }
+.it > button:first-child { display: block; width: 100%; border-radius: 10px; } .it .im { height: calc(var(--cw) * .66); border-radius: 10px; overflow: hidden; opacity: .78; transition: height .2s var(--ease-enter), opacity .2s; background: var(--photo-fade-mid); } .it .im img { width: 100%; height: 100%; } .it:hover .im { opacity: 1; }
+.it span { display: block; font-size: 13px; margin-top: 8px; } .it small { color: var(--photo-text-muted); }
+.it.on { width: calc(var(--cw) * 1.28); color: var(--photo-text); } .it.on .im { height: calc(var(--cw) * .82); opacity: 1; outline: 3px solid var(--accent); outline-offset: -1px; }
+.it .pl { position: absolute; right: 8px; bottom: 56px; width: 32px; height: 32px; border-radius: 16px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; opacity: 0; transition: opacity .15s; } .it:hover .pl { opacity: 1; }
+.it .all { display: grid; place-items: center; align-content: center; gap: 8px; color: var(--photo-text); }
+.arr { position: absolute; top: calc(100% - var(--cw) * .33 - 70px); width: 36px; height: 36px; border-radius: 18px; background: var(--photo-fade-strong); color: var(--photo-text); display: grid; place-items: center; z-index: 2; } .arr.l { left: -12px; } .arr.r { right: -12px; } .arr[hidden] { display: none; } .arr:hover { background: var(--accent); color: var(--on-accent); }
+
+/* ===== 인스턴스 (B) ===== */
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: 272px 1fr; }
+.list { background: var(--sidebar-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.list .tools { display: flex; gap: 8px; padding: 16px 12px 8px; } .list .tools .srch { flex: 1; }
+.list .sort { display: flex; gap: 4px; padding: 0 12px 4px; } .list .sort button { font-size: 13px; min-height: 32px; padding: 0 12px; border-radius: 4px; color: var(--text-muted); } .list .sort button:hover { color: var(--text); } .list .sort button.on { background: var(--nav-active); color: var(--text); }
+.list .sc { flex: 1; overflow: auto; padding: 0 8px 16px; } .list h3 { font-size: 12px; font-weight: 400; color: var(--text-muted); padding: 12px 8px 4px; }
+.li { position: relative; } .li > button:first-child { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 8px; } .li:hover > button:first-child { background: var(--nav-hover); } .li.on > button:first-child { background: var(--nav-active); } .li img { width: 40px; height: 40px; border-radius: 8px; flex: none; } .li strong { font-weight: 400; display: block; } .li.on strong { color: var(--accent-ink); }
+.li > button:first-child { padding-right: 52px !important; }
+.li .pl { position: absolute; right: 8px; top: 50%; margin-top: -18px; width: 36px; height: 36px; border-radius: 8px; color: var(--text-muted); display: grid; place-items: center; opacity: 0; } .li:hover .pl, .li.on .pl, .li .pl:focus-visible { opacity: 1; } .li .pl:hover { background: var(--accent); color: var(--on-accent); }
+.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.hd { position: relative; flex: none; overflow: hidden; } .hd .ph { position: absolute; inset: 0; width: 100%; height: 100%; } .hd::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--photo-fade-strong), var(--photo-fade-mid)); }
+.hd > div { position: relative; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 20px 24px; color: var(--photo-text); } .hd h1 { color: var(--hero-title-text); } .hd p { color: var(--photo-text-muted); font-size: 13px; }
+.hd .sq { color: var(--photo-text); background: var(--photo-fade-mid); } .hd .b.lg { height: 48px; }
+.tb { padding: 8px 12px; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; scrollbar-width: none; }
+.sc2 { flex: 1; overflow: auto; padding: 24px; }
+.cols { display: grid; grid-template-columns: 1fr 260px; gap: 40px; } .cols aside { display: grid; gap: 32px; align-content: start; }
+.kv { display: grid; grid-template-columns: 80px 1fr; gap: 8px 12px; margin: 12px 0 0; } .kv dt { color: var(--text-muted); } .kv dd { margin: 0; }
+.ln { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); width: 100%; } .ln > .i { color: var(--text-muted); font-size: 20px; width: 24px; } .ln strong { font-weight: 400; } .ln small { display: block; }
+.ln img { width: 48px; height: 48px; border-radius: 8px; }
+.sec { margin: 32px 0 4px; } .sec:first-child { margin-top: 0; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; } .shots img { width: 100%; aspect-ratio: 16/9; border-radius: 8px; }
+.set { display: grid; grid-template-columns: 160px minmax(0, 640px); gap: 32px; } .set nav { display: grid; gap: 4px; align-content: start; } .set nav button { padding: 8px 12px; border-radius: 6px; color: var(--text-muted); } .set nav button:hover { background: var(--nav-hover); } .set nav button.on { background: var(--nav-active); color: var(--text-title); }
+.opt { display: flex; align-items: center; gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--border); } .opt small { display: block; } .opt .gr { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.link { color: var(--accent-ink); font-size: 13px; min-height: 32px; padding: 0 8px; margin-right: -8px; }
+.sw::before { content: ""; position: absolute; inset: -8px; }
+.srch input { height: 100%; } .link:hover { text-decoration: underline; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.tag.a { color: color-mix(in srgb, var(--accent-ink) 80%, var(--text)); }
+.vers { margin-top: 12px; padding: 16px; border-radius: 8px; background: var(--card-bg); } .vers ul { list-style: disc; padding-left: 20px; margin-top: 8px; line-height: 1.8; }
+select { height: 36px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--field-border); background: var(--log-bg); color: var(--text); font: inherit; }
+
+/* ===== 플레이 버튼의 여러 모습 ===== */
+.play { position: relative; } .play .b.lg { min-width: 136px; } .play .b.lg.more { min-width: 44px; width: 44px; padding: 0; }
+.play .b.run { background: var(--photo-fade-strong); color: var(--photo-text); cursor: default; } .pane .play .b.run { background: var(--secondary-bg); color: var(--text); }
+.play .b.dl { position: relative; overflow: hidden; background: color-mix(in srgb, var(--accent) 40%, var(--photo-text)); cursor: default; } .play .b.dl > i { position: absolute; inset: 0 auto 0 0; background: var(--accent); } .play .b.dl > span { position: relative; color: var(--on-accent); font-variant-numeric: tabular-nums; }
+.pw { position: relative; } .pw > small { position: absolute; right: 0; top: calc(100% + 4px); white-space: nowrap; color: var(--photo-text-muted); }
+.steps { position: absolute; right: 0; bottom: calc(100% + 8px); white-space: nowrap; display: flex; gap: 8px; font-size: 12px; color: var(--photo-text-muted); } .steps span { display: flex; align-items: center; gap: 8px; } .steps .now { color: var(--photo-text); font-weight: 600; } 
+.steps .i { font-size: 12px; } .shelf > .it { margin-bottom: 4px; }
+.steps span + span::before { content: ''; width: 12px; height: 1px; background: currentColor; opacity: .6; }
+.acts { align-items: flex-end; } .F.home .acts .play .menu { color: var(--text); }
+.top .back { width: 36px; height: 36px; margin: 0 4px 0 -12px; } .top .back:disabled { opacity: .35; cursor: default; background: none; }
+.top .wrap { position: relative; } .dropm { left: auto; right: 0; top: calc(100% + 4px); bottom: auto; width: 320px; } .dropm .m { padding: 8px; } .dropm .rw2 { display: flex; align-items: center; gap: 12px; padding: 8px; } .dropm .rw2 .b { width: auto; } .pb { height: 4px; border-radius: 2px; background: var(--switch-off); overflow: hidden; margin: 4px 8px 8px; } .pb i { display: block; height: 100%; background: var(--accent); }
+.top .sq, .top .face { position: relative; } .bdg { position: absolute; right: 2px; top: 2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-size: 12px; line-height: 16px; text-align: center; } .top .sq .un, .top .face .un { position: absolute; right: 4px; top: 4px; }
+.toast { position: fixed; left: 50%; bottom: 72px; transform: translateX(-50%); padding: 8px 16px; border-radius: 8px; background: var(--tooltip-bg); color: var(--tooltip-text); font-size: 13px; z-index: 200; }
+.np .ft .un { margin-left: 8px; vertical-align: 2px; }
+.log { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 24px; gap: 16px; } .log pre { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 16px; border-radius: 8px; background: var(--log-bg); border: 1px solid var(--border); font: 13px/1.7 Consolas, monospace; color: var(--text-muted); }
+.bar select { height: 32px; background: var(--tooltip-bg); color: var(--tooltip-text); }
+
+/* ===== 소식: 홈의 작은 판 ===== */
+.np { position: absolute; right: 40px; top: 68px; width: 320px; padding: 8px; border-radius: 12px; background: var(--photo-fade-mid); backdrop-filter: blur(16px); color: var(--photo-text); z-index: 3; }
+.np header { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px 8px; } .np header h2 { color: var(--photo-text); font-size: 14px; } .np header button { color: var(--photo-text-muted); font-size: 12px; min-height: 32px; padding: 0 8px; border-radius: 4px; } .np header button:hover { color: var(--photo-text); background: color-mix(in srgb, var(--photo-text) 14%, transparent); }
+.np .ft { position: relative; display: block; width: 100%; height: 148px; border-radius: 8px; overflow: hidden; } .np .ft img { position: absolute; inset: 0; width: 100%; height: 100%; } .np .ft::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, var(--photo-fade-strong), transparent 75%); } .np .ft > span { position: absolute; z-index: 1; left: 12px; right: 12px; bottom: 12px; display: grid; gap: 4px; justify-items: start; }
+.np .rw { display: grid; grid-template-columns: 84px 1fr auto; gap: 8px; align-items: center; width: 100%; padding: 8px; border-radius: 6px; font-size: 13px; margin-top: 4px; } .np .rw:hover { background: color-mix(in srgb, var(--photo-text) 14%, transparent); } .np small { color: var(--photo-text-muted); }
+.np .ft .k { background: var(--photo-fade-mid); color: var(--photo-text); padding: 0 8px; }
+.npill { position: absolute; right: 40px; top: 68px; z-index: 3; height: 36px; padding: 0 16px; border-radius: 8px; background: var(--photo-fade-mid); color: var(--photo-text); display: flex; align-items: center; gap: 8px; }
+.un { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); flex: none; display: inline-block; }
+.nav .un { margin-left: 8px; vertical-align: 2px; }
+@media (max-height: 680px) { .np .ft { height: 72px; } }
+@media (max-height: 640px) { .np .ft img, .np .ft::after { display: none; } .np .ft { height: auto; padding: 8px; background: color-mix(in srgb, var(--photo-text) 14%, transparent); } .np .ft > span { position: static; } .np .ft .k { background: none; padding: 0; } .np .rw { margin-top: 0; padding-block: 4px; } }
+/* ===== 소식 화면 ===== */
+.nw { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px 1fr; }
+.nl { border-right: 1px solid var(--border); background: var(--sidebar-bg); display: flex; flex-direction: column; min-height: 0; } .nl .hdr { padding: 16px 16px 12px; display: grid; gap: 12px; } .nl .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chips button { font-size: 13px; min-height: 32px; padding: 0 8px; border-radius: 6px; color: var(--text-muted); background: var(--secondary-bg); } .chips button:hover { color: var(--text); } .chips button.on { background: var(--accent-soft); color: var(--accent-ink); }
+.nl .sc { flex: 1; overflow: auto; padding: 0 8px 16px; } .nl h3 { font-size: 12px; font-weight: 400; color: var(--text-muted); padding: 12px 8px 4px; }
+.ni { display: grid; grid-template-columns: 8px 1fr; gap: 8px 12px; width: 100%; padding: 12px 8px; border-radius: 8px; align-items: baseline; } .ni:hover { background: var(--nav-hover); } .ni.on { background: var(--nav-active); } .ni strong { font-weight: 400; display: block; } .ni.new strong { font-weight: 600; color: var(--text-title); }
+.rd { overflow: auto; padding: 32px 40px 64px; } .rd article { max-width: 680px; } .rd img { width: 100%; height: 240px; border-radius: 10px; margin-bottom: 24px; } .rd h1 { margin: 8px 0 4px; text-wrap: balance; } .rd .bd { margin-top: 24px; font-size: 16px; line-height: 1.75; max-width: 65ch; } .rd .bd h3 { font-size: 16px; margin: 24px 0 8px; } .rd .bd ul { list-style: disc; padding-left: 20px; } .rd .bd p + p { margin-top: 12px; } .rd .ft2 { display: flex; gap: 8px; margin-top: 32px; }
+
+/* ===== 모드팩 찾기 (A) ===== */
+.fwrap { flex: 1; overflow: auto; padding: 24px max(24px, calc((100% - 1160px) / 2)) 48px; }
+.fg { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 16px; margin-top: 16px; }
+.fc { position: relative; border-radius: 10px; background: var(--card-bg); border: 1px solid var(--border); overflow: hidden; transition: border-color .2s; } .fc:hover { border-color: var(--field-border); } .fc img { width: 100%; height: 128px; } .fc .t { padding: 12px; display: flex; align-items: center; gap: 12px; }.fc:hover .t .b { background: var(--button-bg); color: var(--button-text); }
+@media (max-width: 1080px) { .cols { grid-template-columns: 1fr; } .who { gap: 16px; } .g { padding: 0 12px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="bar" role="toolbar" aria-label="목업 고르기"><button data-s="home">홈</button><button data-s="inst">인스턴스</button><button data-s="find">모드팩 찾기</button><button data-s="news">소식</button><i></i><select id="state" aria-label="플레이 상태"><option value="ready">플레이할 수 있음</option><option value="login">로그인 전</option><option value="need">처음 받기 전</option><option value="down">받는 중</option><option value="run">게임 실행 중</option><option value="off">서버 꺼짐</option></select><button id="th">밝게</button></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const i = (c) => `<span class="i" aria-hidden="true">&#x${c};</span>`;
+const pic = (n) => `/images/home/${n}.webp`;
+const L = [
+  { n: 'RPG 서버', v: '1.20.1 · Forge', t: '오늘', d: 0, h: 312, p: 1, g: '서버' },
+  { n: '예시 모험 모드팩', v: '1.20.1 · Forge', t: '어제', d: 1, h: 41, p: 5, g: '모드팩', u: 1 },
+  { n: '친구들과 바닐라', v: '1.21.4', t: '3일 전', d: 3, h: 88, p: 3, g: '내가 만든 것' },
+  { n: 'Fabric 시험', v: '1.21.1 · Fabric', t: '6일 전', d: 6, h: 2, p: 4, g: '내가 만든 것' },
+  { n: '예시 기술 모드팩', v: '1.21.1 · NeoForge', t: '12일 전', d: 12, h: 23, p: 2, g: '모드팩' },
+  { n: '예시 농장 모드팩', v: '1.20.1 · Forge', t: '1달 전', d: 30, h: 64, p: 6, g: '모드팩' },
+  { n: '셰이더 구경', v: '1.21.4 · Fabric', t: '1달 전', d: 34, h: 5, p: 2, g: '내가 만든 것' },
+  { n: '옛날 월드', v: '1.16.5', t: '1년 전', d: 400, h: 120, p: 4, g: '내가 만든 것' },
+];
+const MODS = [['미니맵', '4.2.1', '2.1MB', 1], ['인벤토리 정리', '1.8.0', '340KB', 1, '1.9.0'], ['프레임 올리기', '0.5.11', '1.4MB', 0], ['던전 더하기', '3.0.2', '8.8MB', 1], ['무기 더하기', '2.6.4', '5.2MB', 1], ['보석 세공', '1.1.0', '900KB', 1], ['새 지역', '7.3.0', '12.0MB', 1]];
+const PACKS = [['선명한 글자', '1.2', '4.0MB', 1], ['부드러운 돌', '3.0', '18.2MB', 0]];
+const N = [
+  { k: 'RPG 공지', l: '이벤트', t: '주말 보스 이벤트', d: '오늘', g: '이번 주', new: 1, p: 1, b: '<p>이번 주말 이틀 동안 보스가 주는 보상이 두 배예요.</p><p>마을 분수 앞에서 저녁 9시에 모여요.</p>' },
+  { k: 'RPG 패치노트', l: '모드 1.8.0', t: '잠재능력 옵션이 늘었어요', d: '어제', g: '이번 주', new: 1, b: '<h3>새로 생긴 것</h3><ul><li>장갑에 잠재능력 옵션 세 가지를 더했어요.</li></ul><h3>고친 것</h3><ul><li>창고를 열 때 아이템이 겹쳐 보이던 문제를 고쳤어요.</li></ul>' },
+  { k: '런처', l: '2.1.0', t: '홈과 소식 화면이 새로 바뀌었어요', d: '3일 전', g: '이번 주', b: '<h3>새로 생긴 것</h3><ul><li>공지와 패치노트를 소식 한곳에 모았어요.</li><li>최근 월드로 바로 들어갈 수 있어요.</li></ul>' },
+  { k: '모드팩', l: '8.5.2', t: '예시 모험 모드팩 8.5.2', d: '3일 전', g: '이번 주', b: '<ul><li>보석을 끼울 때 사라지던 문제를 고쳤어요.</li><li>모드 3개를 새 버전으로 바꿨어요.</li></ul>' },
+  { k: 'RPG 공지', l: '점검', t: '서버 점검이 끝났어요', d: '1주 전', g: '지난 소식', b: '<p>이제 접속할 수 있어요. 기다려 주셔서 고마워요.</p>' },
+  { k: 'RPG 패치노트', l: '모드 1.7.2', t: '던전 입장이 빨라졌어요', d: '2주 전', g: '지난 소식', b: '<ul><li>던전을 불러오는 시간을 줄였어요.</li></ul>' },
+  { k: '런처', l: '2.0.0', t: '여러 버전을 쓸 수 있어요', d: '2주 전', g: '지난 소식', b: '<ul><li>인스턴스마다 버전과 모드를 따로 쓸 수 있어요.</li></ul>' },
+];
+let nk = '전체', ns = 0, nopen = true, nq = '';
+let st = new URLSearchParams(location.search).get('st') || 'ready', pop = '', shown = -1;
+const hist = []; // 4. 뒤로 가기
+const snap = () => ({ s, tab, sel, ns, sub });
+const WORLDS = [['우리 마을', '어제', '1.4GB', 3], ['던전 연습장', '5일 전', '820MB', 2]];
+const FIND = ['모험', '기술', '농장', '마법', '던전', '하늘섬', '요리', '탐험'].map((x, k) => [`예시 ${x} 모드팩`, ['1.20.1 · Forge', '1.21.1 · NeoForge', '1.20.1 · Fabric'][k % 3], `${[130, 73, 42, 31, 18, 9, 7, 5][k]}만`, (k % 6) + 1]);
+const T = ['개요', '모드', '리소스 팩', '셰이더', '월드', '스크린샷', '설정'];
+let [s, tab] = decodeURIComponent(location.hash.slice(1)).split('-'); s = s || 'home'; tab = tab || '개요';
+let sel = new URLSearchParams(location.search).get('n') | 0, q = '', sort = 'd', menu = location.hash.endsWith('!'), sub = '일반', gb = 6, own = false;
+if (tab.endsWith('!')) tab = '개요';
+const srch = (ph, id = '') => `<label class="srch">${i('E721')}<input ${id ? `id="${id}" value="${q}"` : ''} placeholder="${ph}"></label>`;
+const sw = (on, l) => `<button class="sw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${l}"></button>`;
+const row = (m) => `<tr class="${m[3] ? '' : 'off'}"><td><div class="r nm"><span class="ltr">${m[0][0]}</span>${m[0]}</div></td><td class="num">${m[1]}</td><td class="num">${m[2]}</td><td style="width:1px">${m[4] ? `<button class="upd">${m[4]} 업데이트</button>` : ''}</td><td style="width:1px">${sw(m[3], m[0] + ' 켜기')}</td></tr>`;
+const table = (l) => `<table><thead><tr><th>이름</th><th>버전</th><th>크기</th><th></th><th></th></tr></thead><tbody>${l.map(row).join('')}</tbody></table>`;
+const kinds = { 모드: [MODS, '417개 · 업데이트 1개'], '리소스 팩': [PACKS, '2개'], 셰이더: [[], '0개'] };
+const content = (k) => `<div class="r" style="margin-bottom:8px"><div style="width:260px">${srch(`설치된 ${k} 찾기`)}</div><span class="m">${sel === 0 && k === '모드' ? '골라 쓰는 모드만 켜고 끌 수 있어요' : kinds[k][1]}</span><span class="grow"></span>${sel === 0 && k === '모드' ? '<span class="tag">서버가 맞춰 줘요</span>' : `${k === '모드' ? '<button class="b">모두 업데이트</button>' : ''}<button class="b">${i('E710')}${k} 받기</button>`}</div>${kinds[k][0].length ? table(kinds[k][0]) : `<div style="padding:64px 0;text-align:center"><p>아직 셰이더가 없어요</p><p class="m">오른쪽 위 "셰이더 받기"에서 골라 보세요.</p></div>`}`;
+
+const POP = {
+  tasks: () => `<div class="menu dropm">${st === 'down' ? '<div class="rw2"><span class="grow">RPG 서버 받는 중<small>모드 받는 중 · 12.4MB/s · 2분 남음</small></span><span>42%</span><button class="b" data-st="need">취소</button></div><div class="pb"><i style="width:42%"></i></div>' : '<p class="m">지금 받는 것이 없어요.</p>'}</div>`,
+  more: () => `<div class="menu dropm" role="menu"><button role="menuitem" data-pop="upd">${i('E72C')}업데이트 확인</button><button role="menuitem" data-s="log">${i('E7C3')}로그</button><button role="menuitem">${i('E730')}문제 보고</button></div>`,
+  upd: () => `<div class="menu dropm"><div class="rw2"><span class="grow">런처<small>최신이에요 · 2.1.0</small></span>${i('E73E')}</div><div class="rw2"><span class="grow">RPG 서버<small>새 서버 모드 3개</small></span><button class="b" data-g="모드" data-sel="0">보기</button></div><div class="rw2"><span class="grow">예시 모험 모드팩<small>8.5.2가 나왔어요</small></span><button class="b" data-g="설정" data-sub="모드팩" data-sel="1">보기</button></div></div>`,
+};
+const ib = (k, g, label, extra = '') => `<span class="wrap"><button class="sq${pop === k || (k === 'more' && pop === 'upd') ? ' on' : ''}" data-pop="${k}" title="${label}" aria-label="${label}" aria-expanded="${pop === k}">${i(g)}${extra}</button>${pop === k || (k === 'more' && pop === 'upd') ? POP[pop]() : ''}</span>`;
+const top_ = () => `<header class="top"><button class="sq back" id="back" title="뒤로 (Alt+←)" aria-label="뒤로" ${hist.length ? '' : 'disabled'}>${i('E72B')}</button><b>MyLauncher</b><nav class="nav">${[['home', '홈'], ['inst', '인스턴스'], ['find', '모드팩 찾기'], ['news', '소식']].map(([k, t]) => `<button class="${s === k ? 'on' : ''}" data-s="${k}">${t}${k === 'news' && N.some((n) => n.new) ? '<span class="un" title="안 읽은 소식"></span>' : ''}</button>`).join('')}</nav><span class="grow"></span><button class="sq" title="빠른 찾기 (Ctrl+K)" aria-label="빠른 찾기">${i('E721')}</button>${ib('tasks', 'E896', '받는 중인 것', st === 'down' ? '<span class="bdg">1</span>' : '')}${ib('more', 'E712', '더 보기', '<span class="un" title="업데이트가 있어요"></span>')}<button class="sq" title="전체 설정" aria-label="전체 설정">${i('E713')}</button><button class="face" title="${st === 'login' ? '로그인이 필요해요' : '계정'}" aria-label="계정">${i('E77B')}${st === 'login' ? '<span class="un"></span>' : ''}</button>${win}</header>`;
+const win = `<div class="win"><span class="i">&#xE921;</span><span class="i">&#xE922;</span><span class="i">&#xE8BB;</span></div>`;
+const status = (x) => `${sel === 0 ? (st === 'off' ? '<span class="dot off"></span>서버가 꺼져 있어요<span>·</span>' : '<span class="dot"></span>접속자 7명<span>·</span>') : ''}${x.v}<span>·</span>${x.t}<span>·</span>모두 ${x.h}시간`;
+/* 3. 플레이 버튼: 로그인 전 → 게임 받기 → 받는 중 → 플레이 → 게임 중 (홈과 인스턴스 화면이 같은 부품) */
+const PM = () => menu ? `<div class="menu" role="menu">${st === 'login' ? `<button role="menuitem" data-st="down">${i('E896')}로그인 없이 먼저 받기</button><hr>` : ''}${sel ? `<p class="m">최근 월드로 바로 들어가기</p>${WORLDS.map((w) => `<button role="menuitem"><img src="${pic(w[3])}" alt=""><span class="grow">${w[0]}<small>${w[1]}</small></span>${i('E768')}</button>`).join('')}<hr>` : `<button role="menuitem">${i('E8C8')}서버 주소 복사</button><button role="menuitem">${i('E72C')}서버 모드 다시 확인</button>`}<button role="menuitem">${i('E8B7')}인스턴스 폴더 열기</button></div>` : '';
+const PLAY = {
+  ready: () => [`<button class="b p lg" id="go">${i('E768')}플레이</button>`, ''],
+  off: () => [`<button class="b p lg" id="go">${i('E768')}플레이</button>`, sel === 0 ? '서버가 꺼져 있어도 게임은 켤 수 있어요' : ''],
+  login: () => [`<button class="b p lg" id="go" data-st="need">${i('E77B')}Microsoft로 로그인</button>`, '처음 한 번만 로그인하면 돼요'],
+  need: () => [`<button class="b p lg" id="go" data-st="down">${i('E896')}게임 받기</button>`, '처음 한 번 · 약 1.2GB · 다 받으면 플레이할 수 있어요'],
+  down: () => [`<button class="b lg dl" id="go" aria-label="받는 중 42%"><i style="width:42%"></i><span>받는 중 42%</span></button><button class="b lg more" data-st="need" title="그만 받기" aria-label="그만 받기">${i('E711')}</button>`, '모드 받는 중 · 12.4MB/s · 2분 남음'],
+  run: () => [`<button class="b lg run" id="go" aria-disabled="true">${i('E7FC')}게임 실행 중</button>`, '게임을 끄면 다른 인스턴스를 켤 수 있어요'],
+};
+const steps = () => { const k = { login: 0, need: 1, down: 1 }[st]; return k === undefined ? '' : `<div class="steps" aria-label="플레이까지 남은 차례">${['로그인', '받기', '플레이'].map((x, n) => `<span class="${n === k ? 'now' : ''}">${n < k ? i('E73E') : ''}${x}</span>`).join('')}</div>`; };
+const playBox = (home) => { const [b, sub] = PLAY[st](); return `<div class="pw">${home ? steps() : ''}<div class="play" style="overflow:visible"><div class="play">${b}${home && st !== 'down' && st !== 'run' ? `<button class="b p lg more" id="more" aria-label="더 보기" aria-expanded="${menu}">${i('E70E')}</button>` : ''}</div>${home ? PM() : ''}</div>${home && sub ? `<small>${sub}</small>` : ''}</div>`; };
+
+/* 홈의 소식 판: 종류마다 가장 새 것 하나씩 (RPG 공지는 크게, 나머지는 한 줄). 고른 인스턴스와 상관없이 늘 같은 자리 */
+const panel = () => {
+  const f = (k) => N.findIndex((n) => n.k === k), un = N.filter((n) => n.new).length;
+  if (!nopen) return `<button class="npill" id="nopen">${i('E789')}소식${un ? ` ${un}<span class="un"></span>` : ''}</button>`;
+  const a = N[f('RPG 공지')];
+  const rw = (k) => { const n = N[f(k)]; return `<button class="rw" data-n="${f(k)}"><small class="el">${k}</small><span class="el">${n.t}</span>${n.new ? '<span class="un" title="안 읽음"></span>' : '<span></span>'}</button>`; };
+  return `<aside class="np" aria-label="소식"><header><h2 class="grow">소식</h2><button data-s="news">모두 보기</button><button id="nclose">접기</button></header><button class="ft" data-n="${f('RPG 공지')}"><img src="${pic(6)}" alt=""><span><small class="tag k">RPG 공지 · ${a.l}${a.new ? '<span class="un" title="안 읽음"></span>' : ''}</small><strong style="font-weight:600">${a.t}</strong></span></button>${rw('RPG 패치노트')}${rw('런처')}</aside>`;
+};
+
+/* 소식 화면: 왼쪽 목록(종류로 거르기), 오른쪽에 바로 읽기 */
+const NK = ['전체', 'RPG 공지', 'RPG 패치노트', '런처', '모드팩'];
+const nlist = () => {
+  const l = N.map((n, k) => [n, k]).filter(([n]) => (nk === '전체' || n.k === nk) && `${n.t} ${n.l}`.includes(nq));
+  return [...new Set(l.map(([n]) => n.g))].map((g) => `<h3>${g}</h3>${l.filter(([n]) => n.g === g).map(([n, k]) => `<button class="ni${k === ns ? ' on' : ''}${n.new ? ' new' : ''}" data-n="${k}">${n.new ? '<span class="un" title="안 읽음"></span>' : '<span></span>'}<span class="grow"><strong class="el">${n.t}</strong><small>${n.k} · ${n.l} · ${n.d}</small></span></button>`).join('')}`).join('') || '<p class="m" style="padding:24px 8px">맞는 소식이 없어요.</p>';
+};
+const news = () => {
+  const n = N[ns];
+  const go = n.k.startsWith('RPG') ? ['RPG 서버 열기', 0] : n.k === '모드팩' ? ['이 인스턴스 열기', 1] : null;
+  return `${top_()}<div class="nw"><aside class="nl"><div class="hdr"><div class="r"><h1 class="grow">소식</h1>${N.some((x) => x.new) ? '<button class="link" id="readall">모두 읽음</button>' : ''}</div><label class="srch">${i('E721')}<input id="nq" placeholder="소식에서 찾기" value="${nq}"></label><div class="chips" role="group" aria-label="종류">${NK.map((k) => `<button class="${k === nk ? 'on' : ''}" data-k="${k}">${k}</button>`).join('')}</div></div><div class="sc" id="nls">${nlist()}</div></aside><div class="rd"><article>${n.p ? `<img src="${pic(6)}" alt="">` : ''}<span class="tag a">${n.k}</span><h1>${n.t}</h1><p class="m">${n.l} · ${n.d}</p><div class="bd">${n.b}</div>${go ? `<div class="ft2"><button class="b" data-go="${go[1]}">${go[0]}</button></div>` : ''}</article></div></div>`;
+};
+
+/* 홈 */
+const order = () => [L[0], ...L.slice(1).sort((a, b) => a.d - b.d)]; // 7. RPG 서버는 늘 맨 앞, 나머지는 최근에 한 순서
+const home = () => { const x = L[sel]; return `<img class="bg${shown === sel ? ' still' : ''}" src="${pic(x.p)}" alt=""><div class="sh"></div>${top_()}
+<div class="who"><div class="grow"><h1>${x.n}</h1><p>${status(x)}</p>${x.u ? `<button class="news new" data-g="설정" data-sub="모드팩">${i('E896')}모드팩 8.5.2가 나왔어요</button>` : ''}</div>
+<div class="acts"><button class="g" data-g="모드">${i('E74C')}모드</button><button class="g" data-g="월드">${i('E909')}월드</button><button class="g" data-g="설정" title="이 인스턴스 설정">${i('E9E9')}설정</button>${playBox(true)}</div></div>
+<div class="shelf"><div class="rail"><button class="arr l" data-arr="-1" aria-label="앞쪽 인스턴스" tabindex="-1" hidden>${i('E76B')}</button><div class="scr" role="listbox" aria-label="인스턴스 (화살표 ←→로 고르기)">${order().map((y) => { const k = L.indexOf(y); return `<div class="it${k === sel ? ' on' : ''}${k ? '' : ' rpg'}"><button data-c="${k}" role="option" aria-selected="${k === sel}" tabindex="${k === sel ? 0 : -1}"><div class="im"><img src="${pic(y.p)}" alt=""></div><span class="el">${y.n}</span><small>${k ? y.t : '서버'}</small></button>${k === sel || st === 'run' ? '' : `<button class="pl" tabindex="-1" aria-label="${y.n} 바로 플레이" title="바로 플레이">${i('E768')}</button>`}</div>`; }).join('')}</div><button class="arr r" data-arr="1" aria-label="뒤쪽 인스턴스" tabindex="-1" hidden>${i('E76C')}</button></div><div class="it"><button data-s="inst"><div class="im all">${i('E8FD')}<small>모두 ${L.length}개</small></div><span>모두 보기</span><small>찾기·새로 만들기</small></button></div></div>${panel()}`; };
+const arrows = () => { const c = $('.scr'); if (!c) return; $('.arr.l').hidden = c.scrollLeft < 8; $('.arr.r').hidden = c.scrollLeft + c.clientWidth > c.scrollWidth - 8; };
+
+/* 로그 (5) */
+const log = () => `${top_()}<div class="log"><div class="r"><h1 class="grow">로그</h1><button class="b">복사</button><button class="b">문제 보고</button></div><pre>[00:12:01] 런처를 켰어요 (2.1.0)\n[00:12:03] 서버 모드 목록을 확인했어요: 새 모드 3개\n[00:12:04] 업데이트를 확인했어요: 최신이에요\n(예시)</pre></div>`;
+
+/* 인스턴스 */
+const ORD = { d: '최근', h: '많이', n: '이름' };
+const li = (x) => `<div class="li${L[sel] === x ? ' on' : ''}"><button data-b="${L.indexOf(x)}"><img src="${pic(x.p)}" alt=""><span class="grow"><strong class="el">${x.n}</strong><small class="el">${x.u ? '<span style="color:var(--accent-ink)">새 버전</span> · ' : ''}${x.v} · ${x.t}</small></span></button>${st === 'run' ? '' : `<button class="pl" aria-label="${x.n} 바로 플레이" title="바로 플레이">${i('E768')}</button>`}</div>`;
+const list = () => { const l = L.filter((x) => `${x.n} ${x.v}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (sort === 'n' ? a.n.localeCompare(b.n, 'ko') : sort === 'h' ? b.h - a.h : a.d - b.d)); return ['서버', '모드팩', '내가 만든 것'].map((g) => { const k = l.filter((x) => x.g === g); return k.length ? `<h3>${g}</h3>${k.map(li).join('')}` : ''; }).join('') || '<p class="m" style="padding:24px 8px">맞는 인스턴스가 없어요. 검색어를 지워 보세요.</p>'; };
+const over = () => { const x = L[sel]; return `<div class="cols"><div>${sel === 0 || x.u ? `<h2 class="sec">할 일</h2><div class="ln">${i('E896')}<span class="grow"><strong>${sel === 0 ? '새 서버 모드 3개' : '모드팩 8.5.2가 나왔어요'}</strong><small>${sel === 0 ? '플레이하면 알아서 받아요' : '지금 8.4'}</small></span><button class="b" ${sel ? 'data-g="설정" data-sub="모드팩"' : 'data-g="모드"'}>${sel ? '바뀐 점 보기' : '보기'}</button></div>` : ''}${sel === 0 ? `<div class="r sec"><h2 class="grow">RPG 소식</h2><button class="link" data-s="news">모두 보기</button></div>${N.map((n, k) => [n, k]).filter(([n]) => n.k.startsWith('RPG')).slice(0, 3).map(([n, k]) => `<button class="ln" data-n="${k}">${i(n.k === 'RPG 공지' ? 'E789' : 'E8FD')}<span class="grow"><strong>${n.t}</strong><small>${n.k} · ${n.l} · ${n.d}</small></span>${i('E76C')}</button>`).join('')}` : `<h2 class="sec">최근 월드</h2>`}${(sel ? WORLDS : []).map((w) => `<div class="ln"><img src="${pic(w[3])}" alt=""><span class="grow"><strong>${w[0]}</strong><small>${w[1]}</small></span><button class="b">${i('E768')}들어가기</button></div>`).join('')}<h2 class="sec" style="margin-bottom:12px">최근 스크린샷</h2><div class="shots" style="grid-template-columns:repeat(4,1fr)">${[2, 4, 6, 3].map((n) => `<img src="${pic(n)}" alt="">`).join('')}</div></div><aside><div><h2>들어 있는 것</h2><dl class="kv"><dt>모드</dt><dd>417개</dd><dt>리소스 팩</dt><dd>2개</dd><dt>월드</dt><dd>2개</dd><dt>용량</dt><dd>4.8GB</dd></dl></div></aside></div>`; };
+const worlds = () => WORLDS.map((w) => `<div class="ln"><img src="${pic(w[3])}" alt=""><span class="grow"><strong>${w[0]}</strong><small>${w[1]} · ${w[2]}</small></span><button class="b">백업</button><button class="b">${i('E768')}들어가기</button></div>`).join('');
+const setp = {
+  일반: () => `<div class="opt"><span class="grow">이름<small>${L[sel].n}</small></span><button class="b">바꾸기</button></div><div class="opt"><span class="grow">인스턴스 폴더<small>모드·월드·설정 파일이 들어 있는 곳</small></span><button class="b">열기</button></div><div class="opt"><span class="grow">게임 파일 고치기<small>게임이 안 켜질 때. 모드·월드는 건드리지 않아요</small></span><button class="b">고치기</button></div>${sel ? `<div class="opt"><span class="grow">복제<small>똑같은 인스턴스를 하나 더 만들어요</small></span><button class="b">복제</button></div><div class="opt"><span class="grow">지우기<small>월드까지 휴지통으로 보내요</small></span><button class="b" style="color:var(--danger)">지우기</button></div>` : ''}`,
+  모드팩: () => `<div class="opt"><span class="grow">지금 8.4<small>CurseForge · 예시 모험 모드팩</small></span><select aria-label="바꿀 버전"><option>8.5.2 (새 버전)</option><option>8.5.1</option></select><button class="b p">업데이트</button></div><div class="vers"><h3>8.5.2에서 바뀐 점</h3><ul><li>보석을 끼울 때 사라지던 문제를 고쳤어요.</li><li>모드 3개를 새 버전으로 바꿨어요.</li></ul></div>`,
+  '서버 모드': () => `<div class="opt"><span class="grow">새 서버 모드 3개<small>플레이하면 알아서 받아요 · 12.4MB</small></span><button class="b">다시 확인</button></div><div class="opt"><span class="grow">버전<small>1.20.1 · Forge 47.4.26</small></span><span class="gr">서버가 정함</span></div>`,
+  버전: () => `<div class="opt"><span class="grow">마인크래프트<small>${L[sel].v}</small></span><button class="b">바꾸기</button></div>`,
+  메모리: () => `<div class="opt" style="flex-wrap:wrap"><span class="grow">최대 메모리 <b style="font-weight:600;color:var(--accent-ink)" id="gbv">${gb}GB</b></span>${own ? '<span class="tag a">이 인스턴스만</span><button class="link" id="reset">전체 설정으로 되돌리기</button>' : '<span class="gr">전체 설정 따름</span>'}<input type="range" id="gb" min="2" max="16" value="${gb}" aria-label="최대 메모리"></div><div class="opt"><span class="grow">Java<small>자동 · 게임 버전에 맞게 런처가 골라요</small></span><button class="b">직접 고르기</button></div>`,
+  '게임 창': () => `<div class="opt"><span class="grow">창 크기<small>전체 설정 따름</small></span><select aria-label="창 크기"><option>1280 × 720</option><option>1920 × 1080</option></select></div><div class="opt"><span class="grow">전체 화면</span>${sw(0, '전체 화면')}</div>`,
+};
+const setting = () => { const m = ['일반', ...(sel === 0 ? ['서버 모드'] : L[sel].g === '모드팩' ? ['모드팩'] : ['버전']), '메모리', '게임 창']; if (!m.includes(sub)) sub = '일반'; return `<div class="set"><nav aria-label="설정">${m.map((k) => `<button class="${k === sub ? 'on' : ''}" data-sub="${k}">${k}</button>`).join('')}</nav><div><h2>${sub}</h2>${setp[sub]()}</div></div>`; };
+const body = () => tab === '개요' ? over() : kinds[tab] ? content(tab) : tab === '월드' ? worlds() : tab === '스크린샷' ? `<div class="shots">${[1, 2, 3, 4, 5, 6, 2, 4].map((n) => `<img src="${pic(n)}" alt="">`).join('')}</div>` : setting();
+const inst = () => { const x = L[sel]; return `${top_()}<div class="work"><aside class="list"><div class="tools">${srch('인스턴스 찾기', 'q')}<button class="sq" title="새 인스턴스" aria-label="새 인스턴스">${i('E710')}</button></div><div class="sort" role="group" aria-label="정렬">${Object.entries(ORD).map(([k, t]) => `<button class="${k === sort ? 'on' : ''}" data-o="${k}">${t}</button>`).join('')}</div><div class="sc" id="ls">${list()}</div></aside><div class="pane"><div class="hd"><img class="ph" src="${pic(x.p)}" alt=""><div><div class="grow"><h1 class="el">${x.n}</h1><p class="r8">${status(x)}</p></div><button class="sq" title="폴더 열기" aria-label="폴더 열기">${i('E8B7')}</button>${playBox(false)}</div></div><div class="tb"><div class="tabs">${T.map((t) => `<button class="${t === tab ? 'on' : ''}" data-t="${t}">${t}</button>`).join('')}</div></div><div class="sc2">${body()}</div></div></div>`; };
+
+/* 찾기 */
+const find = () => `${top_()}<div class="fwrap"><h1 style="margin-bottom:16px">모드팩 찾기</h1><div class="r"><div class="grow" style="max-width:360px">${srch('모드팩 이름으로 찾기')}</div><div class="tabs"><button class="on">Modrinth</button><button>CurseForge</button><button>FTB</button></div><span class="grow"></span><button class="b">모든 버전 ${i('E70D')}</button><button class="b">인기순 ${i('E70D')}</button></div><div class="fg">${FIND.map((f) => `<div class="fc"><img src="${pic(f[3])}" alt=""><div class="t"><span class="grow"><h3 class="el">${f[0]}</h3><small>${f[1]} · 받은 수 ${f[2]}</small></span><button class="b">설치</button></div></div>`).join('')}</div></div>`;
+
+const keyOf = (e) => !e || e === document.body ? '' : e.id ? '#' + e.id : ['c', 'b', 't', 's', 'g', 'n', 'k', 'o', 'sub', 'pop'].filter((k) => e.dataset?.[k] !== undefined).map((k) => `[data-${k}="${e.dataset[k]}"]`)[0] || '';
+const SC = ['#ls', '#nls', '.scr'];
+function draw() {
+  const key = keyOf(document.activeElement), pos = SC.map((q) => [$(q)?.scrollTop, $(q)?.scrollLeft]);
+  $('#root').innerHTML = `<div class="F ${s}">${{ home, inst, find, news, log }[s]()}</div>`;
+  SC.forEach((q, k) => { const e = $(q); if (e && pos[k][0] !== undefined) { e.style.scrollBehavior = 'auto'; e.scrollTop = pos[k][0]; e.scrollLeft = pos[k][1]; e.style.scrollBehavior = ''; } });
+  if (key) document.querySelector('#root ' + key)?.focus({ preventScroll: true });
+  shown = sel;
+  if (s === 'home') { $('.it.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); $('.scr').addEventListener('scroll', arrows); arrows(); }
+  document.querySelectorAll('.bar [data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
+  $('#state').value = st;
+  history.replaceState(null, '', location.pathname + '#' + s + (s === 'inst' ? '-' + tab : ''));
+}
+const toast = (x) => { $('.toast')?.remove(); document.body.insertAdjacentHTML('beforeend', `<div class="toast" role="status">${x}</div>`); setTimeout(() => $('.toast')?.remove(), 1800); };
+const goBack = () => { const p = hist.pop(); if (!p) return; ({ s, tab, sel, ns, sub } = p); menu = false; pop = ''; draw(); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) { if ((menu || pop) && !e.target.closest('.menu')) { menu = false; pop = ''; draw(); } return; }
+  const x = b.dataset;
+  if (b.id === 'back') return goBack();
+  if (x.arr) { const c = $('.scr'); c.scrollBy({ left: +x.arr * c.clientWidth * 0.8 }); return; }
+  if (x.pop) { pop = pop === x.pop ? '' : x.pop; menu = false; return draw(); }
+  if (x.st) { st = x.st; menu = false; return draw(); }
+  const before = snap(), from = s; if (pop && !b.closest('.menu')) pop = '';
+  if (b.id === 'th') { const l = document.documentElement.dataset.theme === 'light'; document.documentElement.dataset.theme = l ? 'dark' : 'light'; b.textContent = l ? '밝게' : '어둡게'; return; }
+  if (b.classList.contains('sw')) { b.classList.toggle('on'); b.setAttribute('aria-checked', b.classList.contains('on')); return; }
+  if (b.id === 'more') { menu = !menu; pop = ''; }
+  else if (b.id === 'nclose') nopen = false;
+  else if (b.id === 'nopen') nopen = true;
+  else if (b.id === 'readall') N.forEach((n) => (n.new = 0));
+  else if (x.n) { ns = +x.n; if (s !== 'news') nk = '전체'; s = 'news'; menu = false; N[ns].new = 0; }
+  else if (x.k) { nk = x.k; ns = N.findIndex((n) => nk === '전체' || n.k === nk); }
+  else if (x.go) { sel = +x.go; s = 'inst'; tab = '개요'; }
+  else if (b.id === 'reset') { own = false; gb = 6; }
+  else if (x.g) { if (x.sel) sel = +x.sel; pop = ''; s = 'inst'; tab = x.g; if (x.sub) sub = x.sub; menu = false; }
+  else if (x.s) { s = x.s; q = ''; menu = false; pop = ''; }
+  else if (x.b) sel = +x.b;
+  else if (x.c) { sel = +x.c; menu = false; }
+  else if (x.t) tab = x.t;
+  else if (x.sub) sub = x.sub;
+  else if (x.o) sort = x.o;
+  else { if (b.classList.contains('pl') || b.id === 'go') toast(b.classList.contains('run') ? '게임이 이미 켜져 있어요' : '목업이라 게임은 켜지 않아요'); else if (b.id !== 'go') toast('목업에서는 아직 안 그린 곳이에요'); return; }
+  if (s !== from) hist.push(before);
+  draw();
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { q = e.target.value; $('#ls').innerHTML = list(); } if (e.target.id === 'nq') { nq = e.target.value; $('#nls').innerHTML = nlist(); } if (e.target.id === 'gb') $('#gbv').textContent = e.target.value + 'GB'; });
+document.addEventListener('change', (e) => { if (e.target.id === 'gb') { gb = +e.target.value; own = true; draw(); } });
+document.addEventListener('wheel', (e) => { const h = e.target.closest?.('.shelf') && $('.scr'); if (h) h.scrollLeft += e.deltaY; }, { passive: true });
+document.addEventListener('mouseup', (e) => { if (e.button === 3) { e.preventDefault(); goBack(); } });
+addEventListener('resize', () => arrows());
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && (menu || pop)) { menu = false; pop = ''; return draw(); }
+  if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); return goBack(); }
+  if (e.target.matches('input, select')) return;
+  if (s === 'home' && !e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) { // 13. 화살표로 선반 고르기
+    e.preventDefault(); const o = order(), k = o.indexOf(L[sel]) + (e.key === 'ArrowRight' ? 1 : -1); if (!o[k]) return; const on = document.activeElement.dataset?.c !== undefined; sel = L.indexOf(o[k]); menu = false; draw(); if (on) $('.it.on button').focus();
+  }
+  if (e.ctrlKey && e.key === 'Enter') $('#go')?.click(); // 어디서든 플레이
+});
+$('#state').onchange = (e) => { st = e.target.value; menu = false; pop = ''; draw(); };
+draw();
+if (s === 'home') $('#go')?.focus({ focusVisible: false }); // 켜자마자 Enter로 플레이
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 {
   "server": { "host": "kindeo.kro.kr", "port": 25565 },
+  "curseforgeCdn": true,
   "mods": [
     { "id": "rpgcore", "name": "RPG Core", "desc": "서버의 RPG 핵심 모드예요.", "own": true, "author": "kindeo" },
     { "id": "geckolib", "name": "GeckoLib", "desc": "다른 모드의 애니메이션을 돕는 라이브러리예요." },

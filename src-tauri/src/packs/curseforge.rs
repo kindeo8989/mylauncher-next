@@ -1,6 +1,6 @@
 // CurseForge: 모드팩 검색·파일 목록·모드팩 zip(manifest.json) 읽기. API 열쇠가 필요하다.
 // 열쇠는 빌드할 때 환경 변수 CURSEFORGE_API_KEY로 넣거나, 데이터 폴더의 curseforge-api-key.txt에 적어 둔다. 로그에는 찍지 않는다.
-// 만든 사람이 외부 받기를 막아 둔 파일(downloadUrl 없음)은 우회하지 않고 "직접 받을 파일"로 알려 준다.
+// 만든 사람이 외부 받기를 막아 둔 파일(downloadUrl 없음)은 Modrinth → GitHub → 내 PC·CDN(blocked.rs) 순서로 찾고, 안 되면 "직접 받을 파일"로 알려 준다.
 use super::{https_host_in, is_sha1, safe_rel, Archive, PackFile, Plan, MAX_API_BYTES};
 use crate::core::{http, paths};
 use crate::game::download::DlFile;
@@ -104,7 +104,8 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .flatten()
         .map(|h| {
             let (mc, loaders) = hit_versions(h);
-            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders })
+            let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
+            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags })
         })
         .collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
@@ -154,7 +155,7 @@ fn file_view(f: &Value) -> Value {
     // gameVersions에는 마인크래프트 버전과 로더 이름이 섞여 있다
     let all: Vec<&str> = f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
     let (mc, loaders): (Vec<&str>, Vec<&str>) = all.iter().partition(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit()));
-    json!({ "id": f["id"].as_u64().map(|i| i.to_string()), "name": f["displayName"], "number": f["displayName"], "mc": mc, "loaders": loaders.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>(), "date": f["fileDate"], "type": release_type(f) })
+    json!({ "id": f["id"].as_u64().map(|i| i.to_string()), "name": f["displayName"], "number": f["displayName"], "mc": mc, "loaders": loaders.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>(), "date": f["fileDate"], "type": release_type(f), "downloads": f["downloadCount"] })
 }
 
 pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
@@ -191,15 +192,16 @@ pub fn hash_of(f: &Value) -> Option<String> {
     f["hashes"].as_array()?.iter().find(|h| h["algo"] == 1).and_then(|h| h["value"].as_str()).filter(|s| is_sha1(s)).map(|s| s.to_lowercase())
 }
 
+pub const PACK_BLOCKED: &str = "이 모드팩은 만든 사람이 런처에서 받는 것을 막아 두었어요. CurseForge 사이트에서 zip을 받은 뒤 '파일 불러오기'를 써 주세요.";
+
 pub async fn archive(project_id: &str, file_id: &str, cache: &Path) -> Result<Archive, String> {
     let v = request(&format!("{API}/mods/{project_id}/files/{file_id}"), None).await?;
     let f = &v["data"];
-    let url = f["downloadUrl"]
-        .as_str()
-        .filter(|u| https_host_in(u, &DOWNLOAD_HOSTS))
-        .ok_or("이 모드팩은 만든 사람이 런처에서 받는 것을 막아 두었어요. CurseForge 사이트에서 zip을 받은 뒤 '파일 불러오기'를 써 주세요.")?;
+    let listed = f["downloadUrl"].as_str().filter(|u| https_host_in(u, &DOWNLOAD_HOSTS)).map(String::from);
+    let blocked = listed.is_none();
+    let url = listed.or_else(|| super::blocked::cdn_url(f)).ok_or(PACK_BLOCKED)?;
     Ok(Archive {
-        file: DlFile { url: url.into(), path: cache.join(format!("curseforge-{file_id}.zip")), sha1: hash_of(f), size: f["fileLength"].as_u64() },
+        file: DlFile { url, path: cache.join(format!("curseforge-{file_id}.zip")), sha1: hash_of(f), size: f["fileLength"].as_u64() },
         source: PackSource {
             provider: "curseforge".into(),
             project_id: project_id.into(),
@@ -208,6 +210,7 @@ pub async fn archive(project_id: &str, file_id: &str, cache: &Path) -> Result<Ar
             title: String::new(),
         },
         keep: false,
+        blocked,
     })
 }
 
@@ -251,7 +254,7 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
     if wanted.len() > super::MAX_FILES {
         return Err("모드팩의 파일이 너무 많아요.".into());
     }
-    let mut plan = Plan { name, mc, loader, loader_version: lv, overrides: vec![format!("{overrides}/")], ..Default::default() };
+    let mut plan = Plan { name, mc, loader, loader_version: lv, overrides: vec![format!("{overrides}/")], curseforge: true, ..Default::default() };
     if wanted.is_empty() {
         return Ok(plan);
     }
@@ -262,6 +265,7 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
     let mods = request(&format!("{API}/mods"), Some(&json!({ "modIds": mod_ids, "filterPcOnly": true }))).await?;
     let info: HashMap<u64, &Value> = mods["data"].as_array().into_iter().flatten().filter_map(|x| Some((x["id"].as_u64()?, x))).collect();
     let by_id: HashMap<u64, &Value> = files["data"].as_array().into_iter().flatten().filter_map(|f| Some((f["id"].as_u64()?, f))).collect();
+    let mut cdn: HashMap<String, String> = HashMap::new(); // 막힌 파일의 지문 → CDN 주소
     for (mod_id, file_id) in wanted {
         let Some(f) = by_id.get(&file_id) else { return Err(format!("모드 파일 정보를 받지 못했어요. (파일 번호 {file_id})")) };
         let folder = folder_of(info.get(&mod_id).and_then(|x| x["classId"].as_u64()));
@@ -273,6 +277,9 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
         match f["downloadUrl"].as_str().filter(|u| https_host_in(u, &DOWNLOAD_HOSTS)) {
             Some(url) => plan.files.push(PackFile { rel, url: url.into(), sha1: hash_of(f), size: f["fileLength"].as_u64() }),
             None => {
+                if let (Some(h), Some(u)) = (hash_of(f), super::blocked::cdn_url(f)) {
+                    cdn.insert(h, u);
+                }
                 let page = info.get(&mod_id).and_then(|x| x["links"]["websiteUrl"].as_str()).filter(|u| https_host_in(u, &["www.curseforge.com"]));
                 let source = info.get(&mod_id).and_then(|x| x["links"]["sourceUrl"].as_str()).filter(|u| u.len() <= 300);
                 plan.manual.push(
@@ -281,13 +288,13 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
             }
         }
     }
-    resolve_blocked(&mut plan, log).await;
+    resolve_blocked(&mut plan, &cdn, log).await;
     Ok(plan)
 }
 
 // 받기가 막힌 파일 중 Modrinth에 지문이 똑같은 파일이 있으면 그쪽에서 받는다 (정식 API, cdn.modrinth.com만).
-// 못 찾은 파일은 그대로 "직접 받을 파일"에 남는다.
-async fn resolve_blocked(plan: &mut Plan, log: &(dyn Fn(&str) + Sync)) {
+// 못 찾은 파일은 내 PC·CDN에서 받아 볼 목록(extra)에 넣고, 지문을 모르는 파일만 바로 "직접 받을 파일"에 남긴다.
+async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, String>, log: &(dyn Fn(&str) + Sync)) {
     let hashes: Vec<String> = plan.manual.iter().filter_map(|m| m["sha1"].as_str().map(String::from)).collect();
     if hashes.is_empty() {
         return;
@@ -315,11 +322,18 @@ async fn resolve_blocked(plan: &mut Plan, log: &(dyn Fn(&str) + Sync)) {
                 // 직접 받을 때 참고할 링크는 GitHub 저장소 주소만 남긴다
                 let repo = m["sourceUrl"].as_str().and_then(super::github::repo_of).map(|(o, r)| format!("https://github.com/{o}/{r}"));
                 m["sourceUrl"] = repo.into();
-                left.push(m);
+                match sha1 {
+                    Some(h) => {
+                        let url = cdn.get(&h).cloned().unwrap_or_default();
+                        plan.extra.push(super::blocked::Extra { file: PackFile { rel: format!("{folder}/{name}"), url, sha1: Some(h), size }, manual: m });
+                    }
+                    None => left.push(m),
+                }
             }
         }
     }
-    log(&format!("받기가 막힌 모드 {total}개 중 {}개는 정식 경로(Modrinth·GitHub)에서 받을 수 있어요. 나머지 {}개는 직접 받아야 해요.", total - left.len(), left.len()));
+    let rest = plan.extra.len() + left.len();
+    log(&format!("받기가 막힌 모드 {total}개 중 {}개를 Modrinth·GitHub에서 찾았어요. 나머지 {rest}개는 다른 방법으로 받아 볼게요.", total - rest));
     plan.manual = left;
 }
 

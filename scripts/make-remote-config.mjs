@@ -40,6 +40,8 @@ for (const m of source.mods || []) {
 }
 if ((source.mods || []).length > 100) throw new Error('모드는 100개까지예요.');
 
+if (source.curseforgeCdn !== undefined && typeof source.curseforgeCdn !== 'boolean') throw new Error('curseforgeCdn은 true나 false여야 해요.');
+
 let baseSeq = 0;
 if (/^https:/.test(BASE_URL)) {
   const res = await fetch(BASE_URL);
@@ -50,7 +52,7 @@ if (/^https:/.test(BASE_URL)) {
   baseSeq = JSON.parse(fs.readFileSync(BASE_URL, 'utf8')).seq || 0;
 }
 
-const config = { schema: 1, seq: baseSeq + 1, server: source.server, mods: source.mods || [] };
+const config = { schema: 1, seq: baseSeq + 1, server: source.server, mods: source.mods || [], curseforgeCdn: source.curseforgeCdn !== false };
 const body = Buffer.from(`${JSON.stringify(config, null, 2)}\n`, 'utf8');
 const message = Buffer.from(`MyLauncher-Web config\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
@@ -61,6 +63,6 @@ const distDir = path.join(projectDir, 'dist-release');
 fs.mkdirSync(distDir, { recursive: true });
 fs.writeFileSync(path.join(distDir, 'config.json'), body);
 fs.writeFileSync(path.join(distDir, 'config.json.sig'), `${signature.toString('base64')}\n`);
-console.log(`config.json 만듦: 번호 ${config.seq}, 서버 ${config.server?.host}:${config.server?.port}, 모드 설명 ${config.mods.length}개. 서명 확인 완료.`);
+console.log(`config.json 만듦: 번호 ${config.seq}, 서버 ${config.server?.host}:${config.server?.port}, 모드 설명 ${config.mods.length}개. 막힌 파일 CDN 받기 ${config.curseforgeCdn ? '켜짐' : '꺼짐'}. 서명 확인 완료.`);
 console.log(`GitHub에 올리기: gh release upload update-manifest dist-release/config.json dist-release/config.json.sig --clobber -R ${REPO}`);
 console.log('Supabase 버킷 releases에도 올리세요: config.json, config.json.sig');

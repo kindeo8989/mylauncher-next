@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { backupRequests } from '../lib/playDialogs';
 import { getPlayActions } from '../lib/playStore';
-import { BACKUP_KEEP, fillSettings } from '../lib/settingsStore';
+import { BACKUP_KEEP, fillSettings, getSettingsData } from '../lib/settingsStore';
 import { closeDialog } from '../lib/ui';
 
 export default function BackupDialog() {
@@ -19,7 +19,7 @@ export default function BackupDialog() {
     setWhere('');
     window.launcher
       .getLibraryInfo()
-      .then((info) => current && setWhere(`백업 위치: ${info.root}\\game\\mylauncher-backups`))
+      .then((info) => current && setWhere(`백업 위치: ${info.root}\\instances\\${getSettingsData()?.info.instanceId ?? ''}\\mylauncher-backups`))
       .catch(() => current && setWhere('백업 위치: 게임 폴더의 mylauncher-backups'));
     dialog.current?.showModal();
     return () => {

@@ -12,6 +12,7 @@ use tauri::AppHandle;
 
 const MAX_SHOTS: usize = 500;
 const THUMB_WIDTH: u32 = 320;
+const PHOTO_WIDTH: u32 = 1600; // 홈 배경
 const THUMB_CACHE_MAX: usize = 300;
 
 fn safe_re() -> &'static Regex {
@@ -52,8 +53,13 @@ pub fn resolve(dir: &Path, name: &str) -> Option<PathBuf> {
 static THUMBS: Mutex<VecDeque<(String, String)>> = Mutex::new(VecDeque::new());
 
 pub(super) fn make_thumb(file: &Path) -> Option<String> {
+    make_jpeg(file, THUMB_WIDTH)
+}
+
+// 가로 width 이하의 JPEG(data URL)
+fn make_jpeg(file: &Path, width: u32) -> Option<String> {
     let img = image::open(file).ok()?;
-    let small = if img.width() > THUMB_WIDTH { img.resize(THUMB_WIDTH, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
+    let small = if img.width() > width { img.resize(width, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
     let mut out = std::io::Cursor::new(vec![]);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&small.to_rgb8()).ok()?;
     Some(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(out.into_inner())))
@@ -86,6 +92,16 @@ pub(super) async fn thumb_in(dir: PathBuf, name: String) -> Option<String> {
         c.pop_front();
     }
     Some(url)
+}
+
+// 가장 최근 스크린샷 한 장 (홈 배경: wide면 가로 1600, 아니면 미리보기 크기). 없으면 None
+pub(super) async fn latest_photo(dir: PathBuf, wide: bool) -> Option<String> {
+    let name = list(&dir).first()?["name"].as_str()?.to_string();
+    if !wide {
+        return thumb_in(dir, name).await;
+    }
+    let file = resolve(&dir, &name)?;
+    tauri::async_runtime::spawn_blocking(move || make_jpeg(&file, PHOTO_WIDTH)).await.ok()?
 }
 
 #[tauri::command]

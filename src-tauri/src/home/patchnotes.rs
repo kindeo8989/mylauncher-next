@@ -171,8 +171,7 @@ fn pack_entry(raw: &crate::packs::RawLog) -> Option<Value> {
 }
 
 // 서버 모드로 관리하지 않는 인스턴스의 "모드팩" 탭: 그 모드팩을 받은 곳(Modrinth·CurseForge·FTB)의 변경 내역
-async fn load_pack(fresh: bool) -> Value {
-    let inst = crate::game::instance::active();
+async fn load_pack(inst: crate::game::instance::Instance, fresh: bool) -> Value {
     let Some(src) = inst.source.clone().filter(|s| s.provider != "file" && !s.project_id.is_empty()) else {
         let note = if inst.source.is_some() {
             "파일로 불러온 모드팩이라 변경 내역을 가져올 수 없어요."
@@ -200,12 +199,21 @@ async fn load_pack(fresh: bool) -> Value {
 }
 
 // 결과: { ok, entries, publishedAt, fromCache, error? }. 오류를 던지지 않는다.
-pub async fn load(kind: &str, cache_dir: &Path, fresh: bool) -> Value {
+pub async fn load(kind: &str, id: Option<&str>, cache_dir: &Path, fresh: bool) -> Value {
+    // server: 고른 인스턴스와 상관없이 RPG 서버 모드, pack: 그 인스턴스(id)의 모드팩
+    if kind == "pack" {
+        return match id.and_then(crate::game::instance::read) {
+            Some(inst) => load_pack(inst, fresh).await,
+            None => json!({ "ok": false, "error": "인스턴스를 찾지 못했어요.", "entries": [], "fromCache": false }),
+        };
+    }
+    let server = kind == "server";
+    let kind = if server { "mods" } else { kind };
     if kind != "mods" && kind != "launcher" {
         return json!({ "ok": false, "error": "알 수 없는 패치노트 종류예요.", "entries": [], "fromCache": false });
     }
-    if kind == "mods" && !crate::game::instance::is_managed_active() {
-        return load_pack(fresh).await;
+    if kind == "mods" && !server && !crate::game::instance::is_managed_active() {
+        return load_pack(crate::game::instance::active(), fresh).await;
     }
     if !fresh {
         if let Some((at, e, p)) = MEMO.lock().unwrap().get_or_insert_with(HashMap::new).get(kind) {

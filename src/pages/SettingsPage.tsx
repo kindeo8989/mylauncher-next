@@ -1,4 +1,5 @@
 // 설정 화면. 값은 lib/settingsStore.ts에 모이고, 탭마다 pages/settings/*.tsx가 그린다.
+import BackButton from '../components/BackButton';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../app/AppContext';
@@ -141,6 +142,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
     // data-tab: 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
     <section className="page" data-page="settings" data-tab={tab} hidden={!active}>
       <div className="page-head">
+        <BackButton className="back-sq page-back" />
         <div>
           <h1>전체 설정</h1>
           <p className="page-sub">모든 인스턴스에 적용돼요. 인스턴스마다 다르게 하려면 그 인스턴스의 설정에서 바꿔요.</p>

@@ -1,50 +1,9 @@
-// 창 맨 위 제목 줄: 뒤로·앞으로·새로고침 + 앱 이름 + (오른쪽) 최소화·최대화·닫기.
-// 기존 런처는 오른쪽 세 버튼을 윈도우가 그려 줬지만(titleBarOverlay), Tauri에는 그 기능이 없어 같은 모양으로 직접 그린다.
-// 빈 곳을 잡고 끌면 창이 움직이고, 두 번 누르면 최대화된다 (data-tauri-drag-region).
-import { useEffect, useRef, useState, type RefObject } from 'react';
+// 오른쪽 위 최소화·최대화·닫기. Tauri에는 윈도우가 그려 주는 버튼이 없어 같은 모양(46px 폭·같은 기호 글꼴)으로 직접 그린다.
+import { useEffect, useRef, useState } from 'react';
 import { cursorPosition } from '@tauri-apps/api/window';
 import { appWindow } from '../lib/tauri';
-import TasksButton from '../components/TasksButton';
 
-interface Props {
-  canBack: boolean;
-  canForward: boolean;
-  onBack: () => void;
-  onForward: () => void;
-  onRefresh: () => void;
-  refreshRef: RefObject<HTMLButtonElement | null>;
-}
-
-export default function TitleBar({ canBack, canForward, onBack, onForward, onRefresh, refreshRef }: Props) {
-  return (
-    <header className="titlebar" id="titlebar" data-tauri-drag-region>
-      <button className="tb-button" id="tb-back" type="button" title="뒤로 (Alt+←)" aria-label="뒤로" disabled={!canBack} onClick={onBack}>
-        <span className="icon" aria-hidden="true">{''}</span>
-      </button>
-      <button className="tb-button" id="tb-forward" type="button" title="앞으로 (Alt+→)" aria-label="앞으로" disabled={!canForward} onClick={onForward}>
-        <span className="icon" aria-hidden="true">{''}</span>
-      </button>
-      <button className="tb-button" id="tb-refresh" type="button" title="새로고침 (F5)" aria-label="새로고침" ref={refreshRef} onClick={onRefresh}>
-        <span className="icon" aria-hidden="true">{''}</span>
-      </button>
-      <span className="titlebar-title" data-tauri-drag-region>
-        MyLauncher
-      </span>
-      {/* 빠른 찾기: 인스턴스 바꾸기·화면 이동·자주 하는 일 (components/QuickFind) */}
-      <button className="tb-quick" type="button" title="빠른 찾기 (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('mylauncher:quick-find'))}>
-        <span className="icon" aria-hidden="true">{''}</span>
-        빠른 찾기
-        <kbd>Ctrl+K</kbd>
-      </button>
-      {/* 받는 중: 게임 받기·모드팩 설치·런처 업데이트를 한곳에서 (components/TasksButton) */}
-      <TasksButton />
-      <WindowControls />
-    </header>
-  );
-}
-
-// 윈도우 11 기본 버튼과 같은 크기(46×제목 줄 높이)·같은 기호 글꼴로 그린다. 색은 theme.css의 --titlebar-overlay·--titlebar-text를 따른다.
-function WindowControls() {
+export default function WindowControls() {
   const win = useRef(appWindow());
   const [maximized, setMaximized] = useState(false);
   const [focused, setFocused] = useState(true);
@@ -103,7 +62,7 @@ function WindowControls() {
   const hotClass = (i: number, extra = '') => `win-btn${extra}${hot === i ? ' is-hot' : ''}`;
   return (
     <div ref={boxRef} className={focused ? 'win-controls' : 'win-controls is-inactive'} onPointerLeave={() => setHot(null)}>
-      <button className={hotClass(0)} type="button" aria-label="최소화" tabIndex={-1} onPointerMove={() => setHot(0)} onClick={() => { setHot(null); w.minimize(); }}>
+      <button className={hotClass(0)} type="button" aria-label="최소화" tabIndex={-1} onPointerMove={() => setHot(0)} onClick={() => (setHot(null), w.minimize())}>
         {''}
       </button>
       <button className={hotClass(1)} type="button" aria-label={maximized ? '이전 크기로' : '최대화'} tabIndex={-1} onPointerMove={() => setHot(1)} onClick={() => w.toggleMaximize()}>

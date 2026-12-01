@@ -1,0 +1,484 @@
+// 모드팩 상세: 사진 머리(이름·정보·설치) + 칸(소개 · 들어 있는 것 · 바뀐 점 · 스크린샷 · 버전).
+// content를 주면 인스턴스에 넣을 모드·리소스 팩·셰이더 팩의 상세가 된다 (들어 있는 것이 없고, 그 인스턴스에 맞는 버전만 보인다).
+// 칸마다 처음 열 때 받아 온다. 들어 있는 것은 모드팩을 통째로 받지 않고 목록만 읽는다 (Rust packs/detail.rs).
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import BackButton from '../../components/BackButton';
+import { Dropdown } from '../../components/Dropdown';
+import { G, Ico } from '../../components/Ico';
+import { packStarted } from '../../lib/playFlow';
+import { invoke } from '../../lib/tauri';
+import { newsDate } from '../../lib/newsFeed';
+import RichText from '../../lib/richText';
+import { showToast } from '../../lib/toast';
+import { InstIcon } from '../instances/parts';
+import { count, loaderLabel, type PackVersion } from '../instances/types';
+import { TYPE_LABEL, categoryLabel, hitTags, hitVersionLine } from './labels';
+import { PROVIDER_NAME, type Found } from './useFindSearch';
+
+export type DetailTab = 'intro' | 'contents' | 'changes' | 'shots' | 'versions';
+
+// 인스턴스에 넣을 때: 어느 인스턴스의 어떤 종류인지, 지금 상태, 받기
+export interface ContentTarget {
+  id: string;
+  kind: string;
+  name: string;
+  mc: string;
+  fit: string; // "마인크래프트 1.20.1 · Forge"
+  have: boolean;
+  state: string; // '받는 중…' · '기다리는 중' · ''
+  install: (versionId?: string) => Promise<unknown>;
+  problem: ReactNode;
+}
+
+interface Shot {
+  url: string;
+  thumb: string;
+  title?: string | null;
+  text?: string | null;
+}
+interface Detail {
+  ok: boolean;
+  error?: string;
+  body: string;
+  format: 'md' | 'html';
+  gallery: Shot[];
+  banner?: string | null;
+  page: string | null;
+  created?: string | null;
+  updated?: string | null;
+  tags?: string[];
+}
+interface Item {
+  kind: string;
+  file: string;
+  name: string | null;
+  author: string | null;
+  icon: string | null;
+  text: string | null;
+  url: string | null;
+  bundled?: boolean; // 모드팩 파일 안에 직접 든 것
+}
+interface Log {
+  ok: boolean;
+  error?: string;
+  text?: string;
+  format?: 'md' | 'html';
+}
+
+const TABS: { id: DetailTab; label: string }[] = [
+  { id: 'intro', label: '소개' },
+  { id: 'contents', label: '들어 있는 것' },
+  { id: 'changes', label: '바뀐 점' },
+  { id: 'shots', label: '스크린샷' },
+  { id: 'versions', label: '버전' },
+];
+const KINDS: { id: string; label: string }[] = [
+  { id: 'mods', label: '모드' },
+  { id: 'resourcepacks', label: '리소스 팩' },
+  { id: 'shaderpacks', label: '셰이더 팩' },
+  { id: 'datapacks', label: '데이터 팩' },
+  { id: 'worlds', label: '월드' },
+];
+const SHOW = 60; // 버전 표에 처음 보이는 수
+// 날짜 글자(ISO) 또는 초 단위 시각(FTB)
+const day = (when?: string | number | null) => (!when ? '' : newsDate((typeof when === 'number' ? new Date(when * 1000).toISOString() : when).slice(0, 10)));
+const versionName = (v: PackVersion) => (v.number || v.name).replace(/\.zip$/i, '');
+
+// ---- 들어 있는 것 ----
+function Contents({ hit, versions, version, setVersion }: { hit: Found; versions: PackVersion[]; version: string; setVersion: (id: string) => void }) {
+  const [data, setData] = useState<Record<string, { items?: Item[]; error?: string }>>({});
+  const [kind, setKind] = useState('mods');
+  const [query, setQuery] = useState('');
+  const cur = data[version];
+  useEffect(() => {
+    if (!version || data[version]) return;
+    let stale = false;
+    invoke<{ ok: boolean; error?: string; items?: Item[] }>('packs_contents', { provider: hit.provider, projectId: hit.id, versionId: version })
+      .catch((e) => ({ ok: false, error: String(e), items: undefined }))
+      .then((r) => !stale && setData((d) => ({ ...d, [version]: r.ok && r.items ? { items: r.items } : { error: r.error ?? '목록을 읽지 못했어요.' } })));
+    return () => {
+      stale = true;
+    };
+  }, [version, data, hit.provider, hit.id]);
+
+  const items = cur?.items ?? [];
+  const tabs = KINDS.map((k) => ({ ...k, n: items.filter((i) => i.kind === k.id).length })).filter((k) => k.n > 0 || k.id === 'mods');
+  const shownKind = tabs.some((k) => k.id === kind) ? kind : 'mods';
+  const q = query.trim().toLowerCase();
+  const shown = items.filter((i) => i.kind === shownKind && (!q || `${i.name ?? ''} ${i.file} ${i.author ?? ''}`.toLowerCase().includes(q)));
+  const hasAuthor = shown.some((i) => i.author);
+
+  return (
+    <div className="pd-contents">
+      <div className="pd-tools">
+        <div className="pd-kinds" role="group" aria-label="종류">
+          {tabs.map((k) => (
+            <button key={k.id} type="button" className={shownKind === k.id ? 'on' : ''} aria-pressed={shownKind === k.id} onClick={() => setKind(k.id)}>
+              {k.label} {cur?.items ? k.n : ''}
+            </button>
+          ))}
+        </div>
+        <label className="search-box">
+          <Ico g={G.search} />
+          <input type="search" value={query} placeholder="이름·파일·만든 사람으로 찾기" aria-label="들어 있는 것에서 찾기" onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <span id="pd-cver" className="sr-only">
+          버전
+        </span>
+        <Dropdown value={version} onChange={setVersion} labelledBy="pd-cver" options={versions.map((v) => ({ value: v.id, label: versionName(v) }))} />
+      </div>
+      {!cur ? (
+        <p className="versions pd-wait">목록을 읽는 중이에요… 모드팩을 통째로 받지 않고 목록만 읽어요.</p>
+      ) : cur.error ? (
+        <p className="versions bad pd-wait">{cur.error}</p>
+      ) : (
+        <>
+          {/* 줄을 누르면 그 모드의 페이지가 브라우저에서 열린다 */}
+          <table className="pd-table">
+            <thead>
+              <tr>
+                <th>이름</th>
+                {hasAuthor && <th>만든 사람</th>}
+                <th>파일</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((i, n) => (
+                <tr key={`${i.file}:${n}`}>
+                  <td>
+                    <span className="pd-item">
+                      {i.icon ? <img src={i.icon} alt="" loading="lazy" draggable={false} /> : <span className="pd-noicon" aria-hidden="true">{(i.name ?? i.file).charAt(0).toUpperCase()}</span>}
+                      <span>
+                        {i.url ? (
+                          <button type="button" className="pd-link" title="모드 페이지 열기" onClick={() => invoke('packs_open_link', { url: i.url })}>
+                            {i.name ?? i.file}
+                          </button>
+                        ) : (
+                          <strong>{i.name ?? i.file}</strong>
+                        )}
+                        <small title={i.text ?? undefined}>{i.text ?? (i.bundled ? '모드팩 안에 직접 들어 있어요' : '')}</small>
+                      </span>
+                    </span>
+                  </td>
+                  {hasAuthor && <td>{i.author ?? ''}</td>}
+                  <td className="pd-file" title={i.file}>
+                    {i.name ? i.file : ''}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!shown.length && <p className="versions pd-wait">{q ? '맞는 것이 없어요.' : '들어 있는 것이 없어요.'}</p>}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---- 바뀐 점 ----
+function Changes({ hit, versions, version, setVersion }: { hit: Found; versions: PackVersion[]; version: string; setVersion: (id: string) => void }) {
+  const [logs, setLogs] = useState<Record<string, Log>>({});
+  const cur = logs[version];
+  useEffect(() => {
+    if (!version || logs[version]) return;
+    let stale = false;
+    invoke<Log>('packs_changelog', { provider: hit.provider, projectId: hit.id, versionId: version })
+      .catch((e): Log => ({ ok: false, error: String(e) }))
+      .then((r) => !stale && setLogs((l) => ({ ...l, [version]: r })));
+    return () => {
+      stale = true;
+    };
+  }, [version, logs, hit.provider, hit.id]);
+  const v = versions.find((x) => x.id === version);
+  return (
+    <div className="pd-changes">
+      <div className="pd-tools">
+        <span className="pd-space"></span>
+        <span id="pd-lver" className="versions">
+          버전
+        </span>
+        <Dropdown value={version} onChange={setVersion} labelledBy="pd-lver" options={versions.map((x) => ({ value: x.id, label: versionName(x) }))} />
+      </div>
+      <article className="card pd-log">
+        <header>
+          <h2>{v ? versionName(v) : ''}</h2>
+          <p className="versions">{v ? [day(v.date), TYPE_LABEL[v.type] ?? v.type, v.mc.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : ''}</p>
+        </header>
+        {!cur ? <p className="versions">불러오는 중…</p> : !cur.ok ? <p className="versions bad">{cur.error}</p> : cur.text?.trim() ? <RichText text={cur.text} format={cur.format ?? 'md'} /> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
+      </article>
+    </div>
+  );
+}
+
+export default function PackDetail({ active, hit, start, content }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget }) {
+  const word = content ? '받기' : '설치';
+  const [tab, setTab] = useState<DetailTab>(start);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [error, setError] = useState('');
+  const [versions, setVersions] = useState<PackVersion[] | null>(null);
+  const [version, setVersion] = useState(''); // 들어 있는 것·바뀐 점에서 보는 버전
+  const [all, setAll] = useState(false);
+  const [starting, setStarting] = useState('');
+  const [big, setBig] = useState<number | null>(null);
+  const viewer = useRef<HTMLDialogElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLElement>(null);
+  const [headGone, setHeadGone] = useState(false); // 머리가 위로 사라지면 칸 줄에 뒤로 버튼을 보인다
+  useEffect(() => {
+    if (!head.current) return;
+    const io = new IntersectionObserver(([e]) => setHeadGone(!e.isIntersecting && e.boundingClientRect.height > 0), { root: scroller.current });
+    io.observe(head.current);
+    return () => io.disconnect();
+  }, []);
+
+  const [target] = useState(content && { id: content.id, kind: content.kind });
+  useEffect(() => {
+    let stale = false;
+    invoke<Detail>('packs_detail', { provider: hit.provider, projectId: hit.id })
+      .then((r) => !stale && (r.ok ? setDetail(r) : setError(r.error ?? '소개를 불러오지 못했어요.')))
+      .catch((e) => !stale && setError(String(e)));
+    (target
+      ? invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('inst_find_versions', { provider: hit.provider, projectId: hit.id, ...target })
+      : invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: hit.provider, projectId: hit.id })
+    )
+      .then((r) => {
+        if (stale) return;
+        setVersions(r.versions ?? []);
+        if (!r.ok) return showToast(r.error ?? '버전 목록을 받지 못했어요.', true);
+        setVersion((r.versions?.find((v) => v.type === 'release') ?? r.versions?.[0])?.id ?? '');
+      })
+      .catch((e) => !stale && (setVersions([]), showToast(String(e), true)));
+    return () => {
+      stale = true;
+    };
+  }, [hit.provider, hit.id, target]);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: 0 });
+  }, [tab]);
+
+  const list = versions ?? [];
+  const releases = list.filter((v) => v.type === 'release');
+  const latest = releases[0] ?? list[0];
+  const rows = list; // 정식·베타·알파를 모두 보인다 (종류 칸의 점 색으로 구별)
+  const gallery = detail?.gallery ?? [];
+  const banner = detail?.banner ?? gallery[0]?.url ?? null;
+  const tags = useMemo(() => (detail?.tags?.length ? detail.tags.map(categoryLabel) : hitTags(hit)), [detail, hit]);
+
+  const install = async (v: PackVersion | undefined) => {
+    if (!v) return;
+    setStarting(v.id);
+    if (content) {
+      await content.install(v.id);
+      return setStarting('');
+    }
+    try {
+      const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: hit.provider, projectId: hit.id, versionId: v.id, title: hit.title, icon: hit.icon });
+      if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
+      packStarted(hit.title, hit.icon);
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
+
+  // 크게 보기
+  useEffect(() => {
+    const d = viewer.current;
+    if (!d) return;
+    if (big !== null && !d.open) d.showModal();
+    if (big === null && d.open) d.close();
+  }, [big]);
+  // 지원하는 마인크래프트 버전. 인스턴스에 넣을 때는 그 인스턴스의 버전이 맨 앞에
+  const mcOf = (v: PackVersion) => {
+    const mc = v.mc.filter(Boolean);
+    return content && mc.includes(content.mc) ? [content.mc, ...mc.filter((m) => m !== content.mc)] : mc;
+  };
+  const step = (n: number) => setBig((b) => (b === null ? b : (b + n + gallery.length) % gallery.length));
+
+  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], `받은 수 ${count(hit.downloads ?? 0)}`, content ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
+
+  return (
+    <section className="page pd" data-page={content ? 'instances' : 'find'} hidden={!active} ref={scroller}>
+      <header className="pd-head" ref={head}>
+        {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
+        <BackButton className="pd-back" label="뒤로" />
+        {detail?.page && (
+          <button type="button" className="pd-out" title="홈페이지 열기" aria-label="홈페이지 열기" onClick={() => invoke('packs_open_link', { url: detail.page })}>
+            <Ico g={''} />
+          </button>
+        )}
+        <div className="pd-title">
+          <InstIcon icon={hit.icon} name={hit.title} />
+          <div className="pd-who">
+            <h1 title={hit.title}>{hit.title}</h1>
+            <p>
+              {meta.map((m) => (
+                <span key={String(m)}>{m}</span>
+              ))}
+            </p>
+          </div>
+          {content?.have && !content.state ? (
+            <span className="pd-have">
+              <Ico g={G.check} />
+              이미 있어요
+            </span>
+          ) : (
+            <span className="pd-get">
+              <button type="button" className="pd-install" disabled={!latest || starting !== '' || Boolean(content?.state)} title={!latest ? undefined : content ? `'${content.name}'에 ${versionName(latest)}을(를) 받아요${content.kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}` : `${versionName(latest)}을(를) 새 인스턴스로 설치해요. 게임 파일과 모드를 같이 받아요.`} onClick={() => install(latest)}>
+                <Ico g={G.down} />
+                {content?.state || (starting ? '시작하는 중…' : word)}
+              </button>
+              <button type="button" className="pd-more" title="버전 고르기" aria-label="버전 고르기" onClick={() => setTab('versions')}>
+                <Ico g={G.note} />
+              </button>
+            </span>
+          )}
+        </div>
+      </header>
+      <nav className="pd-tabs" aria-label={`${hit.title} 메뉴`}>
+        {headGone && <BackButton className="pd-tab-back" />}
+        {TABS.filter((t) => !content || t.id !== 'contents').map((t) => (
+          <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+            {t.label}
+            {t.id === 'shots' && gallery.length > 0 && ` ${gallery.length}`}
+            {t.id === 'versions' && list.length > 0 && ` ${list.length}`}
+          </button>
+        ))}
+      </nav>
+      <div className="pd-body">
+        {content?.problem}
+        {tab === 'intro' && (
+          <div className="pd-intro">
+            <p className="pd-sum">{hit.description}</p>
+            {tags.length > 0 && (
+              <p className="fr-tags">
+                {tags.map((t) => (
+                  <span key={t}>{t}</span>
+                ))}
+              </p>
+            )}
+            {detail ? detail.body.trim() ? <RichText text={detail.body} format={detail.format} /> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
+          </div>
+        )}
+        {tab === 'contents' && <Contents hit={hit} versions={list} version={version} setVersion={setVersion} />}
+        {tab === 'changes' && <Changes hit={hit} versions={list} version={version} setVersion={setVersion} />}
+        {tab === 'shots' &&
+          (gallery.length ? (
+            <ul className="pd-shots">
+              {gallery.map((g, n) => (
+                <li key={g.url}>
+                  <button type="button" aria-label={`${g.title || '스크린샷'} 크게 보기`} onClick={() => setBig(n)}>
+                    <img src={g.thumb} alt="" loading="lazy" draggable={false} />
+                  </button>
+                  {g.title && <span>{g.title}</span>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="versions pd-wait">{detail ? '올려 둔 스크린샷이 없어요.' : error || '불러오는 중…'}</p>
+          ))}
+        {tab === 'versions' && (
+          <>
+            {content && (
+              <p className="versions pd-fit">
+                '{content.name}'에 맞는 버전만 보여요 · {content.fit}
+              </p>
+            )}
+            {versions === null ? (
+              <p className="versions pd-wait">불러오는 중…</p>
+            ) : (
+              <table className="pd-table">
+                <thead>
+                  <tr>
+                    <th>이름</th>
+                    <th>올린 날</th>
+                    {rows.some((v) => v.downloads) && <th>받은 수</th>}
+                    <th>종류</th>
+                    <th aria-label="설치"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(all ? rows : rows.slice(0, SHOW)).map((v) => (
+                    <tr key={v.id}>
+                      <td>
+                        <strong>{versionName(v)}</strong>
+                        <span className="fr-tags">
+                          {(v.loaders ?? []).filter(Boolean).map((l) => (
+                            <span key={l}>{loaderLabel(l)}</span>
+                          ))}
+                          {mcOf(v).slice(0, 3).map((m) => (
+                            <span key={m}>{m}</span>
+                          ))}
+                          {mcOf(v).length > 3 && <span title={mcOf(v).slice(3).join(', ')}>+{mcOf(v).length - 3}</span>}
+                        </span>
+                      </td>
+                      <td>{day(v.date)}</td>
+                      {rows.some((x) => x.downloads) && <td>{v.downloads ? count(v.downloads) : ''}</td>}
+                      <td>
+                        <span className={`pd-type ${v.type}`}>{TYPE_LABEL[v.type] ?? v.type}</span>
+                      </td>
+                      <td className="pd-act">
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => {
+                            setVersion(v.id);
+                            setTab(content ? 'changes' : 'contents');
+                          }}
+                        >
+                          {content ? '바뀐 점' : '들어 있는 것'}
+                        </button>
+                        <button type="button" className="outline-button" disabled={starting !== '' || Boolean(content?.state)} onClick={() => install(v)}>
+                          <Ico g={G.down} />
+                          {starting === v.id ? (content ? content.state || '받는 중…' : '시작하는 중…') : word}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {versions !== null && !rows.length && <p className="versions pd-wait">{content ? '이 인스턴스에 맞는 버전이 없어요.' : '받을 수 있는 버전이 없어요.'}</p>}
+            {!all && rows.length > SHOW && (
+              <button type="button" className="outline-button pd-all" onClick={() => setAll(true)}>
+                모두 보기 ({rows.length}개)
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <dialog
+        ref={viewer}
+        className="pd-viewer"
+        aria-label="스크린샷 크게 보기"
+        onClose={() => setBig(null)}
+        onClick={(e) => e.target === viewer.current && setBig(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight') step(1);
+          if (e.key === 'ArrowLeft') step(-1);
+        }}
+      >
+        {big !== null && gallery[big] && (
+          <>
+            <img src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} />
+            <div className="pd-vbar">
+              <button type="button" aria-label="이전 사진" onClick={() => step(-1)}>
+                <Ico g={G.left} />
+              </button>
+              <span>
+                {gallery[big].title || ''} {big + 1} / {gallery.length}
+              </span>
+              <button type="button" aria-label="다음 사진" onClick={() => step(1)}>
+                <Ico g={G.right} />
+              </button>
+              <button type="button" aria-label="닫기" onClick={() => setBig(null)}>
+                <Ico g={''} />
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+    </section>
+  );
+}

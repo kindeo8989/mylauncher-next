@@ -6,6 +6,7 @@ pub mod list;
 pub mod manifest;
 pub mod meta;
 pub mod modrinth_find;
+pub mod online;
 pub mod shaders;
 pub mod state;
 pub mod sync;

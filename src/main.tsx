@@ -21,6 +21,7 @@ import './styles/css/tauri.css';
 import './styles/css/instances.css';
 import './styles/css/ihome.css';
 import './styles/css/setup.css';
+import './styles/css/shell.css';
 import App from './App';
 import { launcher } from './bridge/launcher';
 

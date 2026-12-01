@@ -16,7 +16,7 @@ use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder, Wind
 use tray::TrayHider;
 
 // 창 맨 위 제목 줄의 높이(px). 화면 쪽 theme.css의 --titlebar-height와 같아야 한다.
-pub const TITLEBAR_HEIGHT: f64 = 31.0;
+pub const TITLEBAR_HEIGHT: f64 = 44.0;
 
 // 앱 전체 상태 표시.
 #[derive(Default)]
@@ -201,6 +201,7 @@ fn main() {
             // 인스턴스·버전 목록
             game::instance::instances_list,
             game::instance::instance_create,
+            game::instance::instance_add_server,
             game::instance::instance_select,
             game::instance::instance_rename,
             game::instance::instance_delete,
@@ -209,10 +210,14 @@ fn main() {
             game::instance::instance_settings_set,
             game::instance::instance_change_version,
             game::instance_files::inst_shots_list,
+            game::instance_files::inst_photo,
             game::instance_files::inst_shots_thumb,
             game::instance_files::inst_shots_open,
             game::instance_files::inst_shots_delete,
             game::instance_files::inst_shots_open_folder,
+            game::instance_logs::inst_logs_list,
+            game::instance_logs::inst_logs_read,
+            game::instance_logs::inst_logs_open_folder,
             game::instance_files::inst_worlds_list,
             game::instance_files::inst_world_delete,
             game::instance_files::inst_world_backup,
@@ -226,6 +231,9 @@ fn main() {
             packs::packs_providers,
             packs::packs_search,
             packs::packs_categories,
+            packs::detail::packs_detail,
+            packs::detail::packs_changelog,
+            packs::detail::packs_contents,
             packs::packs_versions,
             packs::packs_install,
             packs::packs_import_file,
@@ -239,6 +247,7 @@ fn main() {
             // 3단계: 모드
             mods::list::mods_list,
             mods::instance_mods::inst_mods_list,
+            mods::online::inst_mods_online,
             mods::modrinth_find::inst_find_categories,
             mods::modrinth_find::inst_find_search,
             mods::modrinth_find::inst_find_versions,

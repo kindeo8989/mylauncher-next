@@ -1,10 +1,19 @@
-// 제목 줄의 "받는 중" 버튼과 창: 게임 받기·모드팩 설치·런처 업데이트 받기를 한곳에서 본다 (XMCL의 작업 관리자처럼).
-// 하는 일이 있으면 버튼에 개수가 뜨고 아이콘이 움직인다. 창에서 바로 취소할 수 있다.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+// 위쪽 줄의 ↓ 버튼과 창: 지금 받는 중인 것(게임·모드팩·런처)과 받을 수 있는 업데이트(서버 모드·모드팩·런처)를 한곳에서 본다.
+// 받는 중이면 개수와 움직이는 아이콘, 받을 게 있으면 빨간 점.
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
-import { getPlayActions, getPlayView, getUpdateState, subscribePlay } from '../lib/playStore';
+import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/playStore';
 import { getPackDone, getPackTask, subscribePackTask } from '../lib/packTaskStore';
+import { loadModList } from '../lib/modsStore';
+import { openInstanceManage, selectInstance } from '../lib/playFlow';
+import { useInstances } from '../lib/instancesStore';
+import { checkUpdates, useUpdates } from '../lib/updateStore';
+import { formatSize } from '../lib/format';
+import { showToast } from '../lib/toast';
+import { useDrop } from '../lib/useDrop';
+import type { Instance } from '../pages/instances/types';
+import { InstIcon } from '../pages/instances/parts';
+import { G, Ico } from './Ico';
 
 interface Task {
   key: string;
@@ -16,79 +25,154 @@ interface Task {
 
 export default function TasksButton() {
   const view = useSyncExternalStore(subscribePlay, getPlayView);
-  const update = useSyncExternalStore(subscribePlay, getUpdateState);
+  const launcher = useSyncExternalStore(subscribePlay, getUpdateState);
+  const blocked = useSyncExternalStore(subscribePlay, installBlockedReason);
   const pack = useSyncExternalStore(subscribePackTask, getPackTask);
   const done = useSyncExternalStore(subscribePackTask, getPackDone);
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
+  const { list } = useInstances();
+  const { updates, checking, checkedAt } = useUpdates();
+  const d = useDrop();
 
+  // ---- 받는 중 ----
   const tasks: Task[] = [];
-  if (view?.busy && !view.playing) tasks.push({ key: 'game', title: view.title, sub: view.sub, percent: view.progress, cancel: view.cancellable ? () => getPlayActions().cancel() : undefined });
+  // 모드팩 설치는 게임 받기와 같은 진행을 쓰므로, 설치 중에는 모드팩 한 줄만 보인다 (같은 일이 두 줄로 나오지 않게)
+  if (view?.busy && !view.playing && !pack) tasks.push({ key: 'game', title: view.title, sub: view.sub, percent: view.progress, cancel: view.cancellable ? () => getPlayActions().cancel() : undefined });
   if (pack) tasks.push({ key: 'pack', title: `${pack.name} 설치`, sub: [pack.text, pack.detail].filter(Boolean).join(' · '), percent: pack.percent, cancel: () => invoke('game_cancel') });
-  if (update.status === 'downloading') tasks.push({ key: 'launcher', title: `런처 ${update.version ?? ''} 받는 중`, sub: '다 받으면 다시 시작할 때 설치해요', percent: update.percent ?? null });
+  if (launcher.status === 'downloading') tasks.push({ key: 'launcher', title: `런처 ${launcher.version ?? ''} 받는 중`, sub: '다 받으면 다시 시작할 때 설치해요', percent: launcher.percent ?? null });
   const playing = Boolean(view?.playing);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
+  // ---- 받을 수 있는 업데이트 ----
+  const rows = list.filter((i) => updates[i.id]?.hasUpdate);
+  // 아직 한 번도 안 받은 RPG 서버는 점을 켜지 않는다 (플레이 버튼이 이미 받으라고 말한다)
+  const dot = rows.some((i) => i.installed || !i.managed) || launcher.status === 'ready';
 
-  const r = button.current?.getBoundingClientRect();
+  const check = () => {
+    window.launcher.checkUpdate().catch(() => {});
+    loadModList(true);
+    checkUpdates(true);
+  };
+  const checkRef = useRef(check);
+  checkRef.current = check;
+  // 빠른 찾기의 "업데이트 확인"
+  useEffect(() => {
+    const on = () => {
+      d.setOpen(true);
+      checkRef.current();
+    };
+    window.addEventListener('mylauncher:check-update', on);
+    return () => window.removeEventListener('mylauncher:check-update', on);
+  }, [d.setOpen]);
+
+  // RPG 서버 모드 받기: 그 인스턴스로 바꾸고 받기만 한다 (게임은 켜지 않는다)
+  const getServerMods = async (i: Instance) => {
+    const err = await selectInstance(i.id);
+    if (err) showToast(err, true);
+    else window.dispatchEvent(new Event('mylauncher:start-update'));
+  };
+  const updatePack = async (i: Instance, versionId: string) => {
+    d.close();
+    const err = await openInstanceManage(i.id, 'overview');
+    if (err) return showToast(err, true);
+    window.dispatchEvent(new CustomEvent('mylauncher:pack-update', { detail: { id: i.id, versionId } }));
+  };
+
+  const launcherLine =
+    launcher.status === 'ready'
+      ? `${launcher.version ?? ''} 준비됨 · 다시 시작하면 설치돼요`
+      : launcher.status === 'downloading'
+        ? '위에서 받는 중이에요'
+        : launcher.status === 'checking'
+          ? '새 버전을 확인하고 있어요…'
+          : launcher.status === 'error'
+            ? `확인하지 못했어요${launcher.error ? `: ${launcher.error}` : ''}`
+            : launcher.status === 'dev'
+              ? '개발용 실행이라 확인하지 않아요'
+              : '최신이에요';
+  const label = tasks.length ? `받는 중 ${tasks.length}개` : dot ? '받기 (업데이트가 있어요)' : '받기와 업데이트';
+
   return (
-    <>
-      <button ref={button} type="button" className={`tb-tasks${tasks.length ? ' busy' : ''}`} aria-haspopup="dialog" aria-expanded={open} title="받는 중인 것" aria-label="받는 중인 것" onClick={() => setOpen(!open)}>
-        <span className="icon" aria-hidden="true">
-          {''}
-        </span>
-        {(tasks.length > 0 || playing) && <span>받는 중</span>}
-        {tasks.length > 0 && <span className="tb-badge">{tasks.length}</span>}
+    <span className="top-wrap" ref={d.wrap}>
+      <button type="button" className={`top-sq top-tasks${tasks.length ? ' busy' : ''}`} aria-haspopup="dialog" aria-expanded={d.open} title="받기와 업데이트" aria-label={label} onClick={d.toggle}>
+        <Ico g={G.down} />
+        {tasks.length > 0 ? <span className="top-badge">{tasks.length}</span> : dot && <span className="un" aria-hidden="true"></span>}
       </button>
-      {open &&
-        createPortal(
-          <div ref={box} className="tasks-pop" role="dialog" aria-label="받는 중인 것" style={{ top: (r?.bottom ?? 31) + 4, right: Math.max(8, window.innerWidth - (r?.right ?? 0)) }}>
-            <h2>받는 중</h2>
-            {tasks.map((t) => (
-              <div key={t.key} className="task-row">
-                <div className="task-top">
-                  <strong>{t.title}</strong>
-                  <span className="versions">{t.percent !== null ? `${Math.round(t.percent)}%` : '…'}</span>
-                  {t.cancel && (
-                    <button type="button" className="icon-button" title="그만하기" aria-label={`${t.title} 그만하기`} onClick={t.cancel}>
-                      <span className="icon" aria-hidden="true">
-                        {''}
-                      </span>
-                    </button>
-                  )}
-                </div>
-                <span className={`task-bar${t.percent === null ? ' unknown' : ''}`} aria-hidden="true">
-                  <i style={t.percent === null ? undefined : { width: `${t.percent}%` }}></i>
-                </span>
-                {t.sub && <span className="versions task-sub">{t.sub}</span>}
+      {d.open && (
+        <div className="drop tasks-drop" role="dialog" aria-label="받기와 업데이트">
+          <h2>받는 중</h2>
+          {tasks.map((t) => (
+            <div key={t.key} className="task-row">
+              <div className="task-top">
+                <strong>{t.title}</strong>
+                <span className="versions">{t.percent !== null ? `${Math.round(t.percent)}%` : '…'}</span>
+                {t.cancel && (
+                  <button type="button" className="icon-button" title="그만하기" aria-label={`${t.title} 그만하기`} onClick={t.cancel}>
+                    <Ico g={''} />
+                  </button>
+                )}
               </div>
-            ))}
-            {playing && (
-              <div className="task-row">
-                <div className="task-top">
-                  <strong>게임 실행 중</strong>
-                </div>
-                <span className="versions task-sub">게임을 끄면 다른 인스턴스로 바꿀 수 있어요.</span>
+              <span className={`task-bar${t.percent === null ? ' unknown' : ''}`} aria-hidden="true">
+                <i style={t.percent === null ? undefined : { width: `${t.percent}%` }}></i>
+              </span>
+              {t.sub && <span className="versions task-sub">{t.sub}</span>}
+            </div>
+          ))}
+          {playing && (
+            <div className="task-row">
+              <div className="task-top">
+                <strong>게임 실행 중</strong>
               </div>
+              <span className="versions task-sub">게임을 끄면 다른 인스턴스로 바꿀 수 있어요.</span>
+            </div>
+          )}
+          {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
+          {done && !pack && <p className={`versions task-done${done.bad ? ' bad' : ''}`}>{done.text}</p>}
+
+          <div className="tasks-head">
+            <h2>업데이트</h2>
+            <span className="versions">{checking ? '확인하는 중…' : ''}</span>
+            <button type="button" className="link-button" disabled={checking} onClick={check}>
+              다시 확인
+            </button>
+          </div>
+          {rows.map((i) => {
+            const u = updates[i.id];
+            const to = u.latest?.number ?? u.latest?.name ?? '새 버전';
+            return (
+              <div key={i.id} className="upd-row">
+                <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
+                <div className="upd-text">
+                  <strong>{i.name}</strong>
+                  <span className="versions">{i.managed ? `서버 모드 ${u.serverCount ?? 0}개${u.serverBytes ? ` · ${formatSize(u.serverBytes)}` : ''}` : `모드팩 ${i.source?.versionName ?? ''} → ${to}`}</span>
+                </div>
+                {i.managed ? (
+                  <button type="button" className="outline-button" disabled={Boolean(view?.busy)} onClick={() => getServerMods(i)}>
+                    받기
+                  </button>
+                ) : (
+                  <button type="button" className="outline-button" disabled={Boolean(view?.busy) || Boolean(pack)} onClick={() => updatePack(i, u.latest!.id)}>
+                    업데이트
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <div className="upd-row">
+            <span className={`icon upd-lead${launcher.status === 'ready' ? ' ready' : ''}`} aria-hidden="true">
+              {launcher.status === 'ready' ? G.down : G.check}
+            </span>
+            <div className="upd-text">
+              <strong>런처</strong>
+              <span className="versions">{launcherLine}</span>
+            </div>
+            {launcher.status === 'ready' && (
+              <button type="button" className="outline-button inst-primary" disabled={Boolean(blocked)} title={blocked} onClick={() => window.launcher.installUpdate()}>
+                다시 시작
+              </button>
             )}
-            {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
-            {done && !pack && <p className={`versions task-done${done.bad ? ' bad' : ''}`}>{done.text}</p>}
-          </div>,
-          document.body,
-        )}
-    </>
+          </div>
+          {!rows.length && checkedAt > 0 && list.length > 0 && <p className="versions upd-none">인스턴스는 모두 최신이에요.</p>}
+        </div>
+      )}
+    </span>
   );
 }

@@ -1,0 +1,202 @@
+<!doctype html>
+<!-- 목업: 화면 뼈대를 처음부터 다시 짤 때의 세 방향. 지금 화면의 CSS는 쓰지 않고 색(theme.css)만 쓴다. 자료는 모두 예시.
+     보기: npx vite --port 1420 뒤 http://localhost:1420/docs/mockup/directions.html#a (a·b·c, 뒤에 -inst -find) -->
+<html lang="ko" data-theme="dark" data-palette="torch">
+<head>
+<meta charset="utf-8" />
+<title>MyLauncher — 새 뼈대 세 방향</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<style>
+@font-face { font-family: 'Google Sans Flex'; font-weight: 1 1000; src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+2000-206F; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); overflow: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; text-align: left; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; } ul { list-style: none; }
+h1, h2, h3 { font-weight: 600; color: var(--text-title); }
+h1 { font-size: 24px; line-height: 1.3; } h2 { font-size: 16px; } h3 { font-size: 14px; }
+img { display: block; object-fit: cover; }
+.i { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-style: normal; font-size: 16px; line-height: 1; }
+small, .m { font-size: 12px; color: var(--text-muted); font-weight: 400; }
+::selection { background: var(--highlight-bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+
+/* 공통 부품 */
+.b { height: 36px; padding: 0 16px; border-radius: 6px; background: var(--secondary-bg); display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.b:hover { background: var(--hover-strong); }
+.b.p { background: var(--button-bg); color: var(--button-text); font-weight: 600; }
+.b.p:hover { background: var(--button-bg-hover); }
+.b.lg { height: 52px; padding: 0 32px; font-size: 16px; border-radius: 8px; }
+.b.q { background: none; color: var(--text-muted); } .b.q:hover { background: var(--nav-hover); color: var(--text); }
+.sq { width: 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; color: var(--text-muted); flex: none; }
+.sq:hover, .sq.on { background: var(--nav-active); color: var(--text); }
+.srch { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 6px; background: var(--log-bg); border: 1px solid var(--field-border); color: var(--text-muted); min-width: 0; }
+.srch input { border: 0; background: none; color: var(--text); font: inherit; width: 100%; outline: 0; }
+.srch input::placeholder { color: var(--text-muted); }
+.tag { font-size: 12px; padding: 0 8px; line-height: 20px; border-radius: 4px; background: var(--secondary-bg); color: var(--text-muted); white-space: nowrap; }
+.tag.a { background: var(--accent-soft); color: var(--accent-ink); }
+.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--ok); display: inline-block; }
+.sw { width: 36px; height: 20px; border-radius: 10px; background: var(--switch-off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--switch-knob); transition: transform .15s; }
+.sw.on { background: var(--accent); } .sw.on::after { transform: translateX(16px); background: var(--switch-knob-on); }
+.win { display: flex; height: 100%; flex: none; } .win span { width: 44px; display: grid; place-items: center; font-size: 12px; color: var(--titlebar-text); }
+.tabs { display: flex; gap: 4px; } .tabs button { padding: 8px 12px; color: var(--text-muted); border-radius: 6px; white-space: nowrap; }
+.tabs button:hover { color: var(--text); background: var(--nav-hover); } .tabs button.on { background: var(--nav-active); color: var(--text-title); }
+.grow { flex: 1; min-width: 0; } .r { display: flex; align-items: center; gap: 12px; } .r8 { display: flex; align-items: center; gap: 8px; }
+.el { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* 콘텐츠 표 */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 400; color: var(--text-muted); padding: 8px 12px; border-bottom: 1px solid var(--border); }
+td { padding: 8px 12px; border-bottom: 1px solid var(--border); height: 52px; } tr:hover td { background: var(--nav-hover); }
+td .ltr { width: 32px; height: 32px; border-radius: 6px; background: var(--secondary-bg); display: grid; place-items: center; color: var(--text-muted); flex: none; }
+tr.off .nm { opacity: .5; } td.num { color: var(--text-muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.upd { font-size: 12px; padding: 4px 8px; border: 1px solid var(--accent); border-radius: 6px; color: var(--accent-ink); white-space: nowrap; }
+
+/* 화면 틀 */
+#root { position: fixed; inset: 0 0 52px 0; overflow: hidden; }
+.bar { position: fixed; inset: auto 0 0 0; height: 52px; display: flex; align-items: center; justify-content: center; gap: 4px; background: var(--tooltip-bg); color: var(--tooltip-text); border-top: 1px solid var(--border); font-size: 13px; z-index: 99; }
+.bar button { padding: 8px 12px; border-radius: 6px; } .bar button:hover { background: var(--nav-hover); color: var(--text); } .bar button.on { background: var(--accent); color: var(--on-accent); }
+.bar i { width: 1px; height: 20px; background: var(--border); margin: 0 8px; }
+
+/* ===== A. 위쪽 메뉴 + 책장 ===== */
+.A { height: 100%; display: flex; flex-direction: column; }
+.A-top { height: 56px; flex: none; display: flex; align-items: center; gap: 24px; padding-left: 24px; background: var(--sidebar-bg); border-bottom: 1px solid var(--border); }
+.A-top > b { font-weight: 600; font-size: 16px; color: var(--text-title); }
+.A-nav { display: flex; height: 100%; } .A-nav button { padding: 0 16px; color: var(--text-muted); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
+.A-nav button:hover { color: var(--text); } .A-nav button.on { color: var(--text-title); border-bottom-color: var(--accent); }
+.A-face { width: 32px; height: 32px; border-radius: 8px; background: var(--skin-bg-top); display: grid; place-items: center; }
+.A-body { flex: 1; overflow: auto; padding: 24px max(24px, calc((100% - 1120px) / 2)) 48px; }
+.A-hero { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
+.A-main { position: relative; min-height: 264px; border-radius: 12px; overflow: hidden; } .A-main img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.A-main::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, var(--hero-scrim), var(--hero-scrim-low) 70%); }
+.A-main > div { position: absolute; z-index: 1; left: 32px; bottom: 32px; right: 32px; display: grid; gap: 16px; color: var(--hero-title-sub); } .A-main h1 { font-size: 32px; color: var(--hero-title-text); }
+.A-news { border-radius: 12px; background: var(--card-bg); border: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.A-news button { padding: 8px; margin: 0 -8px; border-radius: 6px; } .A-news button:hover { background: var(--nav-hover); } .A-news button span { display: block; }
+.A-h { display: flex; align-items: center; gap: 12px; margin: 32px 0 16px; } .A-h .srch { width: 240px; }
+.A-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 16px; }
+.A-card { position: relative; border-radius: 10px; overflow: hidden; background: var(--card-bg); border: 1px solid var(--border); transition: transform .2s var(--ease-enter), border-color .2s; } .A-card:hover { border-color: var(--field-border); transform: translateY(-2px); }
+.A-card img { width: 100%; height: 112px; } .A-card .t { padding: 12px; display: grid; gap: 4px; }
+.A-card .pl { position: absolute; right: 12px; top: 92px; width: 40px; height: 40px; border-radius: 20px; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; opacity: 0; transition: opacity .15s; } .A-card:hover .pl { opacity: 1; }
+.A-inst { display: flex; align-items: center; gap: 24px; margin: 16px 0 24px; } .A-inst img { width: 96px; height: 96px; border-radius: 12px; }
+.A-box { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin-top: 16px; }
+
+/* ===== B. 이름 목록 + 작업 칸 ===== */
+.B { height: 100%; display: grid; grid-template-columns: 288px 1fr; }
+.B-left { background: var(--sidebar-bg); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.B-left header { height: 40px; display: flex; align-items: center; padding: 0 16px; font-size: 12px; color: var(--text-muted); }
+.B-tools { padding: 8px 12px 12px; display: flex; gap: 8px; } .B-tools .srch { flex: 1; }
+.B-list { flex: 1; overflow: auto; padding: 0 8px; } .B-list h3 { font-size: 12px; font-weight: 400; color: var(--text-muted); padding: 12px 8px 4px; display: flex; justify-content: space-between; }
+.B-it { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border-radius: 8px; } .B-it:hover { background: var(--nav-hover); } .B-it.on { background: var(--nav-active); } .B-it img { width: 40px; height: 40px; border-radius: 8px; flex: none; }
+.B-it.on strong { color: var(--accent-ink); } .B-it strong { font-weight: 400; display: block; } .B-it .st { display: grid; }
+.B-foot { border-top: 1px solid var(--border); padding: 8px 12px; display: flex; align-items: center; gap: 4px; }
+.B-find { display: flex; align-items: center; gap: 12px; margin: 0 8px 4px; padding: 8px; height: 44px; border-radius: 8px; color: var(--text-muted); } .B-find:hover, .B-find.on { background: var(--nav-active); color: var(--text); } .B-find .i { width: 40px; text-align: center; }
+.B-right { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.B-title { height: 40px; display: flex; align-items: center; flex: none; padding-left: 24px; }
+.B-head { display: flex; align-items: center; gap: 16px; padding: 8px 24px 16px; flex: none; } .B-head img { width: 64px; height: 64px; border-radius: 10px; }
+.B-tabs { padding: 0 24px 12px; border-bottom: 1px solid var(--border); flex: none; }
+.B-cols { flex: 1; overflow: auto; display: grid; grid-template-columns: 1fr 300px; min-height: 0; } .B-cols > div { padding: 24px; min-width: 0; } .B-cols aside { border-left: 1px solid var(--border); padding: 24px; display: grid; gap: 24px; align-content: start; }
+.kv { display: grid; grid-template-columns: 88px 1fr; gap: 8px 12px; } .kv dt { color: var(--text-muted); } .kv dd { margin: 0; }
+.B-line { display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border); width: 100%; } .B-line > .i { color: var(--text-muted); font-size: 20px; width: 24px; } button.B-line:hover strong { color: var(--accent-ink); } .B-line strong { font-weight: 400; }
+.B-scroll { flex: 1; overflow: auto; padding: 16px 24px 32px; }
+
+/* ===== C. 사진 무대 + 아래 선반 ===== */
+.C { height: 100%; position: relative; }
+.C > .bg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.C > .sh { position: absolute; inset: 0; background: linear-gradient(0deg, var(--photo-fade-strong) 4%, var(--photo-fade-mid) 34%, transparent 66%), linear-gradient(180deg, var(--photo-fade-mid), transparent 18%); }
+.C-top { position: absolute; inset: 0 0 auto 0; height: 48px; display: flex; align-items: center; gap: 4px; padding-left: 32px; color: var(--photo-text); z-index: 2; } .C-top b { font-weight: 600; margin-right: 16px; }
+.C-top .sq, .C-top .b.q { color: var(--photo-text); } .C-top .win span { color: var(--photo-text); }
+.C-who { position: absolute; left: 48px; bottom: 208px; right: 48px; display: flex; align-items: flex-end; gap: 32px; color: var(--photo-text); transition: right .3s var(--ease-enter); } .C-who h1 { font-size: 34px; color: var(--hero-title-text); text-shadow: var(--hero-text-shadow); } .C-who .m { color: var(--photo-text-muted); font-size: 14px; }
+.C-acts { display: flex; gap: 8px; } .C-acts .g { height: 52px; padding: 0 16px; border-radius: 8px; background: var(--glass-pill); color: var(--photo-text); display: flex; align-items: center; gap: 8px; backdrop-filter: blur(12px); } .C-acts .g:hover { background: var(--glass-dialog); }
+.C-shelf { position: absolute; left: 0; right: 0; bottom: 24px; padding: 8px 48px; display: flex; gap: 12px; overflow-x: auto; align-items: flex-end; height: 168px; }
+.C-it { width: 120px; flex: none; color: var(--photo-text); transition: width .25s var(--ease-enter); } .C-it img { width: 100%; height: 96px; border-radius: 10px; opacity: .72; transition: height .25s var(--ease-enter), opacity .2s; } .C-it:hover img { opacity: 1; } .C-it span { display: block; font-size: 13px; margin-top: 8px; color: var(--photo-text-muted); }
+.C-it.on { width: 192px; } .C-it.on img { height: 116px; opacity: 1; box-shadow: 0 0 0 3px var(--accent); } .C-it.on span { color: var(--photo-text); }
+.C-it .new { width: 100%; height: 96px; border-radius: 10px; background: var(--glass-pill); display: grid; place-items: center; }
+.C-sheet { position: absolute; z-index: 5; inset: 0 0 0 auto; width: 600px; background: var(--bg); box-shadow: -16px 0 48px var(--shadow); display: flex; flex-direction: column; }
+.C-sheet header { padding: 16px 24px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--border); } .C-sheet .in { flex: 1; overflow: auto; padding: 12px 12px 24px; }
+.C-find { position: absolute; inset: 0; z-index: 6; background: var(--bg); overflow: auto; padding: 24px max(48px, calc((100% - 1120px) / 2)); }
+
+/* 모드팩 찾기 */
+.F-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+.F-card { border-radius: 10px; background: var(--card-bg); border: 1px solid var(--border); overflow: hidden; } .F-card img { width: 100%; height: 120px; } .F-card .t { padding: 12px; display: grid; gap: 8px; }
+.F-row { display: flex; align-items: center; gap: 16px; padding: 12px; border-radius: 8px; width: 100%; } .F-row:hover { background: var(--nav-hover); } .F-row img { width: 64px; height: 64px; border-radius: 8px; flex: none; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="bar" role="toolbar" aria-label="목업 고르기">
+  <button data-d="a">A 위쪽 메뉴</button><button data-d="b">B 이름 목록</button><button data-d="c">C 사진 무대</button><i></i>
+  <button data-s="home">처음</button><button data-s="inst">모드 관리</button><button data-s="find">모드팩 찾기</button><i></i><button id="th">밝게</button>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const i = (c) => `<span class="i" aria-hidden="true">&#x${c};</span>`;
+const pic = (n) => `/images/home/${n}.webp`;
+const L = [
+  { n: 'RPG 서버', v: '1.20.1 · Forge', t: '오늘', h: 312, p: 1, g: '서버' },
+  { n: '예시 모험 모드팩', v: '1.20.1 · Forge', t: '어제', h: 41, p: 5, g: '모드팩', u: 1 },
+  { n: '친구들과 바닐라', v: '1.21.4', t: '3일 전', h: 88, p: 3, g: '내가 만든 것' },
+  { n: 'Fabric 시험', v: '1.21.1 · Fabric', t: '6일 전', h: 2, p: 4, g: '내가 만든 것' },
+  { n: '예시 기술 모드팩', v: '1.21.1 · NeoForge', t: '12일 전', h: 23, p: 2, g: '모드팩' },
+  { n: '예시 농장 모드팩', v: '1.20.1 · Forge', t: '1달 전', h: 64, p: 6, g: '모드팩' },
+  { n: '셰이더 구경', v: '1.21.4 · Fabric', t: '1달 전', h: 5, p: 2, g: '내가 만든 것' },
+];
+const MODS = [['미니맵', '4.2.1', '2.1MB', 1], ['인벤토리 정리', '1.8.0', '340KB', 1, '1.9.0'], ['프레임 올리기', '0.5.11', '1.4MB', 0], ['던전 더하기', '3.0.2', '8.8MB', 1], ['무기 더하기', '2.6.4', '5.2MB', 1], ['보석 세공', '1.1.0', '900KB', 1], ['새 지역', '7.3.0', '12.0MB', 1]];
+const NEWS = [['12월 업데이트 안내 (예시)', '오늘'], ['주말 보스 이벤트 (예시)', '3일 전'], ['서버 점검 끝 (예시)', '1주 전']];
+const FIND = ['모험', '기술', '농장', '마법', '던전', '하늘섬'].map((x, k) => [`예시 ${x} 모드팩`, ['1.20.1 · Forge', '1.21.1 · NeoForge', '1.20.1 · Fabric'][k % 3], `${[130, 73, 42, 31, 18, 9][k]}만`, (k % 6) + 1]);
+let d = 'a', s = 'home', sel = 1, tab = '모드', q = '';
+const win = `<div class="win"><span class="i">&#xE921;</span><span class="i">&#xE922;</span><span class="i">&#xE8BB;</span></div>`;
+const hit = (x) => `${x.n} ${x.v}`.toLowerCase().includes(q.toLowerCase());
+const search = (ph) => `<label class="srch">${i('E721')}<input id="q" placeholder="${ph}" value="${q}"></label>`;
+const sw = (on, l) => `<button class="sw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" aria-label="${l} 켜기"></button>`;
+const table = (slim) => `<table><thead><tr><th>이름</th>${slim ? '' : '<th>버전</th><th>크기</th>'}<th></th><th></th></tr></thead><tbody>${MODS.map((m) => `<tr class="${m[3] ? '' : 'off'}"><td><div class="r nm"><span class="ltr">${m[0][0]}</span><span>${m[0]}${slim ? `<br><small>${m[1]} · ${m[2]}</small>` : ''}</span></div></td>${slim ? '' : `<td class="num">${m[1]}</td><td class="num">${m[2]}</td>`}<td style="width:1px">${m[4] ? `<button class="upd">${m[4]} 업데이트</button>` : ''}</td><td style="width:1px">${sw(m[3], m[0])}</td></tr>`).join('')}</tbody></table>`;
+const tabs = (l) => `<div class="tabs">${l.map((t) => `<button class="${t === tab ? 'on' : ''}" data-t="${t}">${t}</button>`).join('')}</div>`;
+const T = ['모드', '리소스 팩', '셰이더', '월드', '스크린샷', '설정'];
+const findTop = `<div class="r"><div class="grow" style="max-width:360px"><label class="srch">${i('E721')}<input placeholder="모드팩 이름으로 찾기"></label></div><div class="tabs"><button class="on">Modrinth</button><button>CurseForge</button><button>FTB</button></div><span class="grow"></span><button class="b">모든 버전 ${i('E70D')}</button><button class="b">인기순 ${i('E70D')}</button></div>`;
+const findGrid = `<div class="F-grid">${FIND.map((f) => `<div class="F-card"><img src="${pic(f[3])}" alt=""><div class="t"><h3>${f[0]}</h3><small>${f[1]} · 받은 수 ${f[2]}</small><button class="b p">설치</button></div></div>`).join('')}</div>`;
+
+/* ---------- A ---------- */
+const aTop = () => `<div class="A-top"><b>MyLauncher</b><nav class="A-nav"><button class="${s === 'home' ? 'on' : ''}" data-s="home">홈</button><button class="${s === 'find' ? 'on' : ''}" data-s="find">모드팩 찾기</button><button>스크린샷</button><button>로그</button></nav><span class="grow"></span><button class="sq" title="받는 중">${i('E896')}</button><button class="sq" title="설정">${i('E713')}</button><button class="A-face" title="계정">${i('E77B')}</button>${win}</div>`;
+const aCard = (x) => `<div class="A-card"><button data-o="${L.indexOf(x)}" style="display:block;width:100%"><img src="${pic(x.p)}" alt=""><div class="t"><h3 class="el">${x.n}</h3><small>${x.v}</small><small>${x.t} · 모두 ${x.h}시간</small></div></button><button class="pl" aria-label="${x.n} 플레이">${i('E768')}</button></div>`;
+const aHome = () => `<div class="A-hero"><div class="A-main"><img src="${pic(1)}" alt=""><div><div><h1>RPG 서버</h1><p class="r8"><span class="dot"></span>접속자 7명 · 1.20.1 · 새 서버 모드 3개</p></div><div class="r8"><button class="b p lg">${i('E768')}플레이</button><button class="b lg" data-o="0">모드 관리</button></div></div></div><div class="A-news"><h2>서버 소식</h2>${NEWS.map((n) => `<button><span>${n[0]}</span><small>${n[1]}</small></button>`).join('')}<span class="grow"></span><button class="m">소식 모두 보기</button></div></div>
+<div class="A-h"><h2>내 인스턴스</h2><span class="grow"></span>${search('이름·버전으로 찾기')}<button class="b">최근 플레이 ${i('E70D')}</button><button class="b">${i('E710')}새 인스턴스</button></div><div class="A-grid">${L.slice(1).filter(hit).map(aCard).join('') || '<p class="m">맞는 인스턴스가 없어요.</p>'}</div>`;
+const aInst = () => { const x = L[sel]; return `<button class="b q" data-s="home" style="padding:0 8px;margin-left:-8px">${i('E72B')}내 인스턴스</button><div class="A-inst"><img src="${pic(x.p)}" alt=""><div class="grow"><h1>${x.n}</h1><p class="m">${x.v} · ${x.t} · 모두 ${x.h}시간</p>${x.u ? '<p style="margin-top:8px"><span class="tag a">모드팩 8.5.2 새 버전</span></p>' : ''}</div><button class="sq" title="폴더 열기">${i('E8B7')}</button><button class="b p lg">${i('E768')}플레이</button></div>${tabs(T)}<div class="A-box"><div class="r" style="padding:12px"><div style="width:280px">${search('설치된 모드 찾기')}</div><span class="m">417개 · 업데이트 1개</span><span class="grow"></span><button class="b">모두 업데이트</button><button class="b p">${i('E710')}모드 받기</button></div>${table()}</div>`; };
+const A = () => `<div class="A">${aTop()}<div class="A-body">${s === 'home' ? aHome() : s === 'find' ? `<h1 style="margin-bottom:16px">모드팩 찾기</h1>${findTop}${findGrid}` : aInst()}</div></div>`;
+
+/* ---------- B ---------- */
+const bIt = (x) => `<button class="B-it${s !== 'find' && L[sel] === x ? ' on' : ''}" data-b="${L.indexOf(x)}"><img src="${pic(x.p)}" alt=""><span class="grow st"><strong class="el">${x.n}</strong><small class="el">${x.v} · ${x.t}</small></span>${x.u ? '<span class="tag a">새 버전</span>' : ''}</button>`;
+const bLeft = () => `<div class="B-left"><header>MyLauncher</header><div class="B-tools">${search('인스턴스 찾기')}<button class="sq" title="새 인스턴스">${i('E710')}</button></div><button class="B-find${s === 'find' ? ' on' : ''}" data-s="find">${i('E719')}모드팩 찾기</button><div class="B-list">${['서버', '모드팩', '내가 만든 것'].map((g) => { const l = L.filter((x) => x.g === g && hit(x)); return l.length ? `<h3>${g}<span>${l.length}</span></h3>${l.map(bIt).join('')}` : ''; }).join('')}</div><div class="B-foot"><button class="A-face" title="계정">${i('E77B')}</button><span class="grow" style="padding-left:8px">예시 계정</span><button class="sq" title="로그">${i('E7C3')}</button><button class="sq" title="설정">${i('E713')}</button></div></div>`;
+const bHead = () => { const x = L[sel]; return `<div class="B-head"><img src="${pic(x.p)}" alt=""><div class="grow"><h1 class="el">${x.n}</h1><p class="m">${x.v} · ${x.t} · 모두 ${x.h}시간</p></div><button class="b p lg">${i('E768')}플레이</button></div><div class="B-tabs">${tabs(['개요', ...T])}</div>`; };
+const bHome = () => `<div class="B-cols"><div><h2 style="margin-bottom:8px">할 일</h2><button class="B-line">${i('E896')}<span class="grow"><strong>${sel === 0 ? '새 서버 모드 3개' : '모드팩 8.5.2가 나왔어요'}</strong><br><small>${sel === 0 ? '플레이하면 알아서 받아요' : '지금 8.4 · 바뀐 점 보기'}</small></span><span class="tag a">업데이트</span></button><h2 style="margin:32px 0 8px">최근 월드</h2>${[['우리 마을', '어제'], ['던전 연습장', '5일 전']].map((w) => `<button class="B-line">${i('E909')}<span class="grow"><strong>${w[0]}</strong><br><small>${w[1]}</small></span>${i('E768')}</button>`).join('')}<h2 style="margin:32px 0 8px">최근 스크린샷</h2><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">${[2, 4, 6, 3].map((n) => `<img src="${pic(n)}" alt="" style="width:100%;aspect-ratio:16/9;border-radius:6px">`).join('')}</div></div><aside><div><h2 style="margin-bottom:12px">들어 있는 것</h2><dl class="kv" style="margin:0"><dt>모드</dt><dd>417개</dd><dt>리소스 팩</dt><dd>65개</dd><dt>셰이더</dt><dd>3개</dd><dt>월드</dt><dd>2개</dd><dt>용량</dt><dd>4.8GB</dd></dl></div>${sel === 0 ? `<div><h2 style="margin-bottom:12px">서버 소식</h2>${NEWS.map((n) => `<p style="margin-bottom:8px">${n[0]}<br><small>${n[1]}</small></p>`).join('')}</div>` : `<div><h2 style="margin-bottom:12px">모드팩</h2><dl class="kv" style="margin:0"><dt>받은 곳</dt><dd>CurseForge</dd><dt>버전</dt><dd>8.4</dd></dl></div>`}</aside></div>`;
+const B = () => `<div class="B">${bLeft()}<div class="B-right"><div class="B-title"><span class="grow"></span>${win}</div>${s === 'find' ? `<div class="B-scroll"><h1 style="margin-bottom:16px">모드팩 찾기</h1>${findTop}<div style="margin-top:16px">${FIND.map((f) => `<div class="F-row"><img src="${pic(f[3])}" alt=""><span class="grow"><h3>${f[0]}</h3><small>${f[1]} · 받은 수 ${f[2]}</small></span><button class="b">설치</button></div>`).join('')}</div></div>` : bHead() + (s === 'home' ? bHome() : `<div class="B-scroll"><div class="r" style="margin-bottom:8px"><div style="width:280px">${search('설치된 모드 찾기')}</div><span class="m">417개 · 업데이트 1개</span><span class="grow"></span><button class="b">모두 업데이트</button><button class="b">${i('E710')}모드 받기</button></div>${table()}</div>`)}</div></div>`;
+
+/* ---------- C ---------- */
+const C = () => { const x = L[sel]; return `<div class="C"><img class="bg" src="${pic(x.p)}" alt=""><div class="sh"></div><div class="C-top"><b>MyLauncher</b><button class="b q" data-s="find">${i('E719')}모드팩 찾기</button><span class="grow"></span><button class="sq" title="찾기">${i('E721')}</button><button class="sq" title="받는 중">${i('E896')}</button><button class="sq" title="설정">${i('E713')}</button><button class="sq" title="계정">${i('E77B')}</button>${win}</div>
+<div class="C-who"><div class="grow"><h1>${x.n}</h1><p class="m">${sel === 0 ? '<span class="dot"></span> 접속자 7명 · ' : ''}${x.v} · ${x.t} · 모두 ${x.h}시간</p></div><div class="C-acts"><button class="g" data-s="inst">${i('E74C')}모드·월드</button><button class="g" title="인스턴스 설정" aria-label="인스턴스 설정">${i('E713')}</button><button class="b p lg">${i('E768')}플레이</button></div></div>
+<div class="C-shelf">${L.map((y, k) => `<button class="C-it${k === sel ? ' on' : ''}" data-c="${k}"><img src="${pic(y.p)}" alt=""><span class="el">${y.n}</span></button>`).join('')}<button class="C-it"><div class="new">${i('E710')}</div><span>새 인스턴스</span></button></div>
+${s === 'inst' ? `<div class="C-sheet"><header><h2 class="grow">${x.n}</h2><button class="b p">${i('E768')}플레이</button><button class="sq" data-s="home" title="닫기">${i('E711')}</button></header><div style="padding:12px 24px 0">${tabs(T.slice(0, 5))}<div class="r" style="margin-top:12px"><div class="grow">${search('설치된 모드 찾기')}</div><button class="b">${i('E710')}받기</button></div></div><div class="in">${table(1)}</div></div>` : ''}
+${s === 'find' ? `<div class="C-find"><div class="r" style="margin-bottom:16px"><h1 class="grow">모드팩 찾기</h1><button class="sq" data-s="home" title="닫기">${i('E711')}</button></div>${findTop}${findGrid}</div>` : ''}</div>`; };
+
+function draw() {
+  const f = document.activeElement?.id === 'q';
+  $('#root').innerHTML = { a: A, b: B, c: C }[d]();
+  document.querySelectorAll('.bar [data-d]').forEach((b) => b.classList.toggle('on', b.dataset.d === d));
+  document.querySelectorAll('.bar [data-s]').forEach((b) => b.classList.toggle('on', b.dataset.s === s));
+  history.replaceState(null, '', `#${d}${s === 'home' ? '' : '-' + s}`);
+  if (f) { const e = $('#q'); e?.focus(); e?.setSelectionRange(q.length, q.length); }
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const x = b.dataset;
+  if (b.id === 'th') { const l = document.documentElement.dataset.theme === 'light'; document.documentElement.dataset.theme = l ? 'dark' : 'light'; b.textContent = l ? '밝게' : '어둡게'; return; }
+  if (b.classList.contains('sw')) { b.classList.toggle('on'); b.setAttribute('aria-checked', b.classList.contains('on')); return; }
+  if (x.d) { d = x.d; q = ''; } else if (x.s) { s = x.s; q = ''; if (s === 'inst') tab = '모드'; if (s === 'home') tab = '개요'; } else if (x.o) { sel = +x.o; s = 'inst'; tab = '모드'; q = ''; } else if (x.b) { sel = +x.b; s = 'home'; tab = '개요'; } else if (x.c) sel = +x.c; else if (x.t) { tab = x.t; if (d === 'b') s = tab === '개요' ? 'home' : 'inst'; } else return;
+  draw();
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'q') { q = e.target.value; if (s === 'home' || d === 'b' && e.target.placeholder.startsWith('인스턴스')) draw(); } });
+[d, s] = [...(location.hash.slice(1) || 'a').split('-'), 'home']; if (d === 'b' && s === 'home') tab = '개요';
+draw();
+</script>
+</body>
+</html>

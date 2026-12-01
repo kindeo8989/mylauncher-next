@@ -90,8 +90,8 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
           </button>
         )}
         <span className="setup-foot-gap"></span>
-        {/* 로그인하지 않았으면 "로그인 없이 시작"은 보조 버튼 모양: 눈에 띄는 버튼은 카드의 로그인 하나만 */}
-        <button className={step === 'account' && !name ? 'secondary-button' : undefined} type="button" disabled={busy} onClick={() => (last ? finish() : setIndex(index + 1))}>
+        {/* 로그인하지 않았으면 "로그인 없이 시작"은 글자 버튼: 눈에 띄는 버튼은 카드의 로그인 하나만 */}
+        <button className={step === 'account' && !name ? 'setup-skip' : undefined} type="button" disabled={busy} onClick={() => (last ? finish() : setIndex(index + 1))}>
           {nextLabel}
         </button>
       </div>
@@ -281,12 +281,13 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
           <strong>{name ?? '로그인하지 않음'}</strong>
           <span className="versions">{name ? '로그인했어요' : '로그인하면 게임을 시작할 수 있어요'}</span>
         </div>
-        {!name && (
-          <button type="button" disabled={loginRunning} onClick={login}>
-            {loginRunning ? '로그인 창이 열렸어요…' : 'Microsoft 로그인'}
-          </button>
-        )}
       </div>
+      {!name && (
+        <button className="setup-login" type="button" disabled={loginRunning} onClick={login}>
+          <span className="icon" aria-hidden="true">{'\uE77B'}</span>
+          {loginRunning ? '로그인 창이 열렸어요…' : 'Microsoft로 로그인'}
+        </button>
+      )}
       {error && <p className="versions setup-message">{error}</p>}
     </section>
   );

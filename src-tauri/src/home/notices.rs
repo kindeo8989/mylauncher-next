@@ -15,7 +15,8 @@ pub const SUPABASE_URL: &str = "https://pudbxkjkmltlldaiswzd.supabase.co";
 const SUPABASE_KEY: &str = "sb_publishable_n5-FGIrRMp8wONgpwCo0pw_pNq_Rq1j";
 const IMAGE_BUCKET: &str = "mylauncher-news";
 const NOTICE_HOST: &str = "pudbxkjkmltlldaiswzd.supabase.co";
-const LABELS: [&str; 4] = ["공지", "업데이트", "이벤트", "점검"];
+// "런처"는 서버와 상관없는 런처 소식 (화면에서 RPG 공지와 나눠 보여 준다)
+const LABELS: [&str; 5] = ["공지", "업데이트", "이벤트", "점검", "런처"];
 const MAX_RESPONSE_CHARS: usize = 1_500_000;
 const MAX_NOTICES: usize = 10;
 const MAX_TITLE: usize = 60;

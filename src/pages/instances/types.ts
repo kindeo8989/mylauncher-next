@@ -29,6 +29,9 @@ export interface Instance {
   managed: string | null;
   source: PackSource | null;
   icon: string | null;
+  created: string;
+  lastPlayed: string | null;
+  playSeconds: number;
   installed: boolean;
   locked: boolean;
   manualCount: number;
@@ -60,7 +63,9 @@ export interface Hit {
   downloads: number;
   author: string | null;
   follows?: number; // 팔로워 수 (찾아서 받기 창)
+  updated?: string; // 마지막으로 바뀐 때 (인스턴스의 받기 화면)
   mc?: string[]; // 모드팩 찾기: 지원하는 마인크래프트 버전 (Modrinth·CurseForge)
+  tags?: string[]; // 분류 (Modrinth는 영문 id, CurseForge는 영문 이름)
   loaders?: string[]; // 모드 로더 (Modrinth는 분류 이름이 섞여 있어 화면에서 거른다)
 }
 
@@ -72,6 +77,7 @@ export interface PackVersion {
   loaders: string[];
   date: string;
   type: string; // release / beta / alpha
+  downloads?: number | null;
 }
 
 export interface Manual {
@@ -126,6 +132,8 @@ export interface ModVersion {
   type: string; // release | beta | alpha
   date: string;
   mc: string[];
+  loaders?: string[];
+  downloads?: number | null;
 }
 
 // 관리 화면 "세계" 탭 (Rust game/instance_files.rs가 보낸다)
@@ -177,6 +185,15 @@ export interface InstMod {
   icon?: string | null;
 }
 
+// 인터넷에서 찾은 모드 정보 (Rust mods/online.rs가 보낸다): 파일 이름 → 이름·그림·페이지
+export interface ModOnline {
+  name: string | null;
+  text: string | null;
+  icon: string | null;
+  author: string | null;
+  url: string | null;
+}
+
 // 찾아서 받기 창의 종류와, 받은 뒤 돌아오는 결과 (모드면 mods, 팩이면 packs가 들어 있다)
 export type FindKind = 'mods' | PackFolder;
 export type FindResult = InstModsResult & InstPacksResult & { openUrl?: string }; // openUrl: 만든 사람이 받기를 막은 파일의 CurseForge 페이지
@@ -202,6 +219,7 @@ export interface InstPacksResult {
 }
 
 export interface InstModsResult {
+  pending?: boolean; // 아직 안 읽은 모드 파일이 있다 (quick으로 불렀을 때)
   ok: boolean;
   error?: string;
   canceled?: boolean;

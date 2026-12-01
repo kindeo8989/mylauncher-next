@@ -71,9 +71,76 @@ const CATEGORY_LABEL: Record<string, string> = {
   'colored-lighting': '색깔 조명',
   shadows: '그림자',
 };
-export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? c;
+// CurseForge 분류 이름의 한국어 (모드팩 · 모드 · 리소스 팩 · 셰이더 팩)
+const CF_LABEL: Record<string, string> = {
+  Tech: '기술',
+  Magic: '마법',
+  'Sci-Fi': 'SF',
+  'Adventure and RPG': '모험·RPG',
+  Exploration: '탐험',
+  'Mini Game': '미니게임',
+  Quests: '퀘스트',
+  Hardcore: '하드코어',
+  'Map Based': '맵 기반',
+  'Small / Light': '가벼움',
+  'Extra Large': '아주 큼',
+  'Combat / PvP': '전투·PvP',
+  Multiplayer: '멀티플레이',
+  Skyblock: '스카이블록',
+  'Vanilla+': '바닐라+',
+  Horror: '공포',
+  'FTB Official Pack': 'FTB 공식',
+  Expert: '고난도',
+  // 모드
+  'World Gen': '월드 생성',
+  Biomes: '바이옴',
+  'Ores and Resources': '광석·자원',
+  Structures: '구조물',
+  Dimensions: '차원',
+  Mobs: '몹',
+  Technology: '기술',
+  Processing: '가공',
+  'Player Transport': '이동 수단',
+  'Energy, Fluid, and Item Transport': '에너지·액체·물건 운반',
+  Food: '음식',
+  Farming: '농사',
+  Energy: '에너지',
+  Genetics: '유전',
+  Automation: '자동화',
+  Storage: '저장',
+  Redstone: '레드스톤',
+  'API and Library': '라이브러리',
+  Cosmetic: '꾸미기',
+  'Armor, Tools, and Weapons': '갑옷·도구·무기',
+  'Server Utility': '서버 도구',
+  'Map and Information': '지도·정보',
+  Miscellaneous: '기타',
+  Addons: '애드온',
+  'Twitch Integration': 'Twitch 연동',
+  'Utility & QoL': '유틸리티·편의',
+  Education: '교육',
+  Performance: '성능',
+  'Bug Fixes': '버그 수정',
+  // 리소스 팩 · 셰이더 팩
+  Traditional: '전통',
+  Steampunk: '스팀펑크',
+  Photorealistic: '실사',
+  Modern: '현대',
+  Medieval: '중세',
+  Animated: '움직임',
+  'Mod Support': '모드 지원',
+  'Font Packs': '글꼴',
+  'Data Packs': '데이터 팩',
+  Realistic: '사실적',
+  Fantasy: '판타지',
+  Vanilla: '바닐라',
+};
+export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? CF_LABEL[c] ?? c;
+// 검색 결과 줄의 분류 꼬리표 (모드 로더·셰이더 로더 이름은 뺀다)
+export const hitTags = (h: Hit) => (h.tags ?? []).filter((t) => !LOADER_IDS.has(t) && !OTHER_LOADERS.has(t)).map(categoryLabel);
 
 const LOADER_IDS = new Set<string>(LOADERS.map((l) => l.id).filter((id) => id !== 'vanilla'));
+const OTHER_LOADERS = new Set(['babric', 'bta-babric', 'java-agent', 'legacy-fabric', 'liteloader', 'modloader', 'nilloader', 'ornithe', 'rift', 'minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla', 'mrpack']);
 
 // 검색 결과 줄에 보일 "MC 1.20.1–1.21.1 · Forge, Fabric". 정식 버전 번호(숫자.숫자…)만 골라 가장 낮은 것과 높은 것을 쓴다.
 const cmpMc = (a: string, b: string) => {

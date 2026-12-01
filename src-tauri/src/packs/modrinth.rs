@@ -8,11 +8,11 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::time::Duration;
 
-const API: &str = "https://api.modrinth.com/v2";
+pub const API: &str = "https://api.modrinth.com/v2";
 // 규격이 허용하는 받기 서버
 pub const DOWNLOAD_HOSTS: [&str; 4] = ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
 
-async fn get(url: &str) -> Result<Value, String> {
+pub async fn get(url: &str) -> Result<Value, String> {
     http::get_json_limited(&http::client(), url, MAX_API_BYTES, Duration::from_secs(20)).await.map_err(|e| format!("Modrinth에서 받지 못했어요. ({e})"))
 }
 
@@ -34,7 +34,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .as_array()
         .into_iter()
         .flatten()
-        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"], "mc": h["versions"] }))
+        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"], "tags": h["display_categories"], "mc": h["versions"] }))
         .collect();
     Ok(json!({ "hits": hits, "total": v["total_hits"] }))
 }
@@ -51,7 +51,7 @@ pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
     Ok(v.as_array()
         .into_iter()
         .flatten()
-        .map(|x| json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "mc": x["game_versions"], "loaders": x["loaders"], "date": x["date_published"], "type": x["version_type"] }))
+        .map(|x| json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "mc": x["game_versions"], "loaders": x["loaders"], "date": x["date_published"], "type": x["version_type"], "downloads": x["downloads"] }))
         .collect())
 }
 
@@ -91,6 +91,7 @@ pub async fn archive(version_id: &str, cache: &Path) -> Result<Archive, String> 
             title: String::new(),
         },
         keep: false,
+        blocked: false,
     })
 }
 
@@ -163,8 +164,7 @@ pub fn parse_index(index: &Value) -> Result<Plan, String> {
         loader_version: lv,
         files,
         overrides: vec!["overrides/".into(), "client-overrides/".into()],
-        manual: vec![],
-        recommended_ram: None,
+        ..Default::default()
     })
 }
 

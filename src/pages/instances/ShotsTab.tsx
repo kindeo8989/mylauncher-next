@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { formatSize } from '../../lib/format';
+import { G, Ico } from '../../components/Ico';
 import { GLYPH, Icon } from '../mods/helpers';
 import type { InstShot, InstShotsResult, Instance } from './types';
 
@@ -89,15 +90,22 @@ export function ShotsTab({ inst }: { inst: Instance }) {
 
   return (
     <div className="inst-panel inst-mods">
-      <div className="inst-pack-tools">
-        <button className="outline-button" type="button" onClick={() => invoke('inst_shots_open_folder', { id })}>
-          폴더 열기
+      <div className="cv-tool">
+        <p className="versions shots-count" role="status">
+          {note || (shots ? (shots.length ? `${shots.length}장` : '') : '스크린샷을 읽는 중...')}
+        </p>
+        <button className="outline-button cv-folder" type="button" onClick={() => invoke('inst_shots_open_folder', { id })}>
+          <Ico g={G.folder} />
+          폴더
         </button>
       </div>
-      <p className="versions inst-note" role="status">
-        {note || (shots ? `${shots.length}장` : '스크린샷을 읽는 중...')}
-      </p>
-      {shots && shots.length === 0 && <p className="versions">아직 찍은 스크린샷이 없어요. 게임 중에 F2를 누르면 찍혀요.</p>}
+      {shots && shots.length === 0 && (
+        <div className="cv-empty">
+          <Ico g={G.photo} />
+          <h3>아직 스크린샷이 없어요</h3>
+          <p className="versions">게임 중에 F2를 누르면 찍혀요.</p>
+        </div>
+      )}
       <div className="shot-grid inst-shot-grid">
         {(shots ?? []).map((s) => (
           <ShotCard key={s.name} id={id} shot={s} disabled={working} onOpen={open} onDelete={remove} />

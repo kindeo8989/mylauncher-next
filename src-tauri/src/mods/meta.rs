@@ -16,7 +16,7 @@ const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
 const MAX_URL: usize = 300;
-const CACHE_VERSION: i64 = 4;
+const CACHE_VERSION: i64 = 5;
 const NEOFORGE_TOML: &str = "META-INF/neoforge.mods.toml";
 const MAX_JSON_BYTES: u64 = 256 * 1024;
 const ICON_SIZE: u32 = 64;
@@ -257,15 +257,39 @@ pub fn parse_mod_json(v: &Value) -> HashMap<&'static str, String> {
     out
 }
 
+// 옛 Forge(1.12.2 이하)의 mcmod.info: [{…}] 또는 { "modList": [{…}] }. 글 안에 줄바꿈이 그대로 든 파일이 많아 빈칸으로 바꿔 읽는다.
+pub fn parse_mcmod_info(bytes: &[u8]) -> HashMap<&'static str, String> {
+    let text: String = String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}').chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let m = if v.is_array() { &v[0] } else { &v["modList"][0] };
+    let mut out = HashMap::new();
+    let mut put = |k: &'static str, val: Option<String>| {
+        // ${version}처럼 채워지지 않은 자리는 버린다
+        if let Some(x) = val.filter(|x| !x.trim().is_empty() && !x.contains("${") && !x.starts_with('@')) {
+            out.insert(k, x);
+        }
+    };
+    let t = |k: &str| m[k].as_str().map(String::from);
+    put("name", t("name"));
+    put("version", t("version"));
+    put("description", t("description"));
+    let authors: Vec<&str> = ["authorList", "authors"].iter().find_map(|k| m[*k].as_array()).into_iter().flatten().filter_map(|a| a.as_str()).collect();
+    put("authors", (!authors.is_empty()).then(|| authors.join(", ")));
+    put("logoFile", t("logoFile"));
+    put("url", t("url"));
+    out
+}
+
 pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let f = std::fs::File::open(jar).ok()?;
     let mut zip = zip::ZipArchive::new(f).ok()?;
-    // Forge → NeoForge → Fabric → Quilt 순서로 정보 파일을 찾는다
+    // Forge → NeoForge → Fabric → Quilt → 옛 Forge 순서로 정보 파일을 찾는다
     let t = if let Some(b) = read_entry(&mut zip, MODS_TOML, MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, NEOFORGE_TOML, MAX_TOML_BYTES)) {
         parse_mods_toml(&String::from_utf8_lossy(&b))
-    } else {
-        let b = read_entry(&mut zip, "fabric.mod.json", MAX_JSON_BYTES).or_else(|| read_entry(&mut zip, "quilt.mod.json", MAX_JSON_BYTES))?;
+    } else if let Some(b) = read_entry(&mut zip, "fabric.mod.json", MAX_JSON_BYTES).or_else(|| read_entry(&mut zip, "quilt.mod.json", MAX_JSON_BYTES)) {
         parse_mod_json(&serde_json::from_slice(&b).ok()?)
+    } else {
+        parse_mcmod_info(&read_entry(&mut zip, "mcmod.info", MAX_JSON_BYTES)?)
     };
     let get = |k: &str, max: usize, lines: bool| t.get(k).and_then(|v| clean_text(v, max, lines)).map(Value::from).unwrap_or(Value::Null);
     let icon = t.get("logoFile").and_then(|p| safe_logo_path(p)).and_then(|p| read_entry(&mut zip, &p, MAX_LOGO_BYTES)).and_then(|b| to_icon(&b));
@@ -281,7 +305,49 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
 }
 
 fn mtime_ms(m: &std::fs::Metadata) -> f64 {
-    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs_f64() * 1000.0).unwrap_or(0.0)
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0) // 정수로: 소수는 JSON에 적었다 읽으면 끝자리가 달라져서 기억해 둔 것을 못 찾는다
+}
+
+// 새로 읽을 jar들을 여러 개 같이 읽는다 (모드팩은 수백 개라 하나씩 읽으면 오래 걸린다)
+fn read_many(mods_dir: &Path, names: &[String]) -> HashMap<String, Value> {
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..workers.min(names.len()))
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = vec![];
+                    // 큰 jar와 작은 jar가 섞여 있어, 먼저 끝난 쪽이 다음 것을 가져간다
+                    while let Some(name) = names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                        out.push((name.clone(), read_jar_meta(&mods_dir.join(name)).unwrap_or(Value::Null)));
+                    }
+                    out
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+    })
+}
+
+// 기억해 둔 정보만 (새로 읽지 않는다). 아직 안 읽은 파일이 있으면 두 번째 값이 true. 목록을 바로 보여 줄 때 쓴다.
+pub fn cached_mod_meta(mods_dir: &Path, cache_file: &Path) -> (Value, bool) {
+    let cached: Map<String, Value> = jsonfile::read_json_value(cache_file).filter(|v| v["version"] == CACHE_VERSION).and_then(|v| v["entries"].as_object().cloned()).unwrap_or_default();
+    let mut result = Map::new();
+    let mut pending = false;
+    for e in std::fs::read_dir(mods_dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !(name.to_lowercase().ends_with(".jar") || name.to_lowercase().ends_with(".jar.disabled")) {
+            continue;
+        }
+        let Ok(m) = std::fs::metadata(mods_dir.join(&name)) else { continue };
+        match cached.get(&name).filter(|o| o["size"].as_u64() == Some(m.len()) && o["mtimeMs"].as_f64() == Some(mtime_ms(&m))) {
+            Some(o) => {
+                result.insert(name, o["meta"].clone());
+            }
+            None => pending = true,
+        }
+    }
+    (Value::Object(result), pending)
 }
 
 // mods 폴더의 jar 정보를 { 파일이름: {...} }로. 한 번 읽은 결과는 크기·수정 시각과 함께 기억해 두고 같으면 다시 열지 않는다.
@@ -293,16 +359,15 @@ pub fn load_mod_meta(mods_dir: &Path, cache_file: &Path) -> Value {
     let mut changed = cached.keys().any(|k| !names.contains(k));
     let mut next = Map::new();
     let mut result = Map::new();
-    for name in &names {
-        let Ok(m) = std::fs::metadata(mods_dir.join(name)) else { continue };
-        let (size, mt) = (m.len(), mtime_ms(&m));
-        let old = cached.get(name).filter(|o| o["size"].as_u64() == Some(size) && o["mtimeMs"].as_f64() == Some(mt));
-        let meta = match old {
+    let stats: Vec<(&String, u64, f64)> = names.iter().filter_map(|n| std::fs::metadata(mods_dir.join(n)).ok().map(|m| (n, m.len(), mtime_ms(&m)))).collect();
+    let same = |name: &str, size: u64, mt: f64| cached.get(name).filter(|o| o["size"].as_u64() == Some(size) && o["mtimeMs"].as_f64() == Some(mt));
+    let todo: Vec<String> = stats.iter().filter(|s| same(s.0, s.1, s.2).is_none()).map(|s| s.0.clone()).collect();
+    changed |= !todo.is_empty();
+    let mut fresh = read_many(mods_dir, &todo);
+    for (name, size, mt) in stats {
+        let meta = match same(name, size, mt) {
             Some(o) => o["meta"].clone(),
-            None => {
-                changed = true;
-                read_jar_meta(&mods_dir.join(name)).unwrap_or(Value::Null)
-            }
+            None => fresh.remove(name).unwrap_or(Value::Null),
         };
         next.insert(name.clone(), json!({ "size": size, "mtimeMs": mt, "meta": meta }));
         if meta.as_object().is_some_and(|o| o.values().any(|v| !v.is_null())) {
@@ -345,6 +410,15 @@ mod tests {
         let q = parse_mod_json(&json!({ "quilt_loader": { "version": "1.2", "metadata": { "name": "Q", "contributors": { "amy": "Owner" }, "icon": { "32": "a.png", "128": "b.png" } } } }));
         assert_eq!((q["name"].as_str(), q["version"].as_str(), q["authors"].as_str(), q["logoFile"].as_str()), ("Q", "1.2", "amy", "b.png"));
         assert!(parse_mod_json(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn old_forge_info() {
+        let a = parse_mcmod_info("[{\"modid\":\"x\",\"name\":\"Old Mod\",\"description\":\"두\n줄\",\"version\":\"${version}\",\"authorList\":[\"A\",\"B\"],\"logoFile\":\"logo.png\"}]".as_bytes());
+        assert_eq!((a["name"].as_str(), a["description"].as_str(), a["authors"].as_str(), a["logoFile"].as_str(), a.get("version")), ("Old Mod", "두 줄", "A, B", "logo.png", None));
+        let b = parse_mcmod_info(b"{\"modListVersion\":2,\"modList\":[{\"name\":\"N\",\"authors\":[\"C\"]}]}");
+        assert_eq!((b["name"].as_str(), b["authors"].as_str()), ("N", "C"));
+        assert!(parse_mcmod_info(b"not json").is_empty());
     }
 
     #[test]

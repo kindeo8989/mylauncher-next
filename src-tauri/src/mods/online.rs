@@ -1,0 +1,255 @@
+// 인스턴스 모드 칸의 그림·이름·페이지를 인터넷에서 찾는다 (모드 파일 안에 그림이 없거나 이름이 없는 모드가 많다).
+// 파일 지문으로 Modrinth(sha1)와 CurseForge(murmur2, 열쇠가 있을 때)에 물어보고, 결과는 인스턴스마다 기억한다 (mod-online/<id>.json).
+// 파일이 바뀌지 않았으면 다시 묻지 않는다. 못 찾은 것은 일주일 뒤에 다시 물어본다. 파일 내용은 보내지 않는다.
+use super::list::local_mod_name;
+use crate::core::{http, jsonfile, paths};
+use crate::game::{download, instance};
+use crate::packs::{curseforge, https_host_in, modrinth, MAX_API_BYTES};
+use serde_json::{json, Map, Value};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const MAX_JARS: usize = 1000;
+const MAX_HASH_BYTES: u64 = 128 * 1024 * 1024;
+const RETRY_MS: u64 = 7 * 24 * 3600 * 1000;
+const CACHE_VERSION: u64 = 1;
+const CHUNK: usize = 100;
+
+static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
+}
+
+// CurseForge가 쓰는 지문: 공백 문자(탭·줄바꿈·빈칸)를 뺀 바이트의 MurmurHash2 (32비트, seed 1)
+pub fn curse_fingerprint(data: &[u8]) -> u32 {
+    const M: u32 = 0x5bd1_e995;
+    let bytes: Vec<u8> = data.iter().copied().filter(|b| !matches!(b, 9 | 10 | 13 | 32)).collect();
+    let mut h = 1u32 ^ bytes.len() as u32;
+    let mut chunks = bytes.chunks_exact(4);
+    for c in &mut chunks {
+        let mut k = u32::from_le_bytes([c[0], c[1], c[2], c[3]]).wrapping_mul(M);
+        k = (k ^ (k >> 24)).wrapping_mul(M);
+        h = h.wrapping_mul(M) ^ k;
+    }
+    let rest = chunks.remainder();
+    if !rest.is_empty() {
+        for (i, b) in rest.iter().enumerate() {
+            h ^= (*b as u32) << (8 * i);
+        }
+        h = h.wrapping_mul(M);
+    }
+    h ^= h >> 13;
+    h = h.wrapping_mul(M);
+    h ^ (h >> 15)
+}
+
+struct Jar {
+    file: String,
+    size: u64,
+    mtime: u64,
+    sha1: String,
+    print: u32,
+}
+
+// 폴더의 모드 파일: (이름, 크기, 수정 시각)
+fn scan(dir: &Path) -> Vec<(String, u64, u64)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            local_mod_name(&name)?;
+            let m = e.metadata().ok()?;
+            let mtime = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+            Some((name, m.len(), mtime))
+        })
+        .take(MAX_JARS)
+        .collect()
+}
+
+fn hash(dir: &Path, wanted: Vec<(String, u64, u64)>) -> Vec<Jar> {
+    wanted
+        .into_iter()
+        .filter(|w| w.1 <= MAX_HASH_BYTES)
+        .filter_map(|(file, size, mtime)| {
+            let sha1 = download::sha1_file(&dir.join(&file))?;
+            Some(Jar { file, size, mtime, sha1, print: 0 })
+        })
+        .collect()
+}
+
+// CurseForge 지문을 여러 개 같이 낸다 (파일을 통째로 읽어야 해서 모드가 많으면 오래 걸린다)
+fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
+    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = files
+            .chunks(files.len().div_ceil(n).max(1))
+            .map(|part| s.spawn(move || part.iter().filter_map(|f| Some((f.clone(), curse_fingerprint(&std::fs::read(dir.join(f)).ok()?)))).collect::<Vec<_>>()))
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
+    })
+}
+
+fn image(v: &Value) -> Option<String> {
+    v.as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com", "media.forgecdn.net"])).map(String::from)
+}
+
+async fn modrinth_post(body: &Value) -> Option<Value> {
+    let res = http::client().post(format!("{}/version_files", modrinth::API)).json(body).timeout(Duration::from_secs(30)).send().await.ok()?;
+    if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
+        return None;
+    }
+    res.json().await.ok()
+}
+
+// 지문(sha1) → { name, text, icon, url }. 물어보지 못했으면 None.
+async fn from_modrinth(jars: &[Jar]) -> Option<HashMap<String, Value>> {
+    let mut project_of: HashMap<String, String> = HashMap::new();
+    for part in jars.chunks(CHUNK) {
+        let hashes: Vec<&String> = part.iter().map(|j| &j.sha1).collect();
+        let v = modrinth_post(&json!({ "hashes": hashes, "algorithm": "sha1" })).await?;
+        for j in part {
+            if let Some(p) = v[&j.sha1]["project_id"].as_str().filter(|p| !p.is_empty() && p.len() <= 32 && p.chars().all(|c| c.is_ascii_alphanumeric())) {
+                project_of.insert(j.sha1.clone(), p.to_string());
+            }
+        }
+    }
+    let mut ids: Vec<&String> = project_of.values().collect();
+    ids.sort();
+    ids.dedup();
+    let mut info: HashMap<String, Value> = HashMap::new();
+    for part in ids.chunks(CHUNK) {
+        let url = url::Url::parse_with_params(&format!("{}/projects", modrinth::API), &[("ids", json!(part).to_string())]).ok()?;
+        for p in modrinth::get(url.as_str()).await.ok()?.as_array().into_iter().flatten() {
+            let Some(id) = p["id"].as_str() else { continue };
+            let slug = p["slug"].as_str().unwrap_or(id);
+            info.insert(id.into(), json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/mod/{slug}") }));
+        }
+    }
+    Some(project_of.into_iter().filter_map(|(h, p)| Some((h, info.get(&p)?.clone()))).collect())
+}
+
+// CurseForge 지문 → { name, text, icon, author, url }. 물어보지 못했으면 None.
+async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
+    let mut mod_of: HashMap<u32, u64> = HashMap::new();
+    for part in jars.chunks(CHUNK) {
+        let prints: Vec<u32> = part.iter().map(|j| j.print).collect();
+        let v = curseforge::request(&format!("{}/fingerprints/432", curseforge::API), Some(&json!({ "fingerprints": prints }))).await.ok()?;
+        for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
+            if let (Some(print), Some(id)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64()) {
+                mod_of.insert(print as u32, id);
+            }
+        }
+    }
+    let mut ids: Vec<u64> = mod_of.values().copied().collect();
+    ids.sort();
+    ids.dedup();
+    let mut info: HashMap<u64, Value> = HashMap::new();
+    for part in ids.chunks(CHUNK) {
+        let v = curseforge::request(&format!("{}/mods", curseforge::API), Some(&json!({ "modIds": part, "filterPcOnly": true }))).await.ok()?;
+        for p in v["data"].as_array().into_iter().flatten() {
+            let Some(id) = p["id"].as_u64() else { continue };
+            let url = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"]));
+            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&p["logo"]["thumbnailUrl"]), "author": p["authors"][0]["name"], "url": url }));
+        }
+    }
+    Some(mod_of.into_iter().filter_map(|(f, m)| Some((f, info.get(&m)?.clone()))).collect())
+}
+
+// 이 폴더의 모드들: { 파일 이름: { name, text, icon, author, url } } (찾은 것만)
+async fn lookup(dir: PathBuf, cache_file: PathBuf) -> Map<String, Value> {
+    let cached: Map<String, Value> = jsonfile::read_json_value(&cache_file).filter(|v| v["version"] == CACHE_VERSION).and_then(|v| v["entries"].as_object().cloned()).unwrap_or_default();
+    let d = dir.clone();
+    let Ok(files) = tauri::async_runtime::spawn_blocking(move || scan(&d)).await else { return Map::new() };
+    let now = now_ms();
+    let mut entries = Map::new();
+    let mut missing = vec![];
+    for (name, size, mtime) in files {
+        let old = cached.get(&name).filter(|o| o["size"] == size && o["mtimeMs"] == mtime);
+        match old {
+            Some(o) if !o["info"].is_null() || now.saturating_sub(o["at"].as_u64().unwrap_or(0)) < RETRY_MS => {
+                entries.insert(name, o.clone());
+            }
+            _ => missing.push((name, size, mtime)),
+        }
+    }
+    if !missing.is_empty() {
+        let d = dir.clone();
+        if let Ok(mut jars) = tauri::async_runtime::spawn_blocking(move || hash(&d, missing)).await {
+            let modrinth = from_modrinth(&jars).await;
+            let found = modrinth.clone().unwrap_or_default();
+            // Modrinth에 없거나 그림이 없는 것만 CurseForge에 묻는다
+            let lacking: Vec<String> = jars.iter().filter(|j| found.get(&j.sha1).is_none_or(|v| v["icon"].is_null())).map(|j| j.file.clone()).collect();
+            if !lacking.is_empty() && curseforge::key().is_some() {
+                let map = tauri::async_runtime::spawn_blocking(move || prints(&dir, &lacking)).await.unwrap_or_default();
+                for j in &mut jars {
+                    j.print = map.get(&j.file).copied().unwrap_or(0);
+                }
+            }
+            let rest: Vec<&Jar> = jars.iter().filter(|j| j.print != 0).collect();
+            let curse = if rest.is_empty() { Some(HashMap::new()) } else { from_curseforge(&rest).await };
+            let answered = modrinth.is_some() && curse.is_some();
+            let curse = curse.unwrap_or_default();
+            for j in &jars {
+                let info = match (found.get(&j.sha1), curse.get(&j.print)) {
+                    (Some(m), Some(c)) if m["icon"].is_null() => c.clone(),
+                    (Some(m), _) => m.clone(),
+                    (None, Some(c)) => c.clone(),
+                    (None, None) => Value::Null,
+                };
+                // 둘 다 대답했을 때만 "없음"을 기억한다 (인터넷이 끊겼던 것을 없음으로 적지 않게)
+                if !info.is_null() || answered {
+                    entries.insert(j.file.clone(), json!({ "size": j.size, "mtimeMs": j.mtime, "at": now, "info": info }));
+                }
+            }
+        }
+    }
+    if entries != cached {
+        let _ = jsonfile::write_json(&cache_file, &json!({ "version": CACHE_VERSION, "entries": entries }), false);
+    }
+    entries.into_iter().filter(|(_, e)| !e["info"].is_null()).map(|(k, e)| (k, e["info"].clone())).collect()
+}
+
+#[tauri::command]
+pub async fn inst_mods_online(id: String) -> Value {
+    let Some(inst) = instance::read(&id) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
+    let _guard = RUNNING.lock().await; // 같은 파일을 두 번 읽지 않게 하나씩
+    let dir = instance::dir_of(&inst.id).join("mods");
+    let cache = paths::user_data().join("mod-online").join(format!("{}.json", inst.id));
+    json!({ "ok": true, "mods": lookup(dir, cache).await })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fingerprints() {
+        // 공백은 지문에 들어가지 않는다
+        assert_eq!(curse_fingerprint(b"a b\tc\r\nd"), curse_fingerprint(b"abcd"));
+        assert_ne!(curse_fingerprint(b"abcd"), curse_fingerprint(b"abce"));
+        // 길이가 4의 배수가 아니어도 된다
+        assert_ne!(curse_fingerprint(b"abcde"), curse_fingerprint(b"abcd"));
+    }
+
+    // 실제 서버 확인 (평소엔 건너뜀): MYLAUNCHER_LIVE_MODS=폴더 cargo test live_mods_online -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_mods_online() {
+        let Some(dir) = std::env::var_os("MYLAUNCHER_LIVE_MODS").map(PathBuf::from) else { return };
+        let cache = std::env::temp_dir().join(format!("mylauncher-online-{}.json", std::process::id()));
+        let total = scan(&dir).len();
+        let t = std::time::Instant::now();
+        let m = lookup(dir.clone(), cache.clone()).await;
+        println!("mods {total}, found {}, with icon {}, {:?}", m.len(), m.values().filter(|v| !v["icon"].is_null()).count(), t.elapsed());
+        for (name, ..) in scan(&dir).iter().filter(|f| !m.contains_key(&f.0)).take(12) {
+            println!("  none: {name}");
+        }
+        let t = std::time::Instant::now();
+        assert_eq!(lookup(dir, cache.clone()).await.len(), m.len());
+        println!("again {:?}", t.elapsed());
+        let _ = std::fs::remove_file(cache);
+    }
+}

@@ -1,4 +1,4 @@
-// 빠른 찾기 (Ctrl+K, 제목 줄의 "빠른 찾기" 버튼): 인스턴스 바꾸기·화면 이동·자주 하는 일을 글자로 찾아 바로 한다.
+// 빠른 찾기 (Ctrl+K, 위쪽 줄의 돋보기): 인스턴스 바꾸기·화면 이동·자주 하는 일을 글자로 찾아 바로 한다.
 // 위아래 화살표로 고르고 Enter, Esc로 닫는다. 목록은 열 때마다 새로 만든다 (인스턴스가 바뀌었을 수 있어서).
 import { useEffect, useRef, useState } from 'react';
 import type { PageName } from '../app/pages';
@@ -72,7 +72,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
             list.push({ id: `inst:${i.id}`, group: '인스턴스로 바꾸기', label: i.name, sub: `${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : loaderLabel(i.loader)}${i.id === active ? ' · 지금 고른 것' : ''}`, keys: '인스턴스 바꾸기 열기', run: () => openInstance(i.id) });
           if (cur) {
             for (const t of TABS.filter((t) => t.id !== 'version')) // 버전은 설정 칸 안에 있다
-              list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.id === 'overview' ? '첫 화면' : t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
+              list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });
             list.push({ id: 'find:sp', group: `'${cur.name}'`, label: '셰이더 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'shaderpacks', id: cur.id }) });
@@ -84,14 +84,14 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       }
     }
     list.push(
-      { id: 'new:pack', group: '새 인스턴스', label: '모드팩 마켓에서 찾기', keys: 'modrinth curseforge ftb 찾기 설치', run: () => openFind({ kind: 'modpacks' }) },
+      { id: 'new:pack', group: '새 인스턴스', label: '모드팩 찾기', keys: 'modrinth curseforge ftb 찾기 설치', run: () => openFind({ kind: 'modpacks' }) },
       { id: 'new:create', group: '새 인스턴스', label: '직접 만들기', sub: '버전·모드 로더 고르기', keys: '만들기 추가 forge fabric', run: () => openNewInstance('create') },
       { id: 'new:import', group: '새 인스턴스', label: '모드팩 파일 불러오기', sub: '.mrpack · .zip', keys: '불러오기 가져오기', run: () => openNewInstance('import') },
-      { id: 'do:update', group: '할 일', label: '업데이트 확인', sub: '서버 모드 · 모드팩 · 런처', keys: '새 버전 확인 새로고침', run: () => document.getElementById('nav-update')?.click() },
-      { id: 'do:tasks', group: '할 일', label: '받는 중인 것 보기', keys: '다운로드 진행 작업', run: () => document.querySelector<HTMLButtonElement>('.tb-tasks')?.click() },
-      { id: 'page:find', group: '화면', label: '모드팩 마켓', keys: '찾기 모드팩 스토어', run: () => showPage('find') },
-      { id: 'page:instances', group: '화면', label: '내 자료', sub: '계정 · 모든 인스턴스', keys: '목록 카드 계정 로그인', run: () => openNewInstance('list') },
-      { id: 'page:patchnotes', group: '화면', label: '패치노트', keys: '바뀐 점 업데이트', run: () => showPage('patchnotes') },
+      { id: 'do:update', group: '할 일', label: '업데이트 확인', sub: '서버 모드 · 모드팩 · 런처', keys: '새 버전 확인 새로고침', run: () => void window.dispatchEvent(new Event('mylauncher:check-update')) },
+      { id: 'do:tasks', group: '할 일', label: '받기와 업데이트 보기', keys: '다운로드 진행 작업', run: () => document.querySelector<HTMLButtonElement>('.top-tasks')?.click() },
+      { id: 'page:find', group: '화면', label: '모드팩 찾기', keys: '마켓 모드팩 스토어', run: () => showPage('find') },
+      { id: 'page:instances', group: '화면', label: '인스턴스', sub: '모든 인스턴스 · 관리', keys: '내 자료 목록 관리', run: () => showPage('instances') },
+      { id: 'page:news', group: '화면', label: '소식', sub: '공지 · 패치노트', keys: '바뀐 점 업데이트 이벤트', run: () => showPage('news') },
       { id: 'page:log', group: '화면', label: '로그', keys: '오류 문제 보고', run: () => showPage('log') },
       { id: 'page:settings', group: '화면', label: '설정', keys: '메모리 java 계정 외관', run: () => showPage('settings') },
     );

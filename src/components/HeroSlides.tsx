@@ -16,7 +16,7 @@ export default memo(function HeroSlides() {
     const homePage = box.current?.closest<HTMLElement>('[data-page="home"]');
     if (slides.length < 2 || !homePage) return;
 
-    let current = Math.floor(Math.random() * slides.length); // 켤 때마다 다른 사진으로 시작
+    let current = 0; // 선반의 RPG 서버 카드와 같은 사진으로 시작
     const load = (slide: HTMLImageElement) => {
       if (!slide.getAttribute('src')) slide.setAttribute('src', slide.dataset.src ?? '');
     };

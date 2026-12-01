@@ -88,7 +88,8 @@ impl HashCache {
         let mt = mtime_ms(&meta);
         if self.trust {
             if let Some((size, m, sha)) = self.entries.get(&key) {
-                if *size == meta.len() && *m == mt {
+                // 1.x부터 소수로 적어 온 시각이라 JSON에 적었다 읽으면 끝자리가 달라질 수 있다 (1밀리초 안이면 같은 시각)
+                if *size == meta.len() && (*m - mt).abs() < 1.0 {
                     return Some(sha.clone());
                 }
             }

@@ -1,79 +1,134 @@
-import { instanceChanged, openFind, openInstance, openInstanceManage, playInstance, type NewInstanceKind } from '../lib/playFlow';
-// 모든 인스턴스 화면: 인스턴스 목록(카드), 새 인스턴스 만들기(버전·모드 로더 고르기), 모드팩 찾기(Modrinth·CurseForge)·파일 불러오기.
-// 이 화면은 처음부터 React로 만들었다 .
-import { useCallback, useEffect, useRef, useState } from 'react';
+// 인스턴스 화면: 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이), 오른쪽은 고른 인스턴스의 칸들(InstancePane).
+// 새 인스턴스 만들기, 모드팩 파일 불러오기(끌어다 놓기 포함), 설치 진행, 직접 받을 파일, 모드팩 업데이트도 여기서 한다.
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
+import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
-import { PROVIDER_LABEL, loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type UpdateInfo } from './instances/types';
-import { AskDialog, CardMenu, InstallProgress, type Ask } from './instances/parts';
+import { instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
+import { loadModList } from '../lib/modsStore';
+import { getPlayView, subscribePlay } from '../lib/playStore';
+import InstArt from '../components/InstArt';
+import { checkUpdates, useUpdates } from '../lib/updateStore';
+import { ago, reloadInstances, useInstances } from '../lib/instancesStore';
+import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState } from './instances/types';
+import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
-import { defaultTab } from './instances/InstanceTabs';
+import InstallPane from './instances/InstallPane';
+import InstancePane from './instances/InstancePane';
+import ContentMarket from './instances/ContentMarket';
+import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
-import AccountCard from '../components/AccountCard';
 
-// ---- 화면 ----
+type Sort = 'recent' | 'time' | 'name';
+const SORT: [Sort, string][] = [
+  ['recent', '최근'],
+  ['time', '많이'],
+  ['name', '이름'],
+];
+
 export default function InstancesPage({ active }: { active: boolean }) {
-  const { registerRefresh } = useApp();
-  const [list, setList] = useState<Instance[]>([]);
-  const [current, setCurrent] = useState('');
+  const { registerRefresh, showPage } = useApp();
+  const { list, active: current, loaded } = useInstances();
+  const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const [viewId, setViewId] = useState(''); // 보고 있는 인스턴스 (게임 중이라 고르지 못해도 볼 수는 있다). 비면 고른 것
+  const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:pack' …
+  const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
+  const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('recent');
   const [noteState, setNoteState] = useState({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로
   const setNote = useCallback((text: string, bad = false) => setNoteState({ text, bad }), []);
   const note = noteState.text;
   const [creating, setCreating] = useState(false);
-  const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (카드에 진행 막대를 그린다)
+  const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (목록 줄에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
+  const [follow, setFollow] = useState(false); // 오른쪽에 설치하는 모습을 보이는 중
+  const followRef = useRef(follow);
+  followRef.current = follow;
+  const [packIcon, setPackIcon] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 직접 받을 파일 안내 칸: 어느 인스턴스의 것인지와 아직 못 받은 파일들
   const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; note: string } | null>(null);
-  const [updates, setUpdates] = useState<Record<string, UpdateInfo>>({});
-  const importRef = useRef<() => void>(() => {}); // ＋ 메뉴의 '파일 불러오기' (아래 importFile을 가리킨다)
-  const [ask, setAsk] = useState<Ask | null>(null); // 지금 띄운 확인·이름 묻기 창
+  const { updates } = useUpdates();
+  const [ask, setAsk] = useState<Ask | null>(null);
   const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
-
-  const apply = useCallback((r: ListResult) => {
-    if (!r.ok) return setNote(r.error ?? '문제가 생겼어요.', true);
-    setList(r.instances ?? []);
-    setCurrent(r.active ?? '');
-    setNote('');
-    window.dispatchEvent(new Event('mylauncher:instances')); // 왼쪽 줄의 인스턴스 아이콘 목록도 다시 읽는다
-  }, [setNote]);
+  const openTab = useCallback((t: string) => {
+    setMarketQuery('');
+    setTab(t);
+    setTabSeq((n) => n + 1);
+  }, []);
 
   const reload = useCallback(async () => {
-    if (!inTauri) return;
-    try {
-      apply(await invoke<ListResult>('instances_list'));
-    } catch (e) {
-      setNote(String(e), true);
-    }
-  }, [apply, setNote]);
+    await reloadInstances();
+  }, []);
+  useEffect(() => registerRefresh('instances', () => Promise.all([reload(), loadModList(true)])), [registerRefresh, reload]); // F5: 목록과 서버 모드를 다시 확인
+  useEffect(() => {
+    if (active) reload();
+  }, [active, reload]);
 
-  useEffect(() => registerRefresh('instances', reload), [registerRefresh, reload]);
-  // 왼쪽 줄 ＋ 메뉴: 고른 창을 띄운다
+  // 목록을 바꾸는 명령의 결과: 실패면 이유를, 성공이면 모두가 같이 쓰는 목록과 홈의 플레이를 맞춘다
+  const changed = (r: ListResult) => {
+    if (!r.ok) return setNote(r.error ?? '문제가 생겼어요.', true);
+    setNote('');
+    instanceChanged();
+  };
+
+  // 다른 화면이 칸을 열어 달라고 보낸다 (홈의 모드·월드·설정, 설정 화면의 "인스턴스 설정 열기" 등)
+  useEffect(() => {
+    const onTab = (e: Event) => {
+      setFollow(false);
+      const d = (e as CustomEvent<{ id: string; tab: string }>).detail;
+      setViewId(d.id);
+      openTab(d.tab);
+    };
+    window.addEventListener('mylauncher:inst-tab', onTab);
+    return () => window.removeEventListener('mylauncher:inst-tab', onTab);
+  }, [openTab]);
+
+  // 고른 인스턴스가 바뀌면 보던 것도 따라간다
+  useEffect(() => {
+    if (current) setViewId(current);
+  }, [current]);
+
+  // 파일로 설치를 시작했다: 찾기에서 설치한 것처럼 설치하는 모습을 보인다 (이름은 Rust가 알려 주면 바뀐다)
+  const showImport = useCallback(() => {
+    setInstalling((cur) => cur ?? { id: null, name: '모드팩', text: '준비하는 중', percent: null, detail: '' });
+    setPackIcon(null);
+    setFollow(true);
+    setTab('overview');
+  }, []);
+  const importFile = async () => {
+    const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean }>('packs_import_file');
+    if (r.ok) showImport();
+    else if (!r.canceled) setNote(r.error ?? '불러오지 못했어요.', true);
+  };
+  const importRef = useRef(importFile);
+  importRef.current = importFile;
+
+  // 새 인스턴스 창·파일 불러오기 (playFlow.openNewInstance)
   useEffect(() => {
     const newInstance = (e: Event) => {
       const kind = (e as CustomEvent<NewInstanceKind>).detail;
+      setTab((t) => t.replace(':market', '')); // 받기 화면이 떠 있었으면 인스턴스 화면으로
       if (kind === 'create') setCreating(true);
       else if (kind === 'import') importRef.current();
     };
     window.addEventListener('mylauncher:new-instance', newInstance);
-    // 찾기 화면에서 모드팩 설치를 시작했다: 인스턴스가 만들어지기 전까지 임시 카드에 진행 막대를 그린다
-    const packStarted = (e: Event) => setInstalling((cur) => cur ?? { id: null, name: (e as CustomEvent<string>).detail, text: '준비하는 중', percent: null, detail: '' });
+    // 찾기 화면에서 모드팩 설치를 시작했다: 인스턴스가 만들어지기 전까지 임시 줄에 진행 막대를 그린다
+    const packStarted = (e: Event) => {
+      const d = (e as CustomEvent<PackStarted>).detail;
+      setInstalling((cur) => cur ?? { id: null, name: d.title, text: '준비하는 중', percent: null, detail: '' });
+      setPackIcon(d.icon);
+      setFollow(true);
+      setTab('overview');
+    };
     window.addEventListener('mylauncher:pack-started', packStarted);
     return () => {
       window.removeEventListener('mylauncher:new-instance', newInstance);
       window.removeEventListener('mylauncher:pack-started', packStarted);
     };
   }, []);
-  // 고른 인스턴스가 바뀌면(선택·지우기 등) 홈 화면도 그 인스턴스로 맞춘다. 처음 읽었을 때는 홈이 이미 알고 있으니 건너뛴다.
-  const lastCurrent = useRef('');
-  useEffect(() => {
-    if (lastCurrent.current && current && lastCurrent.current !== current) instanceChanged();
-    if (current) lastCurrent.current = current;
-  }, [current]);
-  useEffect(() => {
-    if (active) reload();
-  }, [active, reload]);
 
   // 모드팩 설치 진행 알림
   useEffect(() => {
@@ -83,7 +138,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       setBusy(s.state === 'running');
       if (s.state === 'running') {
         const id = s.instanceId ?? null;
-        // 인스턴스가 방금 만들어졌으면 목록을 다시 읽어 카드를 띄운다
+        // 인스턴스가 방금 만들어졌으면 목록을 다시 읽는다
         if (id && installingId.current !== id) reload();
         installingId.current = id;
         setInstalling({ id, name: s.name ?? '모드팩', text: s.text ?? '받는 중', percent: s.percent ?? null, detail: s.detail ?? '' });
@@ -93,37 +148,33 @@ export default function InstancesPage({ active }: { active: boolean }) {
       installingId.current = null;
       setInstalling(null);
       if (s.state === 'error') {
-        // 만들다 만 인스턴스 카드가 남지 않게 목록을 다시 읽고, 그 뒤에 이유를 보여 준다 (목록을 읽으면 안내 글이 지워져서)
-        const why = s.error?.includes('취소') ? '모드팩 설치를 취소했어요.' : `모드팩 설치 실패: ${s.error ?? ''}`;
-        reload().then(() => setNote(why, !s.error?.includes('취소')));
+        const cancelled = Boolean(s.error?.includes('취소'));
+        setNote(cancelled ? '모드팩 설치를 취소했어요.' : `모드팩 설치 실패: ${s.error ?? ''}`, !cancelled);
+        instanceChanged(); // 만들다 만 인스턴스가 목록에 남지 않게
       }
+      const following = followRef.current;
+      setFollow(false);
+      setPackIcon(null);
       if (s.state === 'done') {
         // 게임까지 받았으면 바로 플레이할 수 있다. 게임을 못 받았으면(취소·오류) 이유를 같이 알린다.
-        const doneNote = s.result?.gameNote ? `모드팩 설치 완료: ${s.result.name}. ${s.result.gameNote}` : `모드팩 설치 완료: ${s.result?.name ?? ''}. 게임도 받아서 바로 플레이할 수 있어요.`;
         if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, note: '' });
-        setUpdates({});
-        reload().then(() => setNote(doneNote)); // 목록을 다시 읽으면 안내 글이 지워지므로, 읽은 뒤에 보여 준다
+        checkUpdates();
+        // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았을 때만 이유를 알린다
+        setNote(s.result?.gameNote ? `${s.result.name}: ${s.result.gameNote}` : '');
         instanceChanged(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
+        // 설치하는 모습을 보고 있었으면 다 된 인스턴스를 이어서 보여 준다
+        if (following && s.result) {
+          openTab('overview');
+          const done = s.result.instanceId;
+          setViewId(done);
+          selectInstance(done);
+        }
       }
     });
     return () => {
       stop.then((f) => f());
     };
-  }, [reload, setNote]);
-
-  const checked = useRef(new Set<string>());
-  useEffect(() => {
-    if (!active || busy) return;
-    for (const i of list) {
-      const key = `${i.id}:${i.managed ? 'server' : (i.source?.versionId ?? '')}`;
-      if ((!i.managed && (!i.source || i.source.provider === 'file')) || checked.current.has(key)) continue;
-      checked.current.add(key);
-      // 서버 인스턴스는 서버 모드 목록과, 모드팩 인스턴스는 모드팩의 새 버전과 비교한다
-      invoke<UpdateInfo>(i.managed ? 'server_update_check' : 'packs_check_update', i.managed ? { force: false } : { id: i.id })
-        .then((r) => r.ok && r.hasUpdate && setUpdates((u) => ({ ...u, [i.id]: r })))
-        .catch(() => {});
-    }
-  }, [active, busy, list]);
+  }, [reload, setNote, openTab]);
 
   // 다운로드 폴더에서 찾아 가져온다. 다 가져오면 칸을 닫는다.
   const importManual = useCallback(
@@ -155,67 +206,55 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, note: '' });
   };
 
-  // 카드·관리 화면의 '플레이': 그 인스턴스로 바꾸고 홈으로 가서 바로 시작한다 (로그인·받기 안내는 홈의 플레이 바가 맡는다)
+  // 목록의 바로 플레이: 그 인스턴스로 바꾸고 바로 시작한다 (로그인·받기 안내는 플레이 버튼이 맡는다)
   const playWith = async (id: string) => {
     const error = await playInstance(id);
     if (error) setNote(error, true);
   };
-  // ⋯ 메뉴의 '이 인스턴스로 바꾸기': 게임은 켜지 않고 고르기만 한다 (홈의 버전 줄·서버 모드 화면이 따라간다)
-  const selectOnly = async (id: string) => {
-    const r = await invoke<ListResult>('instance_select', { id });
-    apply(r);
-  };
-
-  const remove = async (i: Instance) => {
-    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
-    if (ok === null) return;
-    const r = await invoke<ListResult>('instance_delete', { id: i.id });
-    apply(r);
-    if (r.ok) setNote(`'${i.name}'을(를) 휴지통으로 보냈어요.`);
-  };
-
-  const rename = async (i: Instance) => {
-    const name = await askUser({ title: '이름 바꾸기', text: '', okLabel: '바꾸기', input: i.name });
-    if (name && name.trim()) apply(await invoke<ListResult>('instance_rename', { id: i.id, name }));
-  };
-
-  const checkUpdate = async (i: Instance) => {
-    setUpdates((u) => ({ ...u, [i.id]: { ok: true } }));
-    const r = await (i.managed ? invoke<UpdateInfo>('server_update_check', { force: true }) : invoke<UpdateInfo>('packs_check_update', { id: i.id }));
-    setUpdates((u) => ({ ...u, [i.id]: r }));
-    if (!r.ok) setNote(r.error ?? '확인하지 못했어요.', true);
-    else if (!r.hasUpdate) setNote(i.managed ? `'${i.name}'의 서버 모드는 모두 최신이에요.` : `'${i.name}' 모드팩은 최신이에요.`);
-  };
-
   const updatePack = async (i: Instance, versionId: string) => {
-    const ok = await askUser({ title: `'${i.name}' 모드팩을 업데이트할까요?`, text: '모드팩의 모드와 설정 파일이 새 버전으로 바뀌어요. 월드는 그대로 둬요.', okLabel: '업데이트' });
+    const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: '모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.', okLabel: '바꾸기' });
     if (ok === null) return;
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
-    if (!r.ok) setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 이 화면의 카드에 보인다
+    if (!r.ok) setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 왼쪽 목록에 보인다
+  };
+  // 위쪽 ↓ 창의 [업데이트]: 이 화면에서 묻고 시작한다
+  const updateRef = useRef(updatePack);
+  updateRef.current = updatePack;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; versionId: string }>).detail;
+      const i = list.find((x) => x.id === d.id);
+      setTab((t) => t.replace(':market', ''));
+      if (i) updateRef.current(i, d.versionId);
+    };
+    window.addEventListener('mylauncher:pack-update', on);
+    return () => window.removeEventListener('mylauncher:pack-update', on);
+  }, [list]);
+  const pick = async (id: string) => {
+    // 새로 설치하는 중인 것을 누르면 설치하는 모습을 보인다
+    const fresh = installing?.id === id && !list.find((i) => i.id === id)?.installed;
+    setFollow(fresh);
+    if (fresh) return;
+    setViewId(id);
+    const err = await selectInstance(id);
+    if (err && !getPlayView()?.running) setNote(err, true);
+  };
+  const askRename = async (i: Instance) => {
+    const name = await askUser({ title: '이름 바꾸기', text: '', okLabel: '바꾸기', input: i.name });
+    if (name && name.trim()) changed(await invoke<ListResult>('instance_rename', { id: i.id, name }));
+  };
+  const askRemove = async (i: Instance) => {
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.' + (i.managed ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''), okLabel: '휴지통으로 보내기', danger: true });
+    if (ok === null) return;
+    const r = await invoke<ListResult>('instance_delete', { id: i.id });
+    changed(r);
+    if (!r.ok) return;
+    setViewId('');
+    openTab('overview');
   };
 
-  const importFile = async () => {
-    const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean }>('packs_import_file');
-    if (!r.ok && !r.canceled) setNote(r.error ?? '불러오지 못했어요.', true);
-  };
-
-  importRef.current = importFile;
-
-  // 타일 그림: 인스턴스 아이콘, 없으면 홈 사진 중 하나 (id로 늘 같은 사진)
-  const tileArt = (i: Instance) => i.icon ?? (i.managed ? 'images/home/1.webp' : `images/home/${(Array.from(i.id).reduce((n, c) => n + c.charCodeAt(0), 0) % 6) + 1}.webp`);
-  // 타일을 누르면 그 인스턴스를 고르고 홈(첫 화면)을 연다
-  const openTile = async (i: Instance) => {
-    const err = await openInstance(i.id);
-    if (err) setNote(err, true);
-  };
-
-  // 카드의 "관리": 그 인스턴스를 고르고 인스턴스 화면(홈)의 탭을 연다
-  const openManage = async (i: Instance) => {
-    const err = await openInstanceManage(i.id, defaultTab(i));
-    if (err) setNote(err, true);
-  };
-
-  // 모드팩 파일(.mrpack, .zip)을 화면 위로 끌어다 놓으면 새 모드팩 인스턴스로 설치한다. 관리 화면·창이 열려 있을 때는 그쪽이 받는다.
+  // 모드팩 파일(.mrpack, .zip)을 화면 위로 끌어다 놓으면 새 모드팩 인스턴스로 설치한다.
+  // 콘텐츠 칸(모드·팩)이 열려 있을 때는 그쪽이 받는다.
   const onDropPack = useCallback(
     async (paths: string[]) => {
       const packs = paths.filter((p) => /\.(zip|mrpack)$/i.test(p));
@@ -223,186 +262,216 @@ export default function InstancesPage({ active }: { active: boolean }) {
       if (busy) return setNote('다른 것을 받는 중이에요. 끝난 뒤 다시 놓아 주세요.', true);
       const r = await invoke<{ ok: boolean; error?: string }>('packs_import_path', { path: packs[0] });
       if (!r.ok) return setNote(r.error ?? '불러오지 못했어요.', true);
+      showImport();
       if (packs.length > 1) setNote('모드팩은 한 번에 하나씩 설치해요. 첫 번째 파일만 불러왔어요.');
     },
-    [busy, setNote],
+    [busy, setNote, showImport],
   );
-  const dragging = useFileDrop(active && !creating && !ask, onDropPack);
+  const contentTab = /^(mods|resourcepacks|shaderpacks|worlds)/.test(tab);
+  const dragging = useFileDrop(active && !creating && !ask && !contentTab, onDropPack);
+
+  // ---- 왼쪽 목록 ----
+  const q = query.trim().toLowerCase();
+  const shown = list
+    .filter((i) => `${i.name} ${i.mcVersion} ${loaderLabel(i.loader)}`.toLowerCase().includes(q))
+    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ko') : sort === 'time' ? b.playSeconds - a.playSeconds : (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? '')));
+  const groups = [
+    { label: '서버', list: shown.filter((i) => i.managed) },
+    { label: '모드팩', list: shown.filter((i) => !i.managed && i.source) },
+    { label: '내가 만든 것', list: shown.filter((i) => !i.managed && !i.source) },
+  ].filter((g) => g.list.length);
+  const inst = list.find((i) => i.id === (viewId || current)) ?? list.find((i) => i.id === current) ?? null;
+
+  // 받기 화면(모드·리소스 팩·셰이더 팩): 인스턴스 화면 자리를 통째로 쓴다.
+  const wanted = marketKind(tab);
+  const market = inst && wanted && marketOk(inst, wanted) ? wanted : null;
+  const inMarket = market !== null;
+  const showInstall = follow && installing !== null;
 
   return (
-    <section className={`page inst-page${dragging ? " dragging" : ""}`} data-page="instances" hidden={!active}>
-      <h1 className="me-title">내 자료</h1>
-      <div className="me-layout">
-      <AccountCard />
-      <div className="inst-list-view">
-      <div className="me-head">
-        <div>
-          <h2>모든 인스턴스 <small>{list.length}개</small></h2>
-          <p className="versions">인스턴스는 따로 노는 마인크래프트 한 벌이에요. 버전·모드 로더마다 월드·모드·설정을 따로 둬요.</p>
-        </div>
-        <div className="page-head-actions">
-          <button className="outline-button" type="button" onClick={() => openFind({ kind: 'modpacks' })} disabled={busy}>
-            모드팩 마켓
-          </button>
-          <button className="outline-button" type="button" onClick={importFile} disabled={busy} title="받아 둔 .mrpack·.zip 모드팩 파일로 만들어요. 창 위로 끌어다 놓아도 돼요.">
-            파일 불러오기
-          </button>
-          <button className="outline-button" type="button" onClick={() => setCreating(true)} disabled={busy}>
-            + 새 인스턴스
+    <>
+    {inst && market && <ContentMarket key={`${inst.id}:${market}`} inst={inst} kind={market} active={active} startQuery={marketQuery} onKind={(k) => openTab(`${k}:market`)} onClose={() => openTab(market)} />}
+    <section className={`page ip${dragging ? ' dragging' : ''}`} data-page="instances" hidden={!active || inMarket}>
+      <aside className="ip-list" aria-label="인스턴스 목록">
+        <div className="ip-tools">
+          <label className="search-box">
+            <Ico g={G.search} />
+            <input type="search" value={query} placeholder="인스턴스 찾기" aria-label="인스턴스 찾기" onChange={(e) => setQuery(e.target.value)} />
+          </label>
+          <button type="button" className="ip-add" title="새 인스턴스" aria-label="새 인스턴스" disabled={busy} onClick={() => setCreating(true)}>
+            <Ico g={G.plus} />
           </button>
         </div>
-      </div>
-      <p className={`versions inst-page-note${noteState.bad ? ' bad' : ''}`} role="status" hidden={!note}>
-        {note}
-      </p>
-      {manual && (
-        <div className="card inst-manual">
-          <h2>
-            {manual.name}: 직접 받아야 하는 파일 {manual.items.length}개
-          </h2>
-          <p className="versions">만든 사람이 런처에서 받는 것을 막아 둔 파일이에요. 페이지에서 받기만 하면 다운로드 폴더에서 찾아 자동으로 넣어 드려요. (이 칸이 열려 있는 동안 3초마다 확인해요)</p>
-          <ul>
-            {manual.items.map((m) => (
-              <li key={m.name}>
-                <span className="inst-mono">
-                  {m.folder}/{m.name}
+        <div className="ip-sort" role="group" aria-label="정렬">
+          {SORT.map(([id, label]) => (
+            <button key={id} type="button" className={sort === id ? 'on' : ''} aria-pressed={sort === id} onClick={() => setSort(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="ip-scroll">
+          {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 줄에 진행 막대를 그린다 */}
+          {installing && !list.some((i) => i.id === installing.id) && (
+            <div className={`ip-row${follow ? ' on' : ''}`}>
+              <button type="button" className="ip-name" onClick={() => setFollow(true)}>
+                <img src={packIcon ?? 'images/home/3.webp'} alt="" draggable={false} />
+                <span>
+                  <strong>{installing.name}</strong>
+                  <small>설치하는 중</small>
                 </span>
-                {m.url && (
-                  <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.url })}>
-                    페이지 열기
-                  </button>
-                )}
-                {m.sourceUrl && (
-                  <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.sourceUrl })}>
-                    만든 사람 GitHub
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="versions" role="status">
-            {manual.note}
-          </p>
-          <div className="inst-actions">
-            <button className="outline-button inst-primary" type="button" onClick={() => invoke('packs_manual_open_all', { id: manual.id })}>
-              페이지 모두 열기
-            </button>
-            <button className="outline-button" type="button" onClick={() => importManual(manual.id)}>
-              지금 가져오기
-            </button>
-            <button className="secondary-button" type="button" onClick={() => setManual(null)}>
-              닫기
-            </button>
-          </div>
-        </div>
-      )}
-      {/* 인스턴스 타일 (CurseForge 앱처럼): 큰 그림 + 오른쪽 위 로더·버전 꼬리표, 아래 이름·출처. 누르면 그 인스턴스 화면, 그림 위 ▶는 바로 플레이 */}
-      <div className="inst-tiles">
-        {list.map((i) => {
-          const up = updates[i.id];
-          const fromPack = i.source && i.source.provider !== 'file';
-          const sub = i.managed ? '서버 모드 자동 관리' : fromPack ? `${PROVIDER_LABEL[i.source!.provider] ?? i.source!.provider} 모드팩 · ${i.source!.versionName}` : '직접 만든 인스턴스';
-          const busyHere = installing?.id === i.id;
-          return (
-            <article key={i.id} className={`inst-tile${i.id === current ? ' selected' : ''}`} aria-current={i.id === current ? 'true' : undefined}>
-              <button type="button" className="inst-tile-art" title={`'${i.name}' 열기`} onClick={() => openTile(i)}>
-                <img src={tileArt(i)} alt="" loading="lazy" draggable={false} />
-                <span className="inst-tile-badges">
-                  {i.loader !== 'vanilla' && (
-                    <span className="inst-tile-badge" title={`${loaderLabel(i.loader)} ${i.loaderVersion}`}>
-                      {loaderLabel(i.loader)}
-                    </span>
-                  )}
-                  <span className="inst-tile-badge">
-                    <span className="icon" aria-hidden="true">
-                      {'\uE7FC'}
-                    </span>
-                    {i.mcVersion}
-                  </span>
-                </span>
-                {i.id === current && <span className="inst-tile-current">선택됨</span>}
-                {!busyHere && (
-                  <span
-                    className="inst-tile-play"
-                    role="button"
-                    tabIndex={-1}
-                    title="이 인스턴스로 바로 플레이"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!busy) playWith(i.id);
-                    }}
-                  >
-                    <span className="icon" aria-hidden="true">
-                      {'\uE768'}
-                    </span>
-                  </span>
-                )}
               </button>
-              {busyHere && installing && (
-                <div className="inst-tile-progress">
-                  <InstallProgress p={installing} />
-                </div>
-              )}
-              <div className="inst-tile-info">
-                <div className="inst-tile-text">
-                  <strong title={i.name}>{i.name}</strong>
-                  <span title={sub}>{sub}</span>
-                </div>
-                <CardMenu
-                  items={[
-                    { label: '플레이', disabled: busy, onClick: () => playWith(i.id) },
-                    { label: '관리', onClick: () => openManage(i) },
-                    ...(i.id === current ? [] : [{ label: '이 인스턴스로 바꾸기', disabled: busy, onClick: () => selectOnly(i.id) }]),
-                    ...(i.managed || fromPack ? [{ label: '업데이트 확인', disabled: busy, onClick: () => checkUpdate(i) }] : []),
-                    { label: '폴더 열기', onClick: () => invoke('instance_open_folder', { id: i.id }) },
-                    { label: '이름 바꾸기', onClick: () => rename(i) },
-                    ...(i.locked ? [] : [{ label: '지우기', danger: true, disabled: busy, onClick: () => remove(i) }]),
-                  ]}
-                />
-              </div>
-              {(up?.hasUpdate || i.manualCount > 0 || (!i.installed && !busyHere)) && (
-                <div className="inst-tile-notes">
-                  {up?.hasUpdate && i.managed && <span className="ichip accent">새 서버 모드 {up.serverCount ?? 0}개</span>}
-                  {up?.hasUpdate && !i.managed && up.latest && (
-                    <button type="button" className="ichip accent" disabled={busy} onClick={() => updatePack(i, up.latest!.id)}>
-                      모드팩 {up.latest.number ?? up.latest.name ?? '새 버전'} 업데이트
-                    </button>
-                  )}
-                  {i.manualCount > 0 && (
-                    <button type="button" className="ichip" onClick={() => openManual(i)}>
-                      직접 받을 파일 {i.manualCount}개
-                    </button>
-                  )}
-                  {!i.installed && !busyHere && <span className="ichip">처음 실행 때 받아요</span>}
-                </div>
-              )}
-            </article>
-          );
-        })}
-        {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 타일에 진행 막대를 그린다 */}
-        {installing && !list.some((i) => i.id === installing.id) && (
-          <article className="inst-tile">
-            <div className="inst-tile-art placeholder">
-              <img src="images/home/3.webp" alt="" draggable={false} />
-            </div>
-            <div className="inst-tile-progress">
               <InstallProgress p={installing} />
             </div>
-            <div className="inst-tile-info">
-              <div className="inst-tile-text">
-                <strong>{installing.name}</strong>
-                <span>설치하는 중</span>
-              </div>
+          )}
+          {groups.map((g) => (
+            <div key={g.label}>
+              <h3>{g.label}</h3>
+              {g.list.map((i) => {
+                const busyHere = installing?.id === i.id;
+                const on = showInstall ? busyHere : inst?.id === i.id;
+                return (
+                  <div key={i.id} className={`ip-row${on ? ' on' : ''}`}>
+                    <button type="button" className="ip-name" aria-current={on ? 'true' : undefined} onClick={() => pick(i.id)}>
+                      <InstArt inst={i} />
+                      <span>
+                        <strong title={i.name}>{i.name}</strong>
+                        <small>
+                          {updates[i.id]?.hasUpdate && i.installed && <em>새 버전</em>}
+                          {[i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
+                        </small>
+                      </span>
+                    </button>
+                    {!busyHere && !view?.busy && !busy && (
+                      <button type="button" className="ip-play" title="바로 플레이" aria-label={`${i.name} 바로 플레이`} onClick={() => playWith(i.id)}>
+                        <Ico g={G.play} />
+                      </button>
+                    )}
+                    {busyHere && installing && <InstallProgress p={installing} />}
+                  </div>
+                );
+              })}
             </div>
-          </article>
+          ))}
+          {!groups.length && q && <p className="versions ip-none">맞는 인스턴스가 없어요. 검색어를 지워 보세요.</p>}
+        </div>
+      </aside>
+      <div className="ip-pane">
+        {(note || manual) && (
+          <div className="ip-notes">
+            {note && (
+              <p className={`versions ip-note${noteState.bad ? ' bad' : ''}`} role="status">
+                <span>{note}</span>
+                <button type="button" className="link-button" onClick={() => setNote('')}>
+                  닫기
+                </button>
+              </p>
+            )}
+            {manual && (
+              <div className="card inst-manual">
+                <h2>
+                  {manual.name}: 직접 받아야 하는 파일 {manual.items.length}개
+                </h2>
+                <p className="versions">만든 사람이 런처에서 받는 것을 막아 둔 파일이에요. 페이지에서 받기만 하면 다운로드 폴더에서 찾아 자동으로 넣어 드려요. (이 칸이 열려 있는 동안 3초마다 확인해요)</p>
+                <ul>
+                  {manual.items.map((m) => (
+                    <li key={m.name}>
+                      <span className="inst-mono">
+                        {m.folder}/{m.name}
+                      </span>
+                      {m.url && (
+                        <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.url })}>
+                          페이지 열기
+                        </button>
+                      )}
+                      {m.sourceUrl && (
+                        <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.sourceUrl })}>
+                          만든 사람 GitHub
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                <p className="versions" role="status">
+                  {manual.note}
+                </p>
+                <div className="inst-actions">
+                  <button className="outline-button inst-primary" type="button" onClick={() => invoke('packs_manual_open_all', { id: manual.id })}>
+                    페이지 모두 열기
+                  </button>
+                  <button className="outline-button" type="button" onClick={() => importManual(manual.id)}>
+                    지금 가져오기
+                  </button>
+                  <button className="secondary-button" type="button" onClick={() => setManual(null)}>
+                    닫기
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {showInstall && installing ? (
+          <InstallPane p={installing} icon={packIcon ?? list.find((i) => i.id === installing.id)?.icon ?? null} />
+        ) : inst && inMarket ? null : inst ? (
+          <InstancePane
+            key={inst.id}
+            inst={inst}
+            selected={inst.id === current}
+            active={active}
+            busy={busy}
+            update={updates[inst.id]}
+            tab={tab}
+            tabSeq={tabSeq}
+            onTab={openTab}
+            onMarket={(kind, q) => {
+              openTab(`${kind}:market`);
+              setMarketQuery(q);
+            }}
+            askUser={askUser}
+            onChanged={changed}
+            onRename={() => askRename(inst)}
+            onRemove={() => askRemove(inst)}
+            onManual={() => openManual(inst)}
+            onUpdatePack={(v) => updatePack(inst, v)}
+          />
+        ) : (
+          <div className="ip-empty">
+            {loaded ? (
+              <>
+                <h1>아직 인스턴스가 없어요</h1>
+                <p className="versions">모드팩을 찾거나 직접 만들면 왼쪽 목록에 나와요.</p>
+                <div className="inst-actions">
+                  <button type="button" className="outline-button inst-primary" onClick={() => showPage('find')}>
+                    모드팩 찾기
+                  </button>
+                  <button type="button" className="outline-button" onClick={() => setCreating(true)}>
+                    직접 만들기
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="versions">인스턴스를 불러오는 중…</p>
+            )}
+          </div>
         )}
       </div>
-      </div>
-      </div>
-      <CreateDialog open={creating} onClose={() => setCreating(false)} onCreated={apply} />
-
+      <CreateDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(r) => {
+          changed(r);
+          if (!r.created) return;
+          setQuery('');
+          openTab('overview');
+          pick(r.created);
+        }}
+      />
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
-      {dragging && <div className="inst-drop-hint" role="status">놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)</div>}
+      {dragging && (
+        <div className="inst-drop-hint" role="status">
+          놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)
+        </div>
+      )}
     </section>
+    </>
   );
 }

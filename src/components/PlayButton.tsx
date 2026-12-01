@@ -1,9 +1,9 @@
 // 플레이 버튼: 인스턴스 머리(작게)와 홈 첫 화면(크게)이 같이 쓴다. 늘 같은 자리(오른쪽)에 있다.
 // 받는 중에는 버튼이 진행 막대가 되고 옆 칸이 취소(×)가 된다. 평소 옆 칸(⌄)은 이 인스턴스의 메뉴.
 // 무엇을 보일지는 playFlow가 정해 playStore로 보내고, 여기서는 그리기만 한다.
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { useApp } from '../app/AppContext';
+import { openLogs } from '../lib/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../lib/playStore';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 
@@ -12,14 +12,16 @@ export interface PlayMenuItem {
   icon?: string; // 윈도우 아이콘 글꼴의 글자
   onClick: () => void;
   danger?: boolean;
+  head?: string; // 이 항목 위에 적는 작은 제목
+  sub?: string;
+  img?: string; // 아이콘 대신 작은 그림 (월드)
 }
 
 export default function PlayButton({ big = false, items = [] }: { big?: boolean; items?: PlayMenuItem[] }) {
   const view = useSyncExternalStore(subscribePlay, getPlayView);
-  const { showPage } = useApp();
   const [open, setOpen] = useState(false);
   // 큰 버튼(홈 첫 화면, 창 아래쪽)은 메뉴를 위로, 머리의 작은 버튼은 아래로 연다
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number }>({ top: 0, right: 0 });
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; width?: number }>({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const actions = getPlayActions();
@@ -60,9 +62,10 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   const all: PlayMenuItem[] = [
     // 로그인 전이라도 게임 파일은 먼저 받아 둘 수 있다 (큰 버튼은 로그인부터)
     ...(view?.prefetch ? [{ label: '로그인 없이 먼저 받기', icon: '', onClick: () => actions.startGame('update') }] : []),
+    ...(view?.getOnly ? [{ label: '받기만 하기', sub: '다 받아도 게임은 켜지 않아요', icon: '\uE896', onClick: () => actions.startGame('update') }] : []),
     ...items,
     { label: '게임 파일 검사하고 고치기', icon: '', onClick: () => actions.startGame('verify') },
-    { label: '로그 보기', icon: '', onClick: () => showPage('log') },
+    { label: '로그 보기', icon: '', onClick: () => openLogs() },
   ];
 
   return (
@@ -70,7 +73,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
       <button
         type="button"
         className="play2-main"
-        id={big ? undefined : 'play-main'}
+        id={big ? 'play-main' : undefined}
         disabled={view?.mainDisabled ?? false}
         onClick={() => actions.primary()}
         style={{ '--p': `${p ?? 0}%` } as CSSProperties}
@@ -114,7 +117,10 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
             const right = window.innerWidth - r.right;
-            setPos(big ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right });
+            // 메뉴는 플레이 버튼 묶음(플레이 + ⌃)의 오른쪽 끝에 맞춘다. 홈에서는 소식 판과 같은 폭(320)
+            const group = e.currentTarget.parentElement?.getBoundingClientRect() ?? r;
+            const width = Math.max(group.width, big ? 320 : 264);
+            setPos(big ? { bottom: window.innerHeight - r.top + 4, right, width } : { top: r.bottom + 4, right, width });
             setOpen(!open);
           }}
         >
@@ -128,12 +134,22 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
         createPortal(
           <div ref={menu} className={`pop-menu play2-menu${big ? ' up' : ''}`} role="menu" style={pos} onKeyDown={onMenuKeyDown}>
             {all.map((m) => (
-              <button key={m.label} type="button" role="menuitem" className={m.danger ? 'danger' : undefined} onClick={pick(m.onClick)}>
-                <span className="icon" aria-hidden="true">
-                  {m.icon ?? ''}
-                </span>
-                {m.label}
-              </button>
+              <Fragment key={m.label}>
+                {m.head && <p className="play2-head">{m.head}</p>}
+                <button type="button" role="menuitem" className={m.danger ? 'danger' : undefined} onClick={pick(m.onClick)}>
+                  {m.img ? (
+                    <img src={m.img} alt="" />
+                  ) : (
+                    <span className="icon" aria-hidden="true">
+                      {m.icon ?? ''}
+                    </span>
+                  )}
+                  <span className="play2-label">
+                    {m.label}
+                    {m.sub && <small>{m.sub}</small>}
+                  </span>
+                </button>
+              </Fragment>
             ))}
           </div>,
           document.body,

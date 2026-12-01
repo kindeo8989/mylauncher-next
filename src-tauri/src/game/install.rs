@@ -185,16 +185,57 @@ pub fn installer_url(loader: &str, mc: &str, lv: &str) -> Option<(String, String
     }
 }
 
-// 설치 프로그램 안의 install_profile.json에서 설치될 버전 이름을 읽는다. 옛 방식(1.12.2 초기 이하) 설치 프로그램이면 Err.
-fn installer_version_id(jar: &Path) -> Result<String, String> {
+// 설치 프로그램이 할 일의 수로 퍼센트를 낸다. 설치 프로그램은 라이브러리마다 "Considering library …"를, 처리 단계마다 "  MainClass: …"를 한 줄씩 찍는다.
+// 라이브러리를 다 보면 절반(처리 단계가 없으면 전부), 처리 단계를 하나 끝낼 때마다 나머지를 채운다. 프로그램이 끝나기 전에는 99%를 넘지 않는다.
+#[derive(Default)]
+struct InstallSteps {
+    libs: u32,
+    procs: u32,
+    seen_libs: u32,
+    seen_procs: u32,
+}
+
+impl InstallSteps {
+    fn new(profile: &Value, version: &Value) -> Self {
+        let count = |v: &Value| v["libraries"].as_array().map(|l| l.len()).unwrap_or(0) as u32;
+        let client = |p: &&Value| p["sides"].as_array().is_none_or(|s| s.iter().any(|x| x == "client"));
+        let procs = profile["processors"].as_array().map(|l| l.iter().filter(client).count()).unwrap_or(0) as u32;
+        InstallSteps { libs: count(profile) + count(version), procs, ..Default::default() }
+    }
+
+    // 진행에 관한 줄이면 퍼센트를 돌려준다
+    fn line(&mut self, l: &str) -> Option<u8> {
+        if l.starts_with("Considering library") {
+            self.seen_libs += 1;
+        } else if l.trim_start().starts_with("MainClass:") {
+            self.seen_procs += 1;
+        } else {
+            return None;
+        }
+        Some(self.percent())
+    }
+
+    fn percent(&self) -> u8 {
+        let ratio = |n: u32, of: u32| if of == 0 { 0.0 } else { (n.min(of) as f64) / of as f64 };
+        let lib_part = if self.procs > 0 { 50.0 } else { 100.0 };
+        // 처리 단계가 시작됐으면 라이브러리는 다 본 것이다. 시작한 단계는 아직 끝나지 않았으니 하나 뺀다
+        let p = if self.seen_procs > 0 { 50.0 + 50.0 * ratio(self.seen_procs - 1, self.procs) } else { lib_part * ratio(self.seen_libs, self.libs) };
+        p.min(99.0) as u8
+    }
+}
+
+// 설치 프로그램 안의 install_profile.json에서 설치될 버전 이름과 할 일의 수를 읽는다. 옛 방식(1.12.2 초기 이하) 설치 프로그램이면 Err.
+fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
     let f = std::fs::File::open(jar).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("설치 프로그램을 열지 못했어요. ({e})"))?;
     let entry = zip.by_name("install_profile.json").map_err(|_| "설치 프로그램에 설치 정보가 없어요.".to_string())?;
     let v: Value = serde_json::from_reader(std::io::Read::take(entry, 8 * 1024 * 1024)).map_err(|e| e.to_string())?;
+    let version: Value = zip.by_name("version.json").ok().and_then(|e| serde_json::from_reader(std::io::Read::take(e, 8 * 1024 * 1024)).ok()).unwrap_or(Value::Null);
     if v["install"].is_object() {
         return Err("이 Forge 버전은 너무 오래된 설치 방식이라 아직 지원하지 않아요. 같은 마인크래프트 버전의 더 최신 Forge를 골라 주세요.".into());
     }
-    v["version"].as_str().filter(|s| super::instance::safe_version(s)).map(String::from).ok_or("설치 정보에 버전 이름이 없어요.".into())
+    let id = v["version"].as_str().filter(|s| super::instance::safe_version(s)).map(String::from).ok_or("설치 정보에 버전 이름이 없어요.")?;
+    Ok((id, InstallSteps::new(&v, &version)))
 }
 
 // Forge·NeoForge: 공식 설치 프로그램을 화면 없이(--installClient) 실행한다. 설치 프로그램이 라이브러리를 받고 처리 단계를 돌린다.
@@ -222,7 +263,14 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
         }
         (sha, None)
     };
-    download::download_all(vec![DlFile { url, path: installer.clone(), sha1, size }], STAGE_FORGE, true, cancel.clone(), log).await.map_err(|e| {
+    // 설치 프로그램(몇 MB)을 받는 퍼센트는 보이지 않는다. 바로 뒤에 설치 퍼센트가 0부터 다시 시작해서 거꾸로 가는 것처럼 보인다.
+    let percent_line = format!("{STAGE_FORGE}...");
+    let quiet = |t: &str| {
+        if !t.starts_with(&percent_line) {
+            log(t)
+        }
+    };
+    download::download_all(vec![DlFile { url, path: installer.clone(), sha1, size }], STAGE_FORGE, true, cancel.clone(), &quiet).await.map_err(|e| {
         if e.contains("HTTP 404") {
             format!("{label} {lv} 설치 파일을 찾지 못했어요. 다른 버전을 골라 주세요.")
         } else {
@@ -230,7 +278,7 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
         }
     })?;
     let jar = installer.clone();
-    let vid = tauri::async_runtime::spawn_blocking(move || installer_version_id(&jar)).await.map_err(|e| e.to_string())??;
+    let (vid, mut work) = tauri::async_runtime::spawn_blocking(move || installer_info(&jar)).await.map_err(|e| e.to_string())??;
     // 설치 프로그램은 공식 런처 폴더인지 이 파일로 확인한다. 없으면 빈 목록으로 만든다.
     let profiles = meta.join("launcher_profiles.json");
     if !profiles.exists() {
@@ -254,6 +302,9 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
     let mut err = tokio::io::BufReader::new(stderr).lines();
     let mut tail: Vec<String> = vec![];
     let mut steps = 0u32;
+    let mut shown = 0u8;
+    let mut shown_at = std::time::Instant::now();
+    log(&format!("{STAGE_FORGE}... 0%"));
     let status = loop {
         tokio::select! {
             _ = cancel.cancelled() => {
@@ -261,7 +312,15 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
                 return Err(super::control::CANCELLED.into());
             }
             line = out.next_line() => if let Ok(Some(l)) = line {
-                // 처리 단계 줄만 로그에 보여 준다 (설치 프로그램은 수백 줄을 찍는다). 진행 느낌을 주려고 % 대신 단계 수를 쓴다.
+                // 퍼센트 줄은 0.3초에 한 번만 (로그가 쏟아지지 않게)
+                if let Some(p) = work.line(&l) {
+                    if p > shown && shown_at.elapsed() >= Duration::from_millis(300) {
+                        shown = p;
+                        shown_at = std::time::Instant::now();
+                        log(&format!("{STAGE_FORGE}... {p}%"));
+                    }
+                }
+                // 처리 단계 줄만 로그에 보여 준다 (설치 프로그램은 수백 줄을 찍는다).
                 if l.starts_with("  Processor") || l.contains("Downloading library") || l.starts_with("Extracting") || l.contains("Task:") {
                     steps += 1;
                     if steps % 5 == 1 { log(&format!("[{label}] {}", l.trim())); }
@@ -379,6 +438,26 @@ mod tests {
         assert!(!rules_allow(&json!([{"action":"allow"},{"action":"disallow","os":{"name":"windows"}}]), &|_| false));
         assert!(rules_allow(&json!([{"action":"allow","features":{"has_custom_resolution":true}}]), &|f| f == "has_custom_resolution"));
         assert!(!rules_allow(&json!([{"action":"allow","features":{"is_demo_user":true}}]), &|_| false));
+    }
+
+    #[test]
+    fn installer_progress() {
+        // 처리 단계가 있는 설치 프로그램: 서버 전용 단계는 세지 않는다
+        let lib = serde_json::json!({ "name": "a" });
+        let profile = serde_json::json!({ "libraries": [lib, lib], "processors": [{ "sides": ["server"] }, { "sides": ["client"] }, {}] });
+        let mut w = InstallSteps::new(&profile, &serde_json::json!({ "libraries": [lib, lib] }));
+        assert_eq!((w.libs, w.procs), (4, 2));
+        assert_eq!(w.line("Considering library a:b:1"), Some(12));
+        assert_eq!(w.line("  Downloading library from https://x"), None);
+        assert_eq!(w.line("Considering library a:b:2"), Some(25));
+        assert_eq!(w.line("  MainClass: x.Main"), Some(50)); // 첫 단계 시작
+        assert_eq!(w.line("  MainClass: y.Main"), Some(75));
+        assert_eq!(w.line("  MainClass: z.Main"), Some(99)); // 세어 둔 것보다 많아도 99까지
+        // 처리 단계가 없으면(1.12.2) 라이브러리만으로 끝까지
+        let mut old = InstallSteps::new(&serde_json::json!({ "libraries": [] }), &serde_json::json!({ "libraries": [lib, lib] }));
+        assert_eq!((old.line("Considering library a"), old.line("Considering library b")), (Some(50), Some(99)));
+        // 설치 정보가 비어 있어도 나누기 오류가 없다
+        assert_eq!(InstallSteps::new(&Value::Null, &Value::Null).line("Considering library a"), Some(0));
     }
 
     #[test]

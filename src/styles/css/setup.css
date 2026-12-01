@@ -5,7 +5,7 @@
   inset: 0;
   padding-top: var(--titlebar-height); /* 제목 줄 높이만큼 비워 둔다: 배경은 맨 위까지, 내용은 그 아래부터 */
   box-sizing: border-box;
-  z-index: 45; /* 사이드바·내용 위, 제목 줄(50) 아래: 제목 줄의 버튼은 그대로 눌린다 */
+  z-index: 45; /* 내용 위, 위쪽 메뉴 줄(50) 아래: 창 버튼은 그대로 눌린다 */
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -323,18 +323,6 @@
 :root.reduce-motion .setup,
 :root.reduce-motion .setup-card {
   animation: none;
-}
-
-/* 이 화면이 떠 있는 동안(<html class="setup-open">)만: 제목 줄의 글래스·바탕을 비워서 설정 화면 배경이 맨 위까지 이어진다.
-   뒤로·앞으로·새로고침·창 버튼은 그대로 남는다. */
-html.setup-open body .titlebar {
-  background: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-html.setup-open body .titlebar::before {
-  opacity: 0;
 }
 
 /* "건너뛰고 시작": 눈에 띄지 않는 글자 버튼 (이전 옆에 두되 주 버튼과 다투지 않게) */

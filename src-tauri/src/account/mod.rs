@@ -18,6 +18,11 @@ fn skin_cache() -> std::path::PathBuf {
 
 #[tauri::command]
 pub async fn auth_status() -> Value {
+    // 개발용 빌드에서만: 로그인한 화면을 볼 수 있게 시험용 이름으로 로그인한 것처럼 답한다 (배포판에는 이 코드가 없다)
+    #[cfg(debug_assertions)]
+    if let Ok(name) = std::env::var("MYLAUNCHER_TEST_OFFLINE") {
+        return json!({ "name": name, "id": "00000000000040008000000000000001" });
+    }
     let saved = auth::load_for(&auth::get_provider());
     json!({ "name": saved.as_ref().and_then(|s| s.name.clone()), "id": saved.and_then(|s| s.id) })
 }

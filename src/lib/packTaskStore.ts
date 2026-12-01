@@ -1,7 +1,8 @@
-// 모드팩 설치·업데이트 진행 상황을 한곳에 모은다 (제목 줄 "받는 중" 창이 그린다).
+// 모드팩 설치·업데이트 진행 상황을 한곳에 모은다 (위쪽 줄 "받는 중" 창이 그린다).
 // Rust가 보내는 packs:state와, 마켓이 설치를 시작할 때 보내는 mylauncher:pack-started를 듣는다.
 import { listen } from '@tauri-apps/api/event';
 import { inTauri } from './tauri';
+import type { PackStarted } from './playFlow';
 import type { Installing, PackState } from '../pages/instances/types';
 
 let current: Installing | null = null;
@@ -22,7 +23,7 @@ export const getPackDone = () => lastDone;
 export function startPackWatch() {
   const onStart = (e: Event) => {
     if (current) return;
-    current = { id: null, name: (e as CustomEvent<string>).detail, text: '준비하는 중', percent: null, detail: '' };
+    current = { id: null, name: (e as CustomEvent<PackStarted>).detail.title, text: '준비하는 중', percent: null, detail: '' };
     emit();
   };
   window.addEventListener('mylauncher:pack-started', onStart);

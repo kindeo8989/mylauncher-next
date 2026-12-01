@@ -202,6 +202,25 @@ pub fn move_library(from: &Path, to: &Path, commit: &dyn Fn(&Path) -> Result<(),
 static PENDING: Mutex<Option<(PathBuf, u64)>> = Mutex::new(None);
 static CANCEL: Mutex<Option<CancellationToken>> = Mutex::new(None);
 
+fn temp_dirs() -> Vec<PathBuf> {
+    let mut v = vec![std::env::temp_dir()];
+    if let Some(l) = std::env::var_os("LOCALAPPDATA") {
+        v.push(PathBuf::from(l).join("Temp"));
+    }
+    if let Some(w) = std::env::var_os("SystemRoot") {
+        v.push(PathBuf::from(w).join("Temp"));
+    }
+    v
+}
+
+// 게임 폴더가 임시 폴더 안에 있는지 (있으면 켤 때 옮길지 묻는다). 시험: 개발용 빌드에서 MYLAUNCHER_TEST_TEMP=1
+fn in_temp(root: &Path) -> bool {
+    if paths::is_custom_user_data() {
+        return cfg!(debug_assertions) && std::env::var_os("MYLAUNCHER_TEST_TEMP").is_some();
+    }
+    temp_dirs().iter().any(|t| is_inside(root, t))
+}
+
 fn blocked_dirs() -> Vec<PathBuf> {
     let mut v = vec![];
     if let Ok(exe) = std::env::current_exe() {
@@ -215,6 +234,10 @@ fn blocked_dirs() -> Vec<PathBuf> {
         }
     }
     v.push(paths::user_data());
+    // 임시 폴더: 윈도우가 정리하면서 월드까지 지울 수 있다 (시험용 데이터 폴더를 쓰는 동안은 시험 폴더가 그 안이라 막지 않는다)
+    if !paths::is_custom_user_data() {
+        v.extend(temp_dirs());
+    }
     v
 }
 
@@ -242,6 +265,7 @@ pub fn library_info(app: AppHandle) -> Value {
         "moving": app.state::<Flags>().library_moving.load(Ordering::SeqCst),
         "defaultRoot": default.to_string_lossy(),
         "isDefault": norm(&root) == norm(&default),
+        "inTemp": in_temp(&root),
         "freeBytes": free,
         "totalBytes": total,
     })

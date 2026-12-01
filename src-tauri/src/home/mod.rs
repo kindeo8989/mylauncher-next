@@ -45,7 +45,7 @@ fn notice_image_dir() -> std::path::PathBuf {
 async fn load_news_feed() -> Value {
     let pdir = paths::user_data().join("patchnotes");
     let cache = paths::user_data().join("notices-cache.json");
-    let (mut result, mods, launcher) = tokio::join!(notices::load_notices(&cache), patchnotes::load("mods", &pdir, false), patchnotes::load("launcher", &pdir, false));
+    let (mut result, mods, launcher) = tokio::join!(notices::load_notices(&cache), patchnotes::load("mods", None, &pdir, false), patchnotes::load("launcher", None, &pdir, false));
     let mut list: Vec<Value> = result["notices"].as_array().cloned().unwrap_or_default();
     list.extend(notices::update_notice("mods", mods["entries"].get(0), mods["publishedAt"].as_i64()));
     list.extend(notices::update_notice("launcher", launcher["entries"].get(0), launcher["publishedAt"].as_i64()));
@@ -103,6 +103,6 @@ pub fn notices_open_link(app: AppHandle, id: Value) -> String {
 }
 
 #[tauri::command]
-pub async fn patchnotes_get(kind: String, fresh: bool) -> Value {
-    patchnotes::load(&kind, &paths::user_data().join("patchnotes"), fresh).await
+pub async fn patchnotes_get(kind: String, fresh: bool, id: Option<String>) -> Value {
+    patchnotes::load(&kind, id.as_deref(), &paths::user_data().join("patchnotes"), fresh).await
 }

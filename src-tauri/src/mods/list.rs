@@ -268,6 +268,9 @@ pub fn count_pending(list: &Value) -> (usize, u64) {
 // 인스턴스 화면의 "업데이트 확인"(서버 인스턴스): 지금 어떤 인스턴스를 골랐는지와 상관없이 RPG 서버 인스턴스를 서버 목록과 비교한다.
 #[tauri::command]
 pub async fn server_update_check(force: bool) -> Value {
+    if crate::game::instance::read(crate::game::instance::SERVER_ID).is_none() {
+        return json!({ "ok": true, "tracked": false, "hasUpdate": false }); // RPG 서버를 쓰지 않는 사람
+    }
     let game = crate::game::instance::dir_of(crate::game::instance::SERVER_ID);
     let m = match get_manifest(force).await {
         Ok(m) => m,
