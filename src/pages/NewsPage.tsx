@@ -76,21 +76,43 @@ function Card({ c }: { c: CardData }) {
   );
 }
 
-function Hero({ c }: { c: CardData }) {
+// 맨 위 큰 배너: 어느 탭에서나 같은 소식들이 있고 좌우 버튼·점으로 넘긴다 (자동으로 넘어가지 않는다)
+function Hero({ slides }: { slides: CardData[] }) {
+  const [n, setN] = useState(0);
+  const at = Math.min(n, slides.length - 1);
+  const c = slides[at];
+  const go = (d: number) => setN((at + d + slides.length) % slides.length);
   return (
-    <button type="button" className="nw-hero" onClick={c.onOpen}>
-      <img src={c.image ?? ''} alt="" draggable={false} referrerPolicy="no-referrer" />
-      <span>
-        <span className="nw-tag">
-          {c.tag} · {newsDate(c.date)}
+    <div className="nw-hero" role="group" aria-roledescription="배너" aria-label="주요 소식">
+      <button type="button" className="nw-slide" key={c.key} onClick={c.onOpen}>
+        <img src={c.image ?? ""} alt="" draggable={false} referrerPolicy="no-referrer" />
+        <span>
+          <span className="nw-tag">
+            {c.tag} · {newsDate(c.date)}
+          </span>
+          <strong>
+            {c.title}
+            {c.unread && <span className="un" role="img" aria-label="안 읽음"></span>}
+          </strong>
+          {c.text && <em>{c.text}</em>}
         </span>
-        <strong>
-          {c.title}
-          {c.unread && <span className="un" role="img" aria-label="안 읽음"></span>}
-        </strong>
-        {c.text && <em>{c.text}</em>}
-      </span>
-    </button>
+      </button>
+      {slides.length > 1 && (
+        <>
+          <button type="button" className="nw-arrow prev" aria-label="이전 소식" onClick={() => go(-1)}>
+            <Ico g={G.left} />
+          </button>
+          <button type="button" className="nw-arrow next" aria-label="다음 소식" onClick={() => go(1)}>
+            <Ico g={G.right} />
+          </button>
+          <span className="nw-dots">
+            {slides.map((d, k) => (
+              <button key={d.key} type="button" className={k === at ? "on" : ""} aria-label={`${k + 1}번째 소식`} aria-current={k === at} onClick={() => setN(k)}></button>
+            ))}
+          </span>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -198,7 +220,7 @@ export default function NewsPage({ active }: { active: boolean }) {
   const [mcSel, setMcSel] = useState<McPatch | null>(null);
   const main = useRef<HTMLDivElement>(null);
   const shownTab: Tab = tab === 'rpg' && !server ? 'all' : tab;
-  const mc = useMinecraft(active && (shownTab === 'all' || shownTab === 'mc'));
+  const mc = useMinecraft(active); // 배너에도 마인크래프트 소식이 들어간다
 
   useEffect(() => registerRefresh('news', () => Promise.all([loadNews(true), refreshNotices(false, true), loadMinecraft(true)])), [registerRefresh]);
 
@@ -267,9 +289,12 @@ export default function NewsPage({ active }: { active: boolean }) {
   }
   cards.sort((a, b) => b.date.localeCompare(a.date));
   const shown = cards.filter((c) => !q || `${c.title} ${c.text} ${c.tag}`.toLowerCase().includes(q));
-  // 대표: 사진 있는 RPG 공지가 있으면 그것, 없으면 가장 새 사진 카드
-  const heroCard = q || shownTab === 'launcher' ? undefined : (shown.find((c) => c.tag === kindLabel('notice') && c.image) ?? shown.find((c) => c.image && !c.ext));
-  const grid = shown.filter((c) => c !== heroCard);
+  // 맨 위 배너: 탭·찾기와 상관없이 같다. 사진 있는 RPG 공지(서버가 있을 때) 3개 + 마인크래프트 소식 4개
+  const slides: CardData[] = [
+    ...items.filter((i) => i.kind === 'notice' && i.image).slice(0, 3).map((i): CardData => ({ key: i.id, tag: kindLabel(i.kind), date: i.date, title: i.title, text: short(i.body, 120), image: i.image, unread: !i.read, onOpen: () => setSel(i.id) })),
+    ...(mc.data?.ok ? mc.data.news.filter((n) => n.image).slice(0, 4).map((n): CardData => ({ key: `mc:${n.id}`, tag: '마인크래프트', date: n.date, title: n.title, text: short(n.text, 120), image: n.image, ext: n.link, onOpen: () => n.link && openMcLink(n.id) })) : []),
+  ];
+  const grid = shown;
   const rows = shownTab === 'all' ? [] : mine.filter((i) => isPatch(i) && (!q || `${i.title} ${i.label} ${i.notes.join(' ')}`.toLowerCase().includes(q)));
 
   return (
@@ -315,7 +340,7 @@ export default function NewsPage({ active }: { active: boolean }) {
           </article>
         ) : (
           <div className="nw-wrap">
-            {heroCard && shownTab !== 'mc' && <Hero c={heroCard} />}
+            {slides.length > 0 && <Hero slides={slides} />}
             <div className="nw-bar" role="tablist" aria-label="종류">
               {TABS.filter((t) => t.id !== 'rpg' || server).map((t) => (
                 <button key={t.id} type="button" role="tab" aria-selected={shownTab === t.id} className={shownTab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>

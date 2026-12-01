@@ -2,6 +2,7 @@
 // 파일은 Rust(game/instance_export.rs)가 만든다. 월드·로그·스크린샷은 처음에 빠져 있고, 체크하면 담는다.
 import { useEffect, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
+import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { getExportTask, startExport, useExportTask } from '../../lib/exportStore';
 import { invoke } from '../../lib/tauri';
@@ -45,6 +46,8 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
   const [kids, setKids] = useState<Record<string, Node[]>>({}); // 폴더 → 안쪽 (''는 맨 위)
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [preset, setPreset] = useState('all'); // 담을 모드: all · server · client · custom
+  const [presetBusy, setPresetBusy] = useState(false);
   const [phase, setPhase] = useState<'form' | 'run' | 'done'>('form');
   const running = useExportTask(); // 창을 닫았다 다시 열어도 진행 상황이 이어진다
   const progress = running ?? { text: '', percent: 0 };
@@ -69,6 +72,7 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
     setKids({});
     setExpanded(new Set());
     setSel(new Set());
+    setPreset('all');
     setPhase('form');
     setResult(null);
     setError('');
@@ -96,7 +100,40 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
     return false;
   };
   const partial = (path: string) => !insideSel(path) && [...sel].some((s) => s.startsWith(`${path}/`));
+  // 담을 모드 고르기: 모드 폴더만 바꾼다 (다른 폴더의 체크는 그대로)
+  const applyPreset = async (p: string) => {
+    setPreset(p);
+    if (p === 'custom') return;
+    setPresetBusy(true);
+    try {
+      let mods = kids.mods;
+      if (!mods) {
+        const r = await invoke<{ ok: boolean; items?: Node[] }>('inst_export_tree', { id: inst.id, rel: 'mods' }).catch(() => null);
+        mods = r?.ok && r.items ? r.items : [];
+        setKids((k) => ({ ...k, mods: mods! }));
+      }
+      const skip = new Set<string>();
+      if (p !== 'all') {
+        const s = await invoke<{ ok: boolean; client?: string[]; server?: string[]; error?: string }>('inst_export_sides', { id: inst.id }).catch(() => null);
+        if (!s?.ok) {
+          setPreset('custom');
+          return setError(s?.error ?? '모드 정보를 읽지 못했어요.');
+        }
+        for (const n of (p === 'server' ? s.client : s.server) ?? []) skip.add(n);
+      }
+      setError('');
+      setSel((prev) => {
+        const next = new Set([...prev].filter((s) => s !== 'mods' && !s.startsWith('mods/')));
+        if (!skip.size) next.add('mods');
+        else for (const k of mods!) if (!skip.has(k.name)) next.add(`mods/${k.name}`);
+        return next;
+      });
+    } finally {
+      setPresetBusy(false);
+    }
+  };
   const toggle = (path: string) => {
+    if (path === 'mods' || path.startsWith('mods/')) setPreset('custom');
     const next = new Set(sel);
     if (insideSel(path)) {
       if (next.has(path)) next.delete(path);
@@ -241,8 +278,25 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
             </div>
             <div className="ex-block">
               <span className="ex-label">
-                담을 파일 <small>월드·로그·스크린샷은 처음에 빠져 있어요</small>
+                담을 파일 <small>모드팩에 필요한 폴더만 체크돼 있어요. 월드·로그·캐시는 빠져 있어요</small>
               </span>
+              {kids['']?.some((n) => n.name === 'mods' && n.dir) && (
+                <div className="ex-preset">
+                  <small id="ex-preset-l">담을 모드</small>
+                  <Dropdown
+                    value={preset}
+                    onChange={applyPreset}
+                    labelledBy="ex-preset-l"
+                    disabled={phase === 'run' || presetBusy}
+                    options={[
+                      { value: 'all', label: '모든 모드' },
+                      { value: 'server', label: '서버용 (클라이언트 전용 모드 뺌)' },
+                      { value: 'client', label: '클라이언트용 (서버 전용 모드 뺌)' },
+                      { value: 'custom', label: '직접 고르기' },
+                    ]}
+                  />
+                </div>
+              )}
               <div className="ex-tree">{error && !kids[''] ? <p className="versions bad">{error}</p> : kids[''] ? rows('', 0) : <p className="versions ex-wait">읽는 중…</p>}</div>
             </div>
             {linkKind && (

@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-// 처음 목록에서 기본으로 빼 두는 폴더 (월드·로그·스크린샷·백업은 크고 개인적이다. 고르면 담을 수 있다)
-const DEFAULT_OFF: [&str; 5] = ["saves", "logs", "crash-reports", "screenshots", "mylauncher-backups"];
+// 처음 목록에서 체크해 두는 맨 위 폴더 (모드팩을 다시 만드는 데 필요한 것만. CurseForge 앱의 기본과 비슷하다).
+// 월드·로그·스크린샷·캐시·개인 설정(options.txt 등)은 처음에 빠져 있고, 고르면 담을 수 있다.
+const DEFAULT_ON: [&str; 13] = ["mods", "config", "defaultconfigs", "kubejs", "scripts", "datapacks", "resourcepacks", "shaderpacks", "resources", "fancymenu_data", "openloader", "global_packs", "packmenu"];
 const MAX_FILES: usize = 300_000;
 const CHUNK: usize = 100;
 
@@ -80,8 +81,112 @@ pub fn inst_export_tree(id: String, rel: String) -> Value {
         })
         .collect();
     items.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
-    let list: Vec<Value> = items.iter().map(|(n, d)| json!({ "name": n, "dir": d, "def": !(rel.is_empty() && DEFAULT_OFF.contains(&n.as_str())) })).collect();
+    let list: Vec<Value> = items.iter().map(|(n, d)| json!({ "name": n, "dir": d, "def": rel.is_empty() && *d && DEFAULT_ON.contains(&n.as_str()) })).collect();
     json!({ "ok": true, "items": list })
+}
+
+// ---- 모드가 클라이언트 전용인지 서버 전용인지 (모드 파일 안의 정보를 읽는다) ----
+#[derive(PartialEq, Debug)]
+enum Side {
+    Client,
+    Server,
+    Both,
+}
+
+fn read_text(zip: &mut zip::ZipArchive<std::fs::File>, name: &str) -> Option<String> {
+    use std::io::Read;
+    let f = zip.by_name(name).ok()?;
+    let mut s = String::new();
+    f.take(2_000_000).read_to_string(&mut s).ok()?;
+    Some(s)
+}
+
+// Forge·NeoForge의 mods.toml: [[dependencies.○○]] 안에서 modId="minecraft" 인 칸의 side
+fn toml_side(text: &str) -> Side {
+    let (mut client, mut other) = (0, 0);
+    let (mut in_dep, mut id, mut side): (bool, String, String) = (false, String::new(), String::new());
+    let mut flush = |in_dep: bool, id: &str, side: &str| {
+        if in_dep && id == "minecraft" {
+            if side == "CLIENT" {
+                client += 1;
+            } else {
+                other += 1;
+            }
+        }
+    };
+    for line in text.lines() {
+        let l = line.split('#').next().unwrap_or("").trim();
+        if l.starts_with('[') {
+            flush(in_dep, &id, &side);
+            in_dep = l.starts_with("[[dependencies.");
+            id.clear();
+            side.clear();
+        } else if let Some((k, v)) = l.split_once('=') {
+            let v = v.trim().trim_matches(|c| c == '"' || c == '\'').to_uppercase();
+            match k.trim() {
+                "modId" => id = v.to_lowercase(),
+                "side" => side = v,
+                _ => {}
+            }
+        }
+    }
+    flush(in_dep, &id, &side);
+    if client > 0 && other == 0 {
+        Side::Client
+    } else {
+        Side::Both
+    }
+}
+
+fn jar_side(path: &Path) -> Side {
+    let Ok(f) = std::fs::File::open(path) else { return Side::Both };
+    let Ok(mut zip) = zip::ZipArchive::new(f) else { return Side::Both };
+    if let Some(v) = read_text(&mut zip, "fabric.mod.json").and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        return match v["environment"].as_str() {
+            Some("client") => Side::Client,
+            Some("server") => Side::Server,
+            _ => Side::Both,
+        };
+    }
+    if let Some(v) = read_text(&mut zip, "quilt.mod.json").and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+        return match v["minecraft"]["environment"].as_str() {
+            Some("client") => Side::Client,
+            Some("dedicated_server") => Side::Server,
+            _ => Side::Both,
+        };
+    }
+    for name in ["META-INF/neoforge.mods.toml", "META-INF/mods.toml"] {
+        if let Some(t) = read_text(&mut zip, name) {
+            return toml_side(&t);
+        }
+    }
+    Side::Both
+}
+
+// 화면의 "서버용 / 클라이언트용" 고르기: mods 폴더에서 클라이언트 전용·서버 전용으로 적힌 모드 파일 이름
+#[tauri::command]
+pub async fn inst_export_sides(id: String) -> Value {
+    let dir = match inst_dir(&id) {
+        Ok(d) => d.join("mods"),
+        Err(e) => return fail(e),
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let (mut client, mut server) = (vec![], vec![]);
+        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = e.file_name().to_string_lossy().to_string();
+            if !e.file_type().is_ok_and(|t| t.is_file()) || !name.to_lowercase().ends_with(".jar") {
+                continue;
+            }
+            match jar_side(&e.path()) {
+                Side::Client => client.push(name),
+                Side::Server => server.push(name),
+                Side::Both => {}
+            }
+        }
+        json!({ "ok": true, "client": client, "server": server })
+    })
+    .await
+    .unwrap_or_else(|e| fail(e.to_string()))
 }
 
 // 저장할 곳을 고르게 한다 (이름과 형식으로 기본 파일 이름을 정한다)
@@ -496,6 +601,44 @@ mod tests {
         let plan = crate::packs::parse_mmc(&serde_json::from_str(&pack).unwrap(), "", Some(&cfg)).unwrap();
         assert_eq!((plan.mc.as_str(), plan.loader.as_str(), plan.loader_version.as_str(), plan.name.as_str()), ("1.20.1", "forge", "47.4.10", "내 인스턴스 이름"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reads_client_only_side_from_mod_files() {
+        let client = "[[mods]]\nmodId=\"a\"\n[[dependencies.a]]\n modId=\"forge\"\n mandatory=true\n side=\"BOTH\" # x\n[[dependencies.a]]\n modId=\"minecraft\"\n side=\"CLIENT\"\n";
+        assert_eq!(toml_side(client), Side::Client);
+        let both = "[[dependencies.a]]\nmodId=\"minecraft\"\nside=\"BOTH\"\n";
+        assert_eq!(toml_side(both), Side::Both);
+        assert_eq!(toml_side("[[mods]]\nmodId=\"a\"\n"), Side::Both); // 적혀 있지 않으면 양쪽
+        // 실제 jar: fabric.mod.json의 environment
+        let d = std::env::temp_dir().join(format!("mylauncher-export-side-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for (name, env, want) in [("c.jar", "client", Side::Client), ("s.jar", "server", Side::Server), ("b.jar", "*", Side::Both)] {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(d.join(name)).unwrap());
+            z.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(format!("{{\"id\":\"x\",\"environment\":\"{env}\"}}").as_bytes()).unwrap();
+            z.finish().unwrap();
+            assert_eq!(jar_side(&d.join(name)), want);
+        }
+        assert_eq!(jar_side(&d.join("missing.jar")), Side::Both);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 내 PC의 모드 폴더로 분류가 되는지 본다: MODS_DIR=폴더 cargo test live_sides -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_sides() {
+        let dir = PathBuf::from(std::env::var("MODS_DIR").expect("MODS_DIR"));
+        let (mut c, mut s, mut b) = (vec![], 0, 0);
+        for e in std::fs::read_dir(dir).unwrap().flatten() {
+            match jar_side(&e.path()) {
+                Side::Client => c.push(e.file_name().to_string_lossy().to_string()),
+                Side::Server => s += 1,
+                Side::Both => b += 1,
+            }
+        }
+        println!("client {} server {} both {}\n{}", c.len(), s, b, c.join("\n"));
     }
 
     #[test]

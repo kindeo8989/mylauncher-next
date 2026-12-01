@@ -217,6 +217,7 @@ fn main() {
             game::instance_files::inst_shots_open_folder,
             game::instance_export::inst_export,
             game::instance_export::inst_export_tree,
+            game::instance_export::inst_export_sides,
             game::instance_export::inst_export_pick,
             game::instance_export::inst_export_show,
             game::instance_logs::inst_logs_list,

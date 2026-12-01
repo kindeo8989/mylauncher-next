@@ -1515,33 +1515,38 @@ button.ov-line:hover::before {
 }
 .nw-hero {
   position: relative;
-  width: 100%;
   height: 280px;
-  padding: 0;
-  display: block;
   overflow: hidden;
   border-radius: 12px;
   background: var(--card-bg);
+}
+.nw-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  display: block;
+  background: none;
   color: var(--photo-text);
   font-weight: 400;
   text-align: left;
 }
-.nw-hero::after {
+.nw-slide::after {
   content: '';
   position: absolute;
   inset: 0;
   background: linear-gradient(to top, var(--photo-fade-strong), transparent 70%);
 }
-.nw-hero img {
+.nw-slide img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition: transform 0.3s;
 }
-.nw-hero:hover img {
+.nw-slide:hover img {
   transform: scale(1.02);
 }
-.nw-hero > span {
+.nw-slide > span {
   position: absolute;
   z-index: 1;
   left: 32px;
@@ -1550,21 +1555,72 @@ button.ov-line:hover::before {
   display: grid;
   gap: 8px;
 }
-.nw-hero strong {
+.nw-slide strong {
   color: var(--photo-text);
   font-size: 32px;
   font-weight: 600;
   line-height: 1.2;
   text-shadow: var(--hero-text-shadow);
 }
-.nw-hero strong .un {
+.nw-slide strong .un {
   margin-left: 8px;
 }
-.nw-hero em {
+.nw-slide em {
   max-width: 56ch;
   color: var(--photo-text-muted);
   font-size: 14px;
   font-style: normal;
+}
+.nw-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+}
+.nw-arrow:hover {
+  background: var(--photo-fade-strong);
+}
+.nw-arrow.prev {
+  left: 12px;
+}
+.nw-arrow.next {
+  right: 12px;
+}
+.nw-dots {
+  position: absolute;
+  right: 32px;
+  bottom: 24px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+.nw-dots button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+}
+.nw-dots button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--photo-text-muted);
+  opacity: 0.5;
+}
+.nw-dots button.on::before {
+  background: var(--accent);
+  opacity: 1;
 }
 .nw-tag {
   padding: 0 8px;
@@ -1576,7 +1632,7 @@ button.ov-line:hover::before {
   font-size: 12px;
   line-height: 20px;
 }
-.nw-hero .nw-tag {
+.nw-slide .nw-tag {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -3735,6 +3791,20 @@ ul.nw-body {
 .ex-label small {
   margin-left: 8px;
   font-size: 12px;
+}
+.ex-preset {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ex-preset small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ex-preset .dd {
+  flex: 1;
+  min-width: 0;
 }
 .ex-formats {
   display: grid;
