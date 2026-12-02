@@ -8,8 +8,7 @@ import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
 import { formatBytes } from '../lib/format';
 import { inTauri, invoke } from '../lib/tauri';
 import { PALETTES, THEMES } from './settings/LookPanel';
-import ImportLocal, { importable, scanLocal } from '../components/ImportLocal';
-import type { ImportCandidate } from './instances/types';
+import ImportLocal from '../components/ImportLocal';
 
 export type SetupMode = 'full' | 'look' | 'none';
 
@@ -28,16 +27,6 @@ export async function loadSetupMode(): Promise<SetupMode> {
 }
 
 export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; onDone: () => void }) {
-  // 다른 런처에서 쓰던 인스턴스: 켜자마자 뒤에서 찾아 두고, 있으면 마지막 단계로 붙인다 (게임 폴더를 정한 뒤에 복사해야 해서 맨 뒤)
-  const [found, setFound] = useState<ImportCandidate[] | null>(null);
-  useEffect(() => {
-    let stale = false;
-    scanLocal().then((list) => !stale && setFound(list));
-    return () => {
-      stale = true;
-    };
-  }, []);
-  const hasImport = found !== null && importable(found).length > 0;
   // 업데이트한 사람은 로그인이 안 되어 있을 때만 계정 단계를 더한다 (켤 때 한 번 확인해 두고, 중간에 로그인해도 단계 수는 그대로)
   const [needLogin, setNeedLogin] = useState<boolean | null>(mode === 'look' ? null : false);
   useEffect(() => {
@@ -53,7 +42,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
   }, [mode]);
   const steps: Step[] = [
     ...(mode === 'full' ? (['look', 'folder', 'account'] as Step[]) : needLogin ? (['look', 'account'] as Step[]) : (['look'] as Step[])),
-    ...(hasImport ? (['import'] as Step[]) : []),
+    'import', // 가져오기는 항상 마지막 단계: 안에서 찾고, 없으면 없다고 알려 준다 (게임 폴더를 정한 뒤에 복사해야 해서 맨 뒤)
   ];
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false); // 폴더를 옮기거나 로그인하는 동안 이전·다음을 막는다
@@ -103,7 +92,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
         {step === 'look' && <LookStep upgraded={mode === 'look'} />}
         {step === 'folder' && <FolderStep setBusy={setBusy} />}
         {step === 'account' && <AccountStep setBusy={setBusy} />}
-        {step === 'import' && found && <ImportStep found={found} onStarted={finish} />}
+        {step === 'import' && <ImportStep onStarted={finish} />}
       </div>
 
       <div className="setup-foot">
@@ -317,16 +306,16 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
 }
 
 // ---- 4. 가져오기: 다른 런처에서 쓰던 인스턴스를 복사해 온다. [가져오기]는 복사를 뒤에서 시작하고 설정 화면을 끝낸다 ----
-function ImportStep({ found, onStarted }: { found: ImportCandidate[]; onStarted: () => void }) {
+function ImportStep({ onStarted }: { onStarted: () => void }) {
   // 이 단계를 보여 줬으면 홈에서 다시 묻지 않는다
   useEffect(() => {
     invoke('import_mark_asked').catch(() => {});
   }, []);
   return (
     <section className="card setup-card">
-      <h2 id="setup-title">다른 런처에서 쓰던 모드팩을 찾았어요</h2>
-      <p className="versions">복사해서 가져와요. 원래 런처의 파일은 그대로 둬요. 가져오는 동안에도 런처를 쓸 수 있고, 진행은 위쪽 ↓ 버튼에 보여요.</p>
-      <ImportLocal initial={found} onStarted={onStarted} />
+      <h2 id="setup-title">다른 런처에서 가져오기</h2>
+      <p className="versions">CurseForge 앱·Modrinth 앱·프리즘 런처에서 쓰던 모드팩을 찾아 가져와요. 없으면 "가져오지 않고 시작"을 누르세요. 가져오는 동안에도 런처를 쓸 수 있고, 진행은 위쪽 ↓ 버튼에 보여요.</p>
+      <ImportLocal onStarted={onStarted} />
     </section>
   );
 }
