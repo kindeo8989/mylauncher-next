@@ -137,7 +137,7 @@
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 12px;
@@ -582,8 +582,8 @@ html.setup-open .top.on-photo .win-controls {
   background: var(--photo-fade-mid);
   opacity: 0.78;
   transition:
-    height 0.2s var(--ease-enter),
-    opacity 0.2s;
+    height var(--motion-fast) var(--ease-enter),
+    opacity var(--motion-fast);
 }
 .it-im img {
   width: 100%;
@@ -605,6 +605,9 @@ html.setup-open .top.on-photo .win-controls {
 .it small {
   font-size: 12px;
   color: var(--photo-text-muted);
+}
+.it {
+  transition: width var(--motion-fast) var(--ease-enter);
 }
 .it.on {
   width: calc(var(--cw) * 1.28);
@@ -629,7 +632,7 @@ html.setup-open .top.on-photo .win-controls {
   place-items: center;
   border-radius: 16px;
   opacity: 0;
-  transition: opacity 0.15s;
+  transition: opacity var(--motion-fast);
 }
 .it:hover .it-play,
 .it-play:focus-visible {
@@ -683,7 +686,7 @@ html.setup-open .top.on-photo .win-controls {
   z-index: 3;
   width: 320px;
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--photo-fade-mid);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -1090,7 +1093,7 @@ html.setup-open .top.on-photo .win-controls {
   flex: none;
   overflow: hidden;
 }
-.ip-photo {
+.ip-head > .photo-fade {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1198,25 +1201,6 @@ html.setup-open .top.on-photo .win-controls {
   overflow: hidden;
   scrollbar-gutter: auto;
 }
-.ip-body.fill .mods-page {
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  gap: 12px;
-}
-.ip-body .cv-side.card,
-.ip-body .iset2 .settings-tabs {
-  top: 0;
-}
-.ip-body .iset2 {
-  max-width: 1040px;
-  margin: 0 auto;
-  gap: 24px;
-}
-.ip-body .iset2 .settings-tabs {
-  width: 212px;
-  flex: none;
-}
 
 /* 콘텐츠 칸의 찾기 칸도 옆 버튼과 같은 높이 */
 .ip-body .search-box {
@@ -1232,7 +1216,6 @@ html.setup-open .top.on-photo .win-controls {
 /* 개요 */
 .ov {
   max-width: 1120px;
-  margin: 0 auto;
 }
 .ov section + section {
   margin-top: 32px;
@@ -1354,28 +1337,66 @@ button.ov-line:hover::before {
 .pack-pick .dd {
   width: 240px;
 }
-.pack-logs section + section {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+.pack-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pack-logs section {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 .pack-logs h3 {
-  margin: 0;
+  margin: 0 0 12px;
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  font-size: 14px;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 16px;
   font-weight: 600;
 }
+.pack-logs h3 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pack-logs small {
+  flex: none;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 400;
 }
 .pack-logs ul {
-  margin: 8px 0 0;
-  padding-left: 20px;
-  line-height: 1.75;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pack-logs li {
+  position: relative;
+  padding: 4px 0 4px 16px;
+  overflow-wrap: anywhere;
+}
+.pack-logs li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.pack-logs li.head {
+  margin-top: 8px;
+  padding-left: 0;
+  font-weight: 600;
+}
+.pack-logs li.head::before {
+  display: none;
 }
 
 /* ===== 모드팩 찾기 ===== */
@@ -1433,7 +1454,7 @@ button.ov-line:hover::before {
   position: relative;
   width: 80px;
   height: 80px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 .fd-art .inst-letter {
   display: grid;
@@ -1515,9 +1536,9 @@ button.ov-line:hover::before {
 }
 .nw-hero {
   position: relative;
-  height: 280px;
+  height: 400px; /* 사진이 덜 잘리게 아래로 길게 */
   overflow: hidden;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--card-bg);
 }
 .nw-slide {
@@ -1541,7 +1562,7 @@ button.ov-line:hover::before {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.3s;
+  transition: transform 1.4s var(--ease-enter);
 }
 .nw-slide:hover img {
   transform: scale(1.02);
@@ -1549,7 +1570,7 @@ button.ov-line:hover::before {
 .nw-slide > span {
   position: absolute;
   z-index: 1;
-  left: 32px;
+  left: 72px; /* 왼쪽 화살표와 겹치지 않게 */
   right: 32px;
   bottom: 24px;
   display: grid;
@@ -1690,6 +1711,7 @@ button.ov-line:hover::before {
 .nw-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr; /* 사진이 있든 없든 모든 카드가 가장 큰 카드(사진 카드) 크기로 같다 */
   gap: 24px 20px;
 }
 .nw-card {
@@ -1707,7 +1729,7 @@ button.ov-line:hover::before {
   aspect-ratio: 16 / 9;
   display: block;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: var(--card-bg);
   transition: transform 0.15s;
 }
@@ -1720,8 +1742,9 @@ button.ov-line:hover::before {
   object-fit: cover;
 }
 .nw-card.plain {
+  align-self: stretch; /* 같은 줄의 사진 카드와 높이를 맞춘다 */
   padding: 16px;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: var(--card-bg);
   transition: background 0.15s;
 }
@@ -1759,6 +1782,7 @@ button.ov-line:hover::before {
   font-size: 13px;
 }
 .nw-sec {
+  font-weight: 600;
   margin: 32px 0 16px;
   display: flex;
   align-items: baseline;
@@ -1841,39 +1865,68 @@ button.ov-line:hover::before {
 .nw-note {
   margin: 0 0 16px;
 }
+/* 소식 읽기에서는 아래 여백을 없애고, 이전·다음 버튼이 창 아래 16px에 붙게 한다 */
+.nw-main:has(> article) {
+  padding-bottom: 0;
+}
+.nw-main article > .nw-tag {
+  align-self: flex-start;
+}
 .nw-main article {
-  max-width: 680px;
+  max-width: 1000px;
+  min-height: 100%;
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
   user-select: text;
 }
 .nw-back {
-  margin: 0 0 16px -8px;
-  padding: 0 12px 0 8px;
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text-muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-.nw-back:hover {
-  background: var(--nav-hover);
-  color: var(--text);
+  margin-bottom: 16px;
 }
 .nw-photo {
   width: 100%;
-  height: 240px;
-  margin-bottom: 24px;
+  height: 360px;
+  margin-bottom: 16px;
   display: block;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   object-fit: cover;
+}
+.nw-photo.contain {
+  object-fit: contain;
+  background: var(--card-bg);
+}
+/* 읽기 화면의 내용 상자: 제목 상자 + 본문 상자 */
+.nw-panel {
+  margin-bottom: 16px;
+  padding: 24px 32px;
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.nw-panel .nw-body {
+  max-width: none;
+  margin: 0;
+}
+.nw-head {
+  display: flex;
+  flex-direction: column;
+}
+.nw-head .nw-tag {
+  align-self: flex-start;
 }
 .nw-main article h1 {
   margin: 12px 0 8px;
   text-wrap: balance;
+}
+.nw-foot-center {
+  margin: 8px 0 0;
+  padding-bottom: 48px;
+  justify-content: center;
+}
+/* 읽기 화면의 버튼 글자는 끌어서 선택되지 않게 */
+.nw-main article button,
+.nw-step {
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .nw-main article .versions {
   margin: 0;
@@ -1903,23 +1956,6 @@ ul.nw-body {
   line-height: 1.7;
   white-space: normal;
 }
-.nw-part {
-  margin-top: 32px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-.nw-part h2 {
-  font-size: 16px;
-}
-.nw-part small {
-  margin-left: 8px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-.nw-part .nw-body {
-  margin-top: 12px;
-}
 .nw-foot {
   margin-top: 32px;
   display: flex;
@@ -1928,6 +1964,49 @@ ul.nw-body {
 .nw-foot .outline-button {
   height: 36px;
   padding: 0 16px;
+}
+/* 소식 읽기: 이전·다음 버전 */
+/* 글이 짧든 길든 창 아래에 붙어 있다 (길면 따라 내려온다) */
+.nw-step {
+  order: 2;
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 40px 0 16px;
+  background: linear-gradient(transparent, var(--bg) 32px);
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nw-step .outline-button {
+  height: 56px;
+  min-width: 0;
+  max-width: 48%;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.nw-step .outline-button:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.nw-step .outline-button span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.nw-step .outline-button small {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nw-step .outline-button:disabled {
+  opacity: 0.4;
 }
 
 /* ===== 좁은 창 ===== */
@@ -1938,15 +2017,8 @@ ul.nw-body {
   .ip-body {
     padding: 16px;
   }
-  .ip-body .cv-body {
-    grid-template-columns: minmax(0, 1fr) 240px;
-  }
 }
 
-.iset2 .row > .row-text {
-  flex: 1;
-  min-width: 0;
-}
 .log-page h1 {
   font-size: 24px;
 }
@@ -1978,7 +2050,7 @@ ul.nw-body {
   font-size: 13px;
 }
 .eh-acts {
-  margin-top: 24px;
+  margin-top: 16px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -1997,12 +2069,12 @@ ul.nw-body {
   font-size: 16px;
 }
 .eh-card {
-  margin-top: 40px;
+  margin-top: 24px;
   padding: 12px;
   display: flex;
   align-items: center;
   gap: 16px;
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
   background: var(--photo-fade-mid);
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
@@ -2019,21 +2091,29 @@ ul.nw-body {
   display: flex;
   flex-direction: column;
 }
-.eh-card small,
-.eh-card span {
+.eh-card > div > span {
   color: var(--photo-text-muted);
   font-size: 12px;
 }
 .eh-card strong {
   font-size: 16px;
 }
-.eh-card .hm-g {
-  height: 40px;
-}
 .ip-empty {
   margin: auto;
   padding: 32px;
   text-align: center;
+}
+.ip-empty h1,
+.ip-empty p {
+  margin: 8px 0 0;
+}
+.ip-empty > .icon {
+  width: auto;
+  color: var(--text-muted);
+  font-size: 32px;
+}
+.ip-empty .inst-actions {
+  margin-top: 16px;
 }
 .ip-empty h1 {
   font-size: 20px;
@@ -2056,31 +2136,6 @@ ul.nw-body {
 /* 새 인스턴스 방법이 네 개면 두 줄로 고르게 */
 .new-ways:has(> :nth-child(4)) {
   grid-template-columns: 1fr 1fr;
-}
-
-/* 이 인스턴스만 다르게 설정됨 */
-.iset2 .row-scope.own {
-  border-color: transparent;
-  background: var(--accent-soft);
-  color: color-mix(in srgb, var(--accent-ink) 80%, var(--text));
-}
-.iset2 .outline-button.iset-reset {
-  height: 32px;
-  padding: 0 12px;
-}
-.iset-own {
-  margin-left: auto;
-  padding: 0 8px;
-  border-radius: 4px;
-  background: var(--accent-soft);
-  color: color-mix(in srgb, var(--accent-ink) 80%, var(--text));
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 20px;
-}
-.iset2 .iset-scope {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 /* 처음 설정: 로그인 */
@@ -2263,7 +2318,7 @@ ul.nw-body {
   top: 2px;
   right: 2px;
   min-width: 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 12px;
@@ -2326,19 +2381,19 @@ ul.nw-body {
   height: 200%;
   object-fit: cover;
   filter: blur(24px) saturate(1.2);
-  opacity: 0.28;
+  opacity: 0.1;
   -webkit-mask-image: linear-gradient(90deg, transparent, black);
   mask-image: linear-gradient(90deg, transparent, black);
   pointer-events: none;
 }
 .fr:hover .fr-blur {
-  opacity: 0.42;
+  opacity: 0.16;
 }
 :root[data-theme='light'] .fr-blur {
-  opacity: 0.2;
+  opacity: 0.1;
 }
 :root[data-theme='light'] .fr:hover .fr-blur {
-  opacity: 0.3;
+  opacity: 0.16;
 }
 .fr-open {
   position: relative;
@@ -2439,16 +2494,56 @@ ul.nw-body {
   overflow: hidden;
   border-radius: var(--radius-card);
   opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 0.12s;
+  pointer-events: none;
+  transform: translate(12px, -50%);
+  transition:
+    opacity 0.18s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .fr:hover .fr-acts,
 .fr:focus-within .fr-acts {
   opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+}
+.fr-info {
+  transition:
+    opacity 0.15s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .fr:hover .fr-info,
 .fr:focus-within .fr-info {
-  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.prov {
+  flex: none;
+  display: inline-flex;
+}
+.prov {
+  color: var(--text-title);
+}
+.prov-modrinth {
+  color: #1bd96a;
+}
+.prov svg {
+  width: 100%;
+  height: 100%;
+}
+.fs-opt .prov {
+  margin-left: auto;
+}
+.fs-title .prov {
+  margin-left: 4px;
+}
+.fd-foot .prov {
+  margin-left: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fr-acts,
+  .fr-info {
+    transition: none;
+  }
 }
 .fr-acts button {
   height: 44px;
@@ -2555,25 +2650,17 @@ ul.nw-body {
   z-index: 2;
   top: 16px;
   left: var(--pd-side);
-  height: 36px;
-  padding: 0 16px 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: var(--radius-card);
+}
+.pd-head > .pd-back {
+  border-color: transparent;
   background: var(--photo-fade-mid);
   color: var(--photo-text);
-  font-weight: 400;
-}
-.pd-back .icon,
-.pd-tabs .pd-tab-back .icon {
-  width: auto;
-  font-size: 12px;
 }
 .pd-tabs .pd-tab-back {
-  padding: 8px 12px;
+  padding: 0;
+  align-self: center;
 }
-.pd-back:hover,
+.pd-head > .pd-back:hover,
 .pd-out:hover {
   background: var(--photo-fade-strong);
 }
@@ -2990,6 +3077,10 @@ ul.nw-body {
   overflow-wrap: anywhere;
   user-select: text;
 }
+.pd-intro > .pd-sum,
+.pd .rt > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 72ch;
+}
 .rt > :first-child {
   margin-top: 0;
 }
@@ -3182,14 +3273,16 @@ ul.nw-body {
 }
 .fr.busy .fr-acts {
   opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%);
 }
-.fr.busy .fr-info,
 .fr.done:hover .fr-info,
 .fr.done:focus-within .fr-info {
-  visibility: visible;
+  opacity: 1;
+  transform: none;
 }
 .fr.busy .fr-info {
-  visibility: hidden;
+  opacity: 0;
 }
 
 /* 전체 설정은 오른쪽 칸만 스크롤된다. 스크롤 막대 자리는 화면 여백 쪽으로 내밀어 카드 양옆 여백이 같게 */
@@ -3213,8 +3306,8 @@ ul.nw-body {
 }
 /* 뒤로 버튼: 작은 네모 칸 (받기 화면·로그·전체 설정) */
 .back-sq {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   padding: 0;
   flex: none;
   display: grid;
@@ -3427,11 +3520,6 @@ ul.nw-body {
   width: 128px;
   flex: none;
 }
-.ip-body.fill .cv-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
 .ct-scroll {
   flex: 1;
   min-height: 0;
@@ -3464,6 +3552,7 @@ ul.nw-body {
   white-space: nowrap;
 }
 .ct-table th button {
+  min-height: 40px;
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -3653,7 +3742,7 @@ ul.nw-body {
   margin: 0 12px;
   flex: none;
   border: 2px solid var(--text-muted);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 .sh-radio.on {
   border: 4px solid var(--accent);
@@ -3704,6 +3793,7 @@ ul.nw-body {
 .ov-card strong {
   color: var(--text-title);
   font-size: 20px;
+  line-height: 28px; /* "…"처럼 글자 모양이 달라도 카드 높이가 변하지 않게 */
   font-weight: 600;
 }
 .ov-card small {
@@ -3779,6 +3869,16 @@ ul.nw-body {
 .ex-dialog {
   width: min(560px, 94vw);
 }
+.ex-dialog:has(.ex-bundle) .ex-tree {
+  height: clamp(120px, calc(100vh - 604px), 320px);
+}
+/* 창 아래 버튼 줄의 왼쪽: 왜 안 눌리는지, 무엇을 받는 중인지 */
+.logout-foot > .foot-note {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  align-self: center;
+}
 .ex-block {
   min-width: 0;
   display: grid;
@@ -3853,7 +3953,7 @@ ul.nw-body {
   width: 140px;
 }
 .ex-tree {
-  height: 232px;
+  height: clamp(120px, calc(100vh - 548px), 320px);
   padding: 4px 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -3971,4 +4071,94 @@ ul.nw-body {
   gap: 8px;
   color: var(--ok);
   font-size: 16px;
+}
+
+/* 모드 표: 켜진 스위치는 조용한 색 (주황은 플레이와 고른 것에만). 꺼진 줄은 흐려서 구별된다 */
+.ct-acts .switch {
+  --accent: var(--text-muted);
+  --switch-knob-on: var(--card-bg);
+}
+/* 여러 개 고르기 */
+.ct-table .ct-pick {
+  width: 40px;
+  padding: 0;
+  cursor: default;
+}
+.ct-pick label {
+  width: 40px;
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ct-pick input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.ct-table .ct-pick + .ct-name,
+.ct-table .ct-pick + th {
+  padding-left: 0;
+}
+.ct-table .ct-pick ~ .ct-name {
+  padding-left: 0;
+}
+.ct-table .ct-tail > td {
+  height: 56px;
+  border: 0;
+}
+.ct-bulk {
+  flex: none;
+  padding: 8px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: var(--nav-active);
+}
+.ct-bulk strong {
+  margin-right: 8px;
+  font-weight: 600;
+}
+.ct-bulk .outline-button {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.link-button {
+  min-height: 24px;
+}
+/* 설치 순서 */
+.in-steps {
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+  list-style: none;
+}
+.in-steps li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.in-steps .icon {
+  width: auto;
+  color: var(--ok);
+  font-size: 12px;
+}
+.in-steps .on {
+  color: var(--text-title);
+  font-weight: 600;
+}
+/* 찾기에서 결과가 없을 때 */
+.fm-scroll .cv-empty .icon {
+  width: auto;
+  color: var(--text-muted);
+  font-size: 32px;
 }

@@ -128,7 +128,7 @@ fn dir_for(id: &str) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn packs_manual_list(id: String) -> Value {
+pub async fn packs_manual_list(id: String) -> Value {
     match dir_for(&id) {
         Some(d) => view(&d, vec![]),
         None => json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }),

@@ -8,8 +8,9 @@ import { LogsTab } from './LogsTab';
 import { ShotsTab } from './ShotsTab';
 import ContentView from './ContentView';
 import { VersionFields, useVersionPicker } from './VersionPicker';
+import { PackChangesTab, PackVersionTab } from './PackTab';
 
-export type ManageTab = 'overview' | 'version' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'logs' | 'settings';
+export type ManageTab = 'overview' | 'version' | 'changes' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'logs' | 'settings';
 
 // 아이콘은 설정 화면 탭과 같은 글꼴 아이콘 (서버 모드·스크린샷은 예전 왼쪽 메뉴와 같은 모양)
 export const TABS: { id: ManageTab; label: string; icon: string }[] = [
@@ -21,18 +22,25 @@ export const TABS: { id: ManageTab; label: string; icon: string }[] = [
   { id: 'shots', label: '스크린샷', icon: '' },
   { id: 'logs', label: '로그', icon: '\uE7C3' },
   { id: 'version', label: '버전', icon: '' },
+  { id: 'changes', label: '변경내역', icon: '' },
   { id: 'settings', label: '설정', icon: '' },
 ];
 
 // 서버·잠긴 인스턴스는 서버가 버전을 정하므로 버전 탭이 없다
 export const fixedVersion = (i: Instance) => i.locked || Boolean(i.managed);
 
+// 모드팩 사이트에서 받은 모드팩 인스턴스 (파일로 불러온 것은 모드팩 업데이트를 못 하므로 뺀다)
+export const isPack = (i: Instance) => Boolean(i.source && i.source.provider !== 'file');
+
+// 위쪽 칸 줄에 보일 칸: 버전·변경내역은 모드팩에만 있다 (직접 만든 것의 마인크래프트 버전·로더 고르기는 설정 칸)
+export const tabsFor = (i: Instance) => TABS.filter((t) => !(t.id === 'version' && !isPack(i)) && !(t.id === 'changes' && !isPack(i)) && !(t.id === 'mods' && i.loader === 'vanilla' && !i.managed));
+
 export type AskUser = (a: Omit<Ask, 'resolve'>) => Promise<string | null>;
 
 export const versionLine = (i: Instance) => `마인크래프트 ${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : `${loaderLabel(i.loader)} ${i.loaderVersion}`}`;
 
 // ---- 버전 탭 ----
-export function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void }) {
+export function VersionTab({ inst, busy, askUser, onChanged, hideNow }: { inst: Instance; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; hideNow?: boolean }) {
   const fixed = inst.locked || Boolean(inst.managed); // 서버 인스턴스는 서버가 버전을 정한다
   const p = useVersionPicker(!fixed, { mc: inst.mcVersion, loader: inst.loader, lv: inst.loaderVersion });
   const [msg, setMsg] = useState('');
@@ -66,17 +74,20 @@ export function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance;
 
   return (
     <div className="inst-panel">
+      {!hideNow && (
       <div className="card inst-manage-card">
         <h2>지금 버전</h2>
         <p className="inst-manage-now">{versionLine(inst)}</p>
         <p className="versions">{inst.installed ? '게임 파일이 설치돼 있어요.' : '아직 게임 파일을 받지 않았어요. 처음 플레이할 때 받아요.'}</p>
       </div>
+      )}
       {fixed ? (
         <p className="versions">서버 인스턴스의 버전은 서버가 정해요. 서버 버전이 바뀌면 런처가 알아서 따라가요.</p>
       ) : (
         <div className="card inst-manage-card">
-          <h2>버전 바꾸기</h2>
-          <VersionFields p={p} />
+          <h2>{fromPack ? `${loaderLabel(inst.loader)} 버전 바꾸기` : '버전 바꾸기'}</h2>
+          {fromPack && <p className="versions">마인크래프트 {inst.mcVersion}와 {loaderLabel(inst.loader)}는 모드팩이 정해서 못 바꿔요. {loaderLabel(inst.loader)} 버전만 바꿀 수 있어요.</p>}
+          <VersionFields p={p} onlyLv={fromPack} />
           <p className="versions inst-note" role="status">
             {msg || p.status}
           </p>
@@ -92,10 +103,12 @@ export function VersionTab({ inst, busy, askUser, onChanged }: { inst: Instance;
 }
 
 // 탭 내용. key: 다른 인스턴스로 바꾸면 탭 안의 입력을 새로 시작한다
-export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onChanged, onMarket }: { inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void }) {
+export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onMarket, latest, onUpdatePack }: { inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void; latest?: string; onUpdatePack: (versionId: string) => void }) {
   // 서버 인스턴스의 모드는 서버 모드 화면 (콘텐츠 틀과 같은 도구 줄. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
   if (tab === 'mods' && inst.managed) return <ModsPage inst={inst} active={active} />;
-  if (tab === 'version') return <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} />;
+  // 모드팩은 모드팩 버전만 고른다 (마인크래프트 버전·모드 로더는 모드팩이 정한다). 직접 만든 것은 마인크래프트 버전·모드 로더를 고른다.
+  if (tab === 'version' && isPack(inst)) return <PackVersionTab key={inst.id} inst={inst} latest={latest} busy={busy} mcLine={versionLine(inst)} onUpdate={onUpdatePack} />;
+  if (tab === 'changes') return <PackChangesTab key={inst.id} inst={inst} />;
   if (tab === 'mods' || tab === 'resourcepacks' || tab === 'shaderpacks' || tab === 'worlds') return <ContentView key={`${inst.id}:${tab}`} inst={inst} kind={tab} busy={busy} askUser={askUser} onMarket={(q) => onMarket(tab, q)} />;
   if (tab === 'logs') return <LogsTab key={inst.id} inst={inst} active={active} start={inner} />;
   if (tab === 'shots') return <ShotsTab key={inst.id} inst={inst} />;

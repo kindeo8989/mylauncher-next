@@ -1,4 +1,5 @@
 // 게임 창구 (기존 game/game.js의 startGame + ipc/game.js): 게임 시작·취소, 비정상 종료 안내와 문제 보고, 로그 복사, 게임 폴더 열기.
+pub mod autoconnect;
 pub mod backup;
 pub mod control;
 pub mod download;
@@ -284,6 +285,23 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     instance::mark_played(&inst.id);
     // 화면에서 온 월드 이름은 믿지 않는다: 안전한 이름이고 이 인스턴스의 saves에 있을 때만
     let world = world.filter(|w| backup::is_safe_world_name(w) && game.join("saves").join(w).join("level.dat").is_file());
+    let want_addr = if world.is_some() {
+        None
+    } else if managed {
+        (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1))
+    } else {
+        inst.settings.auto_connect.clone()
+    };
+    let auto_address = match want_addr {
+        Some(addr) => {
+            let (address, note) = autoconnect::resolve(&addr, s["autoConnectOnlyOnline"] != false, |h, p| async move { crate::home::server::check(&h, p).await }).await;
+            if let Some(n) = note {
+                log(&n);
+            }
+            address
+        }
+        None => None,
+    };
     let input = launch::LaunchInput {
         meta: &meta,
         game: &game,
@@ -299,9 +317,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         height: s["height"].as_i64().unwrap_or(480),
         fullscreen: s["fullScreen"] == true,
         // 서버 인스턴스는 설정의 "자동 접속"과 서버 주소, 그 밖의 인스턴스는 인스턴스 설정에 적은 서버 주소
-        quick_play_multiplayer: if world.is_some() {
-            None
-        } else if managed { (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1)) } else { inst.settings.auto_connect.clone() },
+        quick_play_multiplayer: auto_address,
         quick_play_singleplayer: world,
     };
     let args = launch::build_args(&input)?;
@@ -389,6 +405,7 @@ fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
             "crashReport": crash.crash_report.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()),
             "reportSaved": file.is_some(),
             "causes": crash_causes(),
+            "server": last_instance().managed.is_some(),
         }),
     );
 }

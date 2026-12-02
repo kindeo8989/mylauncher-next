@@ -161,7 +161,7 @@ export function LogsTab({ inst, active, start }: { inst: Instance; active: boole
         ) : empty ? (
           <div className="cv-empty">
             <Ico g={G.log} />
-            <h3>아직 기록이 없어요</h3>
+            <h2>아직 기록이 없어요</h2>
             <p className="versions">{value === LAUNCHER ? '게임을 시작하거나 모드를 받으면 여기에 과정이 적혀요.' : '게임을 켜면 여기에 기록이 쌓여요.'}</p>
           </div>
         ) : lines.length ? (

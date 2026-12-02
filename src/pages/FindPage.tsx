@@ -7,9 +7,10 @@ import { inTauri, invoke } from '../lib/tauri';
 import { openNewInstance, packStarted } from '../lib/playFlow';
 import { showToast } from '../lib/toast';
 import { Dropdown } from '../components/Dropdown';
-import { LOADERS, type McVersion, type PackVersion } from './instances/types';
+import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
 import { hitVersionLine } from './find/labels';
-import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack } from './find/list';
+import { ProviderIcon } from '../components/ProviderIcon';
+import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 
@@ -44,7 +45,7 @@ export default function FindPage({ active }: { active: boolean }) {
     from: source === 'all' ? sourcesFor(catSources, cats) : [source],
     byDownloads: effSort === 'downloads',
     blocked: cfBlocked ? 'CurseForge는 아직 쓸 수 없어요. 다른 곳에서 찾아보세요.' : '',
-    none: '맞는 모드팩이 없어요.',
+    none: '맞는 모드팩이 없어요',
     key: JSON.stringify([cfReady, source, query, effSort, mcFilter, loaderFilter, cats]),
     fetch: (p, offset) => invoke<SearchResult>('packs_search', { provider: p, query, offset, ...(p === 'ftb' ? {} : { sort: effSort, mc: mcFilter, loader: loaderFilter, categories: cats[p] }) }),
   });
@@ -68,6 +69,7 @@ export default function FindPage({ active }: { active: boolean }) {
 
   // 상세를 보는 중에 뒤로 가면 목록으로
   usePageBack(Boolean(chosen), 'find', () => setChosen(null));
+  useReturnFocus(Boolean(chosen));
 
   useEffect(() => {
     if (!active || !inTauri) return;
@@ -117,11 +119,20 @@ export default function FindPage({ active }: { active: boolean }) {
     setStarting(keyOf(h));
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
-      const pickVersion = v.versions?.find((x) => x.type === 'release') ?? v.versions?.[0];
+      // 필터에서 고른 버전·모드 로더에 맞는 것 중에서 고른다
+      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!loaderFilter || !x.loaders?.length || x.loaders.includes(loaderFilter)));
+      const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
+      // 같은 마인크래프트 버전에 모드 로더가 여럿이면 저절로 고르지 않고 물어본다
+      const loaders = new Set(fits.filter((x) => x.type === pickVersion.type && x.mc[0] === pickVersion.mc[0]).flatMap((x) => (x.loaders ?? []).filter((l) => LOADERS.some((k) => k.id === l))));
+      if (!loaderFilter && loaders.size > 1) {
+        showToast('모드 로더가 여러 개인 모드팩이에요. 받을 버전을 골라 주세요.');
+        return choose(h, 'versions');
+      }
       const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: h.provider, projectId: h.id, versionId: pickVersion.id, title: h.title, icon: h.icon });
       if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
       packStarted(h.title, h.icon);
+      showToast(`${[pickVersion.mc[0], ...(pickVersion.loaders ?? []).slice(0, 1).map(loaderLabel)].filter(Boolean).join(' · ')} 버전을 설치해요.`);
     } catch (e) {
       showToast(String(e), true);
     } finally {
@@ -145,9 +156,9 @@ export default function FindPage({ active }: { active: boolean }) {
                 value={source}
                 options={[
                   { id: 'all', label: '모두' },
-                  { id: 'modrinth', label: 'Modrinth' },
-                  { id: 'curseforge', label: 'CurseForge', off: !cfReady },
-                  { id: 'ftb', label: 'FTB' },
+                  { id: 'modrinth', label: 'Modrinth', icon: <ProviderIcon provider="modrinth" /> },
+                  { id: 'curseforge', label: 'CurseForge', off: !cfReady, icon: <ProviderIcon provider="curseforge" /> },
+                  { id: 'ftb', label: 'FTB', icon: <ProviderIcon provider="ftb" /> },
                 ]}
                 onPick={pickSource}
               />
@@ -192,6 +203,8 @@ export default function FindPage({ active }: { active: boolean }) {
             onGet={quickInstall}
             get={(h) => ({ label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) })}
             info={hitVersionLine}
+            noneTitle="맞는 모드팩이 없어요"
+            onClear={query || filterCount ? () => (setQuery(''), reset()) : undefined}
           />
         </div>
       </section>

@@ -1,0 +1,361 @@
+<!doctype html>
+<!-- 목업: 인스턴스 설정 칸 다시 짜기 (2026-12). 색은 theme.css만 쓰고 지금 화면의 CSS는 쓰지 않는다. 자료는 모두 예시.
+     바뀌는 점: 왼쪽 설정 메뉴(일반·버전·메모리·게임 창)를 없애고 한 장으로 이어 보인다. 카드 겹 상자 대신 제목 + 얇은 선.
+     "전체 설정 따름" 꼬리표는 없애고, 이 인스턴스만 바꾼 항목에만 주황 점 + [되돌리기]. 버전(로더 버전)은 위쪽 "버전" 칸으로 옮긴다.
+     보기: npx vite --port 1420 뒤 http://localhost:1420/docs/mockup/instance-settings.html (오른쪽 아래에서 모드팩 / RPG 서버 바꾸기) -->
+<html lang="ko" data-theme="dark" data-palette="torch">
+<head>
+<meta charset="utf-8" />
+<title>MyLauncher — 인스턴스 설정 목업</title>
+<link rel="stylesheet" href="../../src/styles/theme.css" />
+<style>
+@font-face { font-family: 'Google Sans Flex'; font-weight: 1 1000; src: url(../../src/styles/fonts/google-sans-flex-latin-wght-normal.woff2) format('woff2-variations'); unicode-range: U+0000-00FF, U+2000-206F; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--font-ui); overflow: hidden; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0; text-align: left; }
+button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-weight: 600; color: var(--text-title); }
+.i { font-family: 'Segoe Fluent Icons', 'Segoe MDL2 Assets'; font-style: normal; font-size: 16px; line-height: 1; }
+.m { font-size: 13px; color: var(--text-muted); }
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+
+/* 틀 (지금 화면과 같은 자리: 위쪽 줄 · 왼쪽 목록 · 사진 머리 · 칸 줄) */
+.app { display: flex; flex-direction: column; height: 100%; }
+.top { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 0 0 24px; }
+.top b { font-weight: 600; font-size: 16px; color: var(--text-title); margin-right: 20px; }
+.top .nav button { padding: 0 12px; height: 44px; color: var(--text-muted); }
+.top .nav button.on { color: var(--text-title); box-shadow: inset 0 -2px var(--accent); }
+.grow { flex: 1; }
+.main { flex: 1; display: flex; min-height: 0; border-top: 1px solid var(--border); }
+.list { width: 280px; flex: none; background: var(--sidebar-bg); border-right: 1px solid var(--border); padding: 16px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.list .srch { height: 36px; border: 1px solid var(--field-border); border-radius: 6px; display: flex; align-items: center; padding: 0 12px; gap: 8px; color: var(--text-muted); margin-bottom: 12px; }
+.list .grp { font-size: 12px; color: var(--text-muted); padding: 8px 8px 4px; }
+.list .it { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 8px; }
+.list .it.on { background: var(--nav-active); } .list .it.on .n { color: var(--accent-ink); }
+.list .ic { width: 40px; height: 40px; border-radius: 6px; flex: none; }
+.list .n { color: var(--text-title); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list small { font-size: 12px; color: var(--text-muted); display: block; }
+.pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.head { height: 92px; flex: none; display: flex; align-items: center; gap: 16px; padding: 0 24px; background: linear-gradient(90deg, var(--bg) 0%, color-mix(in srgb, var(--bg) 70%, transparent) 60%, transparent), linear-gradient(135deg, #3a3326, #26302a 50%, #1c1a16); }
+.head .ic { width: 52px; height: 52px; border-radius: 8px; }
+.head h1 { font-size: 24px; line-height: 1.2; }
+.play { height: 48px; padding: 0 28px; border-radius: 8px; background: var(--button-bg); color: var(--button-text); font-weight: 600; font-size: 16px; display: flex; align-items: center; gap: 8px; }
+.tabs { display: flex; gap: 4px; padding: 8px 24px; border-bottom: 1px solid var(--border); flex: none; }
+.tabs button { padding: 8px 12px; color: var(--text-muted); border-radius: 6px; }
+.tabs button.on { background: var(--nav-active); color: var(--text-title); }
+
+/* ===== 새 설정 칸 ===== */
+.body { flex: 1; overflow-y: auto; scrollbar-gutter: stable; display: flex; gap: 48px; padding: 32px 12px 64px 40px; }
+.sheet { flex: 1; max-width: 720px; min-width: 0; }
+
+/* 맨 위 한 줄 요약: 따로 바꾼 것이 있을 때만 */
+.sum { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 8px; background: var(--accent-soft); margin-bottom: 32px; }
+.sum[hidden] { display: none; }
+.sum .dot { margin: 0; }
+.sum #sumText { flex: 1; }
+.link { color: var(--accent-ink); font-size: 13px; padding: 4px 8px; border-radius: 4px; white-space: nowrap; }
+.link:hover { background: var(--accent-soft); }
+
+/* 묶음: 상자 없이 제목 + 줄 */
+.sec { margin-bottom: 40px; scroll-margin-top: 24px; }
+.sec > h2 { font-size: 16px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.sec > h2 .i { color: var(--text-muted); font-size: 16px; }
+.sec > .m { margin-bottom: 8px; }
+.row { display: flex; align-items: center; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--border); min-height: 64px; }
+.row:last-child { border-bottom: 0; }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { font-weight: 400; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.row .t .m { display: block; }
+.row.col { flex-direction: column; align-items: stretch; gap: 12px; }
+.row.col .line { display: flex; align-items: center; gap: 24px; }
+.dot { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); flex: none; display: inline-block; }
+.dot[hidden], .link[hidden] { display: none; }
+.val { color: var(--text-title); font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.b { height: 32px; padding: 0 12px; border-radius: 6px; background: var(--secondary-bg); white-space: nowrap; font-size: 13px; display: inline-flex; align-items: center; gap: 8px; }
+.b:hover { background: var(--hover-strong); }
+.b.danger { color: var(--danger); }
+.field { height: 36px; border: 1px solid var(--field-border); background: var(--log-bg); color: var(--text); border-radius: 6px; padding: 0 12px; font: inherit; width: 100%; }
+.mono { font-family: Consolas, monospace; font-size: 13px; }
+textarea.field { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.5; }
+
+/* 스위치 */
+.sw { width: 40px; height: 24px; border-radius: 12px; background: var(--switch-off); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 8px; background: var(--switch-knob); transition: transform .2s var(--ease-enter); }
+.sw[aria-checked='true'] { background: var(--text-muted); }
+.sw[aria-checked='true']::after { transform: translateX(16px); background: var(--switch-knob-on); }
+.sw:disabled { opacity: .4; cursor: default; }
+
+/* 나란히 고르기 (창 크기) */
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--card-bg-soft); border: 1px solid var(--border); flex-wrap: wrap; }
+.seg button { height: 32px; padding: 0 12px; border-radius: 6px; color: var(--text-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed='true'] { background: var(--nav-active); color: var(--text-title); box-shadow: inset 0 0 0 1px var(--select-border); }
+.seg.off { opacity: .45; pointer-events: none; }
+
+/* 메모리 막대 */
+.ram { position: relative; padding-top: 4px; }
+.ram input { width: 100%; accent-color: var(--accent); margin: 0; height: 24px; }
+.ram .marks { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); }
+.ram .marks em { font-style: normal; color: var(--ok); }
+
+/* 고급: 접기 */
+details { border-bottom: 1px solid var(--border); }
+summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--text-muted); }
+summary::-webkit-details-marker { display: none; }
+summary .i { font-size: 12px; transition: transform .2s; }
+details[open] summary .i { transform: rotate(90deg); }
+details .in { padding: 0 0 16px; display: flex; flex-direction: column; gap: 12px; }
+
+/* 정보 줄 (일반) */
+.facts { display: grid; grid-template-columns: 112px 1fr auto; gap: 0 24px; align-items: center; }
+.facts > * { padding: 12px 0; border-bottom: 1px solid var(--border); min-height: 56px; display: flex; align-items: center; }
+.facts > :nth-last-child(-n+3) { border-bottom: 0; }
+.facts .k { color: var(--text-muted); font-size: 13px; }
+.facts .v { min-width: 0; color: var(--text); }
+.facts .v.name input { border: 1px solid transparent; background: none; color: var(--text-title); font: inherit; font-size: 16px; font-weight: 600; padding: 4px 8px; margin-left: -8px; border-radius: 6px; width: 100%; }
+.facts .v.name input:hover { border-color: var(--border); }
+.facts .v.name input:focus { border-color: var(--field-border); background: var(--log-bg); outline: 0; }
+
+/* 관리 (맨 아래) */
+.zone .row .b { min-width: 88px; justify-content: center; }
+
+/* 오른쪽 목차: 넓은 창에서만 */
+.toc { width: 160px; flex: none; position: sticky; top: 0; align-self: flex-start; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.toc .m { font-size: 12px; padding: 0 12px 8px; }
+.toc a { color: var(--text-muted); text-decoration: none; padding: 4px 12px; border-left: 2px solid var(--border); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.toc a:hover { color: var(--text); }
+.toc a.on { color: var(--text-title); border-left-color: var(--accent); }
+.toc a .dot { width: 6px; height: 6px; }
+@media (max-width: 1240px) { .toc { display: none; } }
+
+/* 저장 안내 (바꾸면 바로 저장) */
+.saved { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; background: var(--tooltip-bg); color: var(--tooltip-text); padding: 8px 16px; border-radius: 6px; font-size: 13px; transition: .25s var(--ease-enter); pointer-events: none; }
+.saved.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* 목업 전용: 종류 바꾸기 */
+.mk { position: fixed; right: 16px; bottom: 16px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: var(--card-bg); border: 1px solid var(--border); font-size: 12px; box-shadow: 0 4px 16px var(--shadow); }
+.mk button { padding: 4px 8px; border-radius: 4px; color: var(--text-muted); }
+.mk button.on { background: var(--nav-active); color: var(--text-title); }
+.app .only-rpg, .app.rpg .only-pack { display: none; }
+.app.rpg .only-rpg { display: inline; }
+.app.rpg .sec.only-rpg { display: block; }
+.app.rpg .toc a.only-rpg { display: flex; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <b>MyLauncher</b>
+    <nav class="nav"><button>홈</button><button class="on">인스턴스</button><button>모드팩 찾기</button><button>소식</button></nav>
+    <span class="grow"></span>
+  </header>
+  <div class="main">
+    <aside class="list" aria-label="인스턴스 목록">
+      <div class="srch"><span class="i">&#xE721;</span>인스턴스 찾기</div>
+      <div class="grp">서버</div>
+      <button class="it" data-kind="rpg"><span class="ic" style="background:linear-gradient(135deg,#556b3a,#2c3a24)"></span><span><span class="n">RPG 서버</span><small>1.20.1 · Forge · 2주 전</small></span></button>
+      <div class="grp">모드팩</div>
+      <button class="it"><span class="ic" style="background:linear-gradient(135deg,#d9a94e,#6b3f16)"></span><span><span class="n">All the Mods 10</span><small>1.21.1 · NeoForge · 오늘</small></span></button>
+      <button class="it on" data-kind="pack"><span class="ic" style="background:linear-gradient(135deg,#7a4ad0,#e08a3c 55%,#3c8a5a)"></span><span><span class="n">Distant Horizons &amp; Iris…</span><small>26.2 · Fabric</small></span></button>
+      <button class="it"><span class="ic" style="background:linear-gradient(135deg,#6a8fb0,#2a3a48)"></span><span><span class="n">Frelsia - Endless Kitchen</span><small>1.20.1 · Forge</small></span></button>
+      <button class="it"><span class="ic" style="background:linear-gradient(135deg,#8a8f99,#3a3c40)"></span><span><span class="n">RLCraft</span><small>1.12.2 · Forge</small></span></button>
+    </aside>
+
+    <section class="pane">
+      <div class="head">
+        <span class="ic" id="hIc" style="background:linear-gradient(135deg,#7a4ad0,#e08a3c 55%,#3c8a5a)"></span>
+        <div style="flex:1;min-width:0"><h1 id="hName">Distant Horizons &amp; Iris Shaders</h1><p class="m" id="hSub">26.2 · Fabric · 아직 안 해 봤어요</p></div>
+        <button class="play"><span class="i">&#xE896;</span>받고 플레이</button>
+      </div>
+      <nav class="tabs" id="tabs"><button>개요</button><button>모드</button><button>리소스 팩</button><button>셰이더 팩</button><button>월드</button><button>스크린샷</button><button>로그</button><button class="only-pack">버전</button><button class="only-pack">변경내역</button><button class="on">설정</button></nav>
+
+      <div class="body" id="body">
+        <div class="sheet">
+          <!-- 따로 바꾼 것이 있을 때만 보이는 한 줄 -->
+          <div class="sum" id="sum" hidden><span class="dot"></span><span id="sumText"></span><button class="link" id="resetAll">모두 전체 설정으로</button></div>
+
+          <!-- 정보 -->
+          <section class="sec" id="s-info">
+            <h2><span class="i">&#xE946;</span>정보</h2>
+            <div class="facts">
+              <span class="k">이름</span><span class="v name"><input id="nameIn" value="Distant Horizons &amp; Iris Shaders" aria-label="이름 (눌러서 바꾸기)" /></span><span></span>
+              <span class="k">버전</span><span class="v" id="verLine">마인크래프트 26.2 · Fabric 0.20.1</span><span><button class="link only-pack">버전 칸에서 바꾸기 →</button><span class="m only-rpg">서버가 정함</span></span>
+              <span class="k only-pack">모드팩</span><span class="v only-pack">CurseForge · 0.4.2+26.2.fabric</span><span class="only-pack"><button class="link">변경내역 →</button></span>
+              <span class="k">폴더</span><span class="v m mono" id="folder">…\instances\distant-horizons-iris</span><span><button class="b"><span class="i">&#xE838;</span>열기</button></span>
+            </div>
+          </section>
+
+          <!-- RPG 서버만 -->
+          <section class="sec only-rpg" id="s-server">
+            <h2><span class="i">&#xE774;</span>서버</h2>
+            <div class="row"><div class="t"><b>켜면 바로 서버에 접속</b><span class="m">메인 화면을 건너뛰고 RPG 서버로 들어가요</span></div><button class="sw" role="switch" aria-checked="true" aria-label="켜면 바로 서버에 접속"></button></div>
+            <div class="row"><div class="t"><b>서버 모드</b><span class="m">새로 받을 모드 3개 · 42MB · 플레이하면 알아서 받아요</span></div><button class="b">보기</button></div>
+            <div class="row"><div class="t"><b>모드팩 먼저 받아 보기</b><span class="m">서버에 올라가기 전의 시험판을 받아요. 문제가 생길 수 있어요</span></div><button class="sw" role="switch" aria-checked="false" aria-label="모드팩 먼저 받아 보기"></button></div>
+          </section>
+
+          <!-- 메모리 · Java -->
+          <section class="sec" id="s-mem">
+            <h2><span class="i">&#xE950;</span>메모리 · Java</h2>
+            <div class="row col" data-key="ram">
+              <div class="line">
+                <div class="t"><b><span class="dot" hidden></span>게임에 줄 메모리</b><span class="m">모드 214개 · 6GB 이상 권해요. PC 메모리(31GB)의 절반을 넘기지 마세요</span></div>
+                <button class="link" hidden data-reset>되돌리기</button>
+                <span class="val" id="ramVal">4GB</span>
+              </div>
+              <div class="ram">
+                <input type="range" id="ram" min="2" max="16" step="0.5" value="4" aria-label="게임에 줄 메모리 (GB)" />
+                <div class="marks"><span>2GB</span><em>권장 6GB</em><span>15.5GB · 절반</span></div>
+              </div>
+            </div>
+            <div class="row" data-key="java">
+              <div class="t"><b><span class="dot" hidden></span>Java</b><span class="m" id="javaText">자동 · Java 21 (런처 전용)</span></div>
+              <button class="link" hidden data-reset>되돌리기</button>
+              <button class="b" id="javaPick">바꾸기</button>
+            </div>
+            <details data-key="jvm">
+              <summary><span class="i">&#xE76C;</span>고급 · JVM 인자<span class="dot" hidden></span></summary>
+              <div class="in">
+                <p class="m">잘 모르면 그대로 두세요. 칸을 벗어나면 저장돼요.</p>
+                <textarea class="field mono" id="jvm" rows="3" aria-label="JVM 인자">-XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M</textarea>
+                <div><button class="link" hidden data-reset>전체 설정으로 되돌리기</button></div>
+              </div>
+            </details>
+          </section>
+
+          <!-- 게임 창 -->
+          <section class="sec" id="s-win">
+            <h2><span class="i">&#xE7F4;</span>게임 창</h2>
+            <div class="row" data-key="full">
+              <div class="t"><b><span class="dot" hidden></span>전체 화면으로 실행</b></div>
+              <button class="link" hidden data-reset>되돌리기</button>
+              <button class="sw" id="full" role="switch" aria-checked="false" aria-label="전체 화면으로 실행"></button>
+            </div>
+            <div class="row col" data-key="size">
+              <div class="line">
+                <div class="t"><b><span class="dot" hidden></span>창 크기</b><span class="m" id="sizeNote">전체 화면이 꺼져 있을 때 써요</span></div>
+                <button class="link" hidden data-reset>되돌리기</button>
+              </div>
+              <div class="line">
+                <div class="seg" id="seg" role="group" aria-label="게임 창 크기">
+                  <button aria-pressed="false">854 × 480</button><button aria-pressed="false">1280 × 720</button><button aria-pressed="false">1600 × 900</button><button aria-pressed="true">1920 × 1080</button><button aria-pressed="false">직접…</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 서버 자동 접속 (RPG 서버가 아닌 것만) -->
+          <section class="sec only-pack" id="s-join">
+            <h2><span class="i">&#xE968;</span>서버 자동 접속</h2>
+            <p class="m">게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상.</p>
+            <div class="row col">
+              <input class="field mono" id="addr" placeholder="비워 두면 꺼져요 · 예: play.example.com:25565" aria-label="자동으로 들어갈 서버 주소" />
+              <div class="line"><div class="t"><b>서버가 켜져 있을 때만 접속</b><span class="m">꺼져 있으면 메인 화면으로 시작해요</span></div><button class="sw" id="only" role="switch" aria-checked="true" aria-label="서버가 켜져 있을 때만 접속" disabled></button></div>
+            </div>
+          </section>
+
+          <!-- 관리 -->
+          <section class="sec zone" id="s-manage">
+            <h2><span class="i">&#xE90F;</span>관리</h2>
+            <div class="row"><div class="t"><b>게임 파일 고치기</b><span class="m">게임이 안 켜질 때. 깨진 파일만 다시 받고 모드·월드는 그대로예요</span></div><button class="b">고치기</button></div>
+            <div class="row only-pack"><div class="t"><b>인스턴스 지우기</b><span class="m">폴더 전체를 휴지통으로 보내요. 월드·스크린샷도 같이 가요</span></div><button class="b danger">지우기</button></div>
+          </section>
+        </div>
+
+        <nav class="toc" id="toc" aria-label="설정 목차">
+          <span class="m">이 인스턴스</span>
+          <a href="#s-info" class="on">정보</a>
+          <a href="#s-server" class="only-rpg">서버</a>
+          <a href="#s-mem">메모리 · Java <span class="dot" hidden data-toc="s-mem"></span></a>
+          <a href="#s-win">게임 창 <span class="dot" hidden data-toc="s-win"></span></a>
+          <a href="#s-join" class="only-pack">서버 자동 접속</a>
+          <a href="#s-manage">관리</a>
+        </nav>
+      </div>
+    </section>
+  </div>
+</div>
+
+<div class="saved" id="saved">저장했어요. 다음에 게임을 켤 때부터 적용돼요.</div>
+<div class="mk" aria-label="목업 보기 바꾸기"><button class="on" data-k="pack">모드팩</button><button data-k="rpg">RPG 서버</button><button id="demo">따로 바꾼 상태</button></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const GLOBAL = { ram: 4, java: '자동 · Java 21 (런처 전용)', jvm: $('#jvm').value, full: false, size: 3 };
+const own = new Set();
+let t = 0;
+const saved = () => { $('#saved').classList.add('show'); clearTimeout(t); t = setTimeout(() => $('#saved').classList.remove('show'), 1800); };
+const LABEL = { ram: '메모리', java: 'Java', jvm: 'JVM 인자', full: '전체 화면', size: '창 크기' };
+
+function paint() {
+  for (const box of $$('[data-key]')) {
+    const on = own.has(box.dataset.key);
+    $$('.dot', box).forEach((d) => (d.hidden = !on));
+    $$('[data-reset]', box).forEach((b) => (b.hidden = !on));
+  }
+  $('[data-toc="s-mem"]').hidden = !['ram', 'java', 'jvm'].some((k) => own.has(k));
+  $('[data-toc="s-win"]').hidden = !['full', 'size'].some((k) => own.has(k));
+  $('#sum').hidden = own.size === 0;
+  $('#sumText').textContent = `이 인스턴스만 다르게: ${[...own].map((k) => LABEL[k]).join(' · ')}`;
+  const full = $('#full').getAttribute('aria-checked') === 'true';
+  $('#seg').classList.toggle('off', full);
+  $('#sizeNote').textContent = full ? '전체 화면이라 쓰지 않아요' : '전체 화면이 꺼져 있을 때 써요';
+  $('#only').disabled = !$('#addr').value.trim();
+}
+const mark = (k) => { own.add(k); paint(); saved(); };
+
+function reset(k) {
+  own.delete(k);
+  if (k === 'ram') { $('#ram').value = GLOBAL.ram; $('#ramVal').textContent = GLOBAL.ram + 'GB'; }
+  if (k === 'java') $('#javaText').textContent = GLOBAL.java;
+  if (k === 'jvm') $('#jvm').value = GLOBAL.jvm;
+  if (k === 'full') $('#full').setAttribute('aria-checked', 'false');
+  if (k === 'size') $$('#seg button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === GLOBAL.size)));
+  paint();
+}
+
+$('#ram').addEventListener('input', (e) => ($('#ramVal').textContent = e.target.value + 'GB'));
+$('#ram').addEventListener('change', () => mark('ram'));
+$('#javaPick').addEventListener('click', () => { $('#javaText').textContent = 'C:\\Program Files\\Java\\jdk-21\\bin\\javaw.exe · Java 21'; mark('java'); });
+$('#jvm').addEventListener('change', () => mark('jvm'));
+$('#full').addEventListener('click', (e) => { const b = e.currentTarget; b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); mark('full'); });
+$$('#seg button').forEach((b) => b.addEventListener('click', () => { $$('#seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); mark('size'); }));
+$$('.sw:not(#full)').forEach((b) => b.addEventListener('click', () => { b.setAttribute('aria-checked', String(b.getAttribute('aria-checked') !== 'true')); saved(); }));
+$('#addr').addEventListener('input', paint);
+$('#addr').addEventListener('change', saved);
+$('#nameIn').addEventListener('change', saved);
+$$('[data-reset]').forEach((b) => b.addEventListener('click', () => reset(b.closest('[data-key]').dataset.key)));
+$('#resetAll').addEventListener('click', () => [...own].forEach(reset));
+
+// 목차: 보이는 묶음 표시
+const body = $('#body');
+body.addEventListener('scroll', () => {
+  const secs = $$('.sec').filter((s) => s.offsetParent);
+  let cur = secs[0];
+  for (const s of secs) if (s.getBoundingClientRect().top - body.getBoundingClientRect().top < 120) cur = s;
+  $$('.toc a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + cur.id));
+});
+$$('.toc a').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); $(a.getAttribute('href')).scrollIntoView({ behavior: 'smooth' }); }));
+
+// 목업 전용
+function kind(k) {
+  $('#app').classList.toggle('rpg', k === 'rpg');
+  $$('.mk [data-k]').forEach((b) => b.classList.toggle('on', b.dataset.k === k));
+  $$('.list .it').forEach((b) => b.classList.toggle('on', b.dataset.kind === k));
+  $('#hName').textContent = k === 'rpg' ? 'RPG 서버' : 'Distant Horizons & Iris Shaders';
+  $('#hSub').textContent = k === 'rpg' ? '1.20.1 · Forge · 2주 전' : '26.2 · Fabric · 아직 안 해 봤어요';
+  $('#hIc').style.background = k === 'rpg' ? 'linear-gradient(135deg,#556b3a,#2c3a24)' : 'linear-gradient(135deg,#7a4ad0,#e08a3c 55%,#3c8a5a)';
+  $('#nameIn').value = $('#hName').textContent;
+  $('#folder').textContent = k === 'rpg' ? '…\\instances\\rpg-server' : '…\\instances\\distant-horizons-iris';
+  $('#verLine').textContent = k === 'rpg' ? '마인크래프트 1.20.1 · Forge 47.4.26' : '마인크래프트 26.2 · Fabric 0.20.1';
+}
+$$('.mk [data-k]').forEach((b) => b.addEventListener('click', () => kind(b.dataset.k)));
+$$('.list .it[data-kind]').forEach((b) => b.addEventListener('click', () => kind(b.dataset.kind)));
+$('#demo').addEventListener('click', () => { $('#ram').value = 8; $('#ramVal').textContent = '8GB'; own.add('ram'); $('#full').setAttribute('aria-checked', 'true'); own.add('full'); paint(); });
+paint();
+</script>
+</body>
+</html>

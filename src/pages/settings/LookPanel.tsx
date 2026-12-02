@@ -69,7 +69,7 @@ export default function LookPanel({ hidden }: { hidden: boolean }) {
         <div className="row">
           <div className="row-text">
             <h2>움직임 줄이기</h2>
-            <p className="versions">화면 전환 효과, 별 반짝임, 홈 배경 움직임을 멈춰요. 느린 PC에서 런처가 가벼워지고, 움직이는 화면에 어지러운 분께도 좋아요.</p>
+            <p className="versions">화면 전환 효과와 홈 배경 움직임을 멈춰요. 느린 PC에서 런처가 가벼워지고, 움직이는 화면에 어지러운 분께도 좋아요.</p>
           </div>
           <Switch
             id="set-reduce-motion"

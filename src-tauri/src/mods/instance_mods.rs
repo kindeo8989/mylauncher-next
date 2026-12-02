@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 const MAX_MOD_BYTES: u64 = 512 * 1024 * 1024; // 모드 jar 하나의 상한 (이보다 크면 모드가 아닌 파일일 가능성이 크다)
+const MAX_MANY: usize = 2000; // 한 번에 켜고 끄거나 지울 수 있는 모드 수
 const MAX_ADD: usize = 200; // 한 번에 추가할 수 있는 파일 수
 
 fn fail(e: impl Into<String>) -> Value {
@@ -92,6 +93,41 @@ pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
     }
     if system::move_to_trash(&path).is_err() {
         return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
+    }
+    view_async(id, dir).await
+}
+
+// 여러 개를 한꺼번에 켜거나 끈다. 하나라도 실패하면 어디서 멈췄는지 알리고, 이미 바꾼 것은 그대로 둔다.
+#[tauri::command]
+pub async fn inst_mods_set_enabled_many(id: String, files: Vec<String>, enabled: bool) -> Value {
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    for f in files.iter().take(MAX_MANY) {
+        if let Err(msg) = rename_local_mod(dir.parent().unwrap_or(&dir), f, enabled) {
+            return fail(format!("{f}: {msg}"));
+        }
+    }
+    view_async(id, dir).await
+}
+
+// 여러 개를 한꺼번에 휴지통으로 보낸다. 이름이 이상한 것·목록에 없는 것이 하나라도 있으면 아무것도 지우지 않는다.
+#[tauri::command]
+pub async fn inst_mods_delete_many(id: String, files: Vec<String>) -> Value {
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    if files.len() > MAX_MANY || files.iter().any(|f| local_mod_name(f).is_none() || !dir.join(f).is_file()) {
+        return fail("지울 수 없는 파일이 섞여 있어요. 목록을 새로고침한 뒤 다시 해 주세요.");
+    }
+    let failed = {
+        let dir = dir.clone();
+        tauri::async_runtime::spawn_blocking(move || files.into_iter().find(|f| system::move_to_trash(&dir.join(f)).is_err())).await.unwrap_or(None)
+    };
+    if let Some(f) = failed {
+        return fail(format!("{f}: 휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요."));
     }
     view_async(id, dir).await
 }
@@ -182,6 +218,54 @@ pub async fn inst_mods_add_paths(id: String, files: Vec<String>) -> Value {
         Err(e) => return fail(e),
     };
     add_and_view(id, dir, files.into_iter().map(PathBuf::from).collect()).await
+}
+
+// 넣기 전에 살펴 본다: 고른 jar가 이 인스턴스(마인크래프트 버전·모드 로더)와 맞지 않을 수 있으면 파일마다 이유를 돌려준다.
+// 막지 않는다 — 화면이 "그래도 넣기"를 물어본다. (두 단계: 이 명령으로 check → inst_mods_add_paths로 add)
+#[tauri::command]
+pub async fn inst_mods_check(id: String, files: Vec<String>) -> Value {
+    if let Err(e) = editable_dir(&id) {
+        return fail(e);
+    }
+    let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let warnings = tauri::async_runtime::spawn_blocking(move || {
+        files
+            .into_iter()
+            .take(MAX_ADD)
+            .filter_map(|f| {
+                let p = PathBuf::from(&f);
+                let name = p.file_name()?.to_string_lossy().to_string();
+                let reason = crate::mods::compat::check_jar(&p, &inst.mc_version, &inst.loader)?;
+                Some(json!({ "name": name, "reason": reason }))
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_default();
+    json!({ "ok": true, "warnings": warnings })
+}
+
+// "파일 추가" 버튼용: 파일 고르기 창만 띄워서 고른 경로를 돌려준다 (넣기 전에 inst_mods_check로 살펴 보려고)
+#[tauri::command]
+pub async fn inst_mods_pick(app: AppHandle, id: String) -> Value {
+    use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
+    if let Err(e) = editable_dir(&id) {
+        return fail(e);
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let mut dlg = app.dialog().file().set_title("추가할 모드 선택 (.jar)").add_filter("모드", &["jar"]);
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.pick_files(move |f| {
+        let _ = tx.send(f);
+    });
+    let picked: Vec<String> = rx.await.ok().flatten().unwrap_or_default().into_iter().filter_map(|f| f.into_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
+    if picked.is_empty() {
+        return json!({ "ok": false, "canceled": true });
+    }
+    json!({ "ok": true, "files": picked })
 }
 
 #[tauri::command]

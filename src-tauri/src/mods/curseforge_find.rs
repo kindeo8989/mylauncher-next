@@ -53,7 +53,7 @@ fn safe_num(s: &str) -> bool {
 }
 
 fn need_key() -> Option<Value> {
-    crate::packs::curseforge::key().is_none().then(|| fail("CurseForge는 아직 쓸 수 없어요. API 열쇠가 없어요. (설정 폴더의 curseforge-api-key.txt)"))
+    crate::packs::curseforge::key().is_none().then(|| fail("지금은 CurseForge를 쓸 수 없어요. 새 런처를 받거나 런처를 준 사람에게 알려 주세요."))
 }
 
 pub(super) async fn categories(kind: Kind) -> Value {

@@ -4,6 +4,7 @@
 import { Switch as ToggleSwitch } from '../../components/Switch';
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';
+import { josa } from '../../lib/josa';
 import { commitModResult, loadModList } from '../../lib/modsStore';
 import { GLYPH, Icon } from './helpers';
 import type { ModListResult, ShaderData, ShaderPack } from '../../lib/modTypes';
@@ -83,7 +84,7 @@ export function useShaders(result: ModListResult | null) {
     patch({ busy: true });
     try {
       const data = await window.launcher.addShader();
-      apply(data, data.added ? `${data.added}을(를) 넣었어요. 목록에서 눌러 고르면 돼요.` : '');
+      apply(data, data.added ? `${josa(String(data.added), '을/를')} 넣었어요. 목록에서 눌러 고르면 돼요.` : '');
     } catch {
       patch({ message: '셰이더 팩을 넣지 못했어요.' });
     } finally {
@@ -95,7 +96,7 @@ export function useShaders(result: ModListResult | null) {
     if (state.busy) return;
     patch({ busy: true });
     try {
-      apply(await window.launcher.trashShader(name), `${name}을(를) 휴지통으로 보냈어요.`);
+      apply(await window.launcher.trashShader(name), `${josa(name, '을/를')} 휴지통으로 보냈어요.`);
     } catch {
       patch({ message: '휴지통으로 보내지 못했어요.' });
     } finally {

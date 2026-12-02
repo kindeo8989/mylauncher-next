@@ -2,11 +2,12 @@ import type { Found } from '../pages/find/useFindSearch';
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
 import { invoke } from './tauri';
+import { showToast } from './toast';
 
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from './updateStore';
 import { hasServer } from './instancesStore';
-import { backupRequests, memoryRequests, whatsNewRequests } from './playDialogs';
+import { backupRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice } from './playDialogs';
 import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
 import { formatSize, patchDate } from './format';
@@ -100,6 +101,7 @@ const STAGE_HINT = {
   '게임 파일 받는 중': '마인크래프트 본체 · 처음에는 수백 MB라 몇 분 걸려요',
   '모드 로더 설치 중': '모드 로더(Forge·Fabric 등)를 설치해요 · 몇 분 걸릴 수 있어요',
   '모드팩 받는 중': '모드팩의 모드와 설정을 받아요',
+  '파일 복사 중': '다른 런처의 파일을 복사해요 · 원래 파일은 그대로 둬요',
   '모드 확인 중': '서버의 모드 목록과 맞춰 봐요',
   '모드 받는 중': '서버의 모드를 받아요',
 };
@@ -159,7 +161,7 @@ export function renderPlay() {
   const mine = getInstalledModpack();
   const latest = play.serverVersion;
   const hasNewer = Boolean(mine && latest && mine !== latest);
-  let sub = mine || latest ? `모드팩 ${hasNewer ? mine : mine || latest}` : info;
+  let sub = mine || latest ? `서버 모드 ${hasNewer ? mine : mine || latest}` : info;
   let subAccent = hasNewer ? `${latest} 새 버전` : '';
   if (!managed) {
     // 모드팩 인스턴스: "모드팩 이름 버전 · 새 버전" / 직접 만든 인스턴스: 버전·메모리 정보
@@ -306,6 +308,17 @@ export async function startGame(mode: string) {
   // 게임을 켤 때만: 최대 메모리가 모드팩 권장값보다 작으면 먼저 물어본다
   if (mode === 'play') {
     memoryChecking = true;
+    // 모드팩을 받고 처음 플레이하면 메모리를 꼭 한 번 정하게 한다 (받기 전에 띄운다)
+    try {
+      const first = await invoke<FirstRamAdvice | null>('settings_first_ram');
+      if (first) {
+        memoryChecking = false;
+        firstRamRequests.open(first);
+        return;
+      }
+    } catch {
+      // 확인하지 못해도 게임 시작은 막지 않는다
+    }
     let advice = null;
     try {
       advice = await window.launcher.getMemoryAdvice();
@@ -394,11 +407,15 @@ document.addEventListener('keydown', (event) => {
   if (field instanceof HTMLInputElement && field.value !== '') return;
   if (document.querySelector<HTMLElement>('dialog[open]')) return;
   const current = [...document.querySelectorAll<HTMLElement>('.page')].find((page) => !page.hidden);
-  if (current && current.dataset.page !== 'home') showPage('home');
+  if (!current || current.dataset.page === 'home') return;
+  // 화면 안에서 먼저 돌아갈 곳(상세 → 목록, 받기 → 인스턴스, 읽기 → 소식)이 있으면 거기로
+  if (!window.dispatchEvent(new CustomEvent('mylauncher:back', { detail: current.dataset.page, cancelable: true }))) return;
+  showPage('home');
 });
 
 // 게임 진행 상황은 로그 줄로 온다. 받는 중 %와 "게임 프로세스 시작" 줄에서 플레이 바 상태를 읽는다.
 function readPlayLog(text: string) {
+  if (text.startsWith('알림: ')) return void showToast(text.slice(4)); // Rust가 화면에 잠깐 알리고 싶은 말 (예: 서버가 꺼져 있어 메인 화면으로 시작해요)
   const step = /^단계: (.+)$/.exec(text); // 새 단계가 시작됐다
   const percent = /^(Java 받는 중|게임 파일 받는 중|모드 로더 설치 중|모드 받는 중|모드팩 받는 중)\.\.\. (\d{1,3})%(?: · (.+))?/.exec(text);
   if (step) {
@@ -540,9 +557,12 @@ export async function playInstance(id: string, world?: string): Promise<string |
 // 인스턴스를 고르기만 한다 (화면은 그대로). 실패하면 이유를 돌려준다.
 let selecting: Promise<unknown> = Promise.resolve();
 let holds = 0; // 고르는 중이면 0보다 크다. 그동안은 플레이를 막는다 (옛 인스턴스가 켜지지 않게)
+let selectSeq = 0;
 export function selectInstance(id: string): Promise<string | null> {
   holds++;
-  const job = selecting.then(() => doSelect(id)).finally(() => holds--);
+  const mine = ++selectSeq;
+  // 줄에 서 있는 동안 더 새로운 요청이 오면 이 요청은 건너뛴다 (빠르게 여러 개를 눌러도 마지막 것만 실제로 고른다)
+  const job = selecting.then(() => (mine === selectSeq ? doSelect(id) : null)).finally(() => holds--);
   selecting = job.catch(() => {});
   return job;
 }
@@ -607,6 +627,21 @@ export function packStarted(title: string, icon: string | null) {
   showPage('instances');
 }
 
+// 공유 코드로 모드팩을 설치하는 창을 연다 (dialogs/ShareCodeDialog)
+export function openShareInstall() {
+  window.dispatchEvent(new Event('mylauncher:share-install'));
+}
+
+// 서버 모드 폴더를 서버 기준으로 되돌리는 창을 연다 (dialogs/RestoreDialog)
+export function openRestoreServer() {
+  window.dispatchEvent(new Event('mylauncher:restore-server'));
+}
+
+// 다른 런처(CurseForge 앱·Modrinth 앱·프리즘)에서 가져오기 창을 연다 (dialogs/ImportDialog)
+export function openImportLocal() {
+  window.dispatchEvent(new Event('mylauncher:import-local'));
+}
+
 // 고른 인스턴스의 로그 칸을 연다 (launcher: 받기가 실패했을 때처럼 런처 기록부터). 인스턴스가 없으면 로그 화면
 export function openLogs(launcher = false) {
   const id = settingsMeta?.info.instanceId as string | undefined;
@@ -627,7 +662,7 @@ export function openNewInstance(kind: NewInstanceKind) {
   setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);
 }
 
-// 어느 화면에서든 인스턴스 화면의 칸을 연다: 그 인스턴스를 고르고 칸을 바꾼다 (InstancesPage가 mylauncher:inst-tab을 받는다). 'mods:market'·'settings:pack'처럼 안쪽 칸도 적을 수 있다.
+// 어느 화면에서든 인스턴스 화면의 칸을 연다: 그 인스턴스를 고르고 칸을 바꾼다 (InstancesPage가 mylauncher:inst-tab을 받는다). 'mods:market'·'settings:memory'처럼 안쪽 칸도 적을 수 있다.
 // 실패하면(게임이 켜져 있는 등) 이유를 돌려준다.
 export async function openInstanceManage(id: string, tab: string): Promise<string | null> {
   showPage('instances');

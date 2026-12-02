@@ -1,10 +1,11 @@
-// 인스턴스 설정의 "모드팩" 칸: 지금 버전, 바꿀 버전 고르기, 버전마다 바뀐 점.
+// 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"변경내역" 칸.
 import { useEffect, useState } from 'react';
-import { Dropdown } from '../../components/Dropdown';
 import { invoke } from '../../lib/tauri';
+import { recall, remember } from '../../lib/lastSeen';
+import { josa } from '../../lib/josa';
 import { newsDate } from '../../lib/newsFeed';
 import { TYPE_LABEL } from '../find/labels';
-import { PROVIDER_LABEL, type Instance, type PackVersion } from './types';
+import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from './types';
 
 interface Log {
   version: string;
@@ -12,15 +13,17 @@ interface Log {
   notes: string[];
 }
 
-export default function PackTab({ inst, latest, busy, onUpdate }: { inst: Instance; latest?: string; busy: boolean; onUpdate: (versionId: string) => void }) {
+// 모드팩의 모든 버전을 표로 보여 주고, 눌러서 그 버전으로 바꾼다.
+// 마인크래프트 버전·모드 로더는 모드팩이 정하므로 바꿀 수 없다 (직접 만든 인스턴스만 설정에서 고른다).
+export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instance; latest?: string; busy: boolean; mcLine: string; onUpdate: (versionId: string) => void }) {
   const src = inst.source!;
   const [versions, setVersions] = useState<PackVersion[] | null>(null);
-  const [version, setVersion] = useState('');
-  const [logs, setLogs] = useState<Log[] | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let stale = false;
+    setVersions(null);
+    setError('');
     invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: src.provider, projectId: src.projectId })
       .then((r) => {
         if (stale) return;
@@ -28,68 +31,120 @@ export default function PackTab({ inst, latest, busy, onUpdate }: { inst: Instan
         setVersions(r.versions);
       })
       .catch((e) => !stale && setError(String(e)));
-    window.launcher.getPatchNotes('pack', false, inst.id).then((r: { entries?: Log[] }) => !stale && setLogs(r.entries ?? []), () => !stale && setLogs([]));
     return () => {
       stale = true;
     };
   }, [inst.id, src.provider, src.projectId]);
 
-  // 처음 고른 것: 이 인스턴스에 맞는 새 버전(같은 마인크래프트 버전), 없으면 지금 버전
-  useEffect(() => {
-    if (versions) setVersion(versions.some((v) => v.id === latest) ? latest! : src.versionId);
-  }, [versions, latest, src.versionId]);
-
   const cur = versions?.findIndex((v) => v.id === src.versionId) ?? -1;
-  const at = versions?.findIndex((v) => v.id === version) ?? -1;
-  const otherMc = at >= 0 && !versions![at].mc.includes(inst.mcVersion);
-  // 고른 버전부터 보여 준다. 변경 내역에 그 버전이 없으면 가장 최근 것들
-  const from = at >= 0 && logs ? logs.findIndex((l) => l.version === versions![at].number || l.version === versions![at].name) : -1;
-  const same = version === src.versionId;
-  const label = (v: PackVersion, n: number) => `${v.number || v.name}${v.type !== 'release' ? ` (${TYPE_LABEL[v.type] ?? v.type})` : ''} · ${v.mc.slice(0, 2).join(', ')}${v.id === src.versionId ? ' · 지금 버전' : cur > 0 && n < cur ? ' · 새 버전' : ''}`;
 
   return (
     <div className="settings-panel">
-      <h2 className="tab-title">모드팩</h2>
       <div className="card">
         <div className="row">
           <div className="row-text">
             <h2>지금 {src.versionName}</h2>
             <p className="versions">
-              {PROVIDER_LABEL[src.provider] ?? src.provider} · {src.title || inst.name}
+              {PROVIDER_LABEL[src.provider] ?? src.provider} · {src.title || inst.name} · 마인크래프트 버전과 모드 로더는 모드팩이 정해요
             </p>
           </div>
-          {versions && versions.length > 0 && (
-            <div className="pack-pick">
-              <span id="pack-ver" className="sr-only">
-                바꿀 버전
-              </span>
-              <Dropdown value={version} onChange={setVersion} labelledBy="pack-ver" disabled={busy} options={versions.map((v, n) => ({ value: v.id, label: label(v, n) }))} />
-              <button type="button" className="outline-button inst-primary" disabled={busy || same || !version} onClick={() => onUpdate(version)}>
-                {same ? (latest ? '지금 버전' : '최신이에요') : cur >= 0 && at > cur ? '이 버전으로' : '업데이트'}
-              </button>
-            </div>
-          )}
         </div>
-        {otherMc && <p className="versions">마인크래프트 버전이 {versions![at].mc.join(', ')}(으)로 바뀌는 버전이에요. 월드를 먼저 백업해 두면 좋아요.</p>}
+        {inst.packUntracked && <p className="versions">다른 런처에서 가져온 모드팩이라, 바꿀 때 예전 파일을 지우지 못할 수 있어요. 새 버전에서 빠진 모드가 남아 있으면 모드 칸에서 지워 주세요.</p>}
         {error && <p className="versions bad">{error}</p>}
         {!versions && !error && <p className="versions">버전을 확인하는 중…</p>}
       </div>
+      {versions && (
+        <div className="pv-table" role="table" aria-label="모드팩 버전">
+          <div className="pv-row pv-head" role="row">
+            <span role="columnheader">이름</span>
+            <span role="columnheader">날짜</span>
+            <span role="columnheader">모드 로더</span>
+            <span role="columnheader">게임 버전</span>
+            <span role="columnheader"></span>
+          </div>
+          {versions.map((v, n) => {
+            const now = v.id === src.versionId;
+            const otherMc = !v.mc.includes(inst.mcVersion);
+            return (
+              <div key={v.id} className={`pv-row${now ? ' now' : ''}`} role="row">
+                <span className="pv-name" role="cell">
+                  {v.number || v.name}
+                  {v.type !== 'release' && <small>{TYPE_LABEL[v.type] ?? v.type}</small>}
+                  {v.id === latest && <small>새 버전</small>}
+                </span>
+                <span role="cell">{v.date ? v.date.slice(0, 10) : ''}</span>
+                <span role="cell">{v.loaders.map((l) => loaderLabel(l)).join(', ')}</span>
+                <span role="cell" title={otherMc ? `마인크래프트 버전이 ${josa(v.mc.join(', '), '으로/로')} 바뀌어요. 월드를 먼저 백업해 두면 좋아요.` : undefined}>
+                  {v.mc.slice(0, 2).join(', ')}
+                </span>
+                <span className="pv-act" role="cell">
+                  {now ? (
+                    <em>설치됨</em>
+                  ) : (
+                    <button type="button" className="outline-button" disabled={busy} onClick={() => onUpdate(v.id)}>
+                      {cur >= 0 && n > cur ? '이 버전으로' : '업데이트'}
+                    </button>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 버전마다 바뀐 점
+export function PackChangesTab({ inst }: { inst: Instance }) {
+  // 다시 열 때는 마지막으로 받은 것을 먼저 그린다(높이가 튀지 않게)
+  const last = recall<{ logs: Log[]; fail: boolean }>(`packlogs:${inst.id}`);
+  const [logs, setLogs] = useState<Log[] | null>(last?.logs ?? null);
+  const [logFail, setLogFail] = useState(last?.fail ?? false); // 바뀐 점을 받지 못했다 (없는 것과 다르다)
+  const [logTry, setLogTry] = useState(0);
+
+  useEffect(() => {
+    let stale = false;
+    window.launcher.getPatchNotes('pack', logTry > 0, inst.id).then(
+      (r: { ok?: boolean; entries?: Log[] }) => {
+        if (stale) return;
+        const fail = !r.ok && !r.entries?.length;
+        remember(`packlogs:${inst.id}`, { logs: r.entries ?? [], fail });
+        setLogs(r.entries ?? []);
+        setLogFail(fail);
+      },
+      () => {
+        if (stale) return;
+        remember(`packlogs:${inst.id}`, { logs: [], fail: true });
+        setLogs([]);
+        setLogFail(true);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [inst.id, logTry]);
+
+  return (
+    <div className="settings-panel">
       <div className="card">
-        <h2>{from >= 0 ? '바뀐 점' : '최근 바뀐 점'}</h2>
+        <h2>최근 바뀐 점</h2>
         {logs === null ? (
           <p className="versions">불러오는 중…</p>
         ) : logs.length ? (
           <div className="pack-logs">
-            {logs.slice(Math.max(from, 0), Math.max(from, 0) + 4).map((l) => (
+            {logs.slice(0, 8).map((l) => (
               <section key={l.version}>
                 <h3>
-                  {l.version}
-                  {l.date && <small>{newsDate(l.date)}</small>}
+                  <span title={l.version}>{l.version}</span>
+                  {l.date && <small>{newsDate(l.date.slice(0, 10))}</small>}
                 </h3>
                 {l.notes.length ? (
                   <ul>
                     {l.notes.map((n, i) => (
-                      <li key={i}>{n}</li>
+                      <li key={i} className={/[:：]$/.test(n.trim()) ? 'head' : undefined}>
+                        {n}
+                      </li>
                     ))}
                   </ul>
                 ) : (
@@ -98,6 +153,13 @@ export default function PackTab({ inst, latest, busy, onUpdate }: { inst: Instan
               </section>
             ))}
           </div>
+        ) : logFail ? (
+          <p className="versions">
+            바뀐 점을 받지 못했어요.{' '}
+            <button type="button" className="link-button" onClick={() => setLogTry((n) => n + 1)}>
+              다시 받기
+            </button>
+          </p>
         ) : (
           <p className="versions">바뀐 점을 적어 두지 않은 모드팩이에요.</p>
         )}

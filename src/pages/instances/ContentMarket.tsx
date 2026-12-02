@@ -5,10 +5,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BackButton from '../../components/BackButton';
 import InstArt from '../../components/InstArt';
 import { ago } from '../../lib/instancesStore';
+import { josa } from '../../lib/josa';
 import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
 import PackDetail, { type DetailTab } from '../find/PackDetail';
-import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack } from '../find/list';
+import { ProviderIcon } from '../../components/ProviderIcon';
+import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
 import { WORD, fitLine, marketOk, modName, nameKey, type MarketKind } from './content';
 import type { FindResult, InstModsResult, InstPacksResult, Instance, ModVersion } from './types';
@@ -47,7 +49,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
     from: sourcesFor(from, cats),
     byDownloads: effSort === 'downloads',
     blocked: '',
-    none: `맞는 ${w.noun}이(가) 없어요.`,
+    none: `맞는 ${josa(w.noun, '이/가')} 없어요`,
     key: JSON.stringify([cfReady, source, query, effSort, cats, inst.mcVersion, inst.loader]),
     fetch: (provider, offset) => invoke<SearchResult>('inst_find_search', { provider, id, kind, query: query.trim(), offset, sort: effSort, categories: cats[provider as CatProvider] }),
   });
@@ -104,7 +106,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       setFailed(null);
       const more = (r.added?.length ?? 1) - 1;
       const skipped = r.skipped?.length ? ` (건너뜀: ${r.skipped.join(' / ')})` : '';
-      showToast(more > 0 ? `'${h.title}'과(와) 꼭 필요한 모드 ${more}개를 넣었어요.${skipped}` : `'${h.title}'을(를) 넣었어요.${skipped}`);
+      showToast(more > 0 ? `${josa(`'${h.title}'`, '과/와')} 꼭 필요한 모드 ${more}개를 넣었어요.${skipped}` : `${josa(`'${h.title}'`, '을/를')} 넣었어요.${skipped}`);
       window.dispatchEvent(new CustomEvent<string>('mylauncher:inst-files', { detail: id }));
     } catch (e) {
       setFailed({ title: h.title, text: String(e) });
@@ -139,6 +141,12 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
 
   // 뒤로: 상세 → 목록 → 인스턴스 화면
   usePageBack(active, 'instances', () => (chosen ? setChosen(null) : onClose()));
+  useReturnFocus(Boolean(chosen));
+  // 열면 찾기 칸에서 시작한다
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>('.fm-bar input')?.focus({ preventScroll: true });
+  }, []);
 
   const choose = (h: Found, tab: DetailTab = 'intro') => {
     setStartTab(tab);
@@ -175,7 +183,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
           content={{ id, kind, name: inst.name, mc: inst.mcVersion, fit, have: has(chosen), state: stateOf(chosen), install: (v) => install(chosen, v), problem }}
         />
       )}
-      <section className={`page fp${side ? '' : ' wide'}`} data-page="instances" hidden={!active || Boolean(chosen)}>
+      <section className={`page fp${side ? '' : ' wide'}`} data-page="instances" hidden={!active || Boolean(chosen)} ref={root}>
         {side && (
           <aside className="fs" aria-label="받을 것 고르기">
             <div className="fs-inst">
@@ -190,7 +198,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               <div className="fs-kinds" role="group" aria-label="받을 것의 종류">
                 {kinds.map((k) => (
                   <button key={k} type="button" className={k === kind ? 'on' : ''} aria-pressed={k === kind} onClick={() => k !== kind && onKind(k)}>
-                    {WORD[k].noun.replace(' 팩', '')}
+                    {WORD[k].noun}
                   </button>
                 ))}
               </div>
@@ -203,8 +211,8 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
                 value={source === 'curseforge' && !cfReady ? 'all' : source}
                 options={[
                   { id: 'all', label: '모두' },
-                  { id: 'modrinth', label: 'Modrinth' },
-                  { id: 'curseforge', label: 'CurseForge', off: !cfReady },
+                  { id: 'modrinth', label: 'Modrinth', icon: <ProviderIcon provider="modrinth" /> },
+                  { id: 'curseforge', label: 'CurseForge', off: !cfReady, icon: <ProviderIcon provider="curseforge" /> },
                 ]}
                 onPick={(p) => {
                   setSource(p);
@@ -247,6 +255,8 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               return { label: state || (has(h) ? '이미 있어요' : '받기'), title: `${fit}에 맞는 가장 새 정식 버전을 받아요${kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}`, disabled: state !== '', busy: state !== '', done: !state && has(h) };
             }}
             info={(h) => (h.updated ? `${ago(h.updated)} 업데이트` : '')}
+            noneTitle={`맞는 ${josa(w.noun, '이/가')} 없어요`}
+            onClear={query || filterCount ? () => (setQuery(''), setCats(NO_CATS)) : undefined}
           />
         </div>
       </section>

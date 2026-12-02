@@ -1,19 +1,17 @@
 // 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드, 아래에 할 일 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
 import { getPlayView, subscribePlay } from '../../lib/playStore';
 import { getMods, loadModList, subscribeMods } from '../../lib/modsStore';
 import { ago, canEnterWorld } from '../../lib/instancesStore';
 import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/newsFeed';
-import { enterWorld, useWorlds } from '../../lib/worlds';
+import { enterWorld, useWorldsKeep } from '../../lib/worlds';
+import { josa } from '../../lib/josa';
 import { InstIcon } from './parts';
 import { showToast } from '../../lib/toast';
 import { openPackDetail } from '../../lib/playFlow';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
-
-// "6.5.0으로" "8.5.2로": 끝 숫자를 읽는 소리에 맞춘다 (영·삼·육은 '으로')
-const withTo = (v: string) => (/[036]$/.test(v) ? `${v}으로` : /\d$/.test(v) ? `${v}로` : `${v}(으)로`);
 
 interface Counts {
   mods?: number;
@@ -23,10 +21,10 @@ interface Counts {
 
 function useCounts(id: string, on: boolean) {
   const [counts, setCounts] = useState<Counts>({});
-  const [shots, setShots] = useState<InstShot[] | null>(null);
+  // 스크린샷은 바꾸는 동안 이전 것을 둔다(높이가 튀지 않게). owner = 누구의 목록인지
+  const [shotState, setShots] = useState<{ owner: string; list: InstShot[] } | null>(null);
   useEffect(() => {
     setCounts({});
-    setShots(null);
   }, [id]);
   useEffect(() => {
     if (!on || !inTauri) return;
@@ -35,12 +33,12 @@ function useCounts(id: string, on: boolean) {
     invoke<InstModsResult>('inst_mods_list', { id }).then((r) => put('mods', r.mods), () => {});
     invoke<InstPacksResult>('inst_packs_list', { id, kind: 'resourcepacks' }).then((r) => put('resourcepacks', r.packs), () => {});
     invoke<InstPacksResult>('inst_packs_list', { id, kind: 'shaderpacks' }).then((r) => put('shaderpacks', r.packs), () => {});
-    invoke<InstShotsResult>('inst_shots_list', { id }).then((r) => !stale && setShots(r.shots ?? []), () => {});
+    invoke<InstShotsResult>('inst_shots_list', { id }).then((r) => !stale && setShots({ owner: id, list: r.shots ?? [] }), () => {});
     return () => {
       stale = true;
     };
   }, [id, on]);
-  return { counts, shots };
+  return { counts, shots: shotState?.list ?? null, shotsOwner: shotState?.owner ?? id };
 }
 
 function ShotThumb({ id, shot }: { id: string; shot: InstShot }) {
@@ -65,8 +63,9 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const modResult = useSyncExternalStore(subscribeMods, getMods).result;
   const { items } = useNewsFeed();
-  const { counts, shots } = useCounts(inst.id, active);
-  const worlds = useWorlds(inst, active);
+  const { counts, shots, shotsOwner } = useCounts(inst.id, active);
+  const { owner: worldsOwner, worlds } = useWorldsKeep(inst, active);
+  const worldsReady = worldsOwner === inst.id;
   const vanilla = inst.loader === 'vanilla';
   const server = Boolean(inst.managed);
   // 서버 인스턴스의 모드는 서버 목록이 정한다(폴더를 훑어서는 0개로 나온다). 고른 인스턴스일 때만 목록이 있다
@@ -79,11 +78,11 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   const pending = server && modResult && modResult.ok && !modResult.unmanaged ? modResult.required.filter((m) => m.status !== 'installed').length + modResult.optional.filter((m) => m.pending === 'download').length : 0;
   const pack = !server && update?.hasUpdate ? (update.latest?.number ?? update.latest?.name ?? '새 버전') : null;
   const fresh = !inst.installed;
-  const canEnter = canEnterWorld(inst.mcVersion) && !view?.busy;
+  const canEnter = canEnterWorld(inst.mcVersion) && !view?.busy && worldsReady;
 
   const todo: { icon: string; title: string; sub: string; label: string; run: () => void; more?: { label: string; run: () => void }; off?: boolean }[] = [];
   if (pending) todo.push({ icon: G.down, title: `${fresh ? '받을' : '새'} 서버 모드 ${pending}개`, sub: '플레이하면 알아서 받아요', label: '보기', run: () => onTab('mods') });
-  if (pack) todo.push({ icon: G.down, title: `모드팩 ${pack} 버전이 나왔어요`, sub: `지금 ${inst.source?.versionName ?? ''}`, label: `${withTo(pack)} 업데이트`, run: () => onUpdatePack(update!.latest!.id), more: { label: '바뀐 점', run: () => onTab('settings:pack') }, off: busy || Boolean(view?.busy) });
+  if (pack) todo.push({ icon: G.down, title: `모드팩 ${pack} 버전이 나왔어요`, sub: `지금 ${inst.source?.versionName ?? ''}`, label: `${josa(pack, '으로/로')} 업데이트`, run: () => onUpdatePack(update!.latest!.id), more: { label: '바뀐 점', run: () => onTab('changes') }, off: busy || Boolean(view?.busy) });
   if (inst.manualCount > 0) todo.push({ icon: G.file, title: `직접 받을 파일 ${inst.manualCount}개`, sub: '만든 사람이 런처에서 받는 것을 막아 둔 파일이에요', label: '받으러 가기', run: onManual });
   if (fresh && !pending) todo.push({ icon: G.down, title: '아직 게임 파일을 받지 않았어요', sub: '처음 플레이할 때 받아요', label: '', run: () => {} });
 
@@ -94,7 +93,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
         { icon: G.world, value: inst.mcVersion, label: '마인크래프트 버전' },
         { icon: G.photo, value: counts.resourcepacks === undefined ? '…' : `${counts.resourcepacks}개`, label: '리소스 팩' },
         { icon: G.file, value: counts.shaderpacks === undefined ? '…' : `${counts.shaderpacks}개`, label: '셰이더 팩' },
-        { icon: G.world, value: `${worlds.length}개`, label: '월드' },
+        { icon: G.world, value: worldsReady ? `${worlds.length}개` : '…', label: '월드' },
       ]
     : [
         { icon: G.world, value: inst.mcVersion, label: '마인크래프트 버전' },
@@ -104,6 +103,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
       ];
   // 모드팩으로 만든 인스턴스: 어디서 온 모드팩인지
   const src = inst.source && inst.source.provider !== 'file' ? inst.source : null;
+  // 예전에 설치한 Modrinth 모드팩은 이름 자리에 버전 이름이 적혀 있다: 그때는 인스턴스 이름을 쓴다
+  const packTitle = src && src.title && src.title !== src.versionName ? src.title : inst.name;
   const openSite = async () => {
     if (!src) return;
     const d = await invoke<{ ok: boolean; page?: string | null }>('packs_detail', { provider: src.provider, projectId: src.projectId }).catch(() => null);
@@ -126,8 +127,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
     <div className="ov">
       <div className="ov-top">
         <div className="ov-cards">
-          {cards.map((c) => (
-            <div key={c.label} className="ov-card">
+          {cards.map((c, n) => (
+            <div key={c.label} className="ov-card m-stagger" style={{ '--i': n } as CSSProperties}>
               <Ico g={c.icon} />
               <span>
                 <strong title={c.value}>{c.value}</strong>
@@ -137,24 +138,24 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
           ))}
         </div>
         {src && (
-          <div className="ov-pack">
+          <div className="ov-pack m-stagger" style={{ '--i': 4 } as CSSProperties}>
             {inst.icon && <img className="ov-pack-blur" src={inst.icon} alt="" aria-hidden="true" draggable={false} />}
-            <InstIcon icon={inst.icon} name={src.title} />
+            <InstIcon icon={inst.icon} name={packTitle} />
             <span className="ov-text">
-              <strong title={src.title}>{src.title}</strong>
+              <strong title={packTitle}>{packTitle}</strong>
               <small>{[PROVIDER_LABEL[src.provider] ?? src.provider, src.versionName].filter(Boolean).join(' · ')}</small>
             </span>
             <button type="button" className="outline-button" onClick={openSite}>
               홈페이지 열기
               <Ico g={'\uE8A7'} />
             </button>
-            <button type="button" className="outline-button inst-primary" onClick={() => openPackDetail({ id: src.projectId, title: src.title, description: '', icon: inst.icon, downloads: 0, author: null, provider: src.provider as 'modrinth' | 'curseforge' | 'ftb' })}>
+            <button type="button" className="outline-button" onClick={() => openPackDetail({ id: src.projectId, title: packTitle, description: '', icon: inst.icon, downloads: 0, author: null, provider: src.provider as 'modrinth' | 'curseforge' | 'ftb' })}>
               보기
               <Ico g={G.right} />
             </button>
           </div>
         )}
-        {server && !selected && <p className="versions">다른 인스턴스로 게임을 하는 중이라 서버 모드 정보는 게임이 끝난 뒤 새로 확인해요.</p>}
+        {server && !selected && <p className="versions m-rise">다른 인스턴스로 게임을 하는 중이라 서버 모드 정보는 게임이 끝난 뒤 새로 확인해요.</p>}
       </div>
       <div className="ov-main">
         {todo.length > 0 && (
@@ -181,7 +182,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
           <section>
             <div className="ov-head">
               <h2>RPG 소식</h2>
-              <button type="button" className="link-button" onClick={() => openNews()}>
+              <button type="button" className="link-button" onClick={() => openNews({ kind: 'server' })}>
                 모두 보기
               </button>
             </div>
@@ -222,7 +223,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
                 )}
               </div>
             ))}
-            {!worlds.length && <p className="versions">아직 월드가 없어요. 플레이해서 새 세계를 만들면 여기에 나와요.</p>}
+            {!worlds.length && <p className="versions">아직 월드가 없어요. 플레이해서 새 월드를 만들면 여기에 나와요.</p>}
           </section>
         )}
         <section>
@@ -237,7 +238,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
           {shots && shots.length > 0 ? (
             <div className="ov-shots">
               {shots.slice(0, 4).map((s) => (
-                <ShotThumb key={s.name} id={inst.id} shot={s} />
+                <ShotThumb key={`${shotsOwner}/${s.name}`} id={shotsOwner} shot={s} />
               ))}
             </div>
           ) : (

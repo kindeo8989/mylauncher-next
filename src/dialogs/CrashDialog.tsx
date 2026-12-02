@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { closeDialog } from '../lib/ui';
+import { openRestoreServer } from '../lib/playFlow';
 
 interface Cause {
+  id: string;
   title: string;
   advice: string;
 }
 interface Crash {
+  server: boolean; // 튕긴 인스턴스가 RPG 서버 인스턴스
   code: number | null;
   hasReport: boolean;
   causes: Cause[];
@@ -16,18 +19,19 @@ interface Crash {
 
 export default function CrashDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [crash, setCrash] = useState<Crash>({ code: null, hasReport: false, causes: [] });
+  const [crash, setCrash] = useState<Crash>({ server: false, code: null, hasReport: false, causes: [] });
   const [saved, setSaved] = useState(false); // 문제 보고 파일이 저장되어 있으면 "폴더 열기", 아니면 "만들기"
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(
     () =>
-      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes }) => {
+      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server }) => {
         setCrash({
+          server: server === true,
           code,
           hasReport: Boolean(crashReport),
-          causes: Array.isArray(causes) ? causes.map((c: Cause) => ({ title: String(c.title), advice: String(c.advice) })) : [],
+          causes: Array.isArray(causes) ? causes.map((c: Cause) => ({ id: String(c.id), title: String(c.title), advice: String(c.advice) })) : [],
         });
         setSaved(savedFile === true);
         setStatus('');
@@ -95,6 +99,14 @@ export default function CrashDialog() {
         <p className="crash-status" id="crash-status" aria-live="polite">{status}</p>
         <div className="logout-foot">
           <button className="secondary-button" id="crash-close" type="button" onClick={() => closeDialog(dialog.current!)}>닫기</button>
+          {crash.server && crash.causes.some((c) => c.id === 'duplicate' || c.id === 'missing-mod') && (
+            <button className="outline-button" type="button" onClick={async () => {
+              await closeDialog(dialog.current!);
+              openRestoreServer();
+            }}>
+              서버 기준으로 되돌리기
+            </button>
+          )}
           <button id="crash-report" type="button" disabled={busy} onClick={report}>{saved ? '보고 파일 폴더 열기' : '보고 파일 만들기'}</button>
         </div>
       </div>

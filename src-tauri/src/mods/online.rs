@@ -54,13 +54,15 @@ struct Jar {
 }
 
 // 폴더의 모드 파일: (이름, 크기, 수정 시각)
-fn scan(dir: &Path) -> Vec<(String, u64, u64)> {
+fn scan(dir: &Path, accept: fn(&str) -> bool) -> Vec<(String, u64, u64)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     rd.flatten()
         .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
-            local_mod_name(&name)?;
+            if !accept(&name) {
+                return None;
+            }
             let m = e.metadata().ok()?;
             let mtime = m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
             Some((name, m.len(), mtime))
@@ -125,7 +127,8 @@ async fn from_modrinth(jars: &[Jar]) -> Option<HashMap<String, Value>> {
         for p in modrinth::get(url.as_str()).await.ok()?.as_array().into_iter().flatten() {
             let Some(id) = p["id"].as_str() else { continue };
             let slug = p["slug"].as_str().unwrap_or(id);
-            info.insert(id.into(), json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/mod/{slug}") }));
+            let kind = p["project_type"].as_str().filter(|t| matches!(*t, "mod" | "resourcepack" | "shader")).unwrap_or("mod");
+            info.insert(id.into(), json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/{kind}/{slug}") }));
         }
     }
     Some(project_of.into_iter().filter_map(|(h, p)| Some((h, info.get(&p)?.clone()))).collect())
@@ -159,10 +162,10 @@ async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
 }
 
 // 이 폴더의 모드들: { 파일 이름: { name, text, icon, author, url } } (찾은 것만)
-async fn lookup(dir: PathBuf, cache_file: PathBuf) -> Map<String, Value> {
+async fn lookup(dir: PathBuf, cache_file: PathBuf, accept: fn(&str) -> bool) -> Map<String, Value> {
     let cached: Map<String, Value> = jsonfile::read_json_value(&cache_file).filter(|v| v["version"] == CACHE_VERSION).and_then(|v| v["entries"].as_object().cloned()).unwrap_or_default();
     let d = dir.clone();
-    let Ok(files) = tauri::async_runtime::spawn_blocking(move || scan(&d)).await else { return Map::new() };
+    let Ok(files) = tauri::async_runtime::spawn_blocking(move || scan(&d, accept)).await else { return Map::new() };
     let now = now_ms();
     let mut entries = Map::new();
     let mut missing = vec![];
@@ -218,7 +221,16 @@ pub async fn inst_mods_online(id: String) -> Value {
     let _guard = RUNNING.lock().await; // 같은 파일을 두 번 읽지 않게 하나씩
     let dir = instance::dir_of(&inst.id).join("mods");
     let cache = paths::user_data().join("mod-online").join(format!("{}.json", inst.id));
-    json!({ "ok": true, "mods": lookup(dir, cache).await })
+    json!({ "ok": true, "mods": lookup(dir, cache, |n| local_mod_name(n).is_some()).await })
+}
+
+// 리소스 팩·셰이더 팩(zip)의 그림·이름·페이지. 팩 안에 pack.png가 없는 것(셰이더는 대부분)을 채운다. 폴더 팩은 지문을 낼 수 없어 건너뛴다.
+#[tauri::command]
+pub async fn inst_packs_online(id: String, kind: String) -> Value {
+    let Some(dir) = super::instance_packs::dir_for_online(&id, &kind) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
+    let _guard = RUNNING.lock().await;
+    let cache = paths::user_data().join("mod-online").join(format!("{id}-{kind}.json"));
+    json!({ "ok": true, "mods": lookup(dir, cache, super::instance_packs::is_zip).await })
 }
 
 #[cfg(test)]
@@ -240,15 +252,15 @@ mod tests {
     async fn live_mods_online() {
         let Some(dir) = std::env::var_os("MYLAUNCHER_LIVE_MODS").map(PathBuf::from) else { return };
         let cache = std::env::temp_dir().join(format!("mylauncher-online-{}.json", std::process::id()));
-        let total = scan(&dir).len();
+        let total = scan(&dir, |n| local_mod_name(n).is_some()).len();
         let t = std::time::Instant::now();
-        let m = lookup(dir.clone(), cache.clone()).await;
+        let m = lookup(dir.clone(), cache.clone(), |n| local_mod_name(n).is_some()).await;
         println!("mods {total}, found {}, with icon {}, {:?}", m.len(), m.values().filter(|v| !v["icon"].is_null()).count(), t.elapsed());
-        for (name, ..) in scan(&dir).iter().filter(|f| !m.contains_key(&f.0)).take(12) {
+        for (name, ..) in scan(&dir, |n| local_mod_name(n).is_some()).iter().filter(|f| !m.contains_key(&f.0)).take(12) {
             println!("  none: {name}");
         }
         let t = std::time::Instant::now();
-        assert_eq!(lookup(dir, cache.clone()).await.len(), m.len());
+        assert_eq!(lookup(dir, cache.clone(), |n| local_mod_name(n).is_some()).await.len(), m.len());
         println!("again {:?}", t.elapsed());
         let _ = std::fs::remove_file(cache);
     }

@@ -75,8 +75,6 @@ h1 {
   background: var(--glass-active);
   color: var(--text);
 }
-.filter-chip.active:hover:not(:disabled),
-.tab-chip.active:hover:not(:disabled),
 .size-chip.active:hover:not(:disabled) {
   background: var(--select-bg);
 }

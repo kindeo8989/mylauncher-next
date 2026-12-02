@@ -3,8 +3,8 @@ import { memo, type ReactNode } from 'react';
 import { Switch as ToggleSwitch } from '../../components/Switch';
 
 // 켜고 끄는 스위치 (누르는 즉시 onChange)
-export function Switch({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <ToggleSwitch id={id} label={label} checked={checked} onChange={onChange} />;
+export function Switch({ id, label, checked, onChange, disabled }: { id: string; label: string; checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  return <ToggleSwitch id={id} label={label} checked={checked} onChange={onChange} disabled={disabled} />;
 }
 
 // 제목·설명과 스위치가 한 줄에 있는 카드

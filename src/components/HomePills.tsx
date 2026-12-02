@@ -72,7 +72,7 @@ export function NetPill() {
     <div className="net-wrap" id="net-wrap" ref={wrap} hidden={quiet}>
       <button ref={trigger} className="server-pill net-pill" id="net-pill" type="button" aria-haspopup="menu" aria-expanded={isOpen} aria-live="polite" onClick={() => setOpen(!isOpen)}>
         <span className={`dot${overall === 'ok' ? ' online' : ''}${overall === 'warn' ? ' warn' : ''}${overall === 'bad' ? ' offline' : ''}`} id="net-dot" aria-hidden="true"></span>
-        <strong id="net-title">{title}</strong>
+        <strong key={title} id="net-title" className="m-swap">{title}</strong>
         <span className="icon chev" aria-hidden="true">{""}</span>
       </button>
       <div ref={menu} className={`pop-menu net-menu${closing ? ' closing' : ''}`} id="net-menu" role="menu" hidden={hidden || quiet} onKeyDown={onMenuKeyDown}>

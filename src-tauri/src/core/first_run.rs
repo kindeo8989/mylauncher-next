@@ -41,7 +41,7 @@ pub fn init() -> Option<String> {
     let user_data = paths::user_data();
     let mode = decide(&user_data);
     *MODE.lock().unwrap() = mode;
-    jsonfile::write_json(&user_data.join(FILE), &json!({ "pending": mode }), true).err()
+    write_state(&user_data, mode).err()
 }
 
 pub fn mode() -> &'static str {
@@ -51,7 +51,38 @@ pub fn mode() -> &'static str {
 // 설정 화면을 끝냈다 (건너뛰기 포함). 다음부터는 보여 주지 않는다.
 pub fn finish() -> Result<(), String> {
     *MODE.lock().unwrap() = "none";
-    jsonfile::write_json(&paths::user_data().join(FILE), &json!({ "pending": "none" }), true)
+    write_state(&paths::user_data(), "none")
+}
+
+// pending을 적는다. 이미 적힌 importAsked(다른 런처에서 가져오기를 물어봤는지)는 그대로 둔다.
+fn write_state(user_data: &Path, pending: &str) -> Result<(), String> {
+    let asked = import_asked_in(user_data);
+    jsonfile::write_json(&user_data.join(FILE), &json!({ "pending": pending, "importAsked": asked }), true)
+}
+
+fn import_asked_in(user_data: &Path) -> bool {
+    jsonfile::read_json_value(&user_data.join(FILE)).is_some_and(|v| v["importAsked"] == true)
+}
+
+// "다른 런처에서 가져오기"를 한 번 물어봤다고 적는다
+pub fn mark_import_asked() -> Result<(), String> {
+    let user_data = paths::user_data();
+    let pending = jsonfile::read_json_value(&user_data.join(FILE)).and_then(|v| v["pending"].as_str().and_then(|p| parse(Some(p)))).unwrap_or("none");
+    jsonfile::write_json(&user_data.join(FILE), &json!({ "pending": pending, "importAsked": true }), true)
+}
+
+// 이미 2.x를 쓰던 사람에게 홈에서 한 번만 물을지: 설정 화면이 없고, 물은 적이 없을 때
+#[tauri::command]
+pub fn import_ask_status() -> serde_json::Value {
+    json!({ "ask": mode() == "none" && !import_asked_in(&paths::user_data()) })
+}
+
+#[tauri::command]
+pub fn import_mark_asked() -> serde_json::Value {
+    match mark_import_asked() {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
 }
 
 // 화면이 켤 때 묻는다: 설정 화면을 어떻게 보일지
@@ -97,6 +128,21 @@ mod tests {
         let d = temp("old-game");
         std::fs::create_dir_all(d.join("game")).unwrap();
         assert_eq!(decide(&d), "look");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn import_asked_survives_state_writes() {
+        let d = temp("asked");
+        assert!(!import_asked_in(&d));
+        std::fs::write(d.join(FILE), r#"{"pending":"none","importAsked":true}"#).unwrap();
+        write_state(&d, "none").unwrap();
+        assert!(import_asked_in(&d));
+        assert_eq!(decide(&d), "none");
+        // 안 물었으면 안 물은 채로
+        std::fs::write(d.join(FILE), r#"{"pending":"full"}"#).unwrap();
+        write_state(&d, "none").unwrap();
+        assert!(!import_asked_in(&d));
         let _ = std::fs::remove_dir_all(&d);
     }
 

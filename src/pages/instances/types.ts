@@ -35,6 +35,10 @@ export interface Instance {
   installed: boolean;
   locked: boolean;
   manualCount: number;
+  // 다른 런처에서 가져온 인스턴스의 원본 폴더 (아니면 없음)
+  origin?: string;
+  // 가져온 모드팩인데 모드팩이 넣은 파일 목록을 모른다 (모드팩 업데이트 때 예전 파일을 못 지울 수 있다)
+  packUntracked?: boolean;
 }
 
 export interface ListResult {
@@ -205,6 +209,7 @@ export interface InstPack {
   name: string;
   size: number;
   folder: boolean;
+  icon?: string | null; // 팩 안의 pack.png (작은 PNG data URL)
   server?: boolean; // 서버 목록이 받은 팩 (서버 인스턴스만. 여기서 지울 수 없다)
 }
 
@@ -228,3 +233,33 @@ export interface InstModsResult {
   added?: string[];
   skipped?: string[];
 }
+
+// 다른 런처에서 가져오기 (Rust packs/import_local.rs의 import_scan·import_pick_folder)
+export type ImportSource = 'curseforge' | 'modrinth' | 'prism';
+
+export interface ImportCandidate {
+  key: string; // 경로 대신 이것으로 가리킨다
+  source: ImportSource;
+  name: string;
+  mc: string;
+  loader: Loader;
+  loaderVersion: string;
+  modCount: number;
+  bytes: number; // 월드를 뺀 크기 (어림값일 수 있다)
+  saveBytes: number; // 월드 크기
+  approx: boolean;
+  pack: string | null; // 모드팩 이름 (모드팩에서 만든 것만)
+  already: boolean; // 이미 가져온 적 있다
+  ok: boolean;
+  why: string; // 못 가져오는 이유
+}
+
+export interface ImportScan {
+  ok: boolean;
+  canceled?: boolean;
+  error?: string;
+  items?: ImportCandidate[];
+  failed?: { source: string; reason: string }[];
+}
+
+export const IMPORT_SOURCE_LABEL: Record<ImportSource, string> = { curseforge: 'CurseForge', modrinth: 'Modrinth 앱', prism: '프리즘' };

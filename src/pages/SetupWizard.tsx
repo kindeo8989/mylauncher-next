@@ -1,5 +1,5 @@
-// 처음 켤 때 설정 화면: 외관 → 게임 폴더 → 계정. 런처 화면 위를 덮고, 끝내면 사라진다.
-// 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만 본다 (Rust core/first_run.rs가 정한다).
+// 처음 켤 때 설정 화면: 외관 → 게임 폴더 → 계정 → (다른 런처에서 쓰던 인스턴스를 찾았으면) 가져오기. 런처 화면 위를 덮고, 끝내면 사라진다.
+// 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만 본다 (Rust core/first_run.rs가 정한다). 가져오기 단계는 찾은 게 있을 때만 끝에 붙는다.
 // 고르는 즉시 적용·저장되는 기능들(테마, 게임 폴더 옮기기, 로그인)을 그대로 불러 쓴다.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { FaceBox } from '../components/FaceBox';
@@ -8,10 +8,12 @@ import { doLogin, getAccount, subscribeAccount } from '../lib/accountStore';
 import { formatBytes } from '../lib/format';
 import { inTauri, invoke } from '../lib/tauri';
 import { PALETTES, THEMES } from './settings/LookPanel';
+import ImportLocal, { importable, scanLocal } from '../components/ImportLocal';
+import type { ImportCandidate } from './instances/types';
 
 export type SetupMode = 'full' | 'look' | 'none';
 
-const STEP_NAMES = { look: '외관', folder: '게임 폴더', account: '계정' } as const;
+const STEP_NAMES = { look: '외관', folder: '게임 폴더', account: '계정', import: '가져오기' } as const;
 type Step = keyof typeof STEP_NAMES;
 
 // Rust core/first_run.rs의 setup_status. Tauri 밖(브라우저 미리보기)에서는 보이지 않는다.
@@ -26,7 +28,33 @@ export async function loadSetupMode(): Promise<SetupMode> {
 }
 
 export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; onDone: () => void }) {
-  const steps: Step[] = mode === 'full' ? ['look', 'folder', 'account'] : ['look'];
+  // 다른 런처에서 쓰던 인스턴스: 켜자마자 뒤에서 찾아 두고, 있으면 마지막 단계로 붙인다 (게임 폴더를 정한 뒤에 복사해야 해서 맨 뒤)
+  const [found, setFound] = useState<ImportCandidate[] | null>(null);
+  useEffect(() => {
+    let stale = false;
+    scanLocal().then((list) => !stale && setFound(list));
+    return () => {
+      stale = true;
+    };
+  }, []);
+  const hasImport = found !== null && importable(found).length > 0;
+  // 업데이트한 사람은 로그인이 안 되어 있을 때만 계정 단계를 더한다 (켤 때 한 번 확인해 두고, 중간에 로그인해도 단계 수는 그대로)
+  const [needLogin, setNeedLogin] = useState<boolean | null>(mode === 'look' ? null : false);
+  useEffect(() => {
+    if (mode !== 'look') return;
+    let stale = false;
+    window.launcher
+      .authStatus()
+      .then((s) => !stale && setNeedLogin(!s.name))
+      .catch(() => !stale && setNeedLogin(false));
+    return () => {
+      stale = true;
+    };
+  }, [mode]);
+  const steps: Step[] = [
+    ...(mode === 'full' ? (['look', 'folder', 'account'] as Step[]) : needLogin ? (['look', 'account'] as Step[]) : (['look'] as Step[])),
+    ...(hasImport ? (['import'] as Step[]) : []),
+  ];
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false); // 폴더를 옮기거나 로그인하는 동안 이전·다음을 막는다
   const [closing, setClosing] = useState(false);
@@ -61,7 +89,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
     window.setTimeout(onDone, 200); // 사라지는 움직임이 끝난 뒤
   };
 
-  const nextLabel = !last ? '다음' : mode === 'look' ? '확인' : name ? '시작' : '로그인 없이 시작';
+  const nextLabel = !last ? '다음' : step === 'import' ? '가져오지 않고 시작' : mode === 'look' && step === 'look' ? '확인' : '시작';
 
   return (
     <div ref={root} tabIndex={-1} className={`setup${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="setup-title">
@@ -75,6 +103,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
         {step === 'look' && <LookStep upgraded={mode === 'look'} />}
         {step === 'folder' && <FolderStep setBusy={setBusy} />}
         {step === 'account' && <AccountStep setBusy={setBusy} />}
+        {step === 'import' && found && <ImportStep found={found} onStarted={finish} />}
       </div>
 
       <div className="setup-foot">
@@ -83,15 +112,9 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
             이전
           </button>
         )}
-        {/* 처음 온 사람이 설정을 다 하지 않아도 되게: 기본값으로 바로 시작한다 (마지막 단계의 "로그인 없이 시작"이 같은 역할이라 거기선 숨긴다) */}
-        {mode === 'full' && !last && (
-          <button className="setup-skip" type="button" disabled={busy} title="기본 설정으로 시작해요. 나중에 설정에서 바꿀 수 있어요." onClick={finish}>
-            건너뛰고 시작
-          </button>
-        )}
         <span className="setup-foot-gap"></span>
-        {/* 로그인하지 않았으면 "로그인 없이 시작"은 글자 버튼: 눈에 띄는 버튼은 카드의 로그인 하나만 */}
-        <button className={step === 'account' && !name ? 'setup-skip' : undefined} type="button" disabled={busy} onClick={() => (last ? finish() : setIndex(index + 1))}>
+        {/* 계정 단계에서는 로그인해야 다음으로 넘어간다 */}
+        <button className={step === 'import' ? 'setup-skip' : undefined} type="button" disabled={busy || (step === 'account' && !name) || needLogin === null} onClick={() => (last ? finish() : setIndex(index + 1))}>
           {nextLabel}
         </button>
       </div>
@@ -272,7 +295,7 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
   return (
     <section className="card setup-card">
       <h2 id="setup-title">계정</h2>
-      <p className="versions">마인크래프트 자바 에디션을 산 Microsoft 계정으로 로그인해요. 지금 안 해도 돼요.</p>
+      <p className="versions">마인크래프트 자바 에디션을 산 Microsoft 계정으로 로그인해야 다음으로 넘어갈 수 있어요.</p>
       <div className="setup-account">
         <span className="setup-face">
           <FaceBox canvasId="setup-face-canvas" iconId="setup-face-icon" />
@@ -289,6 +312,21 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
         </button>
       )}
       {error && <p className="versions setup-message">{error}</p>}
+    </section>
+  );
+}
+
+// ---- 4. 가져오기: 다른 런처에서 쓰던 인스턴스를 복사해 온다. [가져오기]는 복사를 뒤에서 시작하고 설정 화면을 끝낸다 ----
+function ImportStep({ found, onStarted }: { found: ImportCandidate[]; onStarted: () => void }) {
+  // 이 단계를 보여 줬으면 홈에서 다시 묻지 않는다
+  useEffect(() => {
+    invoke('import_mark_asked').catch(() => {});
+  }, []);
+  return (
+    <section className="card setup-card">
+      <h2 id="setup-title">다른 런처에서 쓰던 모드팩을 찾았어요</h2>
+      <p className="versions">복사해서 가져와요. 원래 런처의 파일은 그대로 둬요. 가져오는 동안에도 런처를 쓸 수 있고, 진행은 위쪽 ↓ 버튼에 보여요.</p>
+      <ImportLocal initial={found} onStarted={onStarted} />
     </section>
   );
 }

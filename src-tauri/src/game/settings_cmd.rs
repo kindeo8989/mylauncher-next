@@ -80,6 +80,77 @@ pub async fn settings_memory_advice() -> Value {
     advice
 }
 
+// 모드 파일 수 (켜진 것과 꺼 둔 것 모두). 메모리를 어림잡는 데 쓴다.
+pub fn count_mod_files(game: &std::path::Path) -> usize {
+    std::fs::read_dir(game.join("mods"))
+        .map(|d| d.flatten().filter(|e| e.path().is_file()).filter(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); n.ends_with(".jar") || n.ends_with(".jar.disabled") }).count())
+        .unwrap_or(0)
+}
+
+// 모드팩 인스턴스를 처음 시작할 때(게임을 켜기 전에) 메모리를 정하는 창에 보일 값. 물을 필요가 없으면 null.
+//  - 모드팩에서 만든 인스턴스(source가 있는 것, 다른 런처에서 가져온 것 포함)만. RPG 서버·직접 만든 인스턴스는 지금처럼 부족할 때만 안내한다.
+//  - 이미 인스턴스 설정에서 메모리를 정한 인스턴스는 묻지 않고 물은 것으로 적어 둔다.
+#[derive(Debug, PartialEq)]
+pub enum FirstRam {
+    Skip,     // 묻지 않는다 (서버·직접 만든 인스턴스, 이미 물었다)
+    MarkOnly, // 이미 메모리를 정했으니 묻지 않고 물은 것으로만 적는다
+    Ask,
+}
+
+pub fn first_ram_decision(inst: &super::instance::Instance) -> FirstRam {
+    if inst.id.is_empty() || inst.managed.is_some() || inst.source.is_none() || inst.ram_asked {
+        FirstRam::Skip
+    } else if inst.settings.max_ram.is_some() {
+        FirstRam::MarkOnly
+    } else {
+        FirstRam::Ask
+    }
+}
+
+#[tauri::command]
+pub fn settings_first_ram() -> Value {
+    let inst = super::instance::active();
+    match first_ram_decision(&inst) {
+        FirstRam::Skip => return Value::Null,
+        FirstRam::MarkOnly => {
+            if let Some(mut i) = super::instance::read(&inst.id) {
+                i.ram_asked = true;
+                let _ = super::instance::write(&i);
+            }
+            return Value::Null;
+        }
+        FirstRam::Ask => {}
+    }
+    let eff = super::instance::effective_settings(&settings::load(), &inst.settings);
+    let mods = count_mod_files(&super::instance::dir_of(&inst.id));
+    let mut plan = settings::first_ram_plan(inst.recommended_ram, mods, eff["maxRam"].as_i64().unwrap_or(4096), settings::total_ram());
+    plan["instanceId"] = inst.id.clone().into();
+    plan["name"] = inst.name.clone().into();
+    plan
+}
+
+// 첫 메모리 창의 대답: 메모리를 정했으면 이 인스턴스만의 메모리로 저장하고, 어느 쪽이든 다시 묻지 않는다. 닫기(×)는 이 명령을 부르지 않는다.
+#[tauri::command]
+pub fn instance_ram_answer(id: String, max_ram: Option<i64>) -> Value {
+    let Some(mut i) = super::instance::read(&id) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
+    if let Some(ram) = max_ram {
+        let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
+        cur["maxRam"] = ram.into();
+        i.settings = super::instance::clean_overrides(&cur);
+    }
+    i.ram_asked = true;
+    match super::instance::write(&i) {
+        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}
+
+// 모드 수로 어림한 권장 메모리 (설정 화면이 Rust와 같은 값을 쓰게)
+#[tauri::command]
+pub fn settings_ram_for_mods(count: usize) -> i64 {
+    settings::ram_for_mods(count)
+}
+
 // 설정을 저장한다. 저장하지 못하면 (디스크 가득 참·권한 등) 오류 기록과 게임 로그에 남겨서 된 것처럼 보이지 않게 한다.
 fn save_or_report(app: &AppHandle, s: &Value) {
     if let Err(e) = settings::save(s) {
@@ -179,5 +250,39 @@ pub fn theme_set(app: AppHandle, choice: String) {
     };
     for w in app.webview_windows().values() {
         let _ = w.set_theme(theme);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game::instance::{Instance, Overrides, PackSource};
+
+    fn pack() -> Instance {
+        Instance { id: "p".into(), loader: "forge".into(), source: Some(PackSource::default()), ..Default::default() }
+    }
+
+    #[test]
+    fn first_ram_is_asked_once_for_modpacks_only() {
+        assert_eq!(first_ram_decision(&pack()), FirstRam::Ask);
+        // 이미 물었다
+        assert_eq!(first_ram_decision(&Instance { ram_asked: true, ..pack() }), FirstRam::Skip);
+        // 직접 만든 인스턴스·RPG 서버·인스턴스가 없을 때는 지금처럼
+        assert_eq!(first_ram_decision(&Instance { source: None, ..pack() }), FirstRam::Skip);
+        assert_eq!(first_ram_decision(&Instance { managed: Some("rpg-mod-core".into()), ..pack() }), FirstRam::Skip);
+        assert_eq!(first_ram_decision(&Instance { id: String::new(), ..pack() }), FirstRam::Skip);
+        // 메모리를 직접 정했으면 묻지 않고 물은 것으로 적는다
+        assert_eq!(first_ram_decision(&Instance { settings: Overrides { max_ram: Some(6144), ..Default::default() }, ..pack() }), FirstRam::MarkOnly);
+    }
+
+    #[test]
+    fn counts_enabled_and_disabled_mod_jars() {
+        let d = std::env::temp_dir().join(format!("mylauncher-modcount-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        for n in ["a.jar", "b.jar.disabled", "c.txt"] {
+            std::fs::write(d.join("mods").join(n), "x").unwrap();
+        }
+        assert_eq!(count_mod_files(&d), 2);
+        let _ = std::fs::remove_dir_all(d);
     }
 }

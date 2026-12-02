@@ -7,21 +7,24 @@ import { showToast } from './toast';
 import type { InstWorld, InstWorldsResult, Instance } from '../pages/instances/types';
 import type { PlayMenuItem } from '../components/PlayButton';
 
-export function useWorlds(inst: Instance | null, on: boolean) {
-  const [worlds, setWorlds] = useState<InstWorld[]>([]);
+// 인스턴스를 바꿀 때 목록을 비우지 않고 새 목록이 올 때까지 이전 것을 둔다(화면 높이가 튀지 않게). owner = 그 목록이 누구의 것인지
+export function useWorldsKeep(inst: Instance | null, on: boolean) {
+  const [state, setState] = useState<{ owner: string | undefined; worlds: InstWorld[] }>({ owner: undefined, worlds: [] });
   const id = inst?.id;
-  useEffect(() => {
-    setWorlds([]);
-  }, [id]);
   useEffect(() => {
     if (!id || !on || !inTauri) return;
     let stale = false;
-    invoke<InstWorldsResult>('inst_worlds_list', { id }).then((r) => !stale && setWorlds([...(r.worlds ?? [])].sort((a, b) => b.playedMs - a.playedMs)), () => {});
+    invoke<InstWorldsResult>('inst_worlds_list', { id }).then((r) => !stale && setState({ owner: id, worlds: [...(r.worlds ?? [])].sort((a, b) => b.playedMs - a.playedMs) }), () => {});
     return () => {
       stale = true;
     };
   }, [id, on]);
-  return worlds;
+  return state;
+}
+
+export function useWorlds(inst: Instance | null, on: boolean) {
+  const { owner, worlds } = useWorldsKeep(inst, on);
+  return owner === inst?.id ? worlds : [];
 }
 
 export async function enterWorld(inst: Instance, world: string) {

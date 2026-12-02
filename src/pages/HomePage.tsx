@@ -1,14 +1,17 @@
 // 홈 = 사진 무대: 고른 인스턴스의 사진이 화면을 가득 채우고, 이름·플레이와 아래 선반(인스턴스 카드)만 얹힌다.
 // 선반에서 고르면 사진·이름이 바뀐다 (←→). RPG 서버는 늘 맨 앞, 나머지는 최근에 한 순서. 오른쪽 위에는 접을 수 있는 소식 판.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useApp } from '../app/AppContext';
 import HeroSlides from '../components/HeroSlides';
+import PhotoFade from '../components/PhotoFade';
+import { usePresence } from '../lib/usePresence';
 import UpdatePill from '../components/UpdatePill';
 import PlayButton, { type PlayMenuItem } from '../components/PlayButton';
 import { NetPill } from '../components/HomePills';
 import { G, Ico } from '../components/Ico';
 import { invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/playStore';
+import { getPackTask, subscribePackTask } from '../lib/packTaskStore';
 import { getServer, subscribeServer } from '../lib/statusStores';
 import { getSettingsData, subscribeSettings } from '../lib/settingsStore';
 import { loadModList } from '../lib/modsStore';
@@ -56,7 +59,9 @@ function NewsBox({ server }: { server: boolean }) {
     localStorage.setItem(OPEN_KEY, on ? 'on' : 'off');
   };
   const unread = items.filter((i) => !i.read).length;
-  if (!open)
+  const box = useRef<HTMLElement>(null);
+  const pres = usePresence(open, box); // 접을 때 사라지는 움직임이 끝난 뒤 알약으로 바뀐다
+  if (pres.hidden)
     return (
       <button type="button" className="np-pill" onClick={() => setOpen(true)}>
         <Ico g={G.bell} />
@@ -68,7 +73,7 @@ function NewsBox({ server }: { server: boolean }) {
   const big = first('notice') ?? items[0];
   const rows = [first('server'), first('launcher'), ...(server ? [] : [first('pack')])].filter((i): i is NewsItem => Boolean(i && i !== big));
   return (
-    <aside className="np" aria-label="소식">
+    <aside ref={box} className={`np m-drop${pres.closing ? ' closing' : ''}`} aria-label="소식">
       <header>
         <h2>소식</h2>
         <button type="button" onClick={() => openNews()}>
@@ -92,8 +97,8 @@ function NewsBox({ server }: { server: boolean }) {
       ) : (
         <p className="np-empty">{loading ? '불러오는 중…' : '지금은 소식이 없어요.'}</p>
       )}
-      {rows.map((i) => (
-        <button key={i.id} type="button" className="np-row" onClick={() => openNews({ id: i.id })}>
+      {rows.map((i, n) => (
+        <button key={i.id} type="button" className="np-row m-stagger" style={{ '--i': n + 1 } as CSSProperties} onClick={() => openNews({ id: i.id })}>
           <small>{kindLabel(i.kind)}</small>
           <span>{i.title}</span>
           {!i.read && <span className="un" role="img" aria-label="안 읽음"></span>}
@@ -106,6 +111,7 @@ function NewsBox({ server }: { server: boolean }) {
 export default function HomePage({ active }: { active: boolean }) {
   const { list, active: activeId, loaded } = useInstances();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const pack = useSyncExternalStore(subscribePackTask, getPackTask); // 모드팩 설치 중이면 무엇을 설치하는지 적는다
   const meta = useSyncExternalStore(subscribeSettings, getSettingsData);
   const { showPage } = useApp();
   // 화살표로 빠르게 넘길 때: 화면은 바로 바꾸고, 실제로 고르는 일은 잠깐 멈췄을 때 한 번만 한다
@@ -216,12 +222,12 @@ export default function HomePage({ active }: { active: boolean }) {
   ];
   const go = (tab: string) => openInstanceManage(inst.id, tab);
   // 플레이 아래 한 줄: 받는 중·게임 중·오류일 때만 말한다
-  const line = !view || preview ? '' : view.busy ? view.sub : view.mark === 'error' || view.update === 'failed' ? view.title : '';
+  const line = !view || preview ? '' : view.busy ? (pack ? `${pack.name} · ${pack.text}` : view.sub) : view.mark === 'error' || view.update === 'failed' ? view.title : '';
 
   return (
     <section className="page hm" data-page="home" hidden={!active}>
       <div className="hm-bg" aria-hidden="true">
-        {inst.managed ? <HeroSlides /> : photo && <img key={inst.id} src={photo} alt="" draggable={false} />}
+        {inst.managed ? <HeroSlides /> : <PhotoFade src={photo} />}
       </div>
       <div className="hm-shade" aria-hidden="true"></div>
 
@@ -231,8 +237,8 @@ export default function HomePage({ active }: { active: boolean }) {
             <NetPill />
             <UpdatePill />
           </div>
-          <h1 title={inst.name}>{inst.name}</h1>
-          <p className="hm-status">
+          <h1 key={`h:${inst.id}`} className="m-swap" title={inst.name}>{inst.name}</h1>
+          <p key={`s:${inst.id}`} className="hm-status m-swap">
             <StatusLine inst={inst} />
           </p>
           {!preview && inst.managed && view?.update === 'new' && !view.fresh && !view.busy && (
@@ -242,7 +248,7 @@ export default function HomePage({ active }: { active: boolean }) {
             </button>
           )}
           {!preview && !inst.managed && view?.packUpdate && (
-            <button type="button" className="hm-new" onClick={() => go('settings:pack')}>
+            <button type="button" className="hm-new" onClick={() => go('version')}>
               <Ico g={G.down} />
               모드팩 {view.packUpdate} 버전이 나왔어요
             </button>

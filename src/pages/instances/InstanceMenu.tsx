@@ -2,6 +2,7 @@
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { usePresence } from '../../lib/usePresence';
 import { G, Ico } from '../../components/Ico';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { packStarted } from '../../lib/playFlow';
@@ -28,6 +29,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
   const working = busy || Boolean(view?.busy);
   const pack = inst.source && inst.source.provider !== 'file' && inst.source.versionId ? inst.source : null;
 
@@ -62,13 +64,21 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     packStarted(inst.name, inst.icon);
   };
 
+  const copyCode = async () => {
+    const r = await invoke<{ ok: boolean; error?: string; code?: string }>('packs_share_code', { id: inst.id });
+    if (!r.ok || !r.code) return showToast(r.error ?? '코드를 만들지 못했어요.', true);
+    await window.launcher.copyText(r.code);
+    showToast('공유 코드를 복사했어요. 친구에게 보내 주세요.');
+  };
+
   const items: Item[] = [
     { label: '이름 바꾸기', icon: '', run: onRename },
     { label: '폴더 열기', icon: G.folder, run: () => void invoke('instance_open_folder', { id: inst.id }) },
     { label: '내보내기', sub: '인스턴스 zip · CurseForge · Modrinth', icon: '', run: () => setExporting(true) },
     pack
-      ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.refresh, run: reinstall, off: working }
-      : { label: '다시 설치', sub: '게임 파일을 검사하고 고쳐요', icon: G.refresh, run: reinstall, off: working || !selected },
+      ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
+      : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
+    ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider) ? [{ label: '공유 코드 복사', sub: '친구가 이 코드로 같은 모드팩을 설치해요', icon: '', run: copyCode }] : []),
     { label: '지우기', icon: '', run: onRemove, danger: true },
   ];
 
@@ -78,7 +88,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
         ref={toggle}
         type="button"
         className="ip-sq"
-        title="더 보기"
+        title="인스턴스 메뉴"
         aria-label="인스턴스 메뉴"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -90,9 +100,9 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       >
         <Ico g={G.more} />
       </button>
-      {open &&
+      {!pres.hidden &&
         createPortal(
-          <div ref={menu} className="pop-menu play2-menu" role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
+          <div ref={menu} className={`pop-menu play2-menu${pres.closing ? ' closing' : ''}`} role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
             {items.map((m) => (
               <button
                 key={m.label}
@@ -102,6 +112,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
                 disabled={m.off}
                 onClick={() => {
                   setOpen(false);
+                  toggle.current?.focus(); // 창(이름 바꾸기·내보내기)을 닫으면 이 버튼으로 돌아온다
                   m.run();
                 }}
               >

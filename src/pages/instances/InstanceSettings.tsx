@@ -1,17 +1,21 @@
-// 인스턴스 설정: 전체 설정 화면과 같은 모양 (왼쪽 메뉴를 누르면 그 칸만 보인다).
+// 인스턴스 설정: 한 장으로 이어서 보인다 (정보 → 서버(RPG만) → 메모리·Java → 게임 창 → 서버 자동 접속 → 관리). 오른쪽 목차로 건너뛴다.
 // 저장 버튼이 없다: 바꾸면 바로 저장한다. 값은 처음엔 전체 설정 값이고, 바꾸면 이 인스턴스만의 값이 된다
-// ("전체 설정으로 되돌리기"를 누르면 다시 전체 설정을 따른다). 검사는 Rust가 전체 설정과 같은 규칙으로 한다.
+// (그 줄에 주황 점과 [되돌리기]가 붙고, 누르면 다시 전체 설정을 따른다). 검사는 Rust가 전체 설정과 같은 규칙으로 한다.
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { invoke } from '../../lib/tauri';
-import { formatRam, formatSize, gbNumber } from '../../lib/format';
+import { formatRam, gbNumber } from '../../lib/format';
+import { josa } from '../../lib/josa';
 import { useInstances } from '../../lib/instancesStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
-import { getSettingsData } from '../../lib/settingsStore';
+import { getSettings, getSettingsData } from '../../lib/settingsStore';
+import { showToast } from '../../lib/toast';
 import RamSlider from '../../components/RamSlider';
+import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../settings/parts';
-import PackTab from './PackTab';
 import ServerPanel from './ServerPanel';
-import { PROVIDER_LABEL, type Instance, type ListResult, type UpdateInfo } from './types';
+import { recall, remember } from '../../lib/lastSeen';
+import { OwnDot, Row, Sec } from './settingsParts';
+import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
 import { VersionTab, fixedVersion, versionLine, type AskUser } from './InstanceTabs';
 
 // Rust instance.rs의 Overrides와 같은 모양 (적어 둔 항목만 전체 설정을 덮어쓴다)
@@ -24,74 +28,73 @@ interface Overrides {
   javaPath?: string;
   jvmArgs?: string;
   autoConnect?: string;
+  autoConnectOnlyOnline?: boolean;
 }
 interface SettingsInfo {
   ok: boolean;
   error?: string;
   name: string;
   overrides: Overrides;
-  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string };
+  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string; autoConnectOnlyOnline?: boolean };
   ramStep: number;
   ramFloor: number;
   ramCeiling: number;
 }
 
+const JAVA_SLOTS = [8, 17, 21, 25]; // 전체 설정의 Java 칸과 같다 (MemoryPanel.tsx)
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 const enterToBlur = (e: KeyboardEvent<HTMLInputElement>) => {
   if (e.key === 'Enter') e.currentTarget.blur();
 };
 
-type Tab = 'general' | 'server' | 'pack' | 'version' | 'memory' | 'window';
+// 이 인스턴스만 바꿀 수 있는 항목 (요약 줄·목차 점·되돌리기가 쓴다). 값 이름은 Overrides의 키
+type OwnKey = 'ram' | 'java' | 'jvm' | 'full' | 'size';
+const OWN_KEYS: Record<OwnKey, (keyof Overrides)[]> = {
+  ram: ['maxRam', 'minRam'],
+  java: ['javaPath'],
+  jvm: ['jvmArgs'],
+  full: ['fullScreen'],
+  size: ['width', 'height'],
+};
+const OWN_LABEL: Record<OwnKey, string> = { ram: '메모리', java: 'Java', jvm: 'JVM 인자', full: '전체 화면', size: '창 크기' };
+
+// 시작 칸 이름(예전 왼쪽 메뉴 이름) → 이제는 그 묶음으로 내려간다
+const START_SECTION: Record<string, string> = { general: 'is-info', version: 'is-info', server: 'is-server', memory: 'is-mem', java: 'is-adv', window: 'is-win' };
 
 interface Props {
   inst: Instance;
-  start?: string; // 처음 열 칸 ('pack' · 'version' …)
+  start?: string; // 처음 볼 묶음 ('memory' …)
   busy: boolean;
   update?: UpdateInfo;
   askUser: AskUser;
   onChanged: (r: ListResult) => void;
   onRename: () => void;
   onRemove: () => void;
-  onUpdatePack: (versionId: string) => void;
   onServerMods: () => void;
 }
 
-export default function InstanceSettings({ inst, start, busy, update, askUser, onChanged, onRename, onRemove, onUpdatePack, onServerMods }: Props) {
+export default function InstanceSettings({ inst, start, busy, update, askUser, onChanged, onRename, onRemove, onServerMods }: Props) {
   const fixed = fixedVersion(inst);
-  const tabs: { id: Tab; label: string; icon: string }[] = [
-    { id: 'general', label: '일반', icon: '' },
-    ...(inst.managed ? [{ id: 'server' as Tab, label: '서버', icon: '\uE774' }] : []),
-    ...(inst.source && inst.source.provider !== 'file' ? [{ id: 'pack' as Tab, label: '모드팩', icon: '\uE7B8' }] : []),
-    ...(fixed ? [] : [{ id: 'version' as Tab, label: '버전', icon: '' }]),
-    { id: 'memory', label: '메모리 · Java', icon: '' },
-    { id: 'window', label: '게임 창', icon: '' },
-  ];
-  const [tab, setTab] = useState<Tab>(tabs.find((t) => t.id === start)?.id ?? 'general');
+  const canChangeVersion = !fixed && inst.loader !== 'vanilla';
 
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const selected = useInstances().active === inst.id;
+  const wrap = useRef<HTMLDivElement>(null);
 
   // ---- 저장된 값 ----
-  const [info, setInfo] = useState<SettingsInfo | null>(null);
-  const [ov, setOv] = useState<Overrides>({});
-  const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
-  const noteTimer = useRef(0);
-  const flash = (text: string, bad = false) => {
-    setNote({ text, bad });
-    window.clearTimeout(noteTimer.current);
-    noteTimer.current = window.setTimeout(() => setNote(null), bad ? 6000 : 2500);
-  };
-  useEffect(() => () => window.clearTimeout(noteTimer.current), []);
+  // 다시 열 때는 마지막으로 읽은 것을 먼저 그린다(높이가 튀지 않게)
+  const [info, setInfo] = useState<SettingsInfo | null>(() => recall<SettingsInfo>(`isettings:${inst.id}`) ?? null);
+  const [ov, setOv] = useState<Overrides>(() => recall<SettingsInfo>(`isettings:${inst.id}`)?.overrides ?? {});
 
   useEffect(() => {
-    setInfo(null);
     invoke<SettingsInfo>('instance_settings_get', { id: inst.id })
       .then((r) => {
-        if (!r.ok) return flash(r.error ?? '설정을 읽지 못했어요.', true);
+        if (!r.ok) return showToast(r.error ?? '설정을 읽지 못했어요.', true);
+        remember(`isettings:${inst.id}`, r);
         setInfo(r);
         setOv(r.overrides ?? {});
       })
-      .catch((e) => flash(String(e), true));
+      .catch((e) => showToast(String(e), true));
   }, [inst.id]);
 
   // 바꾸면 바로 저장한다 (Rust가 이상한 값은 고치거나 버린다)
@@ -99,13 +102,13 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     setOv(next);
     try {
       const r = await invoke<{ ok: boolean; error?: string; overrides?: Overrides }>('instance_settings_set', { id: inst.id, overrides: next });
-      if (!r.ok) return flash(r.error ?? '저장하지 못했어요.', true);
+      if (!r.ok) return showToast(r.error ?? '저장하지 못했어요.', true);
       const saved = r.overrides ?? next;
       setOv(saved);
-      if (next.autoConnect && !saved.autoConnect) return flash('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
-      flash(done);
+      if (next.autoConnect && !saved.autoConnect) return showToast('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
+      showToast(done);
     } catch (e) {
-      flash(String(e), true);
+      showToast(String(e), true);
     }
   };
   const without = (...keys: (keyof Overrides)[]) => {
@@ -114,9 +117,32 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     return next;
   };
 
+  // 처음 열 때 가려던 묶음으로 내려간다
+  useEffect(() => {
+    const id = START_SECTION[start ?? ''];
+    if (id && id !== 'is-info') wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start' });
+  }, [start]);
+
+  // 모드 수로 어림한 권장 메모리 (서버 인스턴스는 서버가 정한 값을 쓴다)
+  const [modCount, setModCount] = useState(0);
+  const [modsRam, setModsRam] = useState(4096); // 모드 수로 어림한 권장 메모리 (기준은 Rust settings.rs 한 곳)
+  useEffect(() => {
+    invoke<number>('settings_ram_for_mods', { count: modCount }).then(setModsRam, () => {});
+  }, [modCount]);
+  useEffect(() => {
+    if (inst.managed || inst.loader === 'vanilla') return;
+    let stale = false;
+    invoke<{ mods?: unknown[] }>('inst_mods_list', { id: inst.id, quick: true })
+      .then((r) => !stale && setModCount(r.mods?.length ?? 0))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [inst.id, inst.managed, inst.loader]);
+
   const g = info?.global;
   const all = getSettingsData();
-  const ram = info ? { totalRam: all?.totalRam ?? info.ramCeiling * 2, ramStep: info.ramStep, floor: info.ramFloor, ceiling: info.ramCeiling, recommendedRam: all?.recommendedRam ?? 4096 } : null;
+  const ram = info ? { totalRam: all?.totalRam ?? info.ramCeiling * 2, ramStep: info.ramStep, floor: info.ramFloor, ceiling: info.ramCeiling, recommendedRam: Math.max(all?.recommendedRam ?? 4096, modsRam) } : null;
 
   // ---- 메모리 ----
   const ramValue = ov.maxRam ?? g?.maxRam ?? 4096;
@@ -135,7 +161,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   const w = ov.width ?? g?.width ?? 854;
   const h = ov.height ?? g?.height ?? 480;
   const full = ov.fullScreen ?? g?.fullScreen ?? false;
-  const windowOwn = ov.width !== undefined || ov.height !== undefined || ov.fullScreen !== undefined;
   const [customOpen, setCustomOpen] = useState(false);
   const [wText, setWText] = useState('');
   const [hText, setHText] = useState('');
@@ -145,313 +170,387 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   }, [w, h]);
   const sizeKey = `${w}x${h}`;
   const custom = customOpen || !SIZE_PRESETS.includes(sizeKey);
-  const saveWindow = (patch: { width?: number; height?: number; fullScreen?: boolean }) => save({ ...ov, width: w, height: h, fullScreen: full, ...patch });
+  const saveSize = (nw: number, nh: number) => save({ ...ov, width: nw, height: nh });
 
   const pickJava = async () => {
     const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean; path?: string; major?: number }>('instance_pick_java');
-    if (r.ok && r.path) save({ ...ov, javaPath: r.path }, `Java ${r.major}을(를) 골랐어요. 이 버전에 맞지 않으면 실행할 때 런처 전용 Java를 대신 써요.`);
-    else if (!r.canceled) flash(r.error ?? 'Java를 고르지 못했어요.', true);
+    if (r.ok && r.path) save({ ...ov, javaPath: r.path }, `${josa(`Java ${r.major}`, '을/를')} 골랐어요. 이 버전에 맞지 않으면 실행할 때 런처 전용 Java를 대신 써요.`);
+    else if (!r.canceled) showToast(r.error ?? 'Java를 고르지 못했어요.', true);
   };
 
-  // 이 항목이 어디 값인지 + 되돌리기
-  const scope = (own: boolean, reset: () => void) =>
-    own ? (
-      <>
-        <span className="row-scope own">이 인스턴스만 다르게 설정됨</span>
-        <button type="button" className="outline-button iset-reset" onClick={reset}>
-          전체 설정으로 되돌리기
-        </button>
-      </>
-    ) : (
-      <span className="row-scope">전체 설정 따름</span>
-    );
+  // 모드 로더 버전 (고급 설정): 모드 로더가 있고 서버가 정하지 않는 인스턴스만. 고르면 확인을 받고 바로 바꾼다
+  const [lvList, setLvList] = useState<LoaderVersion[]>([]);
+  const [lvBusy, setLvBusy] = useState(false);
+  useEffect(() => {
+    setLvList([]);
+    if (!canChangeVersion) return;
+    let stale = false;
+    invoke<{ ok: boolean; versions?: LoaderVersion[] }>('versions_loader', { loader: inst.loader, mcVersion: inst.mcVersion })
+      .then((r) => !stale && r.ok && setLvList(r.versions ?? []))
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  }, [canChangeVersion, inst.loader, inst.mcVersion]);
+  const fromPack = Boolean(inst.source && inst.source.provider !== 'file');
+  const onLoaderVersion = async (v: string) => {
+    const ok = await askUser({
+      title: `'${inst.name}'의 ${loaderLabel(inst.loader)} 버전을 바꿀까요?`,
+      text: `${loaderLabel(inst.loader)} ${inst.loaderVersion} → ${v}\n모드·월드 파일은 그대로 둬요. 새 버전과 맞지 않는 모드가 있으면 게임이 켜지지 않을 수 있어요. 다음에 플레이할 때 새 버전을 받아요.${fromPack ? '\n모드팩으로 만든 인스턴스예요. 모드팩이 정한 버전과 달라져서 모드팩 업데이트가 어긋날 수 있어요.' : ''}`,
+      okLabel: '버전 바꾸기',
+    });
+    if (ok === null) return;
+    setLvBusy(true);
+    try {
+      const r = await invoke<ListResult>('instance_change_version', { id: inst.id, mcVersion: inst.mcVersion, loader: inst.loader, loaderVersion: v });
+      if (!r.ok) return showToast(r.error ?? '버전을 바꾸지 못했어요.', true);
+      onChanged(r);
+      showToast('버전을 바꿨어요. 다음에 플레이할 때 새 버전을 받아요.');
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setLvBusy(false);
+    }
+  };
 
-  // 왼쪽 메뉴의 '따로' 표시: 그 칸에 이 인스턴스만의 값이 있다
-  const own: Partial<Record<Tab, boolean>> = { memory: ov.maxRam !== undefined || ov.javaPath !== undefined || ov.jvmArgs !== undefined, window: windowOwn };
+  // Java 목록: 기본(전체 설정을 따름) · 버전별(전체 설정의 칸 경로) · 직접 고르기
+  const slotPaths = (getSettings() ?? all?.settings)?.javaPaths ?? {};
+  const javaValue = ov.javaPath === undefined ? 'default' : (JAVA_SLOTS.find((s) => slotPaths[String(s)] === ov.javaPath)?.toString() ?? 'custom');
+  const javaOptions = [
+    { value: 'default', label: '기본 (전체 설정을 따라요)' },
+    ...JAVA_SLOTS.map((s) => ({ value: String(s), label: `Java ${s}` })),
+    { value: 'custom', label: javaValue === 'custom' ? '직접 고른 Java' : '직접 고르기…' },
+  ];
+  const onJavaChange = (v: string) => {
+    if (v === 'default') return save(without('javaPath'), '전체 설정의 Java를 따라요.');
+    if (v === 'custom') return pickJava();
+    const path = slotPaths[v];
+    if (path) return save({ ...ov, javaPath: path }, `Java ${v} 경로로 바꿨어요. 다음에 게임을 켤 때부터 적용돼요.`);
+    showToast(`전체 설정에 Java ${v} 경로가 없어서 파일을 직접 골라요.`);
+    return pickJava();
+  };
+
+  // ---- 이 인스턴스만 다르게 ----
+  const own: Record<OwnKey, boolean> = {
+    ram: ov.maxRam !== undefined,
+    java: ov.javaPath !== undefined,
+    jvm: ov.jvmArgs !== undefined,
+    full: ov.fullScreen !== undefined,
+    size: ov.width !== undefined || ov.height !== undefined,
+  };
+  const ownList = (Object.keys(own) as OwnKey[]).filter((k) => own[k]);
+  const resetOf = (k: OwnKey, done: string) => () => save(without(...OWN_KEYS[k]), done);
+  const resetAll = () => save(without(...ownList.flatMap((k) => OWN_KEYS[k])), '모두 전체 설정을 따라요.');
 
   const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} · ${inst.source.title || ''} ${inst.source.versionName}`.trim() : '';
 
+  // ---- 오른쪽 목차 ----
+  const sections: { id: string; label: string; dot: boolean }[] = [
+    { id: 'is-info', label: '정보', dot: false },
+    ...(inst.managed ? [{ id: 'is-server', label: '서버', dot: false }] : []),
+    { id: 'is-mem', label: '메모리', dot: own.ram },
+    { id: 'is-adv', label: '고급 설정', dot: own.java || own.jvm },
+    { id: 'is-win', label: '게임 창', dot: own.full || own.size },
+    ...(!inst.managed ? [{ id: 'is-join', label: '서버 자동 접속', dot: false }] : []),
+    { id: 'is-manage', label: '관리', dot: false },
+  ];
+  const [current, setCurrent] = useState('is-info');
+  useEffect(() => {
+    const scroller = wrap.current?.closest('.ip-body');
+    if (!scroller) return;
+    const onScroll = () => {
+      const top = scroller.getBoundingClientRect().top;
+      let cur = sections[0].id;
+      for (const s of sections) {
+        const el = wrap.current?.querySelector(`#${s.id}`);
+        if (el && el.getBoundingClientRect().top - top < 120) cur = s.id;
+      }
+      setCurrent(cur);
+    };
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inst.managed]);
+  const jump = (id: string) => {
+    wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setCurrent(id);
+  };
+
   return (
-    <div className="settings-layout iset2">
-      <nav className="settings-tabs" aria-label="인스턴스 설정 메뉴">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" className={`settings-tab${tab === t.id ? ' active' : ''}`} aria-current={tab === t.id ? 'true' : undefined} onClick={() => setTab(t.id)}>
-            <span className="icon" aria-hidden="true">
-              {t.icon}
+    <div className="is-wrap" ref={wrap}>
+      <div className="is-sheet">
+        {ownList.length > 0 && (
+          <div className="is-sum m-rise" role="status">
+            <OwnDot />
+            <span className="is-sum-text">이 인스턴스만 다르게: {ownList.map((k) => OWN_LABEL[k]).join(' · ')}</span>
+            <button type="button" className="is-link" onClick={resetAll}>
+              모두 전체 설정으로
+            </button>
+          </div>
+        )}
+
+        <Sec id="is-info" icon={''} title="정보">
+          <div className="is-facts">
+            <span className="is-k">이름</span>
+            <span className="is-v is-v-name">{inst.name}</span>
+            <span className="is-a">
+              <button type="button" className="outline-button" onClick={onRename}>
+                바꾸기
+              </button>
             </span>
-            {t.label}
-            {own[t.id] && (
-              <span className="iset-own" title="이 인스턴스만 다르게 설정됨">
-                따로
-              </span>
+
+            <span className="is-k">버전</span>
+            <span className="is-v">
+              {versionLine(inst)}
+              {fixed && <span className="versions"> · 서버가 정해요</span>}
+            </span>
+            <span className="is-a">
+</span>
+
+            {source && (
+              <>
+                <span className="is-k">모드팩</span>
+                <span className="is-v">{source}</span>
+                <span className="is-a"></span>
+              </>
             )}
+
+            <span className="is-k">폴더</span>
+            <span className="is-v versions">모드·월드·설정 파일이 들어 있는 곳</span>
+            <span className="is-a">
+              <button type="button" className="outline-button" onClick={() => invoke('instance_open_folder', { id: inst.id })}>
+                열기
+              </button>
+            </span>
+          </div>
+              {canChangeVersion && !fromPack && (
+                <details className="is-more is-ver" open={start === 'version' || undefined}>
+                  <summary>마인크래프트 버전 · 모드 로더 바꾸기</summary>
+                  <div className="is-more-body">
+                    <p className="versions">버전을 바꿔도 모드·월드 파일은 그대로 두고, 다음에 플레이할 때 새 버전을 받아요.</p>
+                    <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} hideNow />
+                  </div>
+                </details>
+              )}
+        </Sec>
+
+        {inst.managed && <ServerPanel update={update} onServerMods={onServerMods} />}
+
+        <Sec id="is-mem" icon={''} title="메모리">
+          {!info || !g ? (
+            <p className="versions">불러오는 중…</p>
+          ) : (
+            <>
+              <Row
+                title="메모리 설정"
+                own={own.ram}
+                onReset={resetOf('ram', `전체 설정(${formatRam(g.maxRam)})을 따라요.`)}
+                below={<RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />}
+              >
+                <span className="is-value">{gbNumber(ramLive ?? ramValue)}GB</span>
+              </Row>
+            </>
+          )}
+        </Sec>
+
+        <Sec id="is-adv" icon={'\uE713'} title="고급 설정">
+          {!info || !g ? (
+            <p className="versions">불러오는 중…</p>
+          ) : (
+            <div className="is-adv">
+              {canChangeVersion && (
+                <div className="is-field">
+                  <span id="is-lv-label">현재 모드 로더 버전</span>
+                  <Dropdown
+                    value={inst.loaderVersion}
+                    labelledBy="is-lv-label"
+                    disabled={busy || lvBusy || !lvList.length}
+                    onChange={onLoaderVersion}
+                    options={(lvList.some((v) => v.version === inst.loaderVersion) ? lvList : [{ version: inst.loaderVersion, recommended: false }, ...lvList]).map((v) => ({
+                      value: v.version,
+                      label: `${loaderLabel(inst.loader)} - ${v.version}${v.recommended ? ' (추천)' : ''}`,
+                    }))}
+                  />
+                </div>
+              )}
+              <div className="is-field">
+                <span id="is-java-label">Java 버전{own.java && <OwnDot />}</span>
+                <Dropdown value={javaValue} options={javaOptions} onChange={onJavaChange} labelledBy="is-java-label" />
+                {ov.javaPath && <span className="versions is-wrap-any">{ov.javaPath}</span>}
+                {own.java && (
+                  <div>
+                    <button type="button" className="is-link" onClick={resetOf('java', '전체 설정의 Java를 따라요.')}>
+                      전체 설정으로 되돌리기
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="is-field">
+                <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
+                <textarea
+                  className="text-input mono is-jvm"
+                  rows={3}
+                  value={jvm}
+                  aria-labelledby="is-jvm-label"
+                  placeholder="잘 모르면 그대로 두세요"
+                  onChange={(e) => setJvm(e.target.value)}
+                  onBlur={() => {
+                    if (jvm !== (ov.jvmArgs ?? g.jvmArgs)) save({ ...ov, jvmArgs: jvm });
+                  }}
+                />
+                <span className="versions">칸을 벗어나면 저장돼요.</span>
+                {own.jvm && (
+                  <div>
+                    <button type="button" className="is-link" onClick={resetOf('jvm', '전체 설정의 JVM 인자를 따라요.')}>
+                      전체 설정으로 되돌리기
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </Sec>
+
+        <Sec id="is-win" icon={''} title="게임 창">
+          {!info || !g ? (
+            <p className="versions">불러오는 중…</p>
+          ) : (
+            <>
+              <Row title="전체 화면으로 실행" own={own.full} onReset={resetOf('full', '전체 설정의 전체 화면을 따라요.')}>
+                <Switch id={`iset-full-${inst.id}`} label="전체 화면으로 실행" checked={full} onChange={(v) => save({ ...ov, fullScreen: v })} />
+              </Row>
+              <Row
+                title="창 크기"
+                desc={full ? '전체 화면이라 쓰지 않아요' : '전체 화면이 꺼져 있을 때 써요'}
+                own={own.size}
+                onReset={resetOf('size', '전체 설정의 창 크기를 따라요.')}
+                below={
+                  <div className={`is-size${full ? ' off' : ''}`}>
+                    <div className="is-seg" role="group" aria-label="게임 창 크기">
+                      {SIZE_PRESETS.map((size) => {
+                        const active = !custom && size === sizeKey;
+                        return (
+                          <button
+                            key={size}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => {
+                              setCustomOpen(false);
+                              const [nw, nh] = size.split('x').map(Number);
+                              saveSize(nw, nh);
+                            }}
+                          >
+                            {size.replace('x', ' × ')}
+                          </button>
+                        );
+                      })}
+                      <button type="button" aria-pressed={custom} onClick={() => setCustomOpen(true)}>
+                        직접 입력
+                      </button>
+                    </div>
+                    {custom && (
+                      <div className="is-custom">
+                        <label>
+                          <span className="versions">가로</span>
+                          <input
+                            className="text-input narrow"
+                            type="number"
+                            min="320"
+                            max="7680"
+                            value={wText}
+                            onChange={(e) => setWText(e.target.value)}
+                            onBlur={() => {
+                              if (Number(wText) !== w) saveSize(Number(wText) || w, h);
+                            }}
+                            onKeyDown={enterToBlur}
+                          />
+                        </label>
+                        <span aria-hidden="true">×</span>
+                        <label>
+                          <span className="versions">세로</span>
+                          <input
+                            className="text-input narrow"
+                            type="number"
+                            min="240"
+                            max="4320"
+                            value={hText}
+                            onChange={(e) => setHText(e.target.value)}
+                            onBlur={() => {
+                              if (Number(hText) !== h) saveSize(w, Number(hText) || h);
+                            }}
+                            onKeyDown={enterToBlur}
+                          />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                }
+              />
+            </>
+          )}
+        </Sec>
+
+        {/* 서버 인스턴스는 "서버" 묶음의 "켜면 바로 서버에 접속"이 맡는다 */}
+        {!inst.managed && (
+          <Sec id="is-join" icon={''} title="서버 자동 접속" desc="게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상에서 동작해요. 비워 두면 꺼져요.">
+            {!info ? (
+              <p className="versions">불러오는 중…</p>
+            ) : (
+              <>
+                <div className="is-row">
+                  <input
+                    className="text-input mono"
+                    value={addr}
+                    placeholder="예: play.example.com:25565"
+                    aria-label="자동으로 들어갈 서버 주소"
+                    onChange={(e) => setAddr(e.target.value)}
+                    onBlur={() => {
+                      const v = addr.trim();
+                      if (v === (ov.autoConnect ?? '')) return;
+                      save(v ? { ...ov, autoConnect: v } : without('autoConnect'), v ? '저장했어요. 다음에 게임을 켤 때 이 서버로 들어가요.' : '자동 접속을 껐어요.');
+                    }}
+                    onKeyDown={enterToBlur}
+                  />
+                </div>
+                <Row title="서버가 켜져 있을 때만 접속" desc="서버가 꺼져 있으면 접속하지 않고 메인 화면으로 시작해요">
+                  <Switch
+                    id={`iset-online-${inst.id}`}
+                    label="서버가 켜져 있을 때만 접속"
+                    checked={ov.autoConnectOnlyOnline ?? g?.autoConnectOnlyOnline ?? true}
+                    disabled={!addr.trim()}
+                    onChange={(v) => save(v === (g?.autoConnectOnlyOnline ?? true) ? without('autoConnectOnlyOnline') : { ...ov, autoConnectOnlyOnline: v }, '저장했어요.')}
+                  />
+                </Row>
+              </>
+            )}
+          </Sec>
+        )}
+
+        <Sec id="is-manage" icon={''} title="관리">
+          <Row title="게임 파일 고치기" desc="게임이 안 켜질 때 써요. 깨진 파일만 다시 받고 모드·월드는 건드리지 않아요.">
+            <button type="button" className="outline-button" disabled={busy || !selected || Boolean(view?.busy)} onClick={() => getPlayActions().startGame('verify')}>
+              고치기
+            </button>
+          </Row>
+          {!inst.locked && (
+            <Row title="인스턴스 지우기" desc="폴더 전체를 휴지통으로 보내요. 월드·스크린샷도 같이 가요.">
+              <button type="button" className="outline-button danger" disabled={busy} onClick={onRemove}>
+                지우기
+              </button>
+            </Row>
+          )}
+        </Sec>
+      </div>
+
+      <nav className="is-toc" aria-label="설정 목차">
+        <span className="versions">이 인스턴스</span>
+        {sections.map((s) => (
+          <button key={s.id} type="button" className={current === s.id ? 'on' : ''} aria-current={current === s.id ? 'true' : undefined} onClick={() => jump(s.id)}>
+            {s.label}
+            {s.dot && <OwnDot />}
           </button>
         ))}
       </nav>
-      <div className="settings-body">
-        {note && (
-          <p className={`settings-toast iset-note${note.bad ? ' failed' : ''}`} role="status">
-            {note.text}
-          </p>
-        )}
-
-        {tab === 'general' && (
-          <div className="settings-panel">
-            <h2 className="tab-title">일반</h2>
-            <div className="card">
-              <div className="row">
-                <div className="row-text">
-                  <h2>이름</h2>
-                  <p className="versions">{inst.name}</p>
-                </div>
-                <button type="button" className="outline-button" onClick={onRename}>
-                  바꾸기
-                </button>
-              </div>
-              <div className="card-line"></div>
-              <div className="row">
-                <div className="row-text">
-                  <h2>인스턴스 폴더</h2>
-                  <p className="versions">모드·월드·설정 파일이 들어 있는 곳</p>
-                </div>
-                <button type="button" className="outline-button" onClick={() => invoke('instance_open_folder', { id: inst.id })}>
-                  열기
-                </button>
-              </div>
-              {(fixed || source) && (
-                <>
-                  <div className="card-line"></div>
-                  <div className="row">
-                    <div className="row-text">
-                      <h2>버전</h2>
-                      <p className="versions">
-                        {versionLine(inst)}
-                        {source ? ` · ${source}` : ''}
-                      </p>
-                    </div>
-                    {fixed && <span className="row-scope">서버가 정함</span>}
-                  </div>
-                </>
-              )}
-            </div>
-            {inst.managed && (
-              <div className="card">
-                <div className="row">
-                  <div className="row-text">
-                    <h2>서버 모드</h2>
-                    <p className="versions">{update?.hasUpdate ? `새로 받을 모드 ${update.serverCount ?? 0}개${update.serverBytes ? ` · ${formatSize(update.serverBytes)}` : ''} · 플레이하면 알아서 받아요` : '플레이할 때마다 서버와 맞춰요'}</p>
-                  </div>
-                  <button type="button" className="outline-button" onClick={onServerMods}>
-                    보기
-                  </button>
-                </div>
-              </div>
-            )}
-            <div className="card">
-              <div className="row">
-                <div className="row-text">
-                  <h2>게임 파일 고치기</h2>
-                  <p className="versions">게임이 안 켜질 때 써요. 깨진 파일만 다시 받고 모드·월드는 건드리지 않아요.</p>
-                </div>
-                <button type="button" className="outline-button" disabled={busy || !selected || Boolean(view?.busy)} onClick={() => getPlayActions().startGame('verify')}>
-                  고치기
-                </button>
-              </div>
-            </div>
-            {!inst.locked && (
-              <div className="card">
-                <div className="row">
-                  <div className="row-text">
-                    <h2>인스턴스 지우기</h2>
-                    <p className="versions">폴더 전체를 휴지통으로 보내요. 월드·스크린샷도 같이 가요.</p>
-                  </div>
-                  <button type="button" className="outline-button danger" disabled={busy} onClick={onRemove}>
-                    지우기
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {tab === 'server' && <ServerPanel />}
-
-        {tab === 'pack' && <PackTab inst={inst} latest={update?.hasUpdate ? update.latest?.id : undefined} busy={busy || Boolean(view?.busy)} onUpdate={onUpdatePack} />}
-
-        {tab === 'version' && !fixed && (
-          <div className="settings-panel">
-            <h2 className="tab-title">버전</h2>
-            <p className="versions">버전을 바꿔도 모드·월드 파일은 그대로 두고, 다음에 플레이할 때 새 버전을 받아요.</p>
-            <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} />
-          </div>
-        )}
-
-        {tab === 'memory' && (
-          <div className="settings-panel">
-            <h2 className="tab-title">메모리 · Java</h2>
-            {!info || !g ? (
-              <p className="versions">불러오는 중…</p>
-            ) : (
-              <>
-                <div className="card">
-                  <div className="row">
-                    <div className="row-text">
-                      <h2>
-                        최대 메모리 <span className="iset-value">{gbNumber(ramLive ?? ramValue)}GB</span>
-                      </h2>
-                      <p className="versions">많을수록 모드가 많은 게임이 덜 끊겨요. PC 메모리의 절반을 넘기지 않는 게 좋아요.</p>
-                    </div>
-                    <div className="iset-scope">{scope(ov.maxRam !== undefined, () => save(without('maxRam', 'minRam'), `전체 설정(${formatRam(g.maxRam)})을 따라요.`))}</div>
-                  </div>
-                  <RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />
-                </div>
-                <div className="card">
-                  <div className="row">
-                    <div className="row-text">
-                      <h2>Java</h2>
-                      <p className="versions iset-mono">{ov.javaPath ?? '자동 · 게임 버전에 맞는 Java를 런처가 골라요'}</p>
-                    </div>
-                    <div className="iset-scope">
-                      {scope(ov.javaPath !== undefined, () => save(without('javaPath'), '전체 설정의 Java를 따라요.'))}
-                      <button type="button" className="outline-button" onClick={pickJava}>
-                        직접 고르기
-                      </button>
-                    </div>
-                  </div>
-                  <div className="card-line"></div>
-                  <div className="row row-start">
-                    <div className="row-text">
-                      <h2>JVM 인자</h2>
-                      <p className="versions">잘 모르면 그대로 두세요. 칸을 벗어나면 저장돼요.</p>
-                    </div>
-                    <div className="iset-scope">{scope(ov.jvmArgs !== undefined, () => save(without('jvmArgs'), '전체 설정의 JVM 인자를 따라요.'))}</div>
-                  </div>
-                  <textarea
-                    className="text-input mono iset-jvm"
-                    rows={2}
-                    value={jvm}
-                    aria-label="JVM 인자"
-                    onChange={(e) => setJvm(e.target.value)}
-                    onBlur={() => {
-                      if (jvm !== (ov.jvmArgs ?? g.jvmArgs)) save({ ...ov, jvmArgs: jvm });
-                    }}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        )}
-
-        {tab === 'window' && (
-          <div className="settings-panel">
-            <h2 className="tab-title">게임 창</h2>
-            {!info || !g ? (
-              <p className="versions">불러오는 중…</p>
-            ) : (
-              <>
-                <div className={`card${full ? ' fullscreen-on' : ''}`}>
-                  <div className="row">
-                    <div className="row-text">
-                      <h2>창 크기</h2>
-                    </div>
-                    <div className="iset-scope">{scope(windowOwn, () => save(without('width', 'height', 'fullScreen'), '전체 설정의 게임 창을 따라요.'))}</div>
-                  </div>
-                  <div className="size-chips" role="group" aria-label="게임 창 크기">
-                    {SIZE_PRESETS.map((size) => {
-                      const active = !custom && size === sizeKey;
-                      return (
-                        <button
-                          key={size}
-                          type="button"
-                          className={`size-chip${active ? ' active' : ''}`}
-                          aria-pressed={active}
-                          onClick={() => {
-                            setCustomOpen(false);
-                            const [nw, nh] = size.split('x').map(Number);
-                            saveWindow({ width: nw, height: nh });
-                          }}
-                        >
-                          {size.replace('x', ' × ')}
-                        </button>
-                      );
-                    })}
-                    <button type="button" className={`size-chip${custom ? ' active' : ''}`} aria-pressed={custom} onClick={() => setCustomOpen(true)}>
-                      직접 입력
-                    </button>
-                  </div>
-                  {custom && (
-                    <div className="row row-start">
-                      <label className="size-field">
-                        <span className="row-label">가로</span>
-                        <input
-                          className="text-input narrow"
-                          type="number"
-                          min="320"
-                          max="7680"
-                          value={wText}
-                          onChange={(e) => setWText(e.target.value)}
-                          onBlur={() => {
-                            if (Number(wText) !== w) saveWindow({ width: Number(wText) || w });
-                          }}
-                          onKeyDown={enterToBlur}
-                        />
-                      </label>
-                      <span className="times" aria-hidden="true">
-                        ×
-                      </span>
-                      <label className="size-field">
-                        <span className="row-label">세로</span>
-                        <input
-                          className="text-input narrow"
-                          type="number"
-                          min="240"
-                          max="4320"
-                          value={hText}
-                          onChange={(e) => setHText(e.target.value)}
-                          onBlur={() => {
-                            if (Number(hText) !== h) saveWindow({ height: Number(hText) || h });
-                          }}
-                          onKeyDown={enterToBlur}
-                        />
-                      </label>
-                    </div>
-                  )}
-                  <div className="card-line"></div>
-                  <div className="row">
-                    <div className="row-text">
-                      <h2>전체 화면으로 실행</h2>
-                      <p className="versions">켜면 위의 창 크기는 쓰지 않아요</p>
-                    </div>
-                    <Switch id={`iset-full-${inst.id}`} label="전체 화면으로 실행" checked={full} onChange={(v) => saveWindow({ fullScreen: v })} />
-                  </div>
-                </div>
-                {/* 서버 인스턴스는 "서버" 칸의 "켜면 바로 서버에 접속"이 맡는다 */}
-                {!inst.managed && (
-                  <div className="card">
-                    <div className="row-text">
-                      <h2>켜면 바로 서버에 접속</h2>
-                      <p className="versions">게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상에서 동작해요. 비워 두면 꺼져요.</p>
-                    </div>
-                    <input
-                      className="text-input mono"
-                      value={addr}
-                      placeholder="예: play.example.com:25565"
-                      aria-label="자동으로 들어갈 서버 주소"
-                      onChange={(e) => setAddr(e.target.value)}
-                      onBlur={() => {
-                        const v = addr.trim();
-                        if (v === (ov.autoConnect ?? '')) return;
-                        save(v ? { ...ov, autoConnect: v } : without('autoConnect'), v ? '저장했어요. 다음에 게임을 켤 때 이 서버로 들어가요.' : '자동 접속을 껐어요.');
-                      }}
-                      onKeyDown={enterToBlur}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

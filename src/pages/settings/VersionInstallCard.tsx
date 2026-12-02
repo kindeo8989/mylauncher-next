@@ -103,7 +103,7 @@ export function VersionInstallCard({ shown, currentVersion }: { shown: boolean; 
           return (
             <div className="version-row" key={item.version}>
               <strong>{`v${item.version}`}</strong>
-              <span className={`chip ${item.prerelease ? 'warn' : 'accent'}`}>{item.prerelease ? '테스트' : '릴리즈'}</span>
+              <span className={`chip ${item.prerelease ? 'warn' : 'accent'}`}>{item.prerelease ? '시험판' : '정식'}</span>
               <span className="versions version-date">{item.date}</span>
               <button type="button" className="outline-button version-install" data-version={item.version} disabled={isCurrent || busy} onClick={() => ask(item.version)}>
                 {isCurrent ? '설치됨' : '설치'}

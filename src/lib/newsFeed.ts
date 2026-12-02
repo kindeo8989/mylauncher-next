@@ -207,6 +207,12 @@ export function openNews(target: { id?: string; kind?: NewsKind } = {}) {
   setTimeout(() => window.dispatchEvent(new CustomEvent('mylauncher:news', { detail: target })), 0);
 }
 
+// 읽기 화면용: "2026년 11월 27일" (몇 월 며칠인지 바로 보이게)
+export function fullDate(date: string) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return m ? `${m[1]}년 ${Number(m[2])}월 ${Number(m[3])}일` : date;
+}
+
 // "오늘 · 어제 · 3일 전 · 11월 27일"
 export function newsDate(date: string) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);

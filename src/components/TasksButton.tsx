@@ -33,7 +33,7 @@ export default function TasksButton() {
   const exporting = useSyncExternalStore(subscribeExport, getExportTask);
   const exportDone = useSyncExternalStore(subscribeExport, getExportDone);
   const { list } = useInstances();
-  const { updates, checking, checkedAt } = useUpdates();
+  const { updates, failed, checking, checkedAt } = useUpdates();
   const d = useDrop();
 
   // ---- 받는 중 ----
@@ -47,6 +47,7 @@ export default function TasksButton() {
 
   // ---- 받을 수 있는 업데이트 ----
   const rows = list.filter((i) => updates[i.id]?.hasUpdate);
+  const unknown = list.filter((i) => failed.includes(i.id) && !updates[i.id]?.hasUpdate);
   // 아직 한 번도 안 받은 RPG 서버는 점을 켜지 않는다 (플레이 버튼이 이미 받으라고 말한다)
   const dot = rows.some((i) => i.installed || !i.managed) || launcher.status === 'ready';
 
@@ -64,7 +65,12 @@ export default function TasksButton() {
       checkRef.current();
     };
     window.addEventListener('mylauncher:check-update', on);
-    return () => window.removeEventListener('mylauncher:check-update', on);
+    const open = () => d.setOpen(true); // 플레이 자리의 "설치 중" 옆 단추
+    window.addEventListener('mylauncher:open-tasks', open);
+    return () => {
+      window.removeEventListener('mylauncher:check-update', on);
+      window.removeEventListener('mylauncher:open-tasks', open);
+    };
   }, [d.setOpen]);
 
   // RPG 서버 모드 받기: 그 인스턴스로 바꾸고 받기만 한다 (게임은 켜지 않는다)
@@ -98,18 +104,18 @@ export default function TasksButton() {
     <span className="top-wrap" ref={d.wrap}>
       <button type="button" className={`top-sq top-tasks${tasks.length ? ' busy' : ''}`} aria-haspopup="dialog" aria-expanded={d.open} title="받기와 업데이트" aria-label={label} onClick={d.toggle}>
         <Ico g={G.down} />
-        {tasks.length > 0 ? <span className="top-badge">{tasks.length}</span> : dot && <span className="un" aria-hidden="true"></span>}
+        {tasks.length > 0 ? <span className="top-badge m-dot">{tasks.length}</span> : dot && <span className="un" aria-hidden="true"></span>}
       </button>
-      {d.open && (
-        <div className="drop tasks-drop" role="dialog" aria-label="받기와 업데이트">
+      {!d.hidden && (
+        <div className={`drop tasks-drop m-drop${d.closing ? ' closing' : ''}`} role="dialog" aria-label="받기와 업데이트" ref={d.panel}>
           <h2>받는 중</h2>
           {tasks.map((t) => (
-            <div key={t.key} className="task-row">
+            <div key={t.key} className="task-row m-rise">
               <div className="task-top">
                 <strong>{t.title}</strong>
                 <span className="versions">{t.percent !== null ? `${Math.round(t.percent)}%` : '…'}</span>
                 {t.cancel && (
-                  <button type="button" className="icon-button" title="그만하기" aria-label={`${t.title} 그만하기`} onClick={t.cancel}>
+                  <button type="button" className="icon-button" title="취소" aria-label={`${t.title} 취소`} onClick={t.cancel}>
                     <Ico g={''} />
                   </button>
                 )}
@@ -121,7 +127,7 @@ export default function TasksButton() {
             </div>
           ))}
           {playing && (
-            <div className="task-row">
+            <div className="task-row m-rise">
               <div className="task-top">
                 <strong>게임 실행 중</strong>
               </div>
@@ -129,8 +135,8 @@ export default function TasksButton() {
             </div>
           )}
           {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
-          {exportDone && !exporting && <p className={`versions task-done${exportDone.bad ? ' bad' : ''}`}>{exportDone.text}</p>}
-          {done && !pack && <p className={`versions task-done${done.bad ? ' bad' : ''}`}>{done.text}</p>}
+          {exportDone && !exporting && <p className={`versions task-done m-rise${exportDone.bad ? ' bad' : ''}`}>{exportDone.text}</p>}
+          {done && !pack && <p className={`versions task-done m-rise${done.bad ? ' bad' : ''}`}>{done.text}</p>}
 
           <div className="tasks-head">
             <h2>업데이트</h2>
@@ -163,7 +169,7 @@ export default function TasksButton() {
           })}
           <div className="upd-row">
             <span className={`icon upd-lead${launcher.status === 'ready' ? ' ready' : ''}`} aria-hidden="true">
-              {launcher.status === 'ready' ? G.down : G.check}
+              {launcher.status === 'ready' ? G.down : ['error', 'dev', 'checking', 'downloading'].includes(launcher.status) ? G.refresh : G.check}
             </span>
             <div className="upd-text">
               <strong>런처</strong>
@@ -175,7 +181,14 @@ export default function TasksButton() {
               </button>
             )}
           </div>
-          {!rows.length && checkedAt > 0 && list.length > 0 && <p className="versions upd-none">인스턴스는 모두 최신이에요.</p>}
+          {/* 확인하지 못한 것이 있으면 "모두 최신"이라고 하지 않는다 */}
+          {unknown.length > 0 ? (
+            <p className="versions upd-none" role="status">
+              {unknown.length === 1 ? `'${unknown[0].name}'은 새 버전을 확인하지 못했어요.` : `인스턴스 ${unknown.length}개(${unknown.map((i) => i.name).join(', ')})는 새 버전을 확인하지 못했어요.`}
+            </p>
+          ) : (
+            !rows.length && checkedAt > 0 && list.length > 0 && <p className="versions upd-none">인스턴스는 모두 최신이에요.</p>
+          )}
         </div>
       )}
     </span>

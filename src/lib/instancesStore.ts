@@ -27,6 +27,8 @@ export async function reloadInstances() {
 }
 export function startInstances() {
   reloadInstances();
+  // 다른 런처에서 가져온 모드팩에 로고가 없으면 채운다 (뒤에서 한 번, 채웠으면 목록을 다시 읽는다)
+  if (inTauri) invoke<{ fixed?: number }>('import_fix_icons').then((r) => void (r.fixed && reloadInstances()), () => {});
   window.addEventListener('mylauncher:instance', reloadInstances);
   window.addEventListener('mylauncher:instances', reloadInstances);
   return () => {
@@ -60,8 +62,8 @@ export function ago(when: string | number | null | undefined) {
   const d = Math.max(0, Math.round((day(Date.now()) - day(t)) / 86_400_000));
   return d === 0 ? '오늘' : d === 1 ? '어제' : d < 7 ? `${d}일 전` : d < 30 ? `${Math.floor(d / 7)}주 전` : d < 365 ? `${Math.floor(d / 30)}달 전` : `${Math.floor(d / 365)}년 전`;
 }
-// "모두 12시간" (1시간 전에는 분). 기록이 없으면 빈 글자
-export const playTime = (s: number) => (s >= 3600 ? `모두 ${Math.floor(s / 3600).toLocaleString('ko-KR')}시간` : s >= 60 ? `모두 ${Math.floor(s / 60)}분` : '');
+// "총 12시간" (1시간 전에는 분). 기록이 없으면 빈 글자
+export const playTime = (s: number) => (s >= 3600 ? `총 ${Math.floor(s / 3600).toLocaleString('ko-KR')}시간` : s >= 60 ? `총 ${Math.floor(s / 60)}분` : '');
 
 // 켜자마자 월드로 들어가기(quickPlay)는 마인크래프트 1.20부터
 export function canEnterWorld(mc: string) {

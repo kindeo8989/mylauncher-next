@@ -18,7 +18,7 @@ const MAX_JVM_ARGS_LENGTH: usize = 1000;
 pub fn defaults() -> Value {
     json!({
         "closeOnLaunch": false, "closeToTray": false, "hideToTray": false,
-        "width": 854, "height": 480, "fullScreen": false, "autoConnect": false,
+        "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true,
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
@@ -71,6 +71,30 @@ pub fn memory_advice(recommended: Option<i64>, max_ram: i64, total: i64) -> Valu
         return Value::Null;
     }
     json!({ "recommended": rec, "current": max_ram, "target": target, "limited": target < rec })
+}
+
+// 모드가 많을수록 메모리가 더 필요하다 (어림값). 모드팩이 권장값을 알려 주지 않을 때(Modrinth·CurseForge·가져온 모드팩) 이 값을 쓴다.
+pub fn ram_for_mods(n: usize) -> i64 {
+    if n >= 300 {
+        8192
+    } else if n >= 150 {
+        6144
+    } else {
+        4096
+    }
+}
+
+// 모드팩을 처음 시작할 때 메모리를 정하는 창에 보일 값. 권장값은 모드팩이 알려 준 값(FTB), 없으면 모드 수로 어림한다.
+// 이 PC의 상한(ram_ceiling)을 넘지 않는다. estimated가 참이면 화면에 "모드 N개 기준 추정값"이라고 적는다.
+pub fn first_ram_plan(recommended: Option<i64>, mods: usize, current: i64, total: i64) -> Value {
+    let estimated = recommended.is_none();
+    let rec = recommended.unwrap_or_else(|| ram_for_mods(mods));
+    let ceiling = ram_ceiling(total);
+    let target = ((rec as f64 / RAM_STEP as f64).ceil() as i64 * RAM_STEP).clamp(MAX_RAM_FLOOR, ceiling);
+    json!({
+        "recommended": rec, "target": target, "current": current, "estimated": estimated, "modCount": mods, "limited": target < rec,
+        "range": { "totalRam": total, "ramStep": RAM_STEP, "floor": MAX_RAM_FLOOR, "ceiling": ceiling, "recommendedRam": target },
+    })
 }
 
 fn normalize_ram(v: &Value, total: i64, fallback: i64, floor: i64) -> i64 {
@@ -215,6 +239,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "height": clamp_int(&g("height"), 240, 4320, 480),
         "fullScreen": t("fullScreen"),
         "autoConnect": t("autoConnect"),
+        "autoConnectOnlyOnline": s.get("autoConnectOnlyOnline") != Some(&Value::Bool(false)), // 기본 켜짐: 서버가 켜져 있을 때만 바로 접속
         "playAfterUpdate": t("playAfterUpdate"),
         "backupWorlds": t("backupWorlds"),
         "backupNoticeSeen": t("backupNoticeSeen"),
@@ -310,6 +335,19 @@ mod tests {
         assert_eq!(next["closeOnLaunch"], false);
         assert_eq!(next["hideToTray"], true);
         assert_eq!(next["javaPath"], Value::Null);
+    }
+
+    #[test]
+    fn ram_estimate_boundaries() {
+        assert_eq!([0, 149, 150, 299, 300, 900].map(ram_for_mods), [4096, 4096, 6144, 6144, 8192, 8192]);
+        // 추정값은 이 PC 상한을 넘지 않는다 (16GB PC의 상한은 12GB, 8GB PC는 4GB)
+        let p = first_ram_plan(None, 400, 4096, 16384);
+        assert_eq!((p["target"].as_i64(), p["estimated"].as_bool(), p["limited"].as_bool()), (Some(8192), Some(true), Some(false)));
+        let small = first_ram_plan(None, 400, 4096, 8192);
+        assert_eq!((small["target"].as_i64(), small["limited"].as_bool()), (Some(4096), Some(true)));
+        // 모드팩이 알려 준 값(FTB)이 먼저, 추정이 아니다
+        let ftb = first_ram_plan(Some(6000), 400, 4096, 32768);
+        assert_eq!((ftb["target"].as_i64(), ftb["estimated"].as_bool()), (Some(6144), Some(false)));
     }
 
     #[test]

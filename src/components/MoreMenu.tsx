@@ -25,11 +25,11 @@ export default function MoreMenu({ onRefresh }: { onRefresh: () => void }) {
 
   return (
     <span className="top-wrap" ref={d.wrap}>
-      <button type="button" className="top-sq" title="더 보기" aria-label="더 보기" aria-haspopup="menu" aria-expanded={d.open} onClick={d.toggle}>
+      <button type="button" className="top-sq" title="런처 메뉴" aria-label="런처 메뉴" aria-haspopup="menu" aria-expanded={d.open} onClick={d.toggle}>
         <Ico g={G.more} />
       </button>
-      {d.open && (
-        <div className="drop drop-menu" role="menu" ref={menu} onKeyDown={onMenuKeyDown}>
+      {!d.hidden && (
+        <div className={`drop drop-menu m-drop${d.closing ? ' closing' : ''}`} role="menu" ref={(el) => { menu.current = el; d.panel.current = el; }} onKeyDown={onMenuKeyDown}>
           <button type="button" role="menuitem" onClick={go(onRefresh)}>
             <Ico g={G.refresh} />이 화면 새로고침
             <kbd>F5</kbd>

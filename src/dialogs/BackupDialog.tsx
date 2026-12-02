@@ -1,6 +1,7 @@
 // 월드 백업 안내 창: 모드팩 버전이 바뀌는 첫 업데이트 전에 한 번만 알려 준다. 어느 쪽을 고르든 다시 묻지 않고 하려던 시작을 이어 간다.
 // 백업은 기본이 꺼져 있어서, 켜는 걸 모르는 채 모드팩이 바뀌면 월드를 되돌릴 방법이 없다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { josa } from '../lib/josa';
 import { backupRequests } from '../lib/playDialogs';
 import { getPlayActions } from '../lib/playStore';
 import { BACKUP_KEEP, fillSettings, getSettingsData } from '../lib/settingsStore';
@@ -44,10 +45,10 @@ export default function BackupDialog() {
       <div className="notice-dialog-body">
         <h2 id="backup-title">월드를 백업하고 업데이트할까요?</h2>
         <p className="versions" id="backup-desc">
-          {data ? `모드팩이 ${data.from}에서 ${data.to}(으)로 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.` : ''}
+          {data ? `서버 모드가 ${data.from}에서 ${josa(String(data.to), '으로/로')} 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.` : ''}
         </p>
         <p className="versions">
-          {'백업은 모드팩 버전이 바뀌는 업데이트 전에 월드(saves 폴더)를 복사해 둬요. 최근 '}
+          {'백업은 서버 모드 버전이 바뀌는 업데이트 전에 월드(saves 폴더)를 복사해 둬요. 최근 '}
           <b id="backup-keep">{BACKUP_KEEP}</b>
           개만 남기고, 월드가 크면 시간과 디스크 공간을 써요. 설정에서 언제든 끄고 켤 수 있어요.
         </p>

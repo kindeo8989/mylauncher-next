@@ -51,18 +51,16 @@
 /* 버튼: 색은 부드럽게 바뀌고, 누르면 살짝 눌린다 */
 button {
   transition:
-    background-color var(--motion-fast),
-    color var(--motion-fast),
-    border-color var(--motion-fast),
-    box-shadow var(--motion-fast),
-    transform var(--motion-fast);
+    background-color 0.3s,
+    color 0.3s,
+    border-color 0.3s,
+    box-shadow 0.3s,
+    transform 0.3s;
 }
 
 button:active:not(:disabled) {
   transform: scale(0.98);
 }
-
-/* 사이드바 아이콘이 눌릴 때의 크기(.nav-item:active)는 아래쪽 층에서 정한다 */
 
 /* 위로 펼쳐지는 작은 메뉴(계정, 다른 시작 방법): 버튼 쪽에서 살짝 올라오며 커지고, 닫을 때(.closing)는 반대로 사라진다.
    hidden이 풀릴 때마다 처음부터 다시 돌아서 JS 없이도 열 때의 애니메이션이 된다. */
@@ -85,7 +83,7 @@ button:active:not(:disabled) {
 }
 
 .pop-menu.closing {
-  animation: menu-out 0.4s ease-in forwards;
+  animation: menu-out var(--motion-fast) ease-in forwards;
 }
 
 /* 연결 상태 메뉴(아래로 펼쳐지는 메뉴): 배경 판(::before)이 위에서 아래로 일정한 속도로 늘어나고, 줄은 그 아래 끝이 지나가는 순서에 맞춰 하나씩 내려온다 (둘의 속도를 맞췄다).
@@ -190,38 +188,6 @@ button:active:not(:disabled) {
   animation: fade-out var(--motion-fast) ease-in forwards;
 }
 
-/* 목록(.stagger) 안의 카드·줄: 매일 여는 화면이라 하나씩 차례로 떠오르지 않고, 한꺼번에 짧게 나타난다 */
-.stagger > * {
-  animation: fade-in var(--motion-fast) var(--motion-ease) backwards;
-}
-
-.stagger > :nth-child(2) {
-  --stagger-index: 1;
-}
-.stagger > :nth-child(3) {
-  --stagger-index: 2;
-}
-.stagger > :nth-child(4) {
-  --stagger-index: 3;
-}
-.stagger > :nth-child(5) {
-  --stagger-index: 4;
-}
-.stagger > :nth-child(6) {
-  --stagger-index: 5;
-}
-.stagger > :nth-child(7) {
-  --stagger-index: 6;
-}
-.stagger > :nth-child(n + 8) {
-  --stagger-index: 7;
-}
-
-/* 모드 검색 중에는 글자를 칠 때마다 목록을 다시 그리므로, 깜빡이지 않게 차례 등장을 끈다 */
-.no-stagger .stagger > * {
-  animation: none;
-}
-
 /* 윈도우 설정에서 "애니메이션 효과"를 끈 사람에게는 움직임을 거의 없앤다 */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -257,10 +223,6 @@ button:active:not(:disabled) {
   animation: none !important;
   opacity: 0.45;
 }
-
-/*  ---- 아래는 "움직임 조정" 층 (예전에는 tauri.css에 있었다). 위쪽 motion.css 규칙을 덮는다. 같은 선택자는 위쪽 규칙에 합치는 중이다 ----  */
-
-/* ---- 움직임 조정 (기존 CSS는 그대로 두고 여기서 덮는다. 이 파일이 motion.css보다 뒤에 불러와져서 이긴다) ---- */
 
 /* 움직임의 성격: 차분하고 고급스럽게. 튕기는(넘쳤다 돌아오는) 곡선은 쓰지 않고, 길게 미끄러지듯 멈춘다.
    움직이는 거리와 크기 변화는 작게, 시간은 넉넉하게.
@@ -305,10 +267,11 @@ button:active:not(:disabled) {
   }
 }
 
-/* 작은 메뉴·드롭다운·패치노트 탭 내용이 사라질 때도 같은 곡선 (시간은 원래대로 짧게 둔다) */
+/* 작은 메뉴·드롭다운이 사라질 때도 같은 곡선, 조금 여유 있게 */
 .pop-menu.closing:not(.net-menu),
 .dd-list.closing {
   animation-timing-function: var(--ease-exit);
+  animation-duration: var(--motion-fast);
 }
 
 /* 진행 막대: 너비(width)를 바꾸면 매번 배치를 다시 계산하므로, 막대는 꽉 채워 두고 왼쪽 기준으로 가로 크기(scaleX)만 바꾼다.
@@ -322,15 +285,6 @@ button:active:not(:disabled) {
   transition: transform 1.1s var(--ease-enter);
 }
 
-/* 패치노트: 버전을 바꾸면 제목, 이어서 바뀐 내용 줄이 위에서부터 한 줄씩 떠오른다.
-   (예전에는 글자마다 조각을 만들어 흐림까지 줬는데, 긴 패치노트에서 조각이 너무 많아져 줄 단위로 바꿨다.) 9번째 줄부터는 같이 나온다. */
-@keyframes patch-line-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-
 /* 화면 바꾸기(사이드바·뒤로/앞으로): 새 화면이 아주 살짝 작은 크기(0.985배)에서 제자리로 오며 나타난다.
    작게 시작해서 원래 크기로 커지므로 화면 밖으로 넘치지 않아 스크롤바가 깜빡이지 않는다(아래에서 올라오게 하면 그랬다).
    클릭을 막지 않아서 빠르게 연달아 눌러도 바로 반응한다. (예전에 쓴 View Transitions는 도는 동안 클릭을 막았다) */
@@ -342,11 +296,11 @@ button:active:not(:disabled) {
 }
 
 .page:not([hidden]) {
-  animation: page-in 1s var(--ease-enter);
+  animation: page-in var(--motion-normal) var(--ease-enter);
   transform-origin: 50% 30%;
 }
 
-/* 새 버전 빨간 점: 톡 부풀지 않고 조용히 나타난다 */
+/* 점·배지(패턴 F)가 나타날 때: 톡 부풀지 않고 조용히 나타난다 */
 @keyframes dot-in {
   from {
     opacity: 0;
@@ -355,121 +309,6 @@ button:active:not(:disabled) {
 }
 
 /* 소식 카드의 떠오름·사진 확대는 motion.css 한 곳에서만 정한다 (예전에는 두 파일이 서로 덮어썼다) */
-
-/* 작은 메뉴·드롭다운이 사라질 때도 조금 여유 있게 */
-.pop-menu.closing:not(.net-menu),
-.dd-list.closing {
-  animation-duration: 0.45s;
-}
-
-/* ---- 패치노트 ---- */
-/* 탭을 바꿀 때: 나가는 시간(0.16초)과 들어오는 시간의 차이를 줄이고, 들어오는 거리도 28px → 16px */
-@keyframes patch-tab-next {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
-@keyframes patch-tab-prev {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-}
-
-/* "새로 받을 내용" 금색 점: 목록을 새로 불러오면 한 번 은은하게 빛난다 */
-@keyframes dot-glow {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 7px transparent;
-  }
-}
-
-/* ---- 불러오는 중 뼈대 화면 (소식·모드·패치노트) ----
-   움직이지 않는 옅은 회색 칸. */
-.skeleton-line,
-.skeleton-dot {
-  display: block;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
-}
-
-.skeleton-line {
-  height: 12px;
-}
-
-.skeleton-line.tall {
-  height: 24px;
-  margin-bottom: 8px;
-}
-
-.skeleton .w-30 { width: 30%; }
-.skeleton .w-45 { width: 45%; }
-.skeleton .w-50 { width: 50%; }
-.skeleton .w-55 { width: 55%; }
-.skeleton .w-60 { width: 60%; }
-.skeleton .w-65 { width: 65%; }
-.skeleton .w-70 { width: 70%; }
-.skeleton .w-75 { width: 75%; }
-.skeleton .w-80 { width: 80%; }
-.skeleton .w-85 { width: 85%; }
-.skeleton .w-90 { width: 90%; }
-
-.mods-skeleton[hidden] {
-  display: none;
-}
-
-.mods-skeleton {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 8px 4px;
-}
-
-.skeleton-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 44px;
-  padding: 0 12px;
-}
-
-.skeleton-dot {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
-
-/* ---- 플레이 바 ---- */
-/* 받는 중 버튼 안 금색 진행률(--p)이 뚝뚝 끊기지 않고 아래 가는 막대와 같은 0.6초로 부드럽게 찬다 */
-@property --p {
-  syntax: '<percentage>';
-  inherits: false;
-  initial-value: 0%;
-}
-
-/* 상태 종류가 바뀌면(받아야 함 → 받는 중 → 최신) 제목 글자만 옅게 시작해 또렷해진다. 움직이지 않는다 (play.ts가 .status-swap을 붙인다) */
-@keyframes status-fade {
-  from {
-    opacity: 0.25;
-  }
-}
-
-/* 받기가 끝나도 버튼을 반짝이지 않는다: 끝났다는 것은 아래 바의 상태 글("모두 최신이에요" 등)이 알려 준다 */
-
-/* 게임 실행 중 청록 점: 아주 느리게 숨 쉬듯 밝아졌다 어두워진다 */
-@keyframes breathe {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.4;
-  }
-}
 
 /* 홈 왼쪽 위 런처 업데이트 알약: 툭 생기지 않고 왼쪽에서 미끄러져 들어온다 */
 @keyframes pill-in {
@@ -485,12 +324,9 @@ button:active:not(:disabled) {
 
 /* ---- 작은 것들 ---- */
 /* 접기 화살표: 다른 곳과 같은 차분한 곡선. (켜고 끄는 스위치는 components/Switch.tsx가 용수철로 직접 움직인다) */
-.advanced-head .chev,
-.section-chev {
+.advanced-head .chev {
   transition: transform 0.8s var(--ease-enter);
 }
-
-/* 사이드바 말풍선: 0.12초로 번쩍 → 0.2초 (빨리 뜨는 건 그대로) */
 
 /* 스크린샷 카드: 소식 카드처럼 사진이 카드 안에서 천천히 살짝 커진다 */
 .shot-thumb img {
@@ -508,6 +344,504 @@ button:active:not(:disabled) {
   }
 }
 
-.skeleton:not([hidden]) {
-  animation: skeleton-in 0.4s var(--ease-exit) 0.35s backwards;
+/* ================= 공통 패턴 A~F =================
+   class 하나만 붙이면 같은 움직임이 된다 (docs/animation-plan.md 2장).
+   시간·곡선은 기본 변수(--motion-fast, --ease-enter)를 그대로 쓴다. 바꾸는 속성은 opacity·transform뿐. */
+
+/* A. 내용 바뀜: 흐림만 (key가 바뀌어 새로 그려질 때) */
+.m-swap {
+  animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* B. 새로 나타남: 아래 6px에서 떠오르며 */
+@keyframes m-rise-kf {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.m-rise {
+  animation: m-rise-kf var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* C. 차례로: B + 줄마다 40ms씩 늦게. --i는 0~7 (그 뒤 줄은 같이) */
+.m-stagger {
+  animation: m-rise-kf var(--motion-soft) var(--ease-enter) backwards;
+  animation-delay: calc(70ms * min(var(--i, 0), 7));
+}
+
+/* D. 펼쳐지는 작은 창: 위에서 내려옴(기본) / 아래에서 올라옴(.up). 닫을 때(.closing)는 반대로 */
+@keyframes m-drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes m-drop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes m-up-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+@keyframes m-up-out {
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+
+.m-drop:not([hidden]) {
+  animation: m-drop-in var(--motion-soft) var(--ease-enter);
+  transform-origin: top right;
+}
+
+.m-drop.closing {
+  animation: m-drop-out var(--motion-soft-exit) var(--ease-exit) forwards;
+}
+
+.m-drop.up:not([hidden]) {
+  animation-name: m-up-in;
+  transform-origin: bottom right;
+}
+
+.m-drop.up.closing {
+  animation-name: m-up-out;
+}
+
+/* E. 불러오는 중 → 내용: 내용이 새로 그려질 때 흐림만 ("불러오는 중" 글이 있던 자리에 오는 내용에 붙인다) */
+.m-load {
+  animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* F. 점·배지: 나타날 때만. 사라질 때는 .m-fade-out */
+.m-dot {
+  animation: dot-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.m-fade-out {
+  opacity: 0;
+  transition: opacity var(--motion-soft) var(--ease-exit);
+}
+
+/* ================= 단계 2: 뜨고 사라지는 것 ================= */
+
+/* 빠른 찾기 창: 흐림으로 열고 닫는다 (@starting-style + allow-discrete). 알약이 패널로 펼쳐지는 움직임은 QuickFind.tsx가 clip-path 스프링으로 한다 */
+.quick-dialog {
+  opacity: 0;
+  transition:
+    opacity var(--motion-soft-exit) var(--ease-exit),
+    overlay var(--motion-soft-exit) allow-discrete,
+    display var(--motion-soft-exit) allow-discrete;
+}
+
+.quick-dialog[open] {
+  opacity: 1;
+  transition-duration: var(--motion-soft);
+  transition-timing-function: var(--ease-enter);
+}
+
+.quick-dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-soft-exit) var(--ease-exit),
+    overlay var(--motion-soft-exit) allow-discrete,
+    display var(--motion-soft-exit) allow-discrete;
+}
+
+.quick-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--motion-soft);
+}
+
+@starting-style {
+  .quick-dialog[open] {
+    opacity: 0;
+  }
+
+  .quick-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* 토스트: 나타날 때 아래 8px에서 떠오르고, 사라지기 직전(.leaving)에 흐려진다 */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.toast {
+  animation: toast-in var(--motion-soft) var(--ease-enter) backwards;
+  transition: opacity var(--motion-soft-exit) var(--ease-exit);
+}
+
+.toast.leaving {
+  opacity: 0;
+}
+
+/* (모드팩 상세·받기 화면은 이미 .page 라서 새로 그려질 때 page-in이 돈다. 따로 더하지 않는다) */
+
+/* 내보내기 완료 화면: 창 본문과 같은 세로 쌓기 */
+.notice-dialog-body > .ex-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* 스크린샷 크게 보기 창: 흐림으로 열고 닫는다 */
+.pd-viewer {
+  opacity: 0;
+  transition:
+    opacity var(--motion-soft-exit) var(--ease-exit),
+    overlay var(--motion-soft-exit) allow-discrete,
+    display var(--motion-soft-exit) allow-discrete;
+}
+
+.pd-viewer[open] {
+  opacity: 1;
+  transition-duration: var(--motion-soft);
+  transition-timing-function: var(--ease-enter);
+}
+
+.pd-viewer::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-soft-exit) var(--ease-exit),
+    overlay var(--motion-soft-exit) allow-discrete,
+    display var(--motion-soft-exit) allow-discrete;
+}
+
+.pd-viewer[open]::backdrop {
+  opacity: 1;
+  transition-duration: var(--motion-soft);
+}
+
+@starting-style {
+  .pd-viewer[open],
+  .pd-viewer[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* 창 안의 단계·결과가 바뀔 때 (새로 그려지는 상자에 붙인다) */
+.m-step {
+  animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* ================= 단계 3: 홈 ================= */
+
+/* 사진 바뀜(교차 흐림): 이전 사진(.prev)은 아래에 그대로 두고, 새 사진(.swap)이 위에서 흐려지며 덮는다 */
+.photo-fade.prev {
+  animation: none;
+}
+
+.photo-fade.swap {
+  animation: fade-in var(--motion-soft-slow) var(--ease-enter);
+}
+
+/* 홈에 들어올 때: 이름 → 버튼 → 선반 순서로 떠오른다 (전체 1초 안) */
+.hm-text,
+.hm-acts,
+.hm-shelf {
+  animation: home-rise var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.hm-acts {
+  animation-delay: 140ms;
+}
+
+.hm-shelf {
+  animation-delay: 280ms;
+}
+
+/* 플레이 버튼 글자가 바뀔 때: 글자만 흐림 (버튼 자리는 움직이지 않는다) */
+.play2-main > span:not(.icon):not(.play2-prog) {
+  animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 인스턴스가 없는 홈: 제목·카드가 차례로 떠오른다 (4개까지) */
+.eh > * {
+  animation: m-rise-kf var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.eh > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.eh > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.eh > :nth-child(n + 4) {
+  animation-delay: 210ms;
+}
+
+/* ================= 단계 4: 인스턴스 화면 ================= */
+
+/* 칸 줄의 고른 표시 (components/TabIndicator): 하나가 옆으로 미끄러진다.
+   칸 줄은 position: relative, 버튼은 표시 위에 그려진다. 고른 버튼의 바탕은 표시가 대신한다 */
+.ip-tabs,
+.pd-tabs,
+.top-nav {
+  position: relative;
+}
+
+.tab-ind {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: 100px;
+  height: 0;
+  border-radius: var(--radius-card);
+  background: var(--nav-active);
+  transform-origin: left top;
+  transition: opacity var(--motion-soft); /* 위치는 TabIndicator가 스프링으로 직접 움직인다 */
+  pointer-events: none;
+}
+
+.tab-ind.bar {
+  top: auto;
+  bottom: 0;
+  height: 2px;
+  border-radius: 0;
+  background: var(--accent);
+}
+
+.ip-tabs > button,
+.pd-tabs > button,
+.top-nav > button {
+  position: relative;
+  z-index: 1;
+}
+
+.ip-tabs > button.on,
+.pd-tabs > button.on {
+  background: none;
+}
+
+.top-nav > button.on {
+  border-bottom-color: transparent;
+}
+
+/* 콘텐츠 표: 펼친 줄은 위에서 -4px + 흐림 (높이 애니메이션 없음), 꺼진 줄의 흐려짐은 서서히 */
+@keyframes ct-more-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.ct-more > td > div {
+  animation: ct-more-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.ct-table tr .cv-text strong,
+.ct-table tr .cv-icon {
+  transition: opacity var(--motion-soft) var(--ease-enter);
+}
+
+/* ================= 단계 5: 모드팩 찾기·상세 ================= */
+
+/* 새로 찾는 동안 이전 목록은 옅게 둔다 */
+.fd-grid,
+.fr-list {
+  transition: opacity var(--motion-soft) var(--ease-enter);
+}
+
+.fd-grid.refreshing,
+.fr-list.refreshing {
+  opacity: 0.5;
+}
+
+/* 카드에 올리면 그림만 천천히 살짝 커진다 (카드는 뜨지 않는다) */
+.fd-art .inst-icon {
+  transition: transform 1.4s var(--ease-enter);
+}
+
+.fd-card:hover .fd-art .inst-icon {
+  transform: scale(1.03);
+}
+
+/* 왼쪽 필터 판: 펼 때 -8px 왼쪽에서 흐림으로 (접을 때는 바로 없어지고 목록 폭만 바뀐다) */
+@keyframes fs-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.fs {
+  animation: fs-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* ================= 단계 6: 소식·위쪽 줄·설정 ================= */
+
+/* 소식 큰 배너: 이전 배너(.prev)는 아래에 두고, 새 배너(.swap)가 위에서 흐려지며 덮는다. 점은 색만 서서히 */
+.nw-slide.prev {
+  pointer-events: none;
+}
+
+.nw-slide.swap {
+  animation: fade-in var(--motion-soft-slow) var(--ease-enter);
+}
+
+.nw-dots button::before {
+  transition:
+    background-color var(--motion-soft),
+    opacity var(--motion-soft);
+}
+
+/* 소식 카드 묶음: 처음 8개까지 차례로 */
+.nw-grid > * {
+  animation: m-rise-kf var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.nw-grid > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.nw-grid > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.nw-grid > :nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.nw-grid > :nth-child(5) {
+  animation-delay: 280ms;
+}
+
+.nw-grid > :nth-child(6) {
+  animation-delay: 350ms;
+}
+
+.nw-grid > :nth-child(7) {
+  animation-delay: 420ms;
+}
+
+.nw-grid > :nth-child(n + 8) {
+  animation-delay: 490ms;
+}
+
+.nw-pn {
+  animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 안 읽음 점이 생길 때 (위쪽 메뉴·소식 판·소식 화면 모두) */
+.un {
+  animation: dot-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 위쪽 줄: 홈의 사진 위로 올라올 때 글자 색이 서서히 바뀐다 */
+.top-name,
+.top .win-controls {
+  transition: color var(--motion-soft) var(--ease-enter);
+}
+
+/* ================= 선택 목록(Dropdown): 스프링으로 열린다 =================
+   designbookmark "Spring dropdown"의 움직임을 따랐다: 목록이 살짝 넘쳤다 돌아오며 펼쳐지고, 줄이 하나씩 차례로 떨어진다.
+   스프링 값은 그 사이트의 tokens.css와 같다 — 목록: --spring-soft (stiffness 260, damping 24), 줄: --spring-fade (420, 32), 줄 사이 간격 45ms.
+   CSS에는 스프링이 없어서 같은 식으로 계산한 곡선을 linear()로 옮겼다 (계산은 질량 1, 목표 1, 속도 0에서 시작).
+   부드럽게 보이도록 시간만 약 1.8배로 늘렸다 (--dd-slow). 사라질 때는 기존 짧은 흐림을 그대로 쓴다. */
+:root {
+  --dd-slow: 1.8;
+  --spring-soft-ease: linear(0, 0.041, 0.102, 0.208, 0.296, 0.416, 0.503, 0.61, 0.682, 0.766, 0.819, 0.878, 0.914, 0.952, 0.973, 0.995, 1.006, 1.016, 1.022, 1.024, 1.024, 1.024, 1.022, 1.02, 1.017, 1.015, 1.012, 1.01, 1.007, 1.006, 1.004, 1.003, 1);
+  --spring-fade-ease: linear(0, 0.04, 0.12, 0.223, 0.297, 0.408, 0.514, 0.611, 0.696, 0.769, 0.811, 0.863, 0.905, 0.938, 0.963, 0.982, 0.991, 1.001, 1.007, 1.011, 1.013, 1.013, 1.013, 1.012, 1.011, 1.01, 1.008, 1.007, 1.005, 1.005, 1.003, 1.003, 1);
+}
+
+@keyframes dd-spring-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scaleY(0.82);
+  }
+}
+
+@keyframes dd-spring-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scaleY(0.82);
+  }
+}
+
+@keyframes dd-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes dd-row-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.dd .dd-list:not([hidden]):not(.closing) {
+  animation: dd-spring-in calc(0.471s * var(--dd-slow)) var(--spring-soft-ease);
+}
+
+.dd.dd-up .dd-list:not([hidden]):not(.closing) {
+  animation-name: dd-spring-in-up;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item {
+  animation: dd-row-in calc(0.379s * var(--dd-slow)) var(--spring-fade-ease) backwards;
+}
+
+.dd.dd-up .dd-list:not([hidden]):not(.closing) .dd-item {
+  animation-name: dd-row-in-up;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(3) {
+  animation-delay: 120ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(4) {
+  animation-delay: 180ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(5) {
+  animation-delay: 240ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(6) {
+  animation-delay: 300ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(7) {
+  animation-delay: 360ms;
+}
+
+.dd .dd-list:not([hidden]):not(.closing) .dd-item:nth-child(n + 8) {
+  animation-delay: 420ms;
+}
+
+/* 닫을 때는 줄 움직임 없이 목록 전체가 흐려진다 */
+.dd .dd-list.closing .dd-item {
+  animation: none;
+}
+
+/* 빠른 찾기(명령 팔레트) 결과 줄: 위치(위에서 8px)와 투명도 스프링(--spring-fade 420/32)으로 하나씩 미끄러져 들어온다.
+   글자를 칠 때 새로 나타나는 줄만 움직이고(key가 같은 줄은 그대로), 8번째 줄까지만 차례를 둔다 */
+.quick-row {
+  animation: dd-row-in calc(0.379s * var(--dd-slow)) var(--spring-fade-ease) backwards;
+  animation-delay: calc(60ms * min(var(--i, 0), 7));
 }

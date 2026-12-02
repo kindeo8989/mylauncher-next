@@ -97,12 +97,25 @@ fn server_packs(dir: &Path) -> Vec<String> {
     dir.parent().map(|game| super::state::read_pack_state(game, kind)).unwrap_or_default()
 }
 
+// 팩 안의 그림(pack.png): zip 안이나 폴더 안에서 읽어 작은 PNG data URL로. 없으면 null (그러면 화면이 인터넷에서 찾는다).
+fn local_icon(dir: &Path, name: &str, folder: bool) -> Value {
+    let icon = if folder {
+        let p = dir.join(name).join("pack.png");
+        std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() <= super::meta::MAX_LOGO_BYTES).and_then(|_| std::fs::read(&p).ok())
+    } else {
+        std::fs::File::open(dir.join(name)).ok().and_then(|f| zip::ZipArchive::new(f).ok()).and_then(|mut z| super::meta::read_entry(&mut z, "pack.png", super::meta::MAX_LOGO_BYTES))
+    };
+    icon.and_then(|b| super::meta::to_icon(&b)).map(Value::from).unwrap_or(Value::Null)
+}
+
 pub(super) fn view(dir: &Path) -> Value {
     let server = server_packs(dir);
     let mut packs = list_packs(dir);
     for p in &mut packs {
         let mine = p["name"].as_str().is_some_and(|n| server.iter().any(|s| s.eq_ignore_ascii_case(n)));
         p["server"] = mine.into();
+        let (name, folder) = (p["name"].as_str().unwrap_or("").to_string(), p["folder"] == true);
+        p["icon"] = local_icon(dir, &name, folder);
     }
     json!({ "ok": true, "packs": packs })
 }
@@ -163,8 +176,13 @@ async fn add_and_view(dir: PathBuf, max_bytes: u64, sources: Vec<PathBuf>) -> Va
     v
 }
 
+// 팩 폴더 안의 그림을 찾을 때 쓰는 폴더 (인터넷 조회용)
+pub(super) fn dir_for_online(id: &str, kind: &str) -> Option<PathBuf> {
+    dir_of(id, kind).ok().map(|x| x.1)
+}
+
 #[tauri::command]
-pub fn inst_packs_list(id: String, kind: String) -> Value {
+pub async fn inst_packs_list(id: String, kind: String) -> Value {
     match dir_of(&id, &kind) {
         Err(e) => fail(e),
         Ok((_, dir)) => view(&dir),

@@ -26,8 +26,6 @@
 
 .notice-dialog::backdrop {
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
 }
 
 .notice-dialog-body {

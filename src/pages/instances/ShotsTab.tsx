@@ -1,12 +1,13 @@
 // 관리 화면의 "스크린샷" 탭: 이 인스턴스의 screenshots 폴더 사진을 최신순 카드로 보여 준다. 미리보기는 카드가 화면에 보일 때 하나씩 받아 온다.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '../../lib/tauri';
+import { recall, remember } from '../../lib/lastSeen';
 import { formatSize } from '../../lib/format';
 import { G, Ico } from '../../components/Ico';
 import { GLYPH, Icon } from '../mods/helpers';
 import type { InstShot, InstShotsResult, Instance } from './types';
 
-function ShotCard({ id, shot, disabled, onOpen, onDelete }: { id: string; shot: InstShot; disabled: boolean; onOpen: (name: string) => void; onDelete: (name: string) => void }) {
+function ShotCard({ n, id, shot, disabled, onOpen, onDelete }: { n: number; id: string; shot: InstShot; disabled: boolean; onOpen: (name: string) => void; onDelete: (name: string) => void }) {
   const thumb = useRef<HTMLSpanElement>(null);
   const [url, setUrl] = useState<string | null>(null);
 
@@ -36,7 +37,7 @@ function ShotCard({ id, shot, disabled, onOpen, onDelete }: { id: string; shot: 
   }, [id, shot.name]);
 
   return (
-    <div className="inst-shot">
+    <div className={`inst-shot${n < 8 ? " m-stagger" : ""}`} style={{ "--i": n } as CSSProperties}>
       <button className="shot-card" type="button" title="눌러서 사진 앱으로 크게 보기" onClick={() => onOpen(shot.name)}>
         <span className="shot-thumb" ref={thumb}>
           {url ? <img src={url} alt="" /> : <Icon glyph={GLYPH.box} />}
@@ -52,16 +53,18 @@ function ShotCard({ id, shot, disabled, onOpen, onDelete }: { id: string; shot: 
 }
 
 export function ShotsTab({ inst }: { inst: Instance }) {
-  const [shots, setShots] = useState<InstShot[] | null>(null);
+  const id = inst.id;
+  const [shots, setShots] = useState<InstShot[] | null>(() => recall<InstShot[]>(`shots:${id}`) ?? null);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
-  const id = inst.id;
+  const [query, setQuery] = useState('');
 
   const apply = useCallback((r: InstShotsResult, okNote?: string) => {
     if (!r.ok) return setNote(r.error ?? '바꾸지 못했어요.');
     setShots(r.shots ?? []);
+    remember(`shots:${id}`, r.shots ?? []);
     setNote(okNote ?? '');
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     let stale = false;
@@ -88,28 +91,41 @@ export function ShotsTab({ inst }: { inst: Instance }) {
     }
   };
 
+  const q = query.trim().toLowerCase();
+  const shown = (shots ?? []).filter((s) => !q || s.name.toLowerCase().includes(q));
+  const status = note || (shots ? '' : '스크린샷을 읽는 중...');
+
   return (
-    <div className="inst-panel inst-mods">
+    <div className="cv">
       <div className="cv-tool">
-        <p className="versions shots-count" role="status">
-          {note || (shots ? (shots.length ? `${shots.length}장` : '') : '스크린샷을 읽는 중...')}
-        </p>
-        <button className="outline-button cv-folder" type="button" onClick={() => invoke('inst_shots_open_folder', { id })}>
+        <label className="search-box">
+          <span className="icon" aria-hidden="true">
+            {''}
+          </span>
+          <input type="search" value={query} placeholder="스크린샷 이름으로 찾기" aria-label="스크린샷 이름으로 찾기" onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <button type="button" className="fm-sq" title="폴더 열기" aria-label="폴더 열기" onClick={() => invoke('inst_shots_open_folder', { id })}>
           <Ico g={G.folder} />
-          폴더
         </button>
       </div>
-      {shots && shots.length === 0 && (
-        <div className="cv-empty">
-          <Ico g={G.photo} />
-          <h3>아직 스크린샷이 없어요</h3>
-          <p className="versions">게임 중에 F2를 누르면 찍혀요.</p>
-        </div>
+      {status && (
+        <p className="versions shots-count" role="status">
+          {status}
+        </p>
       )}
-      <div className="shot-grid inst-shot-grid">
-        {(shots ?? []).map((s) => (
-          <ShotCard key={s.name} id={id} shot={s} disabled={working} onOpen={open} onDelete={remove} />
-        ))}
+      <div className="ct-scroll">
+        {shots && shots.length === 0 && (
+          <div className="cv-empty">
+            <Ico g={G.photo} />
+            <h2>아직 스크린샷이 없어요</h2>
+            <p className="versions">게임 중에 F2를 누르면 찍혀요.</p>
+          </div>
+        )}
+        <div className="shot-grid inst-shot-grid">
+          {shown.map((s, n) => (
+            <ShotCard key={s.name} n={n} id={id} shot={s} disabled={working} onOpen={open} onDelete={remove} />
+          ))}
+        </div>
       </div>
     </div>
   );

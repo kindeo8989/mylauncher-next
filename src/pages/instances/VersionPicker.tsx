@@ -14,6 +14,8 @@ export interface VersionChoice {
 export function useVersionPicker(active: boolean, initial?: VersionChoice) {
   const [versions, setVersions] = useState<McVersion[]>([]);
   const [snapshots, setSnapshots] = useState(false);
+  const [beta, setBeta] = useState(false); // 옛 베타·알파 버전
+  const [alpha, setAlpha] = useState(false);
   const [query, setQuery] = useState(''); // 버전 찾기 칸 (목록이 100개가 넘어서)
   const [mc, setMc] = useState(initial?.mc ?? '');
   const [loader, setLoader] = useState<Loader>(initial?.loader ?? 'vanilla');
@@ -62,41 +64,60 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
     };
   }, [active, loader, mc, initMc, initLoader, initLv]);
 
+  const allowed = (t: string) => t === 'release' || (snapshots && t === 'snapshot') || (beta && t === 'old_beta') || (alpha && t === 'old_alpha');
+
   // 버전 찾기에 맞는 버전이 있으면 그중 첫 번째(가장 새것)를 바로 고른다 (지금 고른 버전이 이미 맞으면 그대로)
   useEffect(() => {
     const q = query.trim();
     if (!q || mc.includes(q)) return;
-    const first = versions.find((v) => (v.type === 'release' || (snapshots && v.type === 'snapshot')) && v.id.includes(q));
+    const first = versions.find((v) => allowed(v.type) && v.id.includes(q));
     if (first) setMc(first.id);
-  }, [query, versions, snapshots, mc]);
+  }, [query, versions, snapshots, beta, alpha, mc]);
 
   const shown = useMemo(() => {
     const q = query.trim();
-    return versions.filter((v) => v.id === mc || ((v.type === 'release' || (snapshots && v.type === 'snapshot')) && (!q || v.id.includes(q))));
-  }, [versions, snapshots, mc, query]);
+    return versions.filter((v) => v.id === mc || (allowed(v.type) && (!q || v.id.includes(q))));
+  }, [versions, snapshots, beta, alpha, mc, query]);
 
   const complete = mc !== '' && (loader === 'vanilla' || lv !== '');
   // 고르지 못한 이유 한 줄 (받는 중 안내가 있으면 그것을 먼저)
   const status = note || loaderNote || (mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '');
-  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote };
+  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, beta, setBeta, alpha, setAlpha, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote };
 }
+
+const TYPE_NOTE: Record<string, string> = { snapshot: ' (스냅샷)', old_beta: ' (베타)', old_alpha: ' (알파)' };
 
 export type VersionPickerState = ReturnType<typeof useVersionPicker>;
 
-// 모드 로더 타일의 그림 (윈도우 아이콘 글꼴)
-const LOADER_ICON: Record<string, string> = { vanilla: '', forge: '', neoforge: '', fabric: '', quilt: '' };
+// 모드 로더 타일의 그림: 바닐라는 잔디 블록(직접 그림), 나머지는 Modrinth 앱에 들어 있는 로더 그림(public/images/loaders, 96px로 줄임)
+const LOADER_IMG: Record<string, string> = { forge: 'forge', neoforge: 'neoforge', fabric: 'fabric', quilt: 'quilt' };
+const GrassBlock = () => (
+  <svg className="loader-ico" viewBox="0 0 26 30" aria-hidden="true">
+    <path d="M13 1 25 8 13 15 1 8Z" fill="#79c850" />
+    <path d="M1 8 13 15v14L1 22Z" fill="#8b5a34" />
+    <path d="M25 8 13 15v14l12-7Z" fill="#6a4226" />
+    <path d="M1 8 13 15v4.5L1 12.5Z" fill="#55a233" />
+    <path d="M25 8 13 15v4.5l12-6.5Z" fill="#448a29" />
+    <path d="M13 4.5 17 6.8 13 9.1 9 6.8Z" fill="#8fdc62" />
+    <path d="M4 14l2 1.2v2.2L4 16.2ZM9 20l2 1.2v2.2L9 22.2Z" fill="#5e3a21" />
+    <path d="M21 14.6 19 15.8v2.2l2-1.2Z" fill="#563320" />
+  </svg>
+);
 
-export function VersionFields({ p }: { p: VersionPickerState }) {
+// onlyLv: 마인크래프트 버전·모드 로더 종류는 고정(모드팩)이라 로더 버전만 고르게 한다
+export function VersionFields({ p, onlyLv }: { p: VersionPickerState; onlyLv?: boolean }) {
   const uid = useId();
   const mcLabel = `${uid}-mc`;
   const lvLabel = `${uid}-lv`;
   return (
     <>
+      {!onlyLv && (
+      <>
       <div className="inst-field">
         <span id={mcLabel}>마인크래프트 버전</span>
         {/* 고른 버전(왼쪽)과 목록을 줄이는 찾기 칸(오른쪽, 돋보기)을 한 줄에 둔다. 두 칸이 위아래로 있으면 입력 칸이 두 개처럼 보여 헷갈린다 */}
         <div className="inst-version-row">
-          <Dropdown value={p.mc} onChange={p.setMc} labelledBy={mcLabel} options={p.shown.map((v) => ({ value: v.id, label: `${v.id}${v.type === 'snapshot' ? ' (테스트 버전)' : ''}` }))} />
+          <Dropdown value={p.mc} onChange={p.setMc} labelledBy={mcLabel} options={p.shown.map((v) => ({ value: v.id, label: `${v.id}${TYPE_NOTE[v.type] ?? ''}` }))} />
           <label className="search-box inst-version-search">
             <span className="icon" aria-hidden="true">
               {'\uE721'}
@@ -104,27 +125,29 @@ export function VersionFields({ p }: { p: VersionPickerState }) {
             <input type="search" value={p.query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => p.setQuery(e.target.value)} />
           </label>
         </div>
+        <div className="ver-chips" role="group" aria-label="보일 버전 종류">
+          {([['스냅샷', p.snapshots, p.setSnapshots], ['알파', p.alpha, p.setAlpha], ['베타', p.beta, p.setBeta]] as const).map(([label, on, set]) => (
+            <button key={label} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => set(!on)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      <label className="inst-check">
-        <input type="checkbox" checked={p.snapshots} onChange={(e) => p.setSnapshots(e.target.checked)} />
-        <span>테스트 버전도 보기</span>
-      </label>
-      <div className="inst-field">
+      <div className="inst-field inst-span">
         <span>모드 로더</span>
-        <span className="versions">모드를 쓰려면 하나 골라요. 바닐라는 모드 없는 원래 게임이에요.</span>
         <div className="loader-tiles" role="group" aria-label="모드 로더">
           {LOADERS.map((l) => (
             <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
-              <span className="icon" aria-hidden="true">
-                {LOADER_ICON[l.id]}
-              </span>
+              {LOADER_IMG[l.id] ? <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}.png`} alt="" draggable={false} /> : <GrassBlock />}
               {l.label}
             </button>
           ))}
         </div>
       </div>
+      </>
+      )}
       {/* 바닐라일 때도 자리는 그대로 두고 보이지만 않게 한다 (높이가 들쭉날쭉하지 않게) */}
-      <div className="inst-field" style={p.loader === 'vanilla' ? { visibility: 'hidden' } : undefined} aria-hidden={p.loader === 'vanilla'}>
+      <div className="inst-field inst-span" style={p.loader === 'vanilla' ? { visibility: 'hidden' } : undefined} aria-hidden={p.loader === 'vanilla'}>
         <span id={lvLabel}>{p.loader === 'vanilla' ? '모드 로더 버전' : `${loaderLabel(p.loader)} 버전`}</span>
         <Dropdown
           value={p.lv}

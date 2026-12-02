@@ -10,6 +10,8 @@ pub mod curseforge;
 pub mod detail;
 mod ftb;
 mod github;
+pub mod share;
+pub mod import_local;
 pub mod manual;
 pub mod modrinth;
 
@@ -24,7 +26,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
 
 pub const STAGE: &str = "모드팩 받는 중";
-const TRACK_FILE: &str = ".mylauncher-pack.json";
+pub const TRACK_FILE: &str = ".mylauncher-pack.json";
 pub const MAX_API_BYTES: usize = 32 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
 const MAX_OVERRIDE_BYTES: u64 = 8 * system::GB;
@@ -277,8 +279,9 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
 
     // 인스턴스를 만들거나(새로 설치) 고친다(업데이트)
     let mut source = source;
+    // 모드팩 이름: 찾기 화면에서 고른 이름이 먼저다 (Modrinth 파일 안의 이름은 버전 이름일 때가 있다)
     if source.title.is_empty() {
-        source.title = plan.name.clone();
+        source.title = req.title.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| plan.name.clone());
     }
     let (mut inst, created) = match &req.target {
         Some(id) => {

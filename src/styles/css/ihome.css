@@ -10,9 +10,6 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
-.ihead-space {
-  flex: 1;
-}
 .ichip {
   height: 24px;
   padding: 0 8px;
@@ -110,6 +107,16 @@
   font-size: 13px;
   white-space: nowrap;
 }
+.play2-prog-text > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.play2-prog-text em {
+  flex: none;
+  margin: 0 auto 0 -8px;
+  font-style: normal;
+}
 .play2-prog-text b {
   font-weight: 600;
 }
@@ -155,10 +162,6 @@
   flex-direction: column;
   gap: 12px;
 }
-.cv.dragging .cv-main {
-  outline: 2px dashed var(--accent);
-  outline-offset: 4px;
-}
 .cv-tool {
   display: flex;
   align-items: center;
@@ -184,50 +187,8 @@
 .cv-note {
   margin: 0;
 }
-.cv-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 16px;
-  align-items: start;
-}
-.cv-main.card {
-  max-width: none;
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-}
-.cv-main.plain {
-  min-width: 0;
-}
-.cv-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .cv-pad {
   padding: 12px 16px;
-}
-.cv-row {
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border-top: 1px solid var(--border);
-  cursor: pointer;
-}
-.cv-list > li:first-child > .cv-row {
-  border-top: 0;
-}
-.cv-row:hover {
-  background: var(--nav-hover);
-}
-.cv-row.sel {
-  background: var(--select-bg);
-  box-shadow: inset 3px 0 0 var(--select-border);
-}
-.cv-row.off .cv-text strong,
-.cv-row.off .cv-icon {
-  opacity: 0.5;
 }
 .cv-icon {
   width: 40px;
@@ -280,17 +241,6 @@ button.cv-text:hover:not(:disabled) {
   font-size: 13px;
   color: var(--text-muted);
 }
-.cv-acts {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cv-size {
-  font-size: 12px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
 .ichip.ok {
   color: var(--ok);
 }
@@ -311,46 +261,11 @@ button.ichip.cv-upd {
   font-size: 32px;
   color: var(--text-muted);
 }
+.cv-empty h2,
 .cv-empty h3 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-}
-.cv-side.card {
-  position: sticky;
-  top: 80px;
-  max-width: none;
-  padding: 16px;
-  gap: 16px;
-}
-.cv-side h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-title);
-  overflow-wrap: anywhere;
-}
-.cv-side .inst-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.cv-side .inst-field > span {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.cv-back {
-  align-self: flex-start;
-  font-size: 13px;
-}
-.cv-detail-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cv-detail-head .cv-icon {
-  width: 56px;
-  height: 56px;
 }
 .cv-desc {
   margin: 0;
@@ -370,20 +285,6 @@ button.ichip.cv-upd {
 .cv-info dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-.cv-btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.cv-btns.col {
-  flex-direction: column;
-}
-.cv-btns .outline-button,
-.cv-side > .outline-button {
-  height: 36px;
-  padding: 0 16px;
-  font-size: 13px;
 }
 .outline-button.danger {
   color: var(--danger);
@@ -411,42 +312,6 @@ button.ichip.cv-upd {
 }
 .mods-pill.srv-status .mods-pill-bar {
   width: 120px;
-}
-.mods-embedded .mods-tabs[hidden] {
-  display: none;
-}
-.cv-side .filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.cv-side .filter-chip {
-  width: auto;
-  height: 28px;
-  min-height: 0;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 400;
-}
-.mods-embedded .mods-tabs {
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.cv-main.plain .section-head {
-  margin: 8px 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cv-main.plain .section-head h2 {
-  margin: 0;
-  font-size: 16px;
-}
-.cv-main.plain .shader-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
 }
 
 /* ---- 모드 로더 타일 (새 인스턴스 창 · 버전 바꾸기) ---- */
@@ -535,31 +400,6 @@ button.ichip.cv-upd {
 .page.market {
   gap: 16px;
 }
-.market-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.market-head h1 {
-  font-size: 24px;
-}
-.market-install .inst-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.market-install .inst-field > span {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-.market-more {
-  margin-top: 16px;
-  align-self: flex-start;
-}
-.market-back {
-  align-self: flex-start;
-  font-size: 13px;
-}
 .card.me-account {
   position: sticky;
   top: 0;
@@ -608,25 +448,6 @@ button.ichip.cv-upd {
   50% {
     transform: translateY(2px);
   }
-}
-.tasks-pop {
-  position: fixed;
-  z-index: 120;
-  width: 380px;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--card-bg);
-  box-shadow: 0 16px 40px var(--shadow);
-}
-.tasks-pop h2,
-.upd-head h2 {
-  margin: 0;
-  padding: 8px;
-  font-size: 14px;
-  font-weight: 600;
 }
 .task-row {
   padding: 12px 8px;
@@ -692,12 +513,6 @@ button.ichip.cv-upd {
 .task-done.bad {
   color: var(--danger);
 }
-.upd-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-right: 8px;
-}
 .upd-row {
   padding: 12px 8px;
   display: flex;
@@ -761,11 +576,6 @@ button.ichip.cv-upd {
 .pop-menu.play2-menu.up {
   transform-origin: bottom right;
 }
-
-/* ---- 모드팩 마켓 결과: 한 줄에 하나씩 아래로 ---- */
-.market-count {
-  margin: 0 0 8px;
-}
 /* 전체 설정 제목도 다른 화면(마켓·내 자료)과 같은 크기 */
 .page[data-page='settings'] .page-head h1 {
   font-size: 24px;
@@ -775,51 +585,143 @@ button.ichip.cv-upd {
   box-sizing: border-box;
 }
 
-/* ---- 인스턴스 설정 (InstanceSettings): 전체 설정과 같은 짜임, 칸 하나씩 ---- */
-.settings-layout.iset2 {
-  flex: none;
-  align-items: flex-start;
+/* ---- 다른 런처에서 가져오기 (components/ImportLocal) ---- */
+.imp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
-.iset2 .settings-tabs {
-  position: sticky;
-  top: 88px;
-  width: 220px;
-  overflow: visible;
-}
-/* 전체 설정은 오른쪽만 따로 스크롤하지만, 여기서는 화면 전체가 스크롤된다 */
-.iset2 .settings-body {
-  overflow: visible;
+.imp-list {
   margin: 0;
   padding: 0;
-  -webkit-mask-image: none;
-  mask-image: none;
-  max-width: none;
+  list-style: none;
+  max-height: 280px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
 }
-.iset2 .row-scope.own {
-  border-color: var(--select-border);
-  color: var(--accent-ink);
+.imp-row + .imp-row {
+  border-top: 1px solid var(--border);
 }
-.iset-scope {
-  flex: none;
+.imp-row label {
   display: flex;
   align-items: center;
   gap: 12px;
+  padding: 8px 12px;
 }
-.iset-reset {
-  font-size: 13px;
+.imp-row.off {
+  opacity: 0.6;
 }
-.iset-value {
-  margin-left: 8px;
-  color: var(--accent-ink);
-  font-weight: 600;
+.imp-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
-.iset-mono {
+.imp-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.imp-src {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.imp-sub,
+.imp-note,
+.imp-error {
+  margin: 0;
+  font-size: 12px;
+}
+.imp-error {
+  color: var(--danger, var(--text));
+}
+.imp-saves {
+  margin: 0;
+}
+.imp-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.imp-dialog {
+  width: min(640px, 94vw);
+}
+
+/* ---- 서버 기준으로 되돌리기 창 ---- */
+.rs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.rs-group ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--text-muted);
   overflow-wrap: anywhere;
 }
-.iset-jvm {
-  width: 100%;
-  resize: vertical;
+
+/* 첫 메모리 창: 지금 고른 값 */
+.fr-value {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-muted);
 }
-.iset-note {
-  margin: 0 0 12px;
+.fr-value b {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text);
+}
+.fr-dialog {
+  width: min(640px, 94vw);
+}
+
+/* 모드팩 버전 표 (인스턴스의 버전 칸) */
+.pv-table {
+  margin-top: 16px;
+}
+.pv-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr 1fr 120px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  font-size: 13px;
+}
+.pv-head {
+  font-size: 12px;
+  color: var(--text-dim, inherit);
+  opacity: 0.8;
+}
+.pv-name {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pv-name small {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.pv-act {
+  text-align: right;
+}
+.pv-act em {
+  font-style: normal;
+  opacity: 0.75;
 }

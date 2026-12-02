@@ -136,15 +136,6 @@ button:focus-visible {
   line-height: 1.5;
 }
 
-.error-box {
-  max-width: 760px;
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--danger);
-  border-radius: var(--radius-control);
-  color: var(--danger);
-}
-
 /* 켜기/끄기 스위치: 진짜 체크박스를 숨기고(키보드 조작은 그대로) 모양만 입힌다 */
 .switch {
   position: relative;
@@ -176,7 +167,7 @@ button:focus-visible {
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: 9px;
+  border-radius: var(--radius-panel);
   background: var(--switch-knob);
   will-change: transform, width;
 }

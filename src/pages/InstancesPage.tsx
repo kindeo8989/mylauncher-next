@@ -1,11 +1,11 @@
 // 인스턴스 화면: 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이), 오른쪽은 고른 인스턴스의 칸들(InstancePane).
 // 새 인스턴스 만들기, 모드팩 파일 불러오기(끌어다 놓기 포함), 설치 진행, 직접 받을 파일, 모드팩 업데이트도 여기서 한다.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
-import { instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
+import { addServer, holdPlay, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
 import { loadModList } from '../lib/modsStore';
 import { getPlayView, subscribePlay } from '../lib/playStore';
 import InstArt from '../components/InstArt';
@@ -22,9 +22,9 @@ import { useFileDrop } from './instances/useFileDrop';
 
 type Sort = 'recent' | 'time' | 'name';
 const SORT: [Sort, string][] = [
-  ['recent', '최근'],
-  ['time', '많이'],
-  ['name', '이름'],
+  ['recent', '최근 순'],
+  ['time', '많이 한 순'],
+  ['name', '이름순'],
 ];
 
 export default function InstancesPage({ active }: { active: boolean }) {
@@ -32,7 +32,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const { list, active: current, loaded } = useInstances();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const [viewId, setViewId] = useState(''); // 보고 있는 인스턴스 (게임 중이라 고르지 못해도 볼 수는 있다). 비면 고른 것
-  const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:pack' …
+  const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:memory' …
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
   const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
   const [query, setQuery] = useState('');
@@ -43,6 +43,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [creating, setCreating] = useState(false);
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (목록 줄에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
+  const knownIds = useRef<Set<string>>(new Set()); // 목록에 이미 있던 인스턴스 (새로 생긴 줄만 떠오르게)
   const [follow, setFollow] = useState(false); // 오른쪽에 설치하는 모습을 보이는 중
   const followRef = useRef(follow);
   followRef.current = follow;
@@ -230,14 +231,22 @@ export default function InstancesPage({ active }: { active: boolean }) {
     window.addEventListener('mylauncher:pack-update', on);
     return () => window.removeEventListener('mylauncher:pack-update', on);
   }, [list]);
+  const pickTimer = useRef<number | undefined>(undefined);
   const pick = async (id: string) => {
     // 새로 설치하는 중인 것을 누르면 설치하는 모습을 보인다
     const fresh = installing?.id === id && !list.find((i) => i.id === id)?.installed;
     setFollow(fresh);
     if (fresh) return;
     setViewId(id);
-    const err = await selectInstance(id);
-    if (err && !getPlayView()?.running) setNote(err, true);
+    // 화면은 바로 바꾸고, 실제 고르기는 멈춘 뒤 한 번만 한다 (빠르게 넘길 때 랙 방지)
+    if (!pickTimer.current) holdPlay(true);
+    window.clearTimeout(pickTimer.current);
+    pickTimer.current = window.setTimeout(async () => {
+      pickTimer.current = undefined;
+      const err = await selectInstance(id);
+      holdPlay(false);
+      if (err && !getPlayView()?.running) setNote(err, true);
+    }, 150);
   };
   const askRename = async (i: Instance) => {
     const name = await askUser({ title: '이름 바꾸기', text: '', okLabel: '바꾸기', input: i.name });
@@ -281,17 +290,28 @@ export default function InstancesPage({ active }: { active: boolean }) {
     { label: '내가 만든 것', list: shown.filter((i) => !i.managed && !i.source) },
   ].filter((g) => g.list.length);
   const inst = list.find((i) => i.id === (viewId || current)) ?? list.find((i) => i.id === current) ?? null;
+  const paneInst = useDeferredValue(inst); // 목록의 선택 표시는 바로, 오른쪽 화면은 한 박자 늦게 (빠르게 넘길 때 목록이 버벅이지 않게)
 
   // 받기 화면(모드·리소스 팩·셰이더 팩): 인스턴스 화면 자리를 통째로 쓴다.
   const wanted = marketKind(tab);
   const market = inst && wanted && marketOk(inst, wanted) ? wanted : null;
   const inMarket = market !== null;
   const showInstall = follow && installing !== null;
+  // 받기 화면을 닫으면 그 칸의 이름으로 초점을 돌린다
+  useEffect(() => {
+    knownIds.current = new Set(list.map((i) => i.id));
+  }, [list]);
+  const wasMarket = useRef(inMarket);
+  const root = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wasMarket.current && !inMarket && active && document.activeElement === document.body) root.current?.querySelector<HTMLElement>('.ip-tabs .on')?.focus({ preventScroll: true });
+    wasMarket.current = inMarket;
+  }, [inMarket, active]);
 
   return (
     <>
     {inst && market && <ContentMarket key={`${inst.id}:${market}`} inst={inst} kind={market} active={active} startQuery={marketQuery} onKind={(k) => openTab(`${k}:market`)} onClose={() => openTab(market)} />}
-    <section className={`page ip${dragging ? ' dragging' : ''}`} data-page="instances" hidden={!active || inMarket}>
+    <section className={`page ip${dragging ? ' dragging' : ''}`} data-page="instances" hidden={!active || inMarket} ref={root}>
       <aside className="ip-list" aria-label="인스턴스 목록">
         <div className="ip-tools">
           <label className="search-box">
@@ -317,10 +337,10 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <img src={packIcon ?? 'images/home/3.webp'} alt="" draggable={false} />
                 <span>
                   <strong>{installing.name}</strong>
-                  <small>설치하는 중</small>
+                  <small>설치하는 중{installing.percent !== null ? ` · ${installing.percent}%` : ''}</small>
                 </span>
               </button>
-              <InstallProgress p={installing} />
+              {!showInstall && <InstallProgress p={installing} />}
             </div>
           )}
           {groups.map((g) => (
@@ -330,14 +350,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 const busyHere = installing?.id === i.id;
                 const on = showInstall ? busyHere : inst?.id === i.id;
                 return (
-                  <div key={i.id} className={`ip-row${on ? ' on' : ''}`}>
+                  <div key={i.id} className={`ip-row${on ? ' on' : ''}${knownIds.current.size > 0 && !knownIds.current.has(i.id) ? ' m-rise' : ''}`}>
                     <button type="button" className="ip-name" aria-current={on ? 'true' : undefined} onClick={() => pick(i.id)}>
                       <InstArt inst={i} />
                       <span>
                         <strong title={i.name}>{i.name}</strong>
                         <small>
                           {updates[i.id]?.hasUpdate && i.installed && <em>새 버전</em>}
-                          {[i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
+                          {busyHere && showInstall ? `설치하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
                         </small>
                       </span>
                     </button>
@@ -346,7 +366,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                         <Ico g={G.play} />
                       </button>
                     )}
-                    {busyHere && installing && <InstallProgress p={installing} />}
+                    {busyHere && installing && !showInstall && <InstallProgress p={installing} />}
                   </div>
                 );
               })}
@@ -359,7 +379,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
         {(note || manual) && (
           <div className="ip-notes">
             {note && (
-              <p className={`versions ip-note${noteState.bad ? ' bad' : ''}`} role="status">
+              <p className={`versions ip-note m-rise${noteState.bad ? ' bad' : ''}`} role="status">
                 <span>{note}</span>
                 <button type="button" className="link-button" onClick={() => setNote('')}>
                   닫기
@@ -367,7 +387,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
               </p>
             )}
             {manual && (
-              <div className="card inst-manual">
+              <div className="card inst-manual m-rise">
                 <h2>
                   {manual.name}: 직접 받아야 하는 파일 {manual.items.length}개
                 </h2>
@@ -411,14 +431,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
         )}
         {showInstall && installing ? (
           <InstallPane p={installing} icon={packIcon ?? list.find((i) => i.id === installing.id)?.icon ?? null} />
-        ) : inst && inMarket ? null : inst ? (
+        ) : inst && inMarket ? null : paneInst ? (
           <InstancePane
-            key={inst.id}
-            inst={inst}
-            selected={inst.id === current}
+            inst={paneInst}
+            selected={paneInst.id === current}
             active={active}
             busy={busy}
-            update={updates[inst.id]}
+            update={updates[paneInst.id]}
             tab={tab}
             tabSeq={tabSeq}
             onTab={openTab}
@@ -428,19 +447,32 @@ export default function InstancesPage({ active }: { active: boolean }) {
             }}
             askUser={askUser}
             onChanged={changed}
-            onRename={() => askRename(inst)}
-            onRemove={() => askRemove(inst)}
-            onManual={() => openManual(inst)}
-            onUpdatePack={(v) => updatePack(inst, v)}
+            onRename={() => askRename(paneInst)}
+            onRemove={() => askRemove(paneInst)}
+            onManual={() => openManual(paneInst)}
+            onUpdatePack={(v) => updatePack(paneInst, v)}
           />
         ) : (
           <div className="ip-empty">
             {loaded ? (
               <>
+                <span className="icon" aria-hidden="true">
+                  {G.mods}
+                </span>
                 <h1>아직 인스턴스가 없어요</h1>
-                <p className="versions">모드팩을 찾거나 직접 만들면 왼쪽 목록에 나와요.</p>
+                <p className="versions">인스턴스는 버전과 모드를 따로 담아 두는 게임 하나예요. 추가하면 왼쪽 목록에 나와요.</p>
                 <div className="inst-actions">
-                  <button type="button" className="outline-button inst-primary" onClick={() => showPage('find')}>
+                  <button
+                    type="button"
+                    className="outline-button inst-primary"
+                    onClick={async () => {
+                      const err = await addServer();
+                      if (err) setNote(err, true);
+                    }}
+                  >
+                    RPG 서버 추가
+                  </button>
+                  <button type="button" className="outline-button" onClick={() => showPage('find')}>
                     모드팩 찾기
                   </button>
                   <button type="button" className="outline-button" onClick={() => setCreating(true)}>
@@ -467,7 +499,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       />
       <AskDialog ask={ask} onDone={() => setAsk(null)} />
       {dragging && (
-        <div className="inst-drop-hint" role="status">
+        <div className="inst-drop-hint m-swap" role="status">
           놓으면 모드팩 인스턴스로 추가돼요 (.mrpack, .zip)
         </div>
       )}

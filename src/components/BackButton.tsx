@@ -2,12 +2,11 @@
 import { useApp } from '../app/AppContext';
 import { G, Ico } from './Ico';
 
-export default function BackButton({ className, label }: { className: string; label?: string }) {
+export default function BackButton({ className }: { className: string }) {
   const { goBack } = useApp();
   return (
     <button type="button" className={className} title="뒤로 (Alt+←)" aria-label="뒤로" onClick={goBack}>
       <Ico g={G.left} />
-      {label}
     </button>
   );
 }

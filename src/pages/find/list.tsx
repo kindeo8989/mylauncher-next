@@ -1,9 +1,10 @@
 // 찾기 목록의 부품: 왼쪽 필터 묶음, 위쪽 찾기 줄, 결과 목록(줄/카드). 모드팩 찾기(FindPage)와 인스턴스의 받기(ContentMarket)가 같이 쓴다.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { count } from '../instances/types';
 import { InstIcon } from '../instances/parts';
+import { ProviderIcon } from '../../components/ProviderIcon';
 import { SORTS, categoryLabel, hitTags } from './labels';
 import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
@@ -37,13 +38,14 @@ export function useFindLayout() {
 }
 
 // 왼쪽 필터의 한 묶음 (제목을 누르면 접힌다)
-export function Group({ title, children }: { title: string; children: ReactNode }) {
+export function Group({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <section className="fs-group">
       <button type="button" className="fs-title" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Ico g={open ? G.chevDown : G.right} />
         {title}
+        {icon}
       </button>
       {open && children}
     </section>
@@ -51,7 +53,7 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 }
 
 // 하나만 고르는 묶음 (받을 곳·모드 로더)
-export function RadioGroup<T extends string>({ title, name, value, options, onPick }: { title: string; name: string; value: T; options: { id: T; label: string; off?: boolean }[]; onPick: (id: T) => void }) {
+export function RadioGroup<T extends string>({ title, name, value, options, onPick }: { title: string; name: string; value: T; options: { id: T; label: string; off?: boolean; icon?: ReactNode }[]; onPick: (id: T) => void }) {
   return (
     <Group title={title}>
       <div role="radiogroup" aria-label={title}>
@@ -59,6 +61,7 @@ export function RadioGroup<T extends string>({ title, name, value, options, onPi
           <label key={o.id} className={`fs-opt${o.off ? ' off' : ''}`} title={o.off ? '지금은 쓸 수 없어요' : undefined}>
             <input type="radio" name={name} checked={value === o.id} disabled={o.off} onChange={() => onPick(o.id)} />
             <span>{o.label}</span>
+            {o.icon}
           </label>
         ))}
       </div>
@@ -73,7 +76,7 @@ export function CategoryGroups({ from, categories, cats, setCats }: { from: CatP
       {from
         .filter((p) => categories[p].length > 0)
         .map((p) => (
-          <Group key={p} title={from.length > 1 ? `분류 · ${PROVIDER_NAME[p]}` : '분류'}>
+          <Group key={p} title={from.length > 1 ? `분류 · ${PROVIDER_NAME[p]}` : '분류'} icon={from.length > 1 ? <ProviderIcon provider={p} size={14} /> : undefined}>
             {p === 'curseforge' && <p className="versions fs-hint">한 번에 하나만 골라요</p>}
             <div role="group" aria-label={`${PROVIDER_NAME[p]} 분류`}>
               {categories[p].map((c) => (
@@ -116,6 +119,7 @@ interface BarProps {
 }
 export function FindBar({ layout, filterCount, query, setQuery, placeholder, sort, setSort, follows, lead, children }: BarProps) {
   const { grid, side, setGrid, setSide } = layout;
+  const sortId = useId();
   const label = side ? '필터 숨기기' : '필터 보기';
   return (
     <div className="fm-bar">
@@ -130,10 +134,10 @@ export function FindBar({ layout, filterCount, query, setQuery, placeholder, sor
       </label>
       {sort !== null && (
         <>
-          <span id="market-sort" className="sr-only">
+          <span id={sortId} className="sr-only">
             정렬
           </span>
-          <Dropdown value={sort} onChange={setSort} labelledBy="market-sort" options={follows ? SORTS : SORTS.filter((x) => x.value !== 'follows')} />
+          <Dropdown value={sort} onChange={setSort} labelledBy={sortId} options={follows ? SORTS : SORTS.filter((x) => x.value !== 'follows')} />
         </>
       )}
       <span className="fm-view" role="group" aria-label="보기">
@@ -167,17 +171,42 @@ interface ResultsProps {
   onGet: (h: Found) => void;
   get: (h: Found) => RowGet;
   info: (h: Found) => string;
+  noneTitle?: string; // 결과가 하나도 없을 때
+  onClear?: () => void; // 찾는 말과 필터를 모두 지운다
 }
-export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, info }: ResultsProps) {
+export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, info, noneTitle, onClear }: ResultsProps) {
   const { hits, note, total, loading, canMore, scroller, end } = find;
+  const none = !hits.length && !loading && note !== '' && note === noneTitle;
+  const failed = !hits.length && !loading && note !== '' && !none;
+  const refreshing = loading && hits.length > 0 && note === '찾는 중…'; // 새로 찾는 동안 이전 목록을 옅게 (뼈대가 번쩍이지 않게)
   return (
     <div className="fm-scroll" ref={scroller}>
       {top}
       <p className="versions fm-count" role="status">
-        {note || (total > 0 ? `${count(total)}개 찾음` : '')}
+        {none || failed ? '' : note || (total > 0 ? `${count(total)}개 찾음` : '')}
       </p>
-      <ul className={grid ? 'fd-grid' : 'fr-list'}>
-        {hits.map((h) => {
+      {(none || failed) && (
+        <div className="cv-empty" role="status">
+          <Ico g={none ? G.search : G.refresh} />
+          <h2>{none ? noneTitle : '찾지 못했어요'}</h2>
+          <p className="versions">{none ? '다른 말로 찾거나 필터를 풀어 보세요.' : note}</p>
+          {none ? (
+            onClear && (
+              <button type="button" className="outline-button" onClick={onClear}>
+                찾는 말과 필터 지우기
+              </button>
+            )
+          ) : (
+            <button type="button" className="outline-button" onClick={() => find.search(true)}>
+              다시 찾기
+            </button>
+          )}
+        </div>
+      )}
+      <ul className={`${grid ? 'fd-grid' : 'fr-list'}${refreshing ? ' refreshing' : ''}`} key={grid ? 'g' : 'r'}>
+        {hits.map((h, n) => {
+          const enter = n < 8 ? 'm-stagger' : 'm-swap'; // 처음 8개만 차례로, 이어 받은 것은 흐림만
+          const at = { '--i': n } as CSSProperties;
           const g = get(h);
           const have = (
             <span className="fr-have">
@@ -187,7 +216,7 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
           );
           if (grid)
             return (
-              <li key={keyOf(h)} className="fd-card">
+              <li key={keyOf(h)} className={`fd-card ${enter}`} style={at}>
                 <button type="button" className="fd-open" onClick={() => onOpen(h)} title={h.description}>
                   <span className="fd-art" aria-hidden="true">
                     {h.icon && <img className="fd-blur" src={h.icon} alt="" loading="lazy" />}
@@ -198,8 +227,9 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
                 </button>
                 <div className="fd-foot">
                   <small>
-                    {count(h.downloads ?? 0)} · {PROVIDER_NAME[h.provider]}
+                    {count(h.downloads ?? 0)}
                   </small>
+                  <ProviderIcon provider={h.provider} size={16} />
                   {g.done ? (
                     have
                   ) : (
@@ -212,7 +242,7 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
             );
           const tags = hitTags(h);
           return (
-            <li key={keyOf(h)} className={`fr${g.busy ? ' busy' : ''}${g.done ? ' done' : ''}`}>
+            <li key={keyOf(h)} className={`fr ${enter}${g.busy ? ' busy' : ''}${g.done ? ' done' : ''}`} style={at}>
               {h.icon && <img className="fr-blur" src={h.icon} alt="" loading="lazy" aria-hidden="true" draggable={false} />}
               <button type="button" className="fr-open" onClick={() => onOpen(h)} title={h.description}>
                 <InstIcon icon={h.icon} name={h.title} />
@@ -226,17 +256,16 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
                     {tags.length > MAX_TAGS && <span title={tags.slice(MAX_TAGS).join(', ')}>+{tags.length - MAX_TAGS}</span>}
                   </span>
                 </span>
-                <span className="fr-info">
+                <span className="fr-info" title={info(h)}>
                   {g.done ? (
                     have
                   ) : (
                     <span>
                       <Ico g={G.down} />
                       {count(h.downloads ?? 0)}
+                      <ProviderIcon provider={h.provider} size={18} />
                     </span>
                   )}
-                  <small>{PROVIDER_NAME[h.provider]}</small>
-                  <small>{info(h)}</small>
                 </span>
               </button>
               {!g.done && (
@@ -266,16 +295,30 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
   );
 }
 
-// 뒤로(← · Alt+← · 마우스)를 누르면 page 화면에서 onBack을 먼저 쓴다
-export function usePageBack(on: boolean, page: string, onBack: () => void) {
+// 상세를 열었다 닫으면, 열 때 초점이 있던 곳(누른 줄)으로 돌아온다
+export function useReturnFocus(open: boolean) {
+  useLayoutEffect(() => {
+    if (!open) return;
+    const from = document.activeElement as HTMLElement | null;
+    return () => {
+      requestAnimationFrame(() => {
+        if (from?.isConnected && from.checkVisibility() && (document.activeElement === document.body || !document.activeElement)) from.focus({ preventScroll: true });
+      });
+    };
+  }, [open]);
+}
+
+// 뒤로(← · Alt+← · 마우스 · Esc · 켜진 메뉴 다시 누르기)를 누르면 page 화면에서 onBack을 먼저 쓴다.
+// onBack(fromHistory): fromHistory는 ← · Alt+← · 마우스 뒤로 버튼으로 눌렀다는 뜻. false를 돌려주면 막지 않고 앞 화면으로 돌아가게 둔다.
+export function usePageBack(on: boolean, page: string, onBack: (fromHistory: boolean) => void | boolean) {
   const ref = useRef(onBack);
   ref.current = onBack;
   useEffect(() => {
     if (!on) return;
     const handle = (e: Event) => {
       if ((e as CustomEvent<string>).detail !== page) return;
+      if (ref.current(Boolean((e as { fromHistory?: boolean }).fromHistory)) === false) return;
       e.preventDefault();
-      ref.current();
     };
     window.addEventListener('mylauncher:back', handle);
     return () => window.removeEventListener('mylauncher:back', handle);

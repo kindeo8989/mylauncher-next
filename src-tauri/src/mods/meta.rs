@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 const MODS_TOML: &str = "META-INF/mods.toml";
 const MAX_TOML_BYTES: u64 = 256 * 1024;
-const MAX_LOGO_BYTES: u64 = 2 * 1024 * 1024;
+pub(super) const MAX_LOGO_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
@@ -197,7 +197,7 @@ fn safe_logo_path(v: &str) -> Option<String> {
     name.to_lowercase().ends_with(".png").then(|| name.to_string())
 }
 
-fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
+pub(super) fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.size() > max || entry.compressed_size() > max {
         return None;
@@ -208,7 +208,7 @@ fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) ->
 }
 
 // 로고 PNG를 최대 64px의 작은 PNG data URL로 만든다.
-fn to_icon(bytes: &[u8]) -> Option<String> {
+pub(super) fn to_icon(bytes: &[u8]) -> Option<String> {
     if bytes.len() < 24 || &bytes[..4] != b"\x89PNG" || &bytes[12..16] != b"IHDR" {
         return None;
     }

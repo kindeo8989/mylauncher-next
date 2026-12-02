@@ -314,15 +314,3 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-
-.mods-embedded {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-/* 판 안의 서버 모드 화면은 위쪽 머리 줄을 촘촘하게 (낮은 창에서도 목록 칸이 넉넉하게) */
-.mods-embedded.mods-page {
-  gap: 12px;
-}

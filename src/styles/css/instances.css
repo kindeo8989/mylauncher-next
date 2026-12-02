@@ -2,38 +2,7 @@
   min-height: 1.4em;
   margin: 4px 0 12px;
 }
-
-.inst-card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  border: 1px solid var(--border);
-}
 /* 고른 인스턴스: 바탕은 그대로 두고 금색 테두리로만 알린다 */
-.inst-card.selected {
-  border-color: var(--select-border);
-}
-
-.inst-card-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.inst-card-title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.inst-card-title strong {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-title);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .inst-icon {
   width: 48px;
@@ -42,17 +11,6 @@
   border-radius: var(--radius-panel);
   object-fit: cover;
   background: var(--card-bg-soft);
-}
-.inst-card-title .versions,
-.inst-meta .versions {
-  font-variant-numeric: tabular-nums;
-}
-
-.inst-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
 }
 
 .inst-actions {
@@ -63,24 +21,6 @@
   margin-top: auto;
 }
 /* (카드 안 버튼 크기는 공통 .outline-button 하나로 정한다: dialogs.css) */
-.inst-tools {
-  display: flex;
-  gap: 4px;
-  margin-left: auto;
-}
-.inst-tools .icon-button {
-  width: 40px;
-  height: 40px;
-  border-color: transparent;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text-muted);
-}
-.inst-tools .icon-button:hover:not(:disabled),
-.inst-tools .icon-button:focus-visible {
-  background: var(--hover-strong);
-  color: var(--text);
-}
 
 .inst-primary:not(:disabled) {
   background: var(--button-bg);
@@ -101,20 +41,11 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: 82vh;
+  max-height: calc(100vh - 48px);
   overflow-x: hidden;
   overflow-y: auto;
 }
 /* 모드 로더 고르기: 창이 좁으면 다음 줄로 넘긴다 (글자는 한 줄로) */
-.inst-dialog .filter-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.inst-dialog .filter-chip {
-  flex: none;
-  white-space: nowrap;
-}
 
 .inst-field {
   display: flex;
@@ -143,17 +74,6 @@
   accent-color: var(--accent);
 }
 
-.inst-pack-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-.inst-pack-tools .search-box {
-  flex: 1;
-  min-width: 200px;
-}
-
 .inst-mono {
   font-family: Consolas, monospace;
   font-size: 12px;
@@ -173,34 +93,6 @@
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-/* 인스턴스 설정 창 */
-.inst-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-}
-.inst-group-head {
-  color: var(--text);
-  font-weight: 600;
-}
-.inst-group-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.inst-grow {
-  flex: 1;
-  min-width: 200px;
-}
-.inst-jvm {
-  width: 100%;
-  resize: vertical;
 }
 
 /* 모드팩 설치 진행 막대 (인스턴스 카드 안) */
@@ -263,17 +155,6 @@
   display: none;
 }
 
-/* 모드 화면: 꺼 둔 모드는 흐리게, 줄 끝 지우기 버튼 */
-.mod-row.mod-off .mod-name,
-.mod-row.mod-off .mod-icon,
-.mod-row.mod-off .mod-size {
-  opacity: 0.5;
-}
-.mod-row .icon-button {
-  flex: none;
-  margin-left: 4px;
-}
-
 /* 설정 화면의 인스턴스 안내 칸: 얇은 한 줄. 코드 순서로는 제목보다 앞이지만(React 바깥 칸),
    화면에서는 제목(.page-head)을 맨 위로 올려서 "설정" 제목 바로 아래에 오게 한다 (.page는 세로 flex) */
 .page[data-page='settings'] > .page-head {
@@ -300,20 +181,6 @@
   flex: none;
 }
 
-/* 서버 인스턴스: 친구들이 거의 이것만 쓰므로 한 줄을 다 차지하는 큰 카드. 사진도 크게 */
-.inst-card-server {
-  grid-column: 1 / -1;
-  max-width: none; /* .card의 640px 제한을 풀어 한 줄을 다 쓴다 */
-}
-.inst-card-server .inst-icon {
-  width: 64px;
-  height: 64px;
-  border-radius: var(--radius-card);
-}
-.inst-card-server .inst-card-title strong {
-  font-size: 20px;
-}
-
 /* 새 인스턴스 창: 버전 고르기(넓게) + 찾기 칸(좁게, 돋보기)을 한 줄에 */
 .inst-version-row {
   display: flex;
@@ -329,24 +196,6 @@
 }
 .inst-dialog .inst-version-search input {
   font-size: 13px;
-}
-
-/* 인스턴스 카드 배치: 서버 카드는 한 줄 전체, 나머지는 한 줄에 두 장씩 같은 폭으로.
-   (격자의 auto-fit은 서버 카드가 모든 칸을 차지해서 빈 셋째 칸을 없애지 못하고, 좁은 카드에서는 아이콘 줄이 두 줄로 꺾였다) */
-.inst-grid {
-  gap: 16px; /* 카드가 적으면 빈 칸 없이 줄을 채운다 (flex wrap) */
-  margin-top: 8px;
-  padding-bottom: 24px;
-  display: flex;
-  flex-wrap: wrap;
-}
-.inst-grid > .inst-card {
-  flex: 0 1 calc(50% - 8px);
-  min-width: 320px;
-  max-width: none;
-}
-.inst-grid > .inst-card-server {
-  flex-basis: 100%;
 }
 
 /* 그림 없는 인스턴스의 첫 글자 칸: 사진 칸과 같은 크기, 조용한 바탕 */
@@ -455,32 +304,6 @@
   border-color: var(--select-border);
 }
 
-/* 상태 줄의 바로가기(업데이트·파일 받기)는 줄 오른쪽 끝에 모아 회색 글자와 떼어 놓는다 */
-.inst-meta .link-button {
-  white-space: nowrap;
-}
-.inst-meta .link-button:first-of-type {
-  margin-left: auto;
-}
-
-/* 지우기(휴지통) 버튼: 평소엔 테두리·바탕 없이 흐린 아이콘만, 올리면 위험 색으로 */
-.mod-row .icon-button {
-  width: 36px;
-  height: 36px;
-  border-color: transparent;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--text-muted);
-}
-.mod-row .icon-button:hover:not(:disabled),
-.mod-row .icon-button:focus-visible {
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger);
-}
-.mod-row .icon-button:disabled {
-  opacity: 0.4;
-}
-
 /* 스크린샷 카드 위의 지우기: 사진 위에서도 보이게 어두운 막 위의 흰 아이콘. 사진에 올릴 때만 보인다 */
 .inst-shot .inst-shot-delete {
   position: absolute;
@@ -521,80 +344,159 @@
   pointer-events: none;
 }
 
-/* 목록 ↔ 관리 화면을 오갈 때: 새로 나타나는 쪽이 살짝 아래에서 올라오며 나타난다 (움직임 줄이기를 켜면 theme가 꺼 준다) */
-.inst-list-view {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-.inst-list-view {
-  animation: rise-in var(--motion-normal) var(--ease-enter) backwards;
-}
-
-/* 카드 제목 줄: 이름 + "선택됨" 꼬리표. 이름이 길면 이름만 줄어든다 */
-.inst-card-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.inst-current-chip {
-  flex: none;
-  color: var(--accent-ink);
-}
-/* 인스턴스별 설정: 묶음 머리 한 줄(이름 · 지금 값 · 바꾸기), 켠 묶음만 입력칸을 연다 */
-.inst-group-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
-}
-.inst-group-state {
-  flex: 1;
-  min-width: 0;
-}
-.inst-group.on {
-  border-color: var(--select-border);
-}
-.inst-settings-foot {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  background: var(--bg);
-}
-.inst-settings-foot .inst-note {
-  flex: 1;
-  min-height: 0;
-  margin: 0;
-}
-
 /* ---- 찾기 화면 (FindPage.tsx): 왼쪽 조건 칸 + 오른쪽 검색·결과(또는 상세). 창 높이에 맞추고 두 칸이 따로 스크롤한다 ---- */
 .page[data-page='find'] {
   height: 100%;
   min-height: 0;
 }
 
-/* 인스턴스별 설정: 메모리 슬라이더(전체 설정과 같은 모양), 조용한 바꾸기 버튼, 저장 안 한 변경 표시 */
-.inst-ram {
-  display: flex;
-  flex-direction: column;
+/* 새 인스턴스 창: 한 화면에 들어오게 넓게 쓰고(스크롤 없이), 만드는 방법은 한 줄, 이름·버전은 나란히 */
+.inst-dialog:has(.new-ways) {
+  width: min(680px, 94vw);
+}
+.inst-dialog .new-ways,
+.inst-dialog .new-ways:has(> :nth-child(4)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
 }
-.inst-ram .ram-value {
-  align-self: flex-end;
+.inst-dialog .new-ways:has(> :nth-child(6)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.link-button.inst-group-toggle {
+.inst-dialog .new-ways button {
+  padding: 8px 12px;
+  gap: 2px;
+}
+.inst-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+}
+.inst-form > .inst-span {
+  grid-column: 1 / -1;
+}
+.loader-tiles .loader-ico {
+  width: 24px;
+  height: 24px;
+}
+
+/* 새 인스턴스 창 다듬기: 만드는 방법은 한 줄(이름만, 설명은 숨김), 사진 칸 + 이름, 버전 종류 칩 */
+.inst-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.inst-dialog .new-ways,
+.inst-dialog .new-ways:has(> :nth-child(4)),
+.inst-dialog .new-ways:has(> :nth-child(6)) {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+.inst-dialog .new-ways button {
+  min-height: 40px;
+  padding: 0 12px;
+  justify-content: center;
+}
+.inst-dialog .new-ways button > span:not(.icon) {
+  display: none;
+}
+.inst-dialog .new-ways strong {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.inst-top {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+.inst-top .inst-field {
+  flex: 1;
+  min-width: 0;
+}
+.inst-pic {
+  flex: 0 0 72px;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--log-bg);
   color: var(--text-muted);
-  font-weight: 500;
 }
-.link-button.inst-group-toggle:hover:not(:disabled) {
+.inst-pic:hover {
+  background: var(--nav-hover);
+}
+.inst-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.inst-pic-clear {
+  position: absolute;
+  left: 56px;
+  top: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card-bg);
   color: var(--text);
-  text-decoration: underline;
+  font-size: 14px;
+  line-height: 1;
 }
-.inst-note.inst-dirty {
-  color: var(--accent-ink);
+.ver-chips {
+  display: flex;
+  gap: 8px;
 }
+.ver-chips button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ver-chips button.on {
+  border-color: var(--select-border);
+  background: var(--select-bg);
+  color: var(--text);
+}
+.loader-tiles .loader-ico {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+/* 만드는 방법 버튼: 안의 글자를 가운데로, 좌우 여백은 줄여서 긴 이름("파일 불러오기")도 치우치지 않게 */
+.inst-dialog .new-ways button {
+  align-items: center;
+  padding: 0 8px;
+}
+.inst-dialog .new-ways strong {
+  gap: 6px;
+}
+
+/* 로더 그림: 여백을 잘라 낸 그림이라 조금 크게 */
+.loader-tiles .loader-ico {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.loader-tiles button {
+  height: 80px;
+}
+
+/* 로더 타일: 그림 칸을 같은 크기로 고정하고 글자는 같은 높이에 */
+.loader-tiles button {
+  justify-content: center;
+  gap: 8px;
+}
+.loader-tiles .loader-ico {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
+

@@ -1,12 +1,17 @@
 // 빠른 찾기 (Ctrl+K, 위쪽 줄의 돋보기): 인스턴스 바꾸기·화면 이동·자주 하는 일을 글자로 찾아 바로 한다.
 // 위아래 화살표로 고르고 Enter, Esc로 닫는다. 목록은 열 때마다 새로 만든다 (인스턴스가 바뀌었을 수 있어서).
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
-import { openFind, openInstance, openInstanceManage, openNewInstance } from '../lib/playFlow';
+import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/playFlow';
 import type { ListResult } from '../pages/instances/types';
 import { loaderLabel } from '../pages/instances/types';
-import { TABS } from '../pages/instances/InstanceTabs';
+import { tabsFor } from '../pages/instances/InstanceTabs';
+
+// 패널이 열리는 스프링 (designbookmark tokens.css의 --spring-soft 260/24를 linear()로 옮긴 곡선, 시간은 부드럽게 1.8배. motion.css의 --spring-soft-ease와 같다)
+const SOFT_EASE = 'linear(0, 0.041, 0.102, 0.208, 0.296, 0.416, 0.503, 0.61, 0.682, 0.766, 0.819, 0.878, 0.914, 0.952, 0.973, 0.995, 1.006, 1.016, 1.022, 1.024, 1.024, 1.024, 1.022, 1.02, 1.017, 1.015, 1.012, 1.01, 1.007, 1.006, 1.004, 1.003, 1)';
+const SOFT_MS = 471 * 1.8;
+const openMotionOff = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Item {
   id: string;
@@ -51,10 +56,29 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       setQuery('');
       setIndex(0);
       setError('');
-      build().then(setItems);
+      // 검색 알약이 패널로 펼쳐진다: 열자마자 위쪽 가운데의 작은 알약 모양으로 잘라 두고, 목록이 오면 패널 크기까지 스프링으로 연다
+      const w0 = d.getBoundingClientRect().width;
+      const pill = Math.min(220, w0);
+      const cut = (h: number, w: number) => `inset(0px ${(w0 - w) / 2}px ${Math.max(0, h)}px ${(w0 - w) / 2}px round 22px)`;
+      const still = !openMotionOff();
+      if (still) d.style.clipPath = cut(d.getBoundingClientRect().height - 44, pill);
+      build().then((list) => {
+        setItems(list);
+        if (!still) return;
+        requestAnimationFrame(() => {
+          const r = d.getBoundingClientRect();
+          const radius = getComputedStyle(d).borderTopLeftRadius || '12px';
+          const a = d.animate([{ clipPath: cut(44 > r.height ? 0 : r.height - 44, pill) }, { clipPath: `inset(0px 0px 0px 0px round ${radius})` }], { duration: SOFT_MS, easing: SOFT_EASE });
+          a.onfinish = a.oncancel = () => (d.style.clipPath = '');
+          d.style.clipPath = ''; // 애니메이션이 시작 모양을 잡고 있다
+        });
+      });
       setTimeout(() => input.current?.focus(), 0);
     }
-    if (!open && d.open) d.close();
+    if (!open && d.open) {
+      d.style.clipPath = '';
+      d.close();
+    }
   }, [open]);
 
   // 할 수 있는 일 목록
@@ -71,7 +95,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
           for (const i of [...all.filter((x) => x.managed), ...all.filter((x) => !x.managed)])
             list.push({ id: `inst:${i.id}`, group: '인스턴스로 바꾸기', label: i.name, sub: `${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : loaderLabel(i.loader)}${i.id === active ? ' · 지금 고른 것' : ''}`, keys: '인스턴스 바꾸기 열기', run: () => openInstance(i.id) });
           if (cur) {
-            for (const t of TABS.filter((t) => t.id !== 'version')) // 버전은 설정 칸 안에 있다
+            for (const t of tabsFor(cur))
               list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });
@@ -87,6 +111,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       { id: 'new:pack', group: '새 인스턴스', label: '모드팩 찾기', keys: 'modrinth curseforge ftb 찾기 설치', run: () => openFind({ kind: 'modpacks' }) },
       { id: 'new:create', group: '새 인스턴스', label: '직접 만들기', sub: '버전·모드 로더 고르기', keys: '만들기 추가 forge fabric', run: () => openNewInstance('create') },
       { id: 'new:import', group: '새 인스턴스', label: '모드팩 파일 불러오기', sub: '.mrpack · .zip', keys: '불러오기 가져오기', run: () => openNewInstance('import') },
+      { id: 'new:local', group: '새 인스턴스', label: '다른 런처에서 가져오기', sub: 'CurseForge 앱 · Modrinth 앱 · 프리즘', keys: '가져오기 복사 불러오기 curseforge modrinth prism 프리즘 옮기기', run: () => openImportLocal() },
       { id: 'do:update', group: '할 일', label: '업데이트 확인', sub: '서버 모드 · 모드팩 · 런처', keys: '새 버전 확인 새로고침', run: () => void window.dispatchEvent(new Event('mylauncher:check-update')) },
       { id: 'do:tasks', group: '할 일', label: '받기와 업데이트 보기', keys: '다운로드 진행 작업', run: () => document.querySelector<HTMLButtonElement>('.top-tasks')?.click() },
       { id: 'page:find', group: '화면', label: '모드팩 찾기', keys: '마켓 모드팩 스토어', run: () => showPage('find') },
@@ -162,7 +187,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
             const head = item.group !== lastGroup ? item.group : '';
             lastGroup = item.group;
             return (
-              <li key={item.id} role="presentation">
+              <li key={item.id} role="presentation" className="quick-row" style={{ '--i': n } as CSSProperties}>
                 {head && (
                   <div className="quick-group" aria-hidden="true">
                     {head}

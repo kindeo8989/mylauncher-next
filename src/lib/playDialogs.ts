@@ -37,6 +37,18 @@ export interface MemoryAdvice {
   limited?: boolean;
   instanceId?: string;
 }
+// 모드팩을 처음 시작할 때 메모리를 정하는 창 (Rust settings_first_ram)
+export interface FirstRamAdvice {
+  instanceId: string;
+  name: string;
+  recommended: number;
+  target: number; // 추천값 (이 PC 상한 안)
+  current: number;
+  estimated: boolean; // 모드 수로 어림한 값이면 참, 모드팩이 알려 준 값이면 거짓
+  modCount: number;
+  limited: boolean;
+  range: { totalRam: number; ramStep: number; floor: number; ceiling: number; recommendedRam: number };
+}
 export interface WhatsNewRequest {
   version: string;
   date: string;
@@ -45,4 +57,5 @@ export interface WhatsNewRequest {
 
 export const backupRequests = makeRequestStore<BackupRequest>();
 export const memoryRequests = makeRequestStore<MemoryAdvice>();
+export const firstRamRequests = makeRequestStore<FirstRamAdvice>();
 export const whatsNewRequests = makeRequestStore<WhatsNewRequest>();

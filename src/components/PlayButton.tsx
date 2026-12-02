@@ -5,7 +5,10 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSPr
 import { createPortal } from 'react-dom';
 import { openLogs } from '../lib/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../lib/playStore';
+import { getPackTask, subscribePackTask } from '../lib/packTaskStore';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+import { usePresence } from '../lib/usePresence';
+import { G } from './Ico';
 
 export interface PlayMenuItem {
   label: string;
@@ -24,10 +27,13 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; width?: number }>({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
+  const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
   const actions = getPlayActions();
   const busy = view?.busy ?? false;
-  const p = view?.progress ?? null;
+  const pack = useSyncExternalStore(subscribePackTask, getPackTask); // 모드팩 설치 중이면 무엇을 설치하는지 이름을 밝힌다 (고른 인스턴스의 받기가 아닐 수 있다)
+  const p = pack ? pack.percent : (view?.progress ?? null);
   const prep = busy && !view?.playing;
+  const doing = pack ? `${pack.name} 설치 중` : (view?.title ?? '준비 중');
 
   useEffect(() => {
     if (busy) setOpen(false);
@@ -57,6 +63,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
 
   const pick = (fn: () => void) => () => {
     setOpen(false);
+    toggle.current?.focus(); // 창이 뜨면 닫은 뒤 여기로 돌아온다
     fn();
   };
   const all: PlayMenuItem[] = [
@@ -64,7 +71,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
     ...(view?.prefetch ? [{ label: '로그인 없이 먼저 받기', icon: '', onClick: () => actions.startGame('update') }] : []),
     ...(view?.getOnly ? [{ label: '받기만 하기', sub: '다 받아도 게임은 켜지 않아요', icon: '\uE896', onClick: () => actions.startGame('update') }] : []),
     ...items,
-    { label: '게임 파일 검사하고 고치기', icon: '', onClick: () => actions.startGame('verify') },
+    { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '', onClick: () => actions.startGame('verify') },
     { label: '로그 보기', icon: '', onClick: () => openLogs() },
   ];
 
@@ -77,12 +84,14 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
         disabled={view?.mainDisabled ?? false}
         onClick={() => actions.primary()}
         style={{ '--p': `${p ?? 0}%` } as CSSProperties}
-        aria-label={prep ? `${view?.title ?? '준비 중'}${p !== null ? ` ${Math.round(p)}%` : ''}` : undefined}
+        title={prep && pack ? `${doing} · ${pack.text}` : undefined}
+        aria-label={prep ? `${doing}${p !== null ? ` ${Math.round(p)}%` : ''}` : undefined}
       >
         {prep ? (
           <span className="play2-prog">
             <span className="play2-prog-text">
-              {view?.title ?? '준비 중'}
+              <span>{pack ? pack.name : doing}</span>
+              {pack && <em>설치 중</em>}
               {p !== null && <b>{Math.round(p)}%</b>}
             </span>
             <span className="play2-bar" aria-hidden="true">
@@ -94,11 +103,18 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
             <span className="icon" aria-hidden="true" hidden={busy}>
               {view?.icon ?? ''}
             </span>
-            <span>{view?.label ?? '플레이'}</span>
+            <span key={view?.label ?? '플레이'}>{view?.label ?? '플레이'}</span>
           </>
         )}
       </button>
-      {view?.cancellable ? (
+      {prep && pack ? (
+        // 취소는 받는 중 창에서: 여기서 바로 끄면 무엇이 멈추는지 알 수 없다
+        <button type="button" className="play2-side" aria-label="받는 중 창 열기" title="받는 중 창 열기" onClick={() => window.dispatchEvent(new Event('mylauncher:open-tasks'))}>
+          <span className="icon" aria-hidden="true">
+            {G.down}
+          </span>
+        </button>
+      ) : view?.cancellable ? (
         <button type="button" className="play2-side" aria-label="받기 취소" title="받기 취소" disabled={view.cancelling} onClick={() => actions.cancel()}>
           <span className="icon" aria-hidden="true">
             {''}
@@ -111,8 +127,8 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
           className="play2-side"
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-label="이 인스턴스 메뉴"
-          title="더 보기"
+          aria-label="플레이 메뉴"
+          title="플레이 메뉴"
           disabled={busy}
           onClick={(e) => {
             const r = e.currentTarget.getBoundingClientRect();
@@ -130,9 +146,9 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
           </span>
         </button>
       )}
-      {open &&
+      {!pres.hidden &&
         createPortal(
-          <div ref={menu} className={`pop-menu play2-menu${big ? ' up' : ''}`} role="menu" style={pos} onKeyDown={onMenuKeyDown}>
+          <div ref={menu} className={`pop-menu play2-menu${big ? ' up' : ''}${pres.closing ? ' closing' : ''}`} role="menu" style={pos} onKeyDown={onMenuKeyDown}>
             {all.map((m) => (
               <Fragment key={m.label}>
                 {m.head && <p className="play2-head">{m.head}</p>}

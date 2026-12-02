@@ -33,7 +33,7 @@ interface Backup {
   worlds: string[];
 }
 const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
-const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 모드팩 ${b.from} → ${b.to} 업데이트 전`);
+const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 서버 모드 ${b.from} → ${b.to} 업데이트 전`);
 
 export default function RunPanel({ settings, data, loadSeq, hidden }: { settings: Settings | null; data: SettingsData | null; loadSeq: number; hidden: boolean }) {
   const library = useLibraryInfo(loadSeq);
@@ -97,11 +97,11 @@ export default function RunPanel({ settings, data, loadSeq, hidden }: { settings
       <div className="card">
         <div className="row">
           <div className="row-text">
-            <h2>모드팩 업데이트 전에 월드 백업</h2>
-            <p className="versions">{`모드팩이 바뀌기 전에 월드를 복사해 둬요. 최근 ${BACKUP_KEEP}개만 남기고, 아래 [백업에서 복원]으로 되돌려요.`}</p>
+            <h2>서버 모드 업데이트 전에 월드 백업</h2>
+            <p className="versions">{`서버 모드가 바뀌기 전에 월드를 복사해 둬요. 최근 ${BACKUP_KEEP}개만 남기고, 아래 [백업에서 복원]으로 되돌려요.`}</p>
             <p className="versions" id="backup-location" title={backupPath}>{backupPath ? `고른 인스턴스(${data?.info.instance})의 백업 위치: ${backupPath}` : ''}</p>
           </div>
-          <Switch id="set-backup-worlds" label="모드팩 업데이트 전에 월드 백업" checked={s?.backupWorlds ?? false} onChange={(v) => saveSettings({ backupWorlds: v })} />
+          <Switch id="set-backup-worlds" label="서버 모드 업데이트 전에 월드 백업" checked={s?.backupWorlds ?? false} onChange={(v) => saveSettings({ backupWorlds: v })} />
         </div>
         <div className="row row-actions">
           <button className="secondary-button" id="restore-backup" type="button" onClick={openRestore}>백업에서 복원</button>
@@ -116,7 +116,7 @@ export default function RunPanel({ settings, data, loadSeq, hidden }: { settings
       <dialog ref={restoreDialog} id="restore-dialog" className="notice-dialog logout-dialog" aria-labelledby="restore-title">
         <div className="notice-dialog-body">
           <h2 id="restore-title">백업에서 월드 복원</h2>
-          <p className="versions" id="restore-empty" hidden={backups.length > 0}>복원할 백업이 아직 없어요. 설정에서 월드 백업을 켜 두면, 모드팩 업데이트 전에 자동으로 만들어져요.</p>
+          <p className="versions" id="restore-empty" hidden={backups.length > 0}>복원할 백업이 아직 없어요. 설정에서 월드 백업을 켜 두면, 서버 모드 업데이트 전에 자동으로 만들어져요.</p>
           <div id="restore-fields" hidden={backups.length === 0}>
             <div className="restore-field">
               <span>백업</span>

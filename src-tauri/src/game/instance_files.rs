@@ -33,7 +33,7 @@ fn shots_view(dir: &Path) -> Value {
 
 // ---- 스크린샷 ----
 #[tauri::command]
-pub fn inst_shots_list(id: String) -> Value {
+pub async fn inst_shots_list(id: String) -> Value {
     match shots_dir(&id) {
         Ok(d) => shots_view(&d),
         Err(e) => fail(e),

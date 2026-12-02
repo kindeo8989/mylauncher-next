@@ -11,6 +11,7 @@ import { getAccount, subscribeAccount } from '../lib/accountStore';
 import { useInstances } from '../lib/instancesStore';
 import { relevant, useNewsFeed } from '../lib/newsFeed';
 import { useDrop } from '../lib/useDrop';
+import TabIndicator from '../components/TabIndicator';
 import WindowControls from './WindowControls';
 
 const NAV: { page: PageName; label: string }[] = [
@@ -32,8 +33,8 @@ function AccountButton() {
         {/* 로그인 안 했으면 점: 플레이하려면 로그인이 필요하다는 걸 어디서든 알 수 있게 */}
         {!name && <span className="un" aria-hidden="true"></span>}
       </button>
-      {d.open && (
-        <div className="drop account-drop" role="dialog" aria-label="계정" onClick={(e) => (e.target as HTMLElement).closest('button') && d.close()}>
+      {!d.hidden && (
+        <div className={`drop account-drop m-drop${d.closing ? ' closing' : ''}`} ref={d.panel} role="dialog" aria-label="계정" onClick={(e) => (e.target as HTMLElement).closest('button') && d.close()}>
           <AccountCard />
         </div>
       )}
@@ -51,6 +52,7 @@ export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onN
         MyLauncher
       </span>
       <nav className="top-nav" aria-label="메뉴">
+        <TabIndicator bar />
         {NAV.map((n) => (
           <button key={n.page} type="button" className={page === n.page ? 'on' : ''} aria-current={page === n.page ? 'page' : undefined} onClick={() => onNav(n.page)}>
             {n.label}

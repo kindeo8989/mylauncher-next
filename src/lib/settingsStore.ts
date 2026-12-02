@@ -10,6 +10,7 @@ export interface Settings {
   width: number;
   height: number;
   autoConnect: boolean;
+  autoConnectOnlyOnline: boolean; // 서버가 켜져 있을 때만 바로 접속
   playAfterUpdate: boolean;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;

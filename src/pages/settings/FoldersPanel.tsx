@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatBytes } from '../../lib/format';
 import type { SettingsData } from '../../lib/settingsStore';
 import { closeDialog } from '../../lib/ui';
+import { openImportLocal } from '../../lib/playFlow';
 import { useLibraryInfo } from './RunPanel';
 
 interface UsageItem {
@@ -140,6 +141,13 @@ export default function FoldersPanel({ data, loadSeq, shown, hidden }: { data: S
         </div>
         <p className="versions library-missing" id="library-missing" hidden={!library?.missing}>이 폴더를 찾을 수 없어요. 다른 드라이브를 뺐다면 다시 연결하거나, 위치 바꾸기로 새 폴더를 골라 주세요.</p>
         <p className="versions" id="library-message" hidden={!message}>{message}</p>
+      </div>
+      <div className="card">
+        <h2>다른 런처에서 가져오기</h2>
+        <div className="row">
+          <p className="versions">CurseForge 앱·Modrinth 앱·프리즘 런처에서 쓰던 인스턴스를 복사해서 가져와요. 원래 런처의 파일은 그대로 둬요.</p>
+          <button className="secondary-button" id="import-local-open" type="button" onClick={() => openImportLocal()}>찾아보기</button>
+        </div>
       </div>
       <div className="card">
         <h2>런처 데이터 폴더</h2>

@@ -27,6 +27,10 @@ import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
 import CrashDialog from './dialogs/CrashDialog';
+import FirstRamDialog from './dialogs/FirstRamDialog';
+import ImportDialog from './dialogs/ImportDialog';
+import RestoreDialog from './dialogs/RestoreDialog';
+import ShareCodeDialog from './dialogs/ShareCodeDialog';
 import Toast from './components/Toast';
 import QuickFind from './components/QuickFind';
 import SetupWizard, { loadSetupMode, type SetupMode } from './pages/SetupWizard';
@@ -36,9 +40,11 @@ export default function App() {
   // 처음 켤 때 설정 화면 (처음 쓰는 사람: 세 단계, 업데이트한 사람: 외관만). 런처 화면은 그 아래에서 평소처럼 준비된다.
   const [setupMode, setSetupMode] = useState<SetupMode>('none');
   const [setupKnown, setSetupKnown] = useState(false);
+  const [askImport, setAskImport] = useState(false); // 설정 화면 없이 켜졌을 때만 "다른 런처에서 가져오기"를 한 번 묻는다
   useEffect(() => {
     loadSetupMode().then((m) => {
       setSetupMode(m);
+      setAskImport(m === 'none');
       setSetupKnown(true);
     });
   }, []);
@@ -55,6 +61,15 @@ export default function App() {
     if (pageRef.current === name) return;
     setHistory((h) => pushPage(h, name));
   }, []);
+
+  // 위쪽 메뉴: 이미 보고 있는 화면을 다시 누르면 그 화면의 처음(목록)으로
+  const navTo = useCallback(
+    (name: PageName) => {
+      if (pageRef.current === name) window.dispatchEvent(new CustomEvent('mylauncher:back', { detail: name, cancelable: true }));
+      else showPage(name);
+    },
+    [showPage],
+  );
 
   const registerRefresh = useCallback<AppApi['registerRefresh']>((name, fn) => {
     refreshers.current.set(name, fn);
@@ -119,7 +134,8 @@ export default function App() {
       return;
     }
     // 화면 안에서 먼저 돌아갈 곳이 있으면(모드팩 상세 → 목록) 그 화면이 막는다
-    if (!window.dispatchEvent(new CustomEvent('mylauncher:back', { detail: pageRef.current, cancelable: true }))) return;
+    const back = Object.assign(new CustomEvent('mylauncher:back', { detail: pageRef.current, cancelable: true }), { fromHistory: true });
+    if (!window.dispatchEvent(back)) return;
     setHistory((h) => (h.index > 0 ? { ...h, index: h.index - 1 } : h));
   }, []);
 
@@ -184,7 +200,7 @@ export default function App() {
 
   return (
     <AppContext.Provider value={api}>
-      <TopBar page={page} onNav={showPage} onRefresh={refreshCurrentPage} />
+      <TopBar page={page} onNav={navTo} onRefresh={refreshCurrentPage} />
       <div className="app" id="app">
         <main className="content">
           <HomePage active={page === 'home'} />
@@ -198,8 +214,12 @@ export default function App() {
       <WhatsnewDialog />
       <LogoutDialog />
       <MemoryDialog />
+      <FirstRamDialog />
       <BackupDialog />
       <CrashDialog />
+      <ImportDialog ready={askImport} />
+      <RestoreDialog />
+      <ShareCodeDialog />
       <TempFolderDialog ready={setupMode === 'none' && setupKnown} />
       <Toast />
       <QuickFind showPage={showPage} />

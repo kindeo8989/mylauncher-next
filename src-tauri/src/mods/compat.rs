@@ -1,0 +1,315 @@
+// 직접 넣는 모드 jar가 이 인스턴스(마인크래프트 버전·모드 로더)와 맞는지 미리 살펴 본다.
+// 막지는 않는다: 맞지 않을 수 있는 파일을 알려 주고, 사용자가 "그래도 넣기"를 고를 수 있다.
+//  - 로더: jar 안의 정보 파일로 안다 (Forge mods.toml, NeoForge neoforge.mods.toml, Fabric fabric.mod.json, Quilt quilt.mod.json, 옛 Forge mcmod.info)
+//  - 버전: Forge·NeoForge는 minecraft 의존성의 versionRange, Fabric은 depends.minecraft, Quilt는 depends의 minecraft versions
+// 알 수 없으면(정보 파일이 없거나 모양이 낯설면) 경고하지 않는다.
+use super::meta::read_entry;
+use crate::core::version::compare_versions;
+use serde_json::Value;
+use std::cmp::Ordering;
+use std::path::Path;
+
+const MAX_INFO: u64 = 256 * 1024;
+
+fn is_plain_version(v: &str) -> bool {
+    crate::re!(r"^\d+(\.\d+){0,3}$").is_match(v)
+}
+
+fn cmp(a: &str, b: &str) -> Ordering {
+    compare_versions(a, b)
+}
+
+// Forge·NeoForge의 Maven 식 범위: "[1.20,1.21)", "[1.20.1]", "(,1.21)", 여러 개는 쉼표로 이어 붙인다. 모양을 모르면 None.
+pub fn forge_range_matches(range: &str, mc: &str) -> Option<bool> {
+    if !is_plain_version(mc) {
+        return None;
+    }
+    let range = range.trim();
+    let interval = crate::re!(r"([\[(])\s*([^,\[\]()]*?)\s*(?:,\s*([^,\[\]()]*?)\s*)?([\])])");
+    let mut any = false;
+    let mut parsed = false;
+    for c in interval.captures_iter(range) {
+        parsed = true;
+        let (open, lo, hi, close) = (&c[1], c[2].to_string(), c.get(3).map(|m| m.as_str().to_string()), &c[4]);
+        let ok = match hi {
+            // [1.20.1] 하나만 적으면 그 버전만
+            None => !lo.is_empty() && cmp(mc, &lo) == Ordering::Equal,
+            Some(hi) => {
+                let lo_ok = lo.is_empty() || (if open == "[" { cmp(mc, &lo) != Ordering::Less } else { cmp(mc, &lo) == Ordering::Greater });
+                let hi_ok = hi.is_empty() || (if close == "]" { cmp(mc, &hi) != Ordering::Greater } else { cmp(mc, &hi) == Ordering::Less });
+                lo_ok && hi_ok
+            }
+        };
+        any |= ok;
+    }
+    if parsed {
+        return Some(any);
+    }
+    // 괄호 없이 버전만 적으면 "그 버전 이상"
+    is_plain_version(range).then(|| cmp(mc, range) != Ordering::Less)
+}
+
+// Fabric의 버전 조건 하나: ">=1.20 <1.21", "~1.20.1", "^1.20", "1.20.x", "*". 여러 개를 "||"로 이을 수 있다.
+pub fn fabric_predicate_matches(pred: &str, mc: &str) -> Option<bool> {
+    if !is_plain_version(mc) {
+        return None;
+    }
+    let mut any = false;
+    for alt in pred.split("||") {
+        let mut all = true;
+        for tok in alt.split_whitespace() {
+            all &= token_matches(tok, mc)?;
+        }
+        any |= all;
+    }
+    Some(any)
+}
+
+fn token_matches(tok: &str, mc: &str) -> Option<bool> {
+    if tok == "*" || tok.eq_ignore_ascii_case("x") {
+        return Some(true);
+    }
+    let ops: [(&str, fn(Ordering) -> bool); 5] = [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
+    for (op, f) in ops {
+        if let Some(v) = tok.strip_prefix(op) {
+            return is_plain_version(v).then(|| f(cmp(mc, v)));
+        }
+    }
+    if let Some(v) = tok.strip_prefix('~').or_else(|| tok.strip_prefix('^')) {
+        if !is_plain_version(v) {
+            return None;
+        }
+        let parts: Vec<u64> = v.split('.').filter_map(|p| p.parse().ok()).collect();
+        // ~는 뒤에 숫자가 더 있으면 가운데 자리를, ^는 맨 앞 자리를 올린 값 미만
+        let upper = if tok.starts_with('~') && parts.len() >= 2 { format!("{}.{}", parts[0], parts[1] + 1) } else { format!("{}", parts[0] + 1) };
+        return Some(cmp(mc, v) != Ordering::Less && cmp(mc, &upper) == Ordering::Less);
+    }
+    if tok.contains(['x', 'X', '*']) {
+        let prefix: Vec<&str> = tok.split('.').take_while(|p| !matches!(*p, "x" | "X" | "*")).collect();
+        if prefix.iter().any(|p| p.parse::<u64>().is_err()) {
+            return None;
+        }
+        let mcp: Vec<&str> = mc.split('.').collect();
+        return Some(prefix.len() <= mcp.len() && prefix.iter().zip(&mcp).all(|(a, b)| a.parse::<u64>().ok() == b.parse::<u64>().ok()));
+    }
+    is_plain_version(tok).then(|| cmp(mc, tok) == Ordering::Equal)
+}
+
+fn fabric_value_matches(v: &Value, mc: &str) -> Option<bool> {
+    match v {
+        Value::String(s) => fabric_predicate_matches(s, mc),
+        Value::Array(a) if !a.is_empty() => {
+            let mut any = false;
+            for x in a {
+                any |= fabric_predicate_matches(x.as_str()?, mc)?;
+            }
+            Some(any)
+        }
+        _ => None,
+    }
+}
+
+// mods.toml에서 minecraft 의존성의 versionRange: [[dependencies.모드이름]] 표 안의 modId = "minecraft"
+pub fn toml_minecraft_range(text: &str) -> Option<String> {
+    let (mut in_dep, mut is_mc, mut range): (bool, bool, Option<String>) = (false, false, None);
+    let quoted = crate::re!(r#"^([A-Za-z]+)\s*=\s*["']([^"']*)["']"#);
+    for line in text.replace("\r\n", "\n").lines() {
+        let l = line.trim();
+        if l.starts_with('[') {
+            if is_mc && range.is_some() {
+                return range;
+            }
+            in_dep = l.starts_with("[[dependencies");
+            is_mc = false;
+            range = None;
+            continue;
+        }
+        if !in_dep {
+            continue;
+        }
+        if let Some(c) = quoted.captures(l) {
+            match &c[1] {
+                "modId" => is_mc = &c[2] == "minecraft",
+                "versionRange" => range = Some(c[2].to_string()),
+                _ => {}
+            }
+        }
+    }
+    if is_mc {
+        range
+    } else {
+        None
+    }
+}
+
+struct JarKinds {
+    forge: bool,
+    neoforge: bool,
+    fabric: bool,
+    quilt: bool,
+}
+
+fn label(l: &str) -> &'static str {
+    match l {
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        "fabric" => "Fabric",
+        "quilt" => "Quilt",
+        _ => "바닐라",
+    }
+}
+
+// 이 인스턴스의 모드 로더가 이 jar를 읽을 수 있는지
+fn loader_can_read(inst_loader: &str, inst_mc: &str, k: &JarKinds) -> bool {
+    match inst_loader {
+        "forge" => k.forge,
+        "neoforge" => k.neoforge || (k.forge && inst_mc == "1.20.1"), // 1.20.1의 NeoForge는 Forge 모드도 읽는다
+        "fabric" => k.fabric,
+        "quilt" => k.quilt || k.fabric,                               // Quilt는 Fabric 모드도 읽는다
+        _ => false,
+    }
+}
+
+// 맞지 않을 수 있으면 이유(쉬운 말), 맞거나 알 수 없으면 None
+pub fn check_jar(jar: &Path, inst_mc: &str, inst_loader: &str) -> Option<String> {
+    let f = std::fs::File::open(jar).ok()?;
+    let mut zip = zip::ZipArchive::new(f).ok()?;
+    let toml = read_entry(&mut zip, "META-INF/mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string());
+    let ntoml = read_entry(&mut zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string());
+    let fabric: Option<Value> = read_entry(&mut zip, "fabric.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
+    let quilt: Option<Value> = read_entry(&mut zip, "quilt.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
+    let legacy = read_entry(&mut zip, "mcmod.info", MAX_INFO).is_some();
+    let kinds = JarKinds { forge: toml.is_some() || (legacy && ntoml.is_none() && fabric.is_none() && quilt.is_none()), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
+    if !(kinds.forge || kinds.neoforge || kinds.fabric || kinds.quilt) {
+        return None; // 정보 파일이 없으면 알 수 없다
+    }
+    if inst_loader == "vanilla" {
+        return Some("바닐라 인스턴스에서는 모드가 동작하지 않아요. 모드 로더를 먼저 정해 주세요.".into());
+    }
+    if !loader_can_read(inst_loader, inst_mc, &kinds) {
+        let made: Vec<&str> = [("forge", kinds.forge), ("neoforge", kinds.neoforge), ("fabric", kinds.fabric), ("quilt", kinds.quilt)].iter().filter(|(_, on)| *on).map(|(n, _)| label(n)).collect();
+        return Some(format!("{}용 모드라서 {} 인스턴스에서는 동작하지 않아요.", made.join("·"), label(inst_loader)));
+    }
+    // 마인크래프트 버전: 이 인스턴스의 로더가 읽을 파일의 조건을 본다
+    let (range_text, ok) = match inst_loader {
+        "forge" => {
+            let r = toml.as_deref().and_then(toml_minecraft_range)?;
+            let ok = forge_range_matches(&r, inst_mc)?;
+            (r, ok)
+        }
+        "neoforge" => {
+            let r = ntoml.as_deref().or(toml.as_deref()).and_then(toml_minecraft_range)?;
+            let ok = forge_range_matches(&r, inst_mc)?;
+            (r, ok)
+        }
+        _ => {
+            // Fabric·Quilt 인스턴스: fabric.mod.json이나 quilt.mod.json의 minecraft 조건
+            let from_fabric = fabric.as_ref().map(|v| &v["depends"]["minecraft"]).filter(|v| !v.is_null());
+            let from_quilt = quilt
+                .as_ref()
+                .and_then(|v| v["quilt_loader"]["depends"].as_array())
+                .and_then(|a| a.iter().find(|d| d["id"] == "minecraft"))
+                .map(|d| &d["versions"])
+                .filter(|v| !v.is_null());
+            let want = if inst_loader == "quilt" { from_quilt.or(from_fabric) } else { from_fabric }?;
+            let ok = fabric_value_matches(want, inst_mc)?;
+            (want.as_str().map(String::from).unwrap_or_else(|| want.to_string()), ok)
+        }
+    };
+    (!ok).then(|| format!("마인크래프트 {inst_mc}용이 아닐 수 있어요. (이 모드가 원하는 버전: {range_text})"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn jar(dir: &Path, name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+        let p = dir.join(name);
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        for (n, t) in files {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(t.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+        p
+    }
+
+    fn temp(n: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("mylauncher-compat-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn forge_version_ranges() {
+        assert_eq!(forge_range_matches("[1.20,1.21)", "1.20.1"), Some(true));
+        assert_eq!(forge_range_matches("[1.20,1.21)", "1.21"), Some(false));
+        assert_eq!(forge_range_matches("[1.20,1.21)", "1.19.4"), Some(false));
+        assert_eq!(forge_range_matches("[1.20.1]", "1.20.1"), Some(true));
+        assert_eq!(forge_range_matches("[1.20.1]", "1.20.2"), Some(false));
+        assert_eq!(forge_range_matches("[1.20.1,)", "1.21.4"), Some(true));
+        assert_eq!(forge_range_matches("(,1.20.1]", "1.20.1"), Some(true));
+        assert_eq!(forge_range_matches("[1.19,1.19.4],[1.20,1.20.2]", "1.20.1"), Some(true)); // 여러 구간
+        assert_eq!(forge_range_matches("1.20", "1.20.1"), Some(true)); // 괄호 없는 버전은 그 이상
+        assert_eq!(forge_range_matches("[1.20,1.21)", "24w14a"), None);
+        assert_eq!(forge_range_matches("???", "1.20.1"), None);
+    }
+
+    #[test]
+    fn fabric_predicates() {
+        for (p, mc, want) in [
+            ("~1.20.1", "1.20.4", true),
+            ("~1.20.1", "1.21", false),
+            ("~1.20.1", "1.20", false),
+            ("^1.20", "1.21.1", true),
+            ("^1.20", "2.0", false),
+            (">=1.20 <1.21", "1.20.1", true),
+            (">=1.20 <1.21", "1.21", false),
+            ("1.20.x", "1.20.4", true),
+            ("1.20.x", "1.21.1", false),
+            ("1.20.*", "1.20", true),
+            ("*", "1.7.10", true),
+            ("1.20.1", "1.20.1", true),
+            ("1.20.1", "1.20.2", false),
+            (">=1.19 <1.19.3 || >=1.20", "1.20.1", true),
+        ] {
+            assert_eq!(fabric_predicate_matches(p, mc), Some(want), "{p} vs {mc}");
+        }
+        assert_eq!(fabric_predicate_matches("~wat", "1.20.1"), None);
+        assert_eq!(fabric_value_matches(&serde_json::json!(["1.19.x", "1.20.x"]), "1.20.1"), Some(true));
+    }
+
+    #[test]
+    fn reads_minecraft_range_from_mods_toml() {
+        let t = "modLoader=\"javafml\"\n[[mods]]\nmodId=\"x\"\n[[dependencies.x]]\n    modId=\"forge\"\n    versionRange=\"[47,)\"\n[[dependencies.x]]\n    modId=\"minecraft\"\n    mandatory=true\n    versionRange=\"[1.20,1.21)\"\n    side=\"BOTH\"\n";
+        assert_eq!(toml_minecraft_range(t).as_deref(), Some("[1.20,1.21)"));
+        assert_eq!(toml_minecraft_range("[[dependencies.x]]\nmodId=\"forge\"\nversionRange=\"[47,)\"\n"), None);
+    }
+
+    #[test]
+    fn warns_for_wrong_loader_and_version() {
+        let d = temp("jar");
+        let forge = jar(&d, "forge.jar", &[("META-INF/mods.toml", "[[dependencies.x]]\nmodId=\"minecraft\"\nversionRange=\"[1.20,1.21)\"\n")]);
+        let fabric = jar(&d, "fabric.jar", &[("fabric.mod.json", r#"{"depends":{"minecraft":"~1.20.1"}}"#)]);
+        let both = jar(&d, "both.jar", &[("fabric.mod.json", "{}"), ("quilt.mod.json", "{}")]);
+        let plain = jar(&d, "lib.jar", &[("a.txt", "x")]);
+        // 맞는 경우
+        assert_eq!(check_jar(&forge, "1.20.1", "forge"), None);
+        assert_eq!(check_jar(&fabric, "1.20.4", "fabric"), None);
+        assert_eq!(check_jar(&fabric, "1.20.4", "quilt"), None); // Quilt는 Fabric 모드도 읽는다
+        assert_eq!(check_jar(&both, "1.20.1", "quilt"), None);
+        assert_eq!(check_jar(&forge, "1.20.1", "neoforge"), None); // 1.20.1의 NeoForge는 Forge 모드도 읽는다
+        assert_eq!(check_jar(&plain, "1.20.1", "forge"), None); // 알 수 없으면 경고하지 않는다
+        // 로더가 다르다
+        assert!(check_jar(&fabric, "1.20.1", "forge").unwrap().contains("Fabric용 모드라서 Forge"));
+        assert!(check_jar(&forge, "1.21.1", "neoforge").unwrap().contains("Forge용 모드라서 NeoForge"));
+        assert!(check_jar(&forge, "1.20.1", "fabric").is_some());
+        assert!(check_jar(&forge, "1.20.1", "vanilla").unwrap().contains("바닐라"));
+        // 마인크래프트 버전이 다르다
+        assert!(check_jar(&forge, "1.21.1", "forge").unwrap().contains("1.21.1용이 아닐 수 있어요"));
+        assert!(check_jar(&fabric, "1.21", "fabric").unwrap().contains("~1.20.1"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

@@ -196,7 +196,9 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
 
   const pick = async () => {
     const r = await invoke<{ ok: boolean; canceled?: boolean; path?: string }>('inst_export_pick', { name, version, format }).catch(() => null);
-    if (r?.ok && r.path) setDest(r.path);
+    if (!r?.ok || !r.path) return '';
+    setDest(r.path);
+    return r.path;
   };
   // 형식을 바꾸면 확장자가 달라지므로 저장 위치를 다시 고르게 한다
   const chooseFormat = (f: Format) => {
@@ -206,9 +208,11 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
   };
 
   const run = async () => {
+    const to = dest || (await pick()); // 아직 안 골랐으면 여기서 저장할 곳을 묻는다
+    if (!to) return;
     setPhase('run');
     setError('');
-    const r: Result = await startExport(name, { id: inst.id, opts: { format, name, version, paths: [...sel], bundle, dest } });
+    const r: Result = await startExport(name, { id: inst.id, opts: { format, name, version, paths: [...sel], bundle, dest: to } });
     setResult(r);
     if (!r.ok) setError(r.error ?? '내보내지 못했어요.');
     setPhase(r.ok ? 'done' : 'form');
@@ -216,13 +220,15 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
   };
 
   const linkKind = format !== 'zip';
-  const canRun = phase === 'form' && dest !== '' && sel.size > 0 && name.trim() !== '' && (format === 'zip' || version.trim() !== '');
+  // 왜 안 눌리는지 (버튼 옆에 적는다)
+  const missing = phase !== 'form' || !kids[''] ? '' : !sel.size ? '담을 파일을 하나 이상 골라 주세요.' : name.trim() === '' ? '이름을 적어 주세요.' : format !== 'zip' && version.trim() === '' ? '버전을 적어 주세요.' : '';
+  const canRun = phase === 'form' && Boolean(kids['']) && missing === '';
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog ex-dialog" aria-labelledby="ex-title" onClose={onClose}>
       <div className="notice-dialog-body">
         <h2 id="ex-title">인스턴스 내보내기</h2>
         {phase === 'done' && result?.ok ? (
-          <>
+          <div className="m-step ex-step" key="done">
             <p className="ex-done">
               <Ico g={G.check} />
               내보냈어요
@@ -247,7 +253,7 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
                 닫기
               </button>
             </div>
-          </>
+          </div>
         ) : (
           <>
             <div className="ex-block">
@@ -256,7 +262,7 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
                 {FORMATS.map((f) => {
                   const off = f.id === 'curseforge' && !cfReady;
                   return (
-                    <button key={f.id} type="button" role="radio" aria-checked={format === f.id} className={`ex-tile${format === f.id ? ' on' : ''}`} disabled={off || phase === 'run'} title={off ? 'CurseForge API 열쇠가 없어서 쓸 수 없어요' : undefined} onClick={() => chooseFormat(f.id)}>
+                    <button key={f.id} type="button" role="radio" aria-checked={format === f.id} className={`ex-tile${format === f.id ? ' on' : ''}`} disabled={off || phase === 'run'} title={off ? '지금은 CurseForge를 쓸 수 없어요' : undefined} onClick={() => chooseFormat(f.id)}>
                       <strong>{f.title}</strong>
                       <small>{f.sub}</small>
                     </button>
@@ -311,13 +317,13 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
             <div className="ex-block">
               <span className="ex-label">저장 위치</span>
               <div className="ex-path">
-                <input className="text-input" value={dest} readOnly placeholder="오른쪽 버튼으로 저장할 곳을 골라 주세요" aria-label="저장 위치" />
+                <input className="text-input" value={dest} readOnly placeholder="비워 두면 내보낼 때 물어봐요" aria-label="저장 위치" />
                 {dest && phase !== 'run' && (
                   <button type="button" className="ex-clear" aria-label="저장 위치 지우기" onClick={() => setDest('')}>
                     <Ico g={''} />
                   </button>
                 )}
-                <button type="button" className="outline-button ex-pick" aria-label="저장할 곳 고르기" disabled={phase === 'run'} onClick={pick}>
+                <button type="button" className="outline-button ex-pick" aria-label="저장할 곳 고르기" title="저장할 곳 고르기" disabled={phase === 'run'} onClick={() => void pick()}>
                   <Ico g={G.folder} />
                 </button>
               </div>
@@ -338,6 +344,9 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
               </div>
             )}
             <div className="logout-foot">
+              <p className="versions foot-note" role="status">
+                {missing}
+              </p>
               <button type="button" className="secondary-button" onClick={onClose}>
                 {phase === 'run' ? '닫기 (계속 만들어요)' : '취소'}
               </button>

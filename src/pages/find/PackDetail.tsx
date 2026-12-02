@@ -7,6 +7,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { packStarted } from '../../lib/playFlow';
 import { invoke } from '../../lib/tauri';
+import { josa } from '../../lib/josa';
 import { newsDate } from '../../lib/newsFeed';
 import RichText from '../../lib/richText';
 import { showToast } from '../../lib/toast';
@@ -14,6 +15,7 @@ import { InstIcon } from '../instances/parts';
 import { count, loaderLabel, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, hitTags, hitVersionLine } from './labels';
 import { PROVIDER_NAME, type Found } from './useFindSearch';
+import TabIndicator from '../../components/TabIndicator';
 
 export type DetailTab = 'intro' | 'contents' | 'changes' | 'shots' | 'versions';
 
@@ -204,7 +206,7 @@ function Changes({ hit, versions, version, setVersion }: { hit: Found; versions:
           <h2>{v ? versionName(v) : ''}</h2>
           <p className="versions">{v ? [day(v.date), TYPE_LABEL[v.type] ?? v.type, v.mc.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : ''}</p>
         </header>
-        {!cur ? <p className="versions">불러오는 중…</p> : !cur.ok ? <p className="versions bad">{cur.error}</p> : cur.text?.trim() ? <RichText text={cur.text} format={cur.format ?? 'md'} /> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
+        {!cur ? <p className="versions">불러오는 중…</p> : !cur.ok ? <p className="versions bad">{cur.error}</p> : cur.text?.trim() ? <div className="m-load"><RichText text={cur.text} format={cur.format ?? 'md'} /></div> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
       </article>
     </div>
   );
@@ -229,6 +231,11 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
     const io = new IntersectionObserver(([e]) => setHeadGone(!e.isIntersecting && e.boundingClientRect.height > 0), { root: scroller.current });
     io.observe(head.current);
     return () => io.disconnect();
+  }, []);
+
+  // 열면 뒤로 버튼에서 시작한다 (목록이 사라져 초점을 잃지 않게)
+  useEffect(() => {
+    if (active) head.current?.querySelector<HTMLElement>('.pd-back')?.focus({ preventScroll: true });
   }, []);
 
   const [target] = useState(content && { id: content.id, kind: content.kind });
@@ -302,7 +309,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
     <section className="page pd" data-page={content ? 'instances' : 'find'} hidden={!active} ref={scroller}>
       <header className="pd-head" ref={head}>
         {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
-        <BackButton className="pd-back" label="뒤로" />
+        <BackButton className="back-sq pd-back" />
         {detail?.page && (
           <button type="button" className="pd-out" title="홈페이지 열기" aria-label="홈페이지 열기" onClick={() => invoke('packs_open_link', { url: detail.page })}>
             <Ico g={''} />
@@ -325,7 +332,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
             </span>
           ) : (
             <span className="pd-get">
-              <button type="button" className="pd-install" disabled={!latest || starting !== '' || Boolean(content?.state)} title={!latest ? undefined : content ? `'${content.name}'에 ${versionName(latest)}을(를) 받아요${content.kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}` : `${versionName(latest)}을(를) 새 인스턴스로 설치해요. 게임 파일과 모드를 같이 받아요.`} onClick={() => install(latest)}>
+              <button type="button" className="pd-install" disabled={!latest || starting !== '' || Boolean(content?.state)} title={!latest ? undefined : content ? `'${content.name}'에 ${josa(versionName(latest), '을/를')} 받아요${content.kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}` : `${josa(versionName(latest), '을/를')} 새 인스턴스로 설치해요. 게임 파일과 모드를 같이 받아요.`} onClick={() => install(latest)}>
                 <Ico g={G.down} />
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
@@ -337,7 +344,8 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
         </div>
       </header>
       <nav className="pd-tabs" aria-label={`${hit.title} 메뉴`}>
-        {headGone && <BackButton className="pd-tab-back" />}
+        <TabIndicator />
+        {headGone && <BackButton className="back-sq pd-tab-back" />}
         {TABS.filter((t) => !content || t.id !== 'contents').map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
             {t.label}
@@ -346,7 +354,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
           </button>
         ))}
       </nav>
-      <div className="pd-body">
+      <div className="pd-body m-swap" key={tab}>
         {content?.problem}
         {tab === 'intro' && (
           <div className="pd-intro">
@@ -358,7 +366,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
                 ))}
               </p>
             )}
-            {detail ? detail.body.trim() ? <RichText text={detail.body} format={detail.format} /> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
+            {detail ? detail.body.trim() ? <div className="m-load"><RichText text={detail.body} format={detail.format} /></div> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
           </div>
         )}
         {tab === 'contents' && <Contents hit={hit} versions={list} version={version} setVersion={setVersion} />}
@@ -461,7 +469,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
       >
         {big !== null && gallery[big] && (
           <>
-            <img src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} />
+            <img key={big} className="m-swap" src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} />
             <div className="pd-vbar">
               <button type="button" aria-label="이전 사진" onClick={() => step(-1)}>
                 <Ico g={G.left} />

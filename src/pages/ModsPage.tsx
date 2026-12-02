@@ -5,7 +5,9 @@ import { Fragment, useDeferredValue, useEffect, useRef, useState, useSyncExterna
 import { Dropdown } from '../components/Dropdown';
 import { G, Ico } from '../components/Ico';
 import { formatSize } from '../lib/format';
+import { josa } from '../lib/josa';
 import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/modsStore';
+import { openRestoreServer } from '../lib/playFlow';
 import { getSettingsData } from '../lib/settingsStore';
 import { inTauri, invoke } from '../lib/tauri';
 import { startSpin, stopSpin } from '../lib/ui';
@@ -116,7 +118,7 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
       sub = `Minecraft ${result.minecraft} · ${getSettingsData()?.info.forge ?? 'Forge 47.4.26'} · ${checked}`;
     }
     // 먼저 받아 보기를 켠 경우, 어떤 목록을 쓰는지 덧붙인다 (시험판은 문제가 있을 수 있어서)
-    if (result.channel === 'preview') sub += ' · 먼저 받아 보기(시험판 목록)';
+    if (result.channel === 'preview') sub += ' · 시험판 목록';
     else if (result.previewMissing) sub += ' · 시험판 목록이 없어 정식 목록';
   }
 
@@ -179,7 +181,7 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
     const r = await window.launcher.moveDuplicateMod(name).catch(() => null);
     setMoving('');
     if (r) commitModResult(r);
-    setNote(!r ? '파일을 옮기지 못했어요.' : ('moveError' in r ? r.moveError : undefined) || `${name}을(를) mods-disabled 폴더로 옮겼어요.`);
+    setNote(!r ? '파일을 옮기지 못했어요.' : ('moveError' in r ? r.moveError : undefined) || `${josa(name, '을/를')} mods-disabled 폴더로 옮겼어요.`);
   };
   const has = (...words: string[]) => !q.trim() || words.some((x) => x.toLowerCase().includes(q.trim().toLowerCase()));
   const dup = new Map((list?.duplicates ?? []).map((d) => [d.file, d]));
@@ -304,6 +306,9 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
             다시 시도
           </button>
         )}
+        <button type="button" className="outline-button" title="직접 넣은 모드는 휴지통으로, 서버 모드는 목록과 똑같이 맞춰요" disabled={download.running} onClick={openRestoreServer}>
+          서버 기준으로 되돌리기
+        </button>
       </div>
       <div className="cv-tool">
         <label className="search-box">

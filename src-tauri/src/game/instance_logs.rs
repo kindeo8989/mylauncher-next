@@ -68,7 +68,7 @@ fn read(f: &LogFile) -> Option<String> {
 }
 
 #[tauri::command]
-pub fn inst_logs_list(id: String) -> Value {
+pub async fn inst_logs_list(id: String) -> Value {
     match inst_dir(&id) {
         Err(e) => fail(e),
         Ok(d) => json!({ "ok": true, "files": list(&d).iter().map(|f| json!({ "name": f.name, "kind": f.kind, "mtimeMs": f.mtime, "size": f.size })).collect::<Vec<_>>() }),

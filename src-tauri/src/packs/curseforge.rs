@@ -16,7 +16,7 @@ const MAX_GITHUB_TRIES: usize = 20; // GitHub 조회는 로그인 없이 시간�
 const GAME_MINECRAFT: &str = "432";
 const CLASS_MODPACK: &str = "4471";
 pub const DOWNLOAD_HOSTS: [&str; 2] = ["edge.forgecdn.net", "mediafilez.forgecdn.net"];
-const NO_KEY: &str = "CurseForge API 열쇠가 없어요. 설정 폴더의 curseforge-api-key.txt 파일에 열쇠를 넣어 주세요.";
+const NO_KEY: &str = "지금은 CurseForge를 쓸 수 없어요. 새 런처를 받거나 런처를 준 사람에게 알려 주세요.";
 
 fn clean_key(k: &str) -> Option<String> {
     let k = k.trim().trim_start_matches('\u{feff}').trim();

@@ -435,7 +435,7 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
     let name = if name.is_empty() { inst.name.clone() } else { name };
     let version = if o.version.trim().is_empty() { "1.0.0".to_string() } else { o.version.trim().chars().take(40).collect() };
     if o.format == "curseforge" && curseforge::key().is_none() {
-        return Err("CurseForge API 열쇠가 없어서 CurseForge 형식은 만들 수 없어요.".into());
+        return Err("지금은 CurseForge를 쓸 수 없어서 이 형식은 만들 수 없어요.".into());
     }
     let progress = |text: &str, percent: u8| {
         let _ = app.emit("inst-export:progress", json!({ "text": text, "percent": percent }));

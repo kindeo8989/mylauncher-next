@@ -14,7 +14,7 @@ export default function UpdatePill() {
     <div className={`update-pill${ready ? ' ready' : ''}`} id="update-pill" aria-live="polite" hidden={!downloading && !ready}>
       {/* 준비 완료: 업데이트 모양, 받는 중: 내려받기 모양 */}
       <span className="icon" id="update-pill-icon" aria-hidden="true">{ready ? '' : ''}</span>
-      <span id="update-pill-text">{ready ? `새 런처 ${version}준비 완료` : `새 런처 ${version}받는 중 ${percent}%`}</span>
+      <span key={ready ? 'ready' : 'down'} id="update-pill-text" className="m-swap">{ready ? `새 런처 ${version}준비 완료` : `새 런처 ${version}받는 중 ${percent}%`}</span>
       <span className="update-pill-bar" id="update-pill-bar" aria-hidden="true" hidden={!downloading}>
         <span id="update-pill-fill" style={{ transform: `scaleX(${percent / 100})` }}></span>
       </span>

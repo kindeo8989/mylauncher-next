@@ -145,6 +145,9 @@
 
 .setup-foot {
   display: flex;
+  flex: none;
+  box-sizing: border-box;
+  height: 72px; /* 단계마다 버튼 모양이 달라도 아래 줄 높이는 그대로 */
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-6);

@@ -48,9 +48,12 @@ pub struct Overrides {
     // 게임을 켜면 바로 들어갈 서버 주소 ("주소" 또는 "주소:포트"). 마인크래프트 1.20 이상에서 동작한다.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_connect: Option<String>,
+    // 자동 접속은 서버가 켜져 있을 때만 (없으면 전체 설정을 따른다)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_connect_only_online: Option<bool>,
 }
 
-const OVERRIDE_KEYS: [&str; 8] = ["maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect"];
+const OVERRIDE_KEYS: [&str; 9] = ["maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline"];
 
 // 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.
 pub fn clean_server_address(v: &str) -> Option<String> {
@@ -110,6 +113,11 @@ pub struct Instance {
     pub settings: Overrides,
     // 모드팩이 알려 준 권장 메모리(MB). FTB 모드팩만 알려 준다.
     pub recommended_ram: Option<i64>,
+    // 다른 런처(CurseForge 앱·Modrinth 앱·프리즘)에서 가져온 인스턴스면 원본 폴더 (이미 가져왔는지 알아보려고)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    // 모드팩을 처음 시작할 때 메모리를 정하는 창을 이미 띄웠다 (한 번만 묻는다)
+    pub ram_asked: bool,
 }
 
 static ACTIVE: Mutex<Option<String>> = Mutex::new(None);
@@ -289,7 +297,7 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
         loader: loader.into(),
         loader_version: if loader == "vanilla" { String::new() } else { loader_version.into() },
         source,
-        icon: icon.filter(|u| u.starts_with("https://") && u.len() < 500),
+        icon: icon.filter(|u| valid_icon(u)),
         created: chrono::Utc::now().to_rfc3339(),
         ..Default::default()
     };
@@ -319,6 +327,8 @@ fn to_view(i: &Instance) -> Value {
     v["installed"] = super::install::is_installed(&library::meta_dir(), i).into();
     v["locked"] = false.into();
     v["manualCount"] = crate::packs::manual::pending(&dir_of(&i.id)).len().into();
+    // 가져온 모드팩인데 모드팩이 넣은 파일 목록을 모르면(프리즘·Modrinth 앱) 모드팩 칸에서 안내한다
+    v["packUntracked"] = (i.origin.is_some() && i.source.is_some() && !dir_of(&i.id).join(crate::packs::TRACK_FILE).exists()).into();
     v
 }
 
@@ -332,13 +342,13 @@ fn fail(e: impl Into<String>) -> Value {
 }
 
 #[tauri::command]
-pub fn instances_list() -> Value {
+pub async fn instances_list() -> Value {
     view_all()
 }
 
 #[tauri::command]
-pub fn instance_create(name: String, mc_version: String, loader: String, loader_version: String) -> Value {
-    match create(&name, &mc_version, &loader, &loader_version, None, None) {
+pub fn instance_create(name: String, mc_version: String, loader: String, loader_version: String, icon: Option<String>) -> Value {
+    match create(&name, &mc_version, &loader, &loader_version, None, icon) {
         Ok(i) => {
             let mut v = view_all();
             v["created"] = i.id.into();
@@ -367,7 +377,7 @@ pub fn instance_add_server() -> Value {
 }
 
 #[tauri::command]
-pub fn instance_select(id: String) -> Value {
+pub async fn instance_select(id: String) -> Value {
     if super::is_running() {
         return fail("게임이 켜져 있거나 받는 중에는 인스턴스를 바꿀 수 없어요.");
     }
@@ -440,7 +450,7 @@ pub fn instance_change_version(id: String, mc_version: String, loader: String, l
 
 // 인스턴스 설정 창: 인스턴스만의 값(overrides)과, 비교해 보여 줄 전체 설정 값.
 #[tauri::command]
-pub fn instance_settings_get(id: String) -> Value {
+pub async fn instance_settings_get(id: String) -> Value {
     let Some(i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     let g = super::settings::load();
     let total = super::settings::total_ram();
@@ -560,4 +570,10 @@ mod tests {
         assert_eq!(clean_name("  a\tb  ").unwrap(), "ab");
         assert!(clean_name("   ").is_none());
     }
+}
+
+// 인스턴스 그림: 모드팩이 알려 준 https 주소, 또는 직접 고른 작은 그림(data 주소, 화면이 128px로 줄여 보낸다)
+fn valid_icon(u: &str) -> bool {
+    let data = ["png", "jpeg", "webp"].iter().any(|t| u.starts_with(&format!("data:image/{t};base64,")));
+    (u.starts_with("https://") && u.len() < 500) || (data && u.len() < 150_000 && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=:;,".contains(&b)))
 }

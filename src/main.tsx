@@ -22,6 +22,7 @@ import './styles/css/instances.css';
 import './styles/css/ihome.css';
 import './styles/css/setup.css';
 import './styles/css/shell.css';
+import './styles/css/isettings.css';
 import App from './App';
 import { launcher } from './bridge/launcher';
 

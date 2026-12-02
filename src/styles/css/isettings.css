@@ -1,0 +1,366 @@
+/* ===== 인스턴스 설정 (pages/instances/InstanceSettings): 한 장으로 이어서 보인다 =====
+   상자 없이 제목 + 얇은 선. 이 인스턴스만 바꾼 줄에는 주황 점과 [되돌리기]. 오른쪽 목차는 넓은 창에서만. 색은 theme.css 변수만 쓴다. */
+.is-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 48px;
+  max-width: 1064px;
+  margin: 0 auto;
+  padding: 0 0 24px;
+}
+/* 설정 내용 뒤의 바탕 */
+.is-sheet {
+  flex: 1;
+  min-width: 0;
+  max-width: 848px;
+  padding: 32px 48px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.is-sheet > .is-sec:last-child {
+  margin-bottom: 24px;
+}
+
+/* 맨 위 한 줄 요약: 따로 바꾼 것이 있을 때만 */
+.is-sum {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 32px;
+  border-radius: var(--radius-card);
+  background: var(--accent-soft);
+}
+.is-sum-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.is-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.is-link {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 4px;
+  color: var(--accent-ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.is-link:hover {
+  background: var(--accent-soft);
+}
+
+/* 묶음 */
+.is-sec {
+  margin-bottom: 40px;
+  scroll-margin-top: 8px;
+}
+.is-sec > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.is-sec > h2 .icon {
+  width: auto;
+  font-size: 16px;
+  color: var(--text-muted);
+}
+.is-sec-desc {
+  margin: 0 0 8px;
+}
+
+/* 줄 */
+.is-row {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--border);
+  min-height: 64px;
+}
+.is-sec > .is-row:last-child,
+.is-sec > .is-facts + .is-row:last-child {
+  border-bottom: 0;
+}
+.is-line {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.is-text {
+  flex: 1;
+  min-width: 0;
+}
+.is-text h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+}
+.is-text .versions {
+  margin: 0;
+}
+.is-value {
+  flex: none;
+  min-width: 56px;
+  text-align: right;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+  font-variant-numeric: tabular-nums;
+}
+.is-wrap-any {
+  overflow-wrap: anywhere;
+}
+.is-row > .text-input {
+  width: 100%;
+}
+.is-row .ram-slider {
+  margin-top: 12px;
+}
+
+/* 정보: 이름·버전·폴더를 표처럼 */
+.is-facts {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+}
+.is-facts > * {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+.is-k {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.is-v {
+  min-width: 0;
+  padding-right: 24px;
+  display: block;
+  line-height: 40px;
+  overflow-wrap: anywhere;
+}
+.is-v-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.is-a {
+  justify-content: flex-end;
+}
+.is-inline {
+  padding: 16px 0 0;
+}
+.is-inline > .versions {
+  margin-bottom: 12px;
+}
+
+/* 고급 설정: 이름 위, 칸 아래로 쌓는다 */
+.is-adv {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px 0;
+}
+.is-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.is-field > .versions {
+  margin: 0;
+}
+
+/* 버전 바꾸기 접기: 눌러야 한다는 게 보이게 윤곽선 버튼 모양 + 화살표 */
+.is-more.is-ver {
+  border-bottom: 0;
+}
+.is-more.is-ver summary {
+  font-size: 14px;
+  font-weight: 500;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+}
+.is-more.is-ver summary::after {
+  content: '▾';
+  transition: transform var(--motion-fast) var(--ease-enter);
+}
+.is-more.is-ver[open] summary::after {
+  transform: rotate(180deg);
+}
+.is-more.is-ver[open] summary {
+  margin-bottom: 16px;
+}
+
+/* 고급 접기 (JVM 인자) */
+.is-more {
+  border-bottom: 1px solid var(--border);
+}
+.is-more summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 0;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.is-more summary::-webkit-details-marker {
+  display: none;
+}
+.is-more summary .icon {
+  width: auto;
+  font-size: 12px;
+  transition: transform var(--motion-fast) var(--ease-enter);
+}
+.is-more[open] summary .icon {
+  transform: rotate(90deg);
+}
+.is-more summary:hover {
+  color: var(--text);
+}
+.is-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 0 16px;
+}
+.is-more-body .versions {
+  margin: 0;
+}
+.is-jvm {
+  width: 100%;
+  resize: vertical;
+}
+
+/* 창 크기 */
+.is-size {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+.is-size.off {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.is-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
+}
+.is-seg button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.is-seg button:hover {
+  color: var(--text);
+}
+.is-seg button[aria-pressed='true'] {
+  background: var(--nav-active);
+  color: var(--text-title);
+  box-shadow: inset 0 0 0 1px var(--select-border);
+}
+.is-custom {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.is-custom label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.is-custom > span {
+  padding-bottom: 8px;
+  color: var(--text-muted);
+}
+
+/* 오른쪽 목차 */
+.is-toc {
+  position: sticky;
+  top: 0;
+  flex: none;
+  width: 160px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+}
+.is-toc .versions {
+  padding: 0 12px 8px;
+  font-size: 12px;
+}
+.is-toc button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.is-toc button:hover {
+  color: var(--text);
+}
+.is-toc button.on {
+  border-left-color: var(--accent);
+  color: var(--text-title);
+}
+.is-toc .is-dot {
+  width: 6px;
+  height: 6px;
+}
+@media (max-width: 1180px) {
+  .is-toc {
+    display: none;
+  }
+  .is-wrap {
+    max-width: 896px;
+  }
+}
+
+/* 공통 버튼 바탕(주황)을 쓰지 않는 작은 버튼들 */
+.is-link,
+.is-seg button,
+.is-toc button {
+  background: none;
+  text-align: left;
+}
+.is-link:hover,
+.is-link:focus-visible {
+  background: var(--accent-soft);
+}
+.is-seg button:hover {
+  background: none;
+}
+.is-toc button:hover {
+  background: none;
+}
+.is-row .switch:has(input:disabled) {
+  opacity: 0.45;
+}

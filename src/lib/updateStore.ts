@@ -6,10 +6,11 @@ import type { Instance, ListResult, UpdateInfo } from '../pages/instances/types'
 
 interface State {
   updates: Record<string, UpdateInfo>; // 인스턴스 id → 새 버전 정보
+  failed: string[]; // 확인하지 못한 인스턴스 id (인터넷이 끊겼거나 CurseForge를 쓸 수 없을 때)
   checking: boolean; // 사람이 누른 확인이 도는 중
   checkedAt: number;
 }
-let state: State = { updates: {}, checking: false, checkedAt: 0 };
+let state: State = { updates: {}, failed: [], checking: false, checkedAt: 0 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<State>) {
   state = { ...state, ...patch };
@@ -50,6 +51,7 @@ export async function checkUpdates(force = false): Promise<void> {
 async function run(force: boolean) {
   if (force) set({ checking: true });
   const next: Record<string, UpdateInfo> = {};
+  const failed: string[] = [];
   try {
     const list = (await invoke<ListResult>('instances_list')).instances ?? [];
     await Promise.all(
@@ -65,17 +67,18 @@ async function run(force: boolean) {
           try {
             const r = await invoke<UpdateInfo>(i.managed ? 'server_update_check' : 'packs_check_update', i.managed ? { force } : { id: i.id });
             if (!r.ok) {
+              failed.push(i.id);
               if (state.updates[i.id]) next[i.id] = state.updates[i.id]; // 확인하지 못했으면 지난 결과를 그대로
               return;
             }
             next[i.id] = r;
             if (!i.managed) known.set(key, r);
           } catch {
-            // 한 인스턴스를 못 확인해도 나머지는 보여 준다
+            failed.push(i.id); // 한 인스턴스를 못 확인해도 나머지는 보여 준다
           }
         }),
     );
-    set({ updates: next, checkedAt: Date.now() });
+    set({ updates: next, failed, checkedAt: Date.now() });
   } catch {
     // 목록을 못 읽으면 지난 결과를 그대로 둔다
   } finally {

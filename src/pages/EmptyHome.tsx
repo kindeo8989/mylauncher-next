@@ -1,16 +1,26 @@
-// 인스턴스가 하나도 없을 때의 홈: 모드팩 찾기 · 직접 만들기, 그리고 추천 서버(RPG) 카드 하나.
+// 인스턴스가 하나도 없을 때의 홈: 추천 서버(RPG) 카드가 먼저, 그 아래 모드팩 찾기 · 직접 만들기 · 파일 불러오기.
 // 게임 폴더를 찾지 못해서 비어 보이는 것(드라이브를 뺀 경우)이면 그 사실을 먼저 알린다.
 import { useEffect, useState } from 'react';
 import { G, Ico } from '../components/Ico';
-import { addServer, openFind, openNewInstance } from '../lib/playFlow';
+import { addServer, openFind, openImportLocal, openNewInstance } from '../lib/playFlow';
 import { showSettingsTab } from '../lib/settingsStore';
 import { showToast } from '../lib/toast';
 import { useApp } from '../app/AppContext';
+import { importable, scanLocal } from '../components/ImportLocal';
 
 export default function EmptyHome({ active }: { active: boolean }) {
   const { showPage } = useApp();
   const [missing, setMissing] = useState('');
   const [busy, setBusy] = useState(false);
+  const [others, setOthers] = useState(0); // 다른 런처에서 찾은, 가져올 수 있는 인스턴스 수
+  useEffect(() => {
+    if (!active) return;
+    let stale = false;
+    scanLocal().then((l) => !stale && setOthers(importable(l).length));
+    return () => {
+      stale = true;
+    };
+  }, [active]);
   useEffect(() => {
     const load = () =>
       window.launcher
@@ -58,9 +68,30 @@ export default function EmptyHome({ active }: { active: boolean }) {
         ) : (
           <>
             <h1>무엇을 플레이할까요?</h1>
-            <p>모드팩을 고르거나, 원하는 버전으로 직접 만들어 시작해요.</p>
+            <p>RPG 서버를 추가하면 바로 시작할 수 있어요. 다른 모드팩이나 버전도 고를 수 있어요.</p>
+            <div className="eh-card">
+              <img src="images/home/1.webp" alt="" draggable={false} />
+              <div>
+                <strong>RPG 서버</strong>
+                <span>1.20.1 · Forge · 모드는 서버가 알아서 맞춰 줘요</span>
+              </div>
+              <button type="button" className="eh-main" disabled={busy} onClick={add}>
+                {busy ? '추가하는 중…' : 'RPG 서버 추가'}
+              </button>
+            </div>
+            {others > 0 && (
+              <div className="eh-card">
+                <div>
+                  <strong>다른 런처에서 쓰던 모드팩을 찾았어요</strong>
+                  <span>{others}개 · 복사해서 가져와요. 원래 파일은 그대로 둬요</span>
+                </div>
+                <button type="button" className="eh-main" onClick={() => openImportLocal()}>
+                  가져오기
+                </button>
+              </div>
+            )}
             <div className="eh-acts">
-              <button type="button" className="eh-main" onClick={() => openFind({ kind: 'modpacks' })}>
+              <button type="button" className="hm-g" onClick={() => openFind({ kind: 'modpacks' })}>
                 <Ico g={G.search} />
                 모드팩 찾기
               </button>
@@ -71,17 +102,6 @@ export default function EmptyHome({ active }: { active: boolean }) {
               <button type="button" className="hm-g" onClick={() => openNewInstance('import')}>
                 <Ico g={G.file} />
                 파일 불러오기
-              </button>
-            </div>
-            <div className="eh-card">
-              <img src="images/home/1.webp" alt="" draggable={false} />
-              <div>
-                <small>추천 서버</small>
-                <strong>RPG 서버</strong>
-                <span>1.20.1 · Forge · 모드는 서버가 알아서 맞춰 줘요</span>
-              </div>
-              <button type="button" className="hm-g" disabled={busy} onClick={add}>
-                {busy ? '추가하는 중…' : '추가'}
               </button>
             </div>
           </>
