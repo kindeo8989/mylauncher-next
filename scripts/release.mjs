@@ -48,7 +48,10 @@ run('패치노트 만들기', node, ['scripts/make-changelog.mjs']);
 run('업데이트 목록 만들기', node, ['scripts/make-manifest.mjs', key, version, channel]);
 
 const dist = path.join(root, 'dist-release');
-const need = [INSTALLER, `${INSTALLER}.sig`, 'changelog.json', 'release-notes.md', 'latest.json', 'latest.json.sig'];
+// 아직 Electron판을 쓰는 사람용 파일(옛 이름 설치 파일·서명·latest.yml). 정식(stable) 릴리스에만 올린다.
+// Electron판의 자동 업데이트는 "가장 새 정식 릴리스"에서 이 파일들을 찾는다. 빠지면 그 사람들은 옛 버전에 머문다 (sign-update.mjs가 만든다).
+const LEGACY = channel === 'stable' ? ['MyLauncher-Web-Setup.exe', 'MyLauncher-Web-Setup.exe.sig', 'latest.yml'] : [];
+const need = [INSTALLER, `${INSTALLER}.sig`, 'changelog.json', 'release-notes.md', 'latest.json', 'latest.json.sig', ...LEGACY];
 const missing = need.filter((f) => !fs.existsSync(path.join(dist, f)));
 if (missing.length) fail(`만들어지지 않은 파일이 있어요: ${missing.join(', ')}`);
 const at = (f) => path.join(dist, f);
@@ -64,12 +67,13 @@ const tag = `v${version}`;
 const noteTitle = /<!--\s*title:\s*(.+?)\s*-->/.exec(fs.readFileSync(notes, 'utf8'))?.[1];
 const base = noteTitle ? `v${version} - ${noteTitle}` : `v${version}`;
 const title = channel === 'stable' ? base : `${base} (시험판)`;
-const create = ['release', 'create', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
+const files = [at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), ...LEGACY.map(at)];
+const create = ['release', 'create', tag, ...files, '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
 if (channel !== 'stable') create.push('--prerelease');
 // 같은 버전 릴리스가 이미 있으면(다시 빌드해서 올릴 때) 파일을 덮어쓰고 제목·설명을 바꾼다. 없으면 새로 만든다.
 const exists = spawnSync('gh', ['release', 'view', tag, '--repo', REPO], { cwd: root, stdio: 'ignore' }).status === 0;
 if (exists) {
-  run(`같은 버전 릴리스 파일 덮어쓰기 (${tag})`, 'gh', ['release', 'upload', tag, at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), '--repo', REPO, '--clobber']);
+  run(`같은 버전 릴리스 파일 덮어쓰기 (${tag})`, 'gh', ['release', 'upload', tag, ...files, '--repo', REPO, '--clobber']);
   run(`릴리스 제목·설명 고치기 (${tag})`, 'gh', ['release', 'edit', tag, '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')]);
 } else {
   run(`버전 릴리스 올리기 (${tag})`, 'gh', create);
