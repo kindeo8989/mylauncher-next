@@ -52,22 +52,15 @@ export function photoOf(i: Instance) {
   const made = state.list.filter((x) => !x.managed).sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
   return `images/home/${(Math.max(0, made.findIndex((x) => x.id === i.id)) % 5) + 2}.webp`;
 }
-// 작은 그림(프로필)의 기본: 서버가 아닌 인스턴스는 RPG 사진 대신 어두운 그라데이션 (만든 순서대로 색이 다르다)
-const TONES: [string, string][] = [
-  ['#2a3a4a', '#12171d'],
-  ['#2f4a3a', '#121a15'],
-  ['#4a3a2a', '#1d1712'],
-  ['#3f2f4a', '#17121d'],
-  ['#4a2f33', '#1d1214'],
-];
+// 작은 그림(프로필)의 기본: 서버가 아닌 인스턴스는 새 인스턴스 창의 모드 로더 그림 (바닐라는 잔디 블록, VersionPicker.tsx와 같은 그림)
+const GRASS =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -1 30 32">' +
+  '<path d="M13 1 25 8 13 15 1 8Z" fill="#79c850"/><path d="M1 8 13 15v14L1 22Z" fill="#8b5a34"/><path d="M25 8 13 15v14l12-7Z" fill="#6a4226"/>' +
+  '<path d="M1 8 13 15v4.5L1 12.5Z" fill="#55a233"/><path d="M25 8 13 15v4.5l12-6.5Z" fill="#448a29"/><path d="M13 4.5 17 6.8 13 9.1 9 6.8Z" fill="#8fdc62"/>' +
+  '<path d="M4 14l2 1.2v2.2L4 16.2ZM9 20l2 1.2v2.2L9 22.2Z" fill="#5e3a21"/><path d="M21 14.6 19 15.8v2.2l2-1.2Z" fill="#563320"/></svg>';
+const LOADER_ART = ['forge', 'neoforge', 'fabric', 'quilt'];
 export function plainArtOf(i: Instance) {
-  const made = state.list.filter((x) => !x.managed).sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
-  const [a, b] = TONES[Math.max(0, made.findIndex((x) => x.id === i.id)) % TONES.length];
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9" preserveAspectRatio="none">` +
-    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
-    `<rect width="16" height="9" fill="url(#g)"/></svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  return LOADER_ART.includes(i.loader) ? `images/loaders/${i.loader}.png` : `data:image/svg+xml;utf8,${encodeURIComponent(GRASS)}`;
 }
 export const artOf = (i: Instance) => i.icon ?? photoOf(i);
 
