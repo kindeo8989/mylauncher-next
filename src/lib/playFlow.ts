@@ -655,6 +655,11 @@ export function openPackDetail(hit: Found) {
   setTimeout(() => window.dispatchEvent(new CustomEvent<Found>('mylauncher:find-pack', { detail: hit })), 0);
 }
 
+// 인스턴스 화면으로 돌아간다 (개요의 [보기]로 연 모드팩 상세에서 뒤로 갈 때). 화면은 숨겨져도 남아 있어 보던 인스턴스·칸 그대로다.
+export function backToInstances() {
+  showPage('instances');
+}
+
 // 새 인스턴스: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
 export type NewInstanceKind = 'create' | 'import' | 'list';
 export function openNewInstance(kind: NewInstanceKind) {

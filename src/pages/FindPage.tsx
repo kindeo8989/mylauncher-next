@@ -4,7 +4,7 @@
 // 화면은 숨겨져도 남아 있어서 돌아오면 찾던 것이 그대로다. 다른 화면에서 열 때는 playFlow.openFind({ kind: 'modpacks' }).
 import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
-import { openNewInstance, packStarted } from '../lib/playFlow';
+import { backToInstances, openNewInstance, packStarted } from '../lib/playFlow';
 import { showToast } from '../lib/toast';
 import { Dropdown } from '../components/Dropdown';
 import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
@@ -22,6 +22,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
+  const fromInstance = useRef(false); // 상세를 인스턴스 개요의 [보기]로 열었다
   const [mcList, setMcList] = useState<string[]>([]);
   const [mcFilter, setMcFilter] = useState('');
   const [loaderFilter, setLoaderFilter] = useState('');
@@ -52,7 +53,10 @@ export default function FindPage({ active }: { active: boolean }) {
 
   // 다른 화면에서 "모드팩 찾기"로 열면 처음 목록으로
   useEffect(() => {
-    const onFind = () => setChosen(null);
+    const onFind = () => {
+      fromInstance.current = false;
+      setChosen(null);
+    };
     window.addEventListener('mylauncher:find', onFind);
     return () => window.removeEventListener('mylauncher:find', onFind);
   }, []);
@@ -60,6 +64,7 @@ export default function FindPage({ active }: { active: boolean }) {
   // 다른 화면(인스턴스 개요)에서 모드팩 상세를 바로 열어 달라고 보낸다
   useEffect(() => {
     const onPack = (e: Event) => {
+      fromInstance.current = true;
       setStartTab('intro');
       setChosen((e as CustomEvent<Found>).detail);
     };
@@ -68,7 +73,15 @@ export default function FindPage({ active }: { active: boolean }) {
   }, []);
 
   // 상세를 보는 중에 뒤로 가면 목록으로
-  usePageBack(Boolean(chosen), 'find', () => setChosen(null));
+  // 인스턴스 개요의 [보기]로 열었으면 목록이 아니라 그 인스턴스 화면으로 돌아간다
+  usePageBack(Boolean(chosen), 'find', (fromHistory) => {
+    const toInstance = fromInstance.current;
+    fromInstance.current = false;
+    setChosen(null);
+    if (!toInstance) return;
+    if (fromHistory) return false; // 앞 화면(인스턴스)으로 기록을 따라 돌아간다
+    backToInstances();
+  });
   useReturnFocus(Boolean(chosen));
 
   useEffect(() => {
