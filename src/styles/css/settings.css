@@ -653,6 +653,11 @@
   gap: var(--space-3);
 }
 
+.dd-item .dd-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
 .dd-item:hover {
   background: var(--hover-strong);
 }

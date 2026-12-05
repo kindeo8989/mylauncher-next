@@ -3,13 +3,28 @@ import { LOADERS, loaderLabel, type Hit } from '../instances/types';
 
 export const TYPE_LABEL: Record<string, string> = { release: '정식', beta: '베타', alpha: '알파' };
 
-export const SORTS = [
+// only: 그 곳에서만 쓸 수 있는 정렬 (CurseForge 앱의 정렬 목록을 따랐다)
+export const SORTS: { value: string; label: string; only?: 'modrinth' | 'curseforge' }[] = [
   { value: 'relevance', label: '관련 있는 순' },
-  { value: 'downloads', label: '많이 받은 순' },
-  { value: 'follows', label: '팔로워 많은 순' },
-  { value: 'newest', label: '새로 나온 순' },
+  { value: 'popularity', label: '인기 순', only: 'curseforge' },
+  { value: 'follows', label: '팔로워 많은 순', only: 'modrinth' },
   { value: 'updated', label: '최근 업데이트 순' },
+  { value: 'newest', label: '새로 나온 순' },
+  { value: 'downloads', label: '많이 받은 순' },
+  { value: 'category', label: '분류 순', only: 'curseforge' },
+  { value: 'gameversion', label: '게임 버전 순', only: 'curseforge' },
+  { value: 'name', label: '이름 순', only: 'curseforge' },
+  { value: 'author', label: '만든 사람 순', only: 'curseforge' },
 ];
+
+// 받을 곳이 모두면 전부 보이고, 한 곳만 되는 정렬은 목록에서 그 곳 로고로 알린다. 한 곳만 고르면 그 곳에서 되는 것만.
+export const sortsFor = (source: string) => SORTS.filter((s) => source === 'all' || !s.only || s.only === source);
+export const sortOk = (sort: string, source: string) => sortsFor(source).some((s) => s.value === sort);
+// 모두에서 한 곳만 되는 정렬을 고르면 그 곳에서만 찾는다 (다른 곳 결과를 섞으면 순서가 맞지 않는다)
+export const sortFrom = <T extends string>(sort: string, from: T[]): T[] => {
+  const only = SORTS.find((s) => s.value === sort)?.only;
+  return only ? from.filter((p) => p === only) : from;
+};
 
 // Modrinth 분류 이름의 한국어 (없는 것은 영문 그대로 보여 준다)
 const CATEGORY_LABEL: Record<string, string> = {

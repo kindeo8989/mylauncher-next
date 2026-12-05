@@ -41,6 +41,11 @@ fn sort_field(sort: &str, has_query: bool) -> &'static str {
         "follows" => "2",
         "newest" => "11",
         "updated" => "3",
+        "name" => "4",
+        "author" => "5",
+        "category" => "7",
+        "gameversion" => "8",
+        "popularity" => "2",
         "relevance" => "1",
         _ if has_query => "1",
         _ => "6",
@@ -90,7 +95,7 @@ pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort:
         ("classId", class_id(kind).into()),
         ("searchFilter", q.clone()),
         ("sortField", sort_field(sort, !q.trim().is_empty()).into()),
-        ("sortOrder", "desc".into()),
+        ("sortOrder", if matches!(sort, "name" | "author") { "asc" } else { "desc" }.into()),
         ("pageSize", "20".into()),
         ("index", offset.min(9_980).to_string()),
         ("gameVersion", inst.mc_version.clone()),
@@ -399,6 +404,7 @@ mod tests {
         assert!(!file_compatible(&f, &Instance { loader: "forge".into(), ..inst.clone() }, Kind::Mod));
         assert!(file_compatible(&f, &Instance { loader: "vanilla".into(), ..inst.clone() }, Kind::Resource)); // 팩은 로더를 보지 않는다
         assert_eq!((sort_field("downloads", false), sort_field("", true), sort_field("", false), sort_field("newest", true)), ("6", "1", "6", "11"));
+        assert_eq!((sort_field("name", false), sort_field("author", false), sort_field("category", false), sort_field("gameversion", false), sort_field("popularity", false)), ("4", "5", "7", "8", "2"));
         assert!(safe_num("123") && !safe_num("12a") && !safe_num(""));
         assert_eq!((loader_type("quilt"), loader_type("neoforge"), loader_type("vanilla")), (Some("4"), Some("6"), None));
     }

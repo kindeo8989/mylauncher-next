@@ -2310,7 +2310,7 @@ ul.nw-body {
   font-size: 14px;
 }
 .fm-bar .dd {
-  width: 152px;
+  width: 192px; /* 펼친 목록도 같은 폭: 가장 긴 줄 "최근 업데이트 순" + 로고 + 체크가 한 줄에 들어가는 폭 */
   flex: none;
 }
 .fm-sq {
@@ -2605,7 +2605,7 @@ ul.nw-body {
     padding: 0 4px 24px 16px;
   }
   .fm-bar .dd {
-    width: 132px;
+    width: 172px;
   }
   .fr-info {
     width: 132px;

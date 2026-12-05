@@ -8,7 +8,7 @@ import { backToInstances, openNewInstance, packStarted } from '../lib/playFlow';
 import { showToast } from '../lib/toast';
 import { Dropdown } from '../components/Dropdown';
 import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
-import { hitVersionLine } from './find/labels';
+import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
@@ -43,7 +43,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const find = useFindSearch({
     active,
     paused: Boolean(chosen),
-    from: source === 'all' ? sourcesFor(catSources, cats) : [source],
+    from: source === 'all' ? sortFrom(effSort, sourcesFor(catSources, cats)) : [source],
     byDownloads: effSort === 'downloads',
     blocked: cfBlocked ? 'CurseForge는 아직 쓸 수 없어요. 다른 곳에서 찾아보세요.' : '',
     none: '맞는 모드팩이 없어요',
@@ -112,7 +112,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const pickSource = (p: Source) => {
     setSource(p);
     setCats(NO_CATS);
-    if (p !== 'modrinth' && sort === 'follows') {
+    if (!sortOk(sort, p)) {
       sortTouched.current = false;
       setSort('downloads');
     }
@@ -202,7 +202,7 @@ export default function FindPage({ active }: { active: boolean }) {
               sortTouched.current = true;
               setSort(v);
             }}
-            follows={source === 'modrinth'}
+            source={source === 'all' && !cfReady ? 'modrinth' : source}
           >
             <button type="button" className="outline-button fm-new" onClick={() => openNewInstance('import')}>
               파일 불러오기

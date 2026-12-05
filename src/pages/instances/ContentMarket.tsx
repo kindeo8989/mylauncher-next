@@ -11,6 +11,7 @@ import { inTauri, invoke } from '../../lib/tauri';
 import PackDetail, { type DetailTab } from '../find/PackDetail';
 import { ProviderIcon } from '../../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../find/list';
+import { sortFrom, sortOk } from '../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
 import { WORD, fitLine, marketOk, modName, nameKey, type MarketKind } from './content';
 import type { FindResult, InstModsResult, InstPacksResult, Instance, ModVersion } from './types';
@@ -46,7 +47,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const find = useFindSearch({
     active,
     paused: Boolean(chosen),
-    from: sourcesFor(from, cats),
+    from: sortFrom(effSort, sourcesFor(from, cats)),
     byDownloads: effSort === 'downloads',
     blocked: '',
     none: `맞는 ${josa(w.noun, '이/가')} 없어요`,
@@ -218,7 +219,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
                   setSource(p);
                   keep('marketSource', p);
                   setCats(NO_CATS);
-                  if (p !== 'modrinth' && sort === 'follows') {
+                  if (!sortOk(sort, p)) {
                     sortTouched.current = false;
                     setSort('downloads');
                   }
@@ -241,7 +242,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               sortTouched.current = true;
               setSort(v);
             }}
-            follows={source === 'modrinth'}
+            source={!cfReady ? 'modrinth' : source}
           />
           <FindResults
             find={find}

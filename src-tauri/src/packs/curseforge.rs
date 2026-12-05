@@ -63,7 +63,20 @@ fn sort_field(sort: &str) -> &'static str {
         "downloads" => "6",
         "newest" => "11",
         "updated" => "3",
+        "name" => "4",
+        "author" => "5",
+        "category" => "7",
+        "gameversion" => "8",
         _ => "2",
+    }
+}
+
+// 이름·만든 사람은 가나다·ABC 순(오름차순), 나머지는 큰 것부터
+fn sort_order(sort: &str) -> &'static str {
+    if matches!(sort, "name" | "author") {
+        "asc"
+    } else {
+        "desc"
     }
 }
 
@@ -88,7 +101,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         ("classId", CLASS_MODPACK.into()),
         ("searchFilter", query.into()),
         ("sortField", sort_field(&f.sort).into()),
-        ("sortOrder", "desc".into()),
+        ("sortOrder", sort_order(&f.sort).into()),
         ("pageSize", "20".into()),
         ("index", offset.to_string()),
     ];

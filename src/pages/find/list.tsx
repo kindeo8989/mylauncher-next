@@ -5,7 +5,7 @@ import { G, Ico } from '../../components/Ico';
 import { count } from '../instances/types';
 import { InstIcon } from '../instances/parts';
 import { ProviderIcon } from '../../components/ProviderIcon';
-import { SORTS, categoryLabel, hitTags } from './labels';
+import { sortsFor, categoryLabel, hitTags } from './labels';
 import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
 const MAX_TAGS = 3;
@@ -113,11 +113,11 @@ interface BarProps {
   placeholder: string;
   sort: string | null; // 정렬이 없는 곳(FTB)은 null
   setSort: (s: string) => void;
-  follows: boolean;
+  source: string; // 받을 곳(all·modrinth·curseforge): 쓸 수 있는 정렬이 다르다
   lead?: ReactNode; // 맨 앞에 놓을 것 (필터를 숨겼을 때의 뒤로 버튼)
   children?: ReactNode;
 }
-export function FindBar({ layout, filterCount, query, setQuery, placeholder, sort, setSort, follows, lead, children }: BarProps) {
+export function FindBar({ layout, filterCount, query, setQuery, placeholder, sort, setSort, source, lead, children }: BarProps) {
   const { grid, side, setGrid, setSide } = layout;
   const sortId = useId();
   const label = side ? '필터 숨기기' : '필터 보기';
@@ -137,7 +137,7 @@ export function FindBar({ layout, filterCount, query, setQuery, placeholder, sor
           <span id={sortId} className="sr-only">
             정렬
           </span>
-          <Dropdown value={sort} onChange={setSort} labelledBy={sortId} options={follows ? SORTS : SORTS.filter((x) => x.value !== 'follows')} />
+          <Dropdown value={sort} onChange={setSort} labelledBy={sortId} options={sortsFor(source).map((s) => ({ value: s.value, label: s.label, icon: s.only && source === 'all' ? <ProviderIcon provider={s.only} /> : undefined }))} tall />
         </>
       )}
       <span className="fm-view" role="group" aria-label="보기">

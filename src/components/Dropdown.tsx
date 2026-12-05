@@ -1,11 +1,13 @@
 // 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서 직접 그린다 (.dd, styles/css/settings.css).
 // 설정·백업 복원 창의 목록도 이 부품을 쓴다 (field={false}, fit, liveKeys).
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { usePresence } from '../lib/usePresence';
 
 interface DropdownOption {
   value: string;
   label: string;
+  /** 항목 오른쪽 끝(체크 표시 앞)에 붙는 작은 그림 (받을 곳 로고 등) */
+  icon?: ReactNode;
 }
 
 interface Props {
@@ -23,9 +25,11 @@ interface Props {
   fit?: boolean;
   /** ↑↓를 누르면 Enter 없이 바로 고른다 (테마처럼 바로 적용되는 목록) */
   liveKeys?: boolean;
+  /** 항목이 많은 목록: 스크롤 없이 보이도록 높이 제한을 넉넉하게 (남은 자리까지만) */
+  tall?: boolean;
 }
 
-export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className, field = true, fit = false, liveKeys = false }: Props) {
+export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className, field = true, fit = false, liveKeys = false, tall = false }: Props) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const [pos, setPos] = useState<{ left?: number; right?: number; width?: number; minWidth?: number; maxWidth?: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
@@ -51,7 +55,7 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
     const vertical = {
       top: flip ? undefined : rect.bottom + 6,
       bottom: flip ? window.innerHeight - rect.top + 6 : undefined,
-      maxHeight: Math.max(120, Math.min(240, flip ? above : below)),
+      maxHeight: Math.max(120, Math.min(tall ? 440 : 240, flip ? above : below)),
     };
     if (fit) {
       const alignRight = rect.left + rect.width / 2 > window.innerWidth / 2;
@@ -193,7 +197,14 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
             aria-selected={i === selected}
             onClick={() => choose(i)}
           >
-            {o.label}
+            {o.icon ? (
+              <>
+                <span className="dd-label">{o.label}</span>
+                {o.icon}
+              </>
+            ) : (
+              o.label
+            )}
           </li>
         ))}
       </ul>

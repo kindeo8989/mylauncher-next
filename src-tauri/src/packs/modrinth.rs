@@ -18,7 +18,7 @@ pub async fn get(url: &str) -> Result<Value, String> {
 
 pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
     // 정렬이 비어 있으면 검색어가 있을 때 관련성순, 없으면 받은 수순. 마인크래프트 버전·로더·분류는 고른 것만, 분류는 모두 맞는 것만.
-    let index = if !f.sort.is_empty() {
+    let index = if ["relevance", "downloads", "follows", "newest", "updated"].contains(&f.sort.as_str()) {
         f.sort.as_str()
     } else if query.trim().is_empty() {
         "downloads"

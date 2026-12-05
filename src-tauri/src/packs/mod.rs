@@ -576,7 +576,7 @@ fn safe_filter_word(s: &str) -> bool {
 }
 
 fn clean_filters(sort: &str, mc: &str, loader: &str, categories: &[String]) -> Result<Filters, String> {
-    if !sort.is_empty() && !["relevance", "downloads", "follows", "newest", "updated"].contains(&sort) {
+    if !sort.is_empty() && !["relevance", "downloads", "follows", "newest", "updated", "popularity", "category", "gameversion", "name", "author"].contains(&sort) {
         return Err("정렬 방법이 올바르지 않아요.".into());
     }
     if !mc.is_empty() && !instance::safe_version(mc) {
