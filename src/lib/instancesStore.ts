@@ -46,11 +46,28 @@ export const hasServer = () => state.list.some((i) => i.managed);
 export const useInstances = () => useSyncExternalStore(subscribe, () => state);
 
 // ---- 보여 줄 그림과 글자 ----
-// 사진: 서버 인스턴스는 1번, 나머지는 만든 순서대로 2~6번 (옆 인스턴스와 같은 사진이 되지 않게)
+// 사진(큰 배경): 서버 인스턴스는 1번, 나머지는 만든 순서대로 2~6번 (옆 인스턴스와 같은 사진이 되지 않게)
 export function photoOf(i: Instance) {
   if (i.managed) return 'images/home/1.webp';
   const made = state.list.filter((x) => !x.managed).sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
   return `images/home/${(Math.max(0, made.findIndex((x) => x.id === i.id)) % 5) + 2}.webp`;
+}
+// 작은 그림(프로필)의 기본: 서버가 아닌 인스턴스는 RPG 사진 대신 어두운 그라데이션 (만든 순서대로 색이 다르다)
+const TONES: [string, string][] = [
+  ['#2a3a4a', '#12171d'],
+  ['#2f4a3a', '#121a15'],
+  ['#4a3a2a', '#1d1712'],
+  ['#3f2f4a', '#17121d'],
+  ['#4a2f33', '#1d1214'],
+];
+export function plainArtOf(i: Instance) {
+  const made = state.list.filter((x) => !x.managed).sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+  const [a, b] = TONES[Math.max(0, made.findIndex((x) => x.id === i.id)) % TONES.length];
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9" preserveAspectRatio="none">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+    `<rect width="16" height="9" fill="url(#g)"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
 }
 export const artOf = (i: Instance) => i.icon ?? photoOf(i);
 

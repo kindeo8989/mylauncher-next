@@ -1,6 +1,6 @@
 // 인스턴스의 사진: RPG 서버는 정해진 사진, 나머지는 최근 스크린샷, 없으면 기본 사진.
 import { useEffect, useState } from 'react';
-import { photoOf } from './instancesStore';
+import { photoOf, plainArtOf } from './instancesStore';
 import { inTauri, invoke } from './tauri';
 import type { Instance } from '../pages/instances/types';
 
@@ -42,5 +42,8 @@ export function usePhoto(inst: Instance | null, wide: boolean): string | undefin
 // 카드·목록의 작은 그림: 인스턴스 아이콘이 있으면 그것, 없으면 최근 스크린샷
 export function useArt(inst: Instance): string {
   const photo = usePhoto(inst.icon ? null : inst, false);
-  return inst.icon ?? photo ?? photoOf(inst);
+  if (inst.icon) return inst.icon;
+  if (inst.managed) return photo ?? photoOf(inst);
+  // 스크린샷이 있으면 그것, 없으면 그라데이션 (RPG 사진을 쓰지 않는다)
+  return photo && photo.startsWith('data:') ? photo : plainArtOf(inst);
 }
