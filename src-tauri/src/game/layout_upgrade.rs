@@ -48,10 +48,7 @@ pub fn migrate(root: &Path) -> Vec<String> {
     }
     // 다 옮겼으면 빈 game 폴더를 지운다 (비어 있지 않으면 지워지지 않는다)
     let emptied = std::fs::remove_dir(&old).is_ok();
-    notes.push(format!(
-        "옛 게임 폴더를 새 모양으로 옮겼어요: {moved}개{}",
-        if emptied { "" } else { " (옮기지 못한 것은 game 폴더에 남아 있어요)" }
-    ));
+    notes.push(format!("옛 게임 폴더를 새 모양으로 옮겼어요: {moved}개{}", if emptied { "" } else { " (옮기지 못한 것은 game 폴더에 남아 있어요)" }));
     notes
 }
 

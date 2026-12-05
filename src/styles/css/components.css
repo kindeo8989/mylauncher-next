@@ -169,7 +169,6 @@ button:focus-visible {
   height: 18px;
   border-radius: var(--radius-panel);
   background: var(--switch-knob);
-  will-change: transform, width;
 }
 
 .switch input:focus-visible + .slider {

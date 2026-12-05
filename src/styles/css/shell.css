@@ -202,6 +202,10 @@ html.setup-open .top.on-photo .win-controls {
 }
 
 /* 누르면 펼쳐지는 작은 창 (⋯ · 계정) */
+/* 열면 창 자체가 초점을 받는다(useDrop): 창 둘레에 초점 테두리는 그리지 않는다 (안의 버튼은 그대로 그린다) */
+.drop:focus {
+  outline: none;
+}
 .drop {
   position: absolute;
   top: calc(100% + 8px);
@@ -2373,14 +2377,17 @@ ul.nw-body {
   border-color: var(--field-border);
 }
 /* 모드팩 그림을 크게 흐려 오른쪽에 깔고 왼쪽으로 사라지게 (모드팩마다 색이 달라 눈에 들어온다) */
+/* 흐림은 그리는 칸이 클수록 비싸다: 1/4 크기로 흐린 뒤(6px) 4배로 늘려서, 예전(64% × 200%, 24px)과 같은 모습을 16분의 1 넓이로 그린다 */
 .fr-blur {
   position: absolute;
   top: -50%;
   right: -32px;
-  width: 64%;
-  height: 200%;
+  width: 16%;
+  height: 50%;
   object-fit: cover;
-  filter: blur(24px) saturate(1.2);
+  transform: scale(4);
+  transform-origin: top right;
+  filter: blur(6px) saturate(1.2);
   opacity: 0.1;
   -webkit-mask-image: linear-gradient(90deg, transparent, black);
   mask-image: linear-gradient(90deg, transparent, black);
@@ -3751,6 +3758,16 @@ ul.nw-body {
   flex-wrap: nowrap;
   overflow: hidden;
   white-space: nowrap;
+}
+/* 좁은 창에서 넘치면 맨 뒤 조각만 "…"로 줄인다 (서버 상태·버전은 그대로) */
+.ip-who .hm-status > span {
+  flex: none;
+}
+.ip-who .hm-status > span:last-child:not(:first-child) {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 개요 위쪽: 카드와 모드팩 카드 */

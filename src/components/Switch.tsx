@@ -1,7 +1,7 @@
 // 켜고 끄는 스위치. 진짜 체크박스를 속에 두고(키보드·화면 읽기 도구는 그대로) 모양만 용수철로 움직인다.
 // 움직임은 designbookmark.com의 "Toggle switch"와 같다: 동그라미는 위치 용수철(강성 320, 감쇠 18)로 가고,
 // 누르는 순간 늘어남 용수철(강성 300, 감쇠 20)을 툭 쳐서 가는 쪽으로 길게 늘어났다가, 도착하면 살짝 튕기며 다시 동그래진다.
-// 켜짐 색(--accent)이 꺼짐 색(--switch-off) 위로 번지듯 채워진다. "움직임 줄이기"(.reduce-motion)·OS의 동작 줄이기를 켠 사람에게는
+// 켜짐 색(--switch-on, 중립색: 주황은 플레이와 고른 것에만)이 꺼짐 색(--switch-off) 위로 번지듯 채워진다. "움직임 줄이기"(.reduce-motion)·OS의 동작 줄이기를 켠 사람에게는
 // 늘어남 없이 튕김도 없이(임계 감쇠) 부드럽게만 간다.
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
@@ -49,7 +49,7 @@ export function Switch({ label, checked, onChange, id, disabled }: Props) {
       knob.current.style.transform = `translateX(${(s.on ? x - grow * p : x).toFixed(2)}px)`;
       knob.current.style.background = `color-mix(in srgb, var(--switch-knob-on) ${(p * 100).toFixed(1)}%, var(--switch-knob))`;
     }
-    if (track.current) track.current.style.background = `color-mix(in srgb, var(--accent) ${(p * 100).toFixed(1)}%, var(--switch-off))`;
+    if (track.current) track.current.style.background = `color-mix(in srgb, var(--switch-on) ${(p * 100).toFixed(1)}%, var(--switch-off))`;
   };
 
   // 처음 그릴 때는 움직이지 않고 바로 그 자리에 둔다
@@ -59,6 +59,8 @@ export function Switch({ label, checked, onChange, id, disabled }: Props) {
     const s = sim.current;
     cancelAnimationFrame(s.raf);
     s.last = performance.now();
+    // 움직이는 동안만 미리 준비시키고(will-change), 멈추면 푼다 (스위치가 수십 개라 늘 켜 두면 아깝다)
+    if (knob.current) knob.current.style.willChange = 'transform, width';
     const tick = (now: number) => {
       const dt = Math.min((now - s.last) / 1000, 1 / 30) * SPEED;
       s.last = now;
@@ -75,6 +77,7 @@ export function Switch({ label, checked, onChange, id, disabled }: Props) {
         s.p.x = s.p.t;
         s.w.x = s.w.t;
         paint();
+        if (knob.current) knob.current.style.willChange = '';
         return;
       }
       s.raf = requestAnimationFrame(tick);

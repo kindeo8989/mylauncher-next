@@ -17,7 +17,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 // 처음 목록에서 체크해 두는 맨 위 폴더 (모드팩을 다시 만드는 데 필요한 것만. CurseForge 앱의 기본과 비슷하다).
 // 월드·로그·스크린샷·캐시·개인 설정(options.txt 등)은 처음에 빠져 있고, 고르면 담을 수 있다.
-const DEFAULT_ON: [&str; 13] = ["mods", "config", "defaultconfigs", "kubejs", "scripts", "datapacks", "resourcepacks", "shaderpacks", "resources", "fancymenu_data", "openloader", "global_packs", "packmenu"];
+const DEFAULT_ON: [&str; 13] =
+    ["mods", "config", "defaultconfigs", "kubejs", "scripts", "datapacks", "resourcepacks", "shaderpacks", "resources", "fancymenu_data", "openloader", "global_packs", "packmenu"];
 const MAX_FILES: usize = 300_000;
 const CHUNK: usize = 100;
 
@@ -28,12 +29,12 @@ fn fail(e: impl Into<String>) -> Value {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Options {
-    format: String,       // zip · curseforge · modrinth
-    name: String,         // 모드팩 이름
-    version: String,      // 모드팩 버전
-    paths: Vec<String>,   // 담을 파일·폴더 (인스턴스 폴더 기준)
-    bundle: bool,         // true면 모드도 파일째 담는다 (아니면 Modrinth·CurseForge에 있는 모드는 주소만 적는다)
-    dest: String,         // 저장할 파일
+    format: String,     // zip · curseforge · modrinth
+    name: String,       // 모드팩 이름
+    version: String,    // 모드팩 버전
+    paths: Vec<String>, // 담을 파일·폴더 (인스턴스 폴더 기준)
+    bundle: bool,       // true면 모드도 파일째 담는다 (아니면 Modrinth·CurseForge에 있는 모드는 주소만 적는다)
+    dest: String,       // 저장할 파일
 }
 
 fn ext_of(format: &str) -> &'static str {
@@ -381,7 +382,13 @@ async fn modrinth_lookup(items: &[Hashed]) -> Result<HashMap<String, Value>, Str
     let mut out = HashMap::new();
     for part in items.chunks(CHUNK) {
         let hashes: Vec<&String> = part.iter().map(|h| &h.sha1).collect();
-        let res = http::client().post(format!("{}/version_files", modrinth::API)).json(&json!({ "hashes": hashes, "algorithm": "sha1" })).timeout(Duration::from_secs(30)).send().await.map_err(|e| format!("Modrinth에 물어보지 못했어요. ({})", http::short_error(&e)))?;
+        let res = http::client()
+            .post(format!("{}/version_files", modrinth::API))
+            .json(&json!({ "hashes": hashes, "algorithm": "sha1" }))
+            .timeout(Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(|e| format!("Modrinth에 물어보지 못했어요. ({})", http::short_error(&e)))?;
         if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
             return Err(format!("Modrinth에 물어보지 못했어요. (HTTP {})", res.status().as_u16()));
         }
@@ -610,7 +617,7 @@ mod tests {
         let both = "[[dependencies.a]]\nmodId=\"minecraft\"\nside=\"BOTH\"\n";
         assert_eq!(toml_side(both), Side::Both);
         assert_eq!(toml_side("[[mods]]\nmodId=\"a\"\n"), Side::Both); // 적혀 있지 않으면 양쪽
-        // 실제 jar: fabric.mod.json의 environment
+                                                                      // 실제 jar: fabric.mod.json의 environment
         let d = std::env::temp_dir().join(format!("mylauncher-export-side-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();

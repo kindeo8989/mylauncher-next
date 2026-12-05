@@ -65,6 +65,12 @@ textarea {
   caret-color: var(--accent);
 }
 
+/* 윈도우 기본 체크칸·동그라미는 파랑이라, 모양을 따로 칠하지 않은 것도 모두 포인트 색으로 */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
 ::selection {
   background: var(--highlight-bg);
 }

@@ -193,14 +193,11 @@ mod tests {
             ],
         );
         assert_eq!(pending(&inst).len(), 3); // 이상한 이름·폴더는 목록에서 빠진다
-        // 소스 주소는 GitHub 저장소일 때만 남는다
+                                             // 소스 주소는 GitHub 저장소일 때만 남는다
         let s = tempfile_dir(&d, "src");
         save(
             &s,
-            &[
-                json!({ "name": "g.jar", "folder": "mods", "sourceUrl": "https://github.com/o/r/tree/main" }),
-                json!({ "name": "h.jar", "folder": "mods", "sourceUrl": "https://evil.example/o/r" }),
-            ],
+            &[json!({ "name": "g.jar", "folder": "mods", "sourceUrl": "https://github.com/o/r/tree/main" }), json!({ "name": "h.jar", "folder": "mods", "sourceUrl": "https://evil.example/o/r" })],
         );
         let p = pending(&s);
         assert_eq!(p[0].source_url.as_deref(), Some("https://github.com/o/r"));

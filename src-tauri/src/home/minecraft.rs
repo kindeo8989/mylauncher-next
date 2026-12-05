@@ -96,9 +96,11 @@ fn parse_patches(v: &Value) -> (Vec<Value>, HashMap<String, String>) {
         .collect();
     all.sort_by(|a, b| b["date"].as_str().cmp(&a["date"].as_str()));
     let mut snaps = 0;
-    all.retain(|p| p["type"] == "release" || {
-        snaps += 1;
-        snaps <= KEEP_SNAPSHOTS
+    all.retain(|p| {
+        p["type"] == "release" || {
+            snaps += 1;
+            snaps <= KEEP_SNAPSHOTS
+        }
     });
     (all, paths)
 }

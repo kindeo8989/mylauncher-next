@@ -103,11 +103,9 @@ pub async fn get(f: &DlFile, folder: &str, cancel: &CancellationToken, index: &L
     let file = f.clone();
     // 크기가 같은 후보만 꺼내 간다 (크기를 모르면 찾지 않는다)
     let candidates: Vec<PathBuf> = f.size.and_then(|s| index.get(folder)?.get(&s).cloned()).unwrap_or_default();
-    let have = tauri::async_runtime::spawn_blocking(move || {
-        download::is_valid(&file, true) || find_indexed(&candidates, &sha1).is_some_and(|src| copy_checked(&src, &file.path, &sha1))
-    })
-    .await
-    .unwrap_or(false);
+    let have = tauri::async_runtime::spawn_blocking(move || download::is_valid(&file, true) || find_indexed(&candidates, &sha1).is_some_and(|src| copy_checked(&src, &file.path, &sha1)))
+        .await
+        .unwrap_or(false);
     if have {
         return Ok(());
     }

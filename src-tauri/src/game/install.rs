@@ -453,7 +453,7 @@ mod tests {
         assert_eq!(w.line("  MainClass: x.Main"), Some(50)); // 첫 단계 시작
         assert_eq!(w.line("  MainClass: y.Main"), Some(75));
         assert_eq!(w.line("  MainClass: z.Main"), Some(99)); // 세어 둔 것보다 많아도 99까지
-        // 처리 단계가 없으면(1.12.2) 라이브러리만으로 끝까지
+                                                             // 처리 단계가 없으면(1.12.2) 라이브러리만으로 끝까지
         let mut old = InstallSteps::new(&serde_json::json!({ "libraries": [] }), &serde_json::json!({ "libraries": [lib, lib] }));
         assert_eq!((old.line("Considering library a"), old.line("Considering library b")), (Some(50), Some(99)));
         // 설치 정보가 비어 있어도 나누기 오류가 없다

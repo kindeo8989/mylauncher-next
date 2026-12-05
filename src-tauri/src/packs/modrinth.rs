@@ -18,7 +18,13 @@ pub async fn get(url: &str) -> Result<Value, String> {
 
 pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
     // 정렬이 비어 있으면 검색어가 있을 때 관련성순, 없으면 받은 수순. 마인크래프트 버전·로더·분류는 고른 것만, 분류는 모두 맞는 것만.
-    let index = if !f.sort.is_empty() { f.sort.as_str() } else if query.trim().is_empty() { "downloads" } else { "relevance" };
+    let index = if !f.sort.is_empty() {
+        f.sort.as_str()
+    } else if query.trim().is_empty() {
+        "downloads"
+    } else {
+        "relevance"
+    };
     let mut groups = vec![json!(["project_type:modpack"])];
     if !f.mc.is_empty() {
         groups.push(json!([format!("versions:{}", f.mc)]));
@@ -28,7 +34,8 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
     }
     groups.extend(f.categories.iter().map(|c| json!([format!("categories:{c}")])));
     let facets = Value::Array(groups).to_string();
-    let url = url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", facets.as_str()), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]).map_err(|e| e.to_string())?;
+    let url = url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", facets.as_str()), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)])
+        .map_err(|e| e.to_string())?;
     let v = get(url.as_str()).await?;
     let hits: Vec<Value> = v["hits"]
         .as_array()
@@ -201,7 +208,8 @@ mod tests {
         assert_eq!(url_for_sha1(&resp, &a).as_deref(), Some("https://cdn.modrinth.com/data/x/a.jar")); // 지문이 같은 파일만
         assert_eq!(url_for_sha1(&resp, &b), None); // 정해진 서버가 아니면 쓰지 않는다
         assert_eq!(url_for_sha1(&resp, &"c".repeat(40)), None);
-        assert_eq!(url_for_sha1(&json!({ a.clone(): { "files": [{ "hashes": { "sha1": b }, "url": "https://cdn.modrinth.com/z.jar" }] } }), &a), None); // 응답의 파일 지문이 다르면 거부
+        assert_eq!(url_for_sha1(&json!({ a.clone(): { "files": [{ "hashes": { "sha1": b }, "url": "https://cdn.modrinth.com/z.jar" }] } }), &a), None);
+        // 응답의 파일 지문이 다르면 거부
     }
 
     #[test]

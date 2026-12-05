@@ -389,6 +389,10 @@ button.ichip.cv-upd {
 .new-ways strong .icon {
   width: auto;
   font-size: 14px;
+  color: var(--text-muted);
+}
+/* 주황은 고른 것에만 */
+.new-ways button.on strong .icon {
   color: var(--accent-ink);
 }
 .new-ways span:not(.icon) {

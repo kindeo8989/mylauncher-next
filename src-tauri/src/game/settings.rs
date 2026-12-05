@@ -339,7 +339,10 @@ mod tests {
     #[test]
     fn java_slots_and_choice() {
         assert_eq!([8, 16, 17, 18, 21, 22, 25, 30].map(java_slot), [8, 17, 17, 21, 21, 25, 25, 25]);
-        let s = normalize(&json!({ "javaPath": "C:\\old\\javaw.exe", "javaPaths": { "17": "C:\\j17\\bin\\javaw.exe", "21": "\\\\pc\\java.exe", "99": "C:\\j99\\java.exe", "8": "C:\\evil\\calc.exe" } }), 16384);
+        let s = normalize(
+            &json!({ "javaPath": "C:\\old\\javaw.exe", "javaPaths": { "17": "C:\\j17\\bin\\javaw.exe", "21": "\\\\pc\\java.exe", "99": "C:\\j99\\java.exe", "8": "C:\\evil\\calc.exe" } }),
+            16384,
+        );
         assert_eq!(s["javaPaths"], json!({ "17": "C:\\j17\\bin\\javaw.exe" })); // 네트워크 경로·모르는 칸·java가 아닌 파일은 버린다
         let p = JavaPrefs::new(&s, None);
         assert_eq!(p.for_need(17).as_deref(), Some("C:\\j17\\bin\\javaw.exe")); // 맞는 칸

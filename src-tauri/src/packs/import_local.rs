@@ -206,7 +206,9 @@ fn modrinth_loader_version(mc: &str, lv: &str) -> String {
 fn modrinth_candidate(profiles: &Path, path: &str, name: &str, mc: &str, loader: &str, lv: &str, project: Option<String>, version: Option<String>, ram: Option<i64>) -> Candidate {
     let dir = profiles.join(path);
     let pack = match (project, version) {
-        (Some(p), Some(v)) if super::safe_api_id(&p) && super::safe_api_id(&v) => Some(PackSource { provider: "modrinth".into(), project_id: p, version_id: v, version_name: String::new(), title: name.chars().take(60).collect() }),
+        (Some(p), Some(v)) if super::safe_api_id(&p) && super::safe_api_id(&v) => {
+            Some(PackSource { provider: "modrinth".into(), project_id: p, version_id: v, version_name: String::new(), title: name.chars().take(60).collect() })
+        }
         _ => None,
     };
     finish(Candidate {
@@ -406,7 +408,8 @@ pub fn scan_picked(dir: &Path) -> Scan {
         scan_modrinth_root(dir.parent().unwrap(), &mut out);
         return out;
     }
-    if let Some(root) = dir.parent().and_then(|p| p.parent()).filter(|r| r.join("app.db").is_file() && dir.parent().is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("profiles")))) {
+    if let Some(root) = dir.parent().and_then(|p| p.parent()).filter(|r| r.join("app.db").is_file() && dir.parent().is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("profiles"))))
+    {
         let mut all = Scan { items: vec![], failed: vec![] };
         scan_modrinth_root(root, &mut all);
         out.items.extend(all.items.into_iter().filter(|c| norm(Path::new(&c.origin)) == norm(dir)));
@@ -473,10 +476,15 @@ pub fn measure(root: &Path, with_saves: bool, cap: usize) -> (u64, bool) {
 
 fn count_mods(game: &Path) -> usize {
     std::fs::read_dir(game.join("mods"))
-        .map(|d| d.flatten().filter(|e| e.path().is_file()).filter(|e| {
-            let n = e.file_name().to_string_lossy().to_lowercase();
-            n.ends_with(".jar") || n.ends_with(".jar.disabled")
-        }).count())
+        .map(|d| {
+            d.flatten()
+                .filter(|e| e.path().is_file())
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    n.ends_with(".jar") || n.ends_with(".jar.disabled")
+                })
+                .count()
+        })
         .unwrap_or(0)
 }
 
@@ -640,8 +648,8 @@ pub async fn import_scan() -> Value {
 // 다른 곳(예: 직접 옮겨 둔 폴더)을 고른다.
 #[tauri::command]
 pub async fn import_pick_folder(app: AppHandle) -> Value {
-    use tauri_plugin_dialog::DialogExt;
     use tauri::Manager;
+    use tauri_plugin_dialog::DialogExt;
     // 개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_IMPORT_DIR=폴더면 고르기 창 없이 그 폴더를 쓴다 (자동 시험용)
     #[cfg(debug_assertions)]
     let test = env_dir("MYLAUNCHER_TEST_IMPORT_DIR");
@@ -709,7 +717,8 @@ pub async fn pack_icon(provider: &str, project_id: &str) -> Option<String> {
 // 켤 때 한 번(화면이 부른다): 다른 런처에서 가져온 모드팩 인스턴스 중 로고가 없는 것에 로고를 채운다. 채운 개수.
 #[tauri::command]
 pub async fn import_fix_icons() -> Value {
-    let todo: Vec<instance::Instance> = instance::list().into_iter().filter(|i| i.origin.is_some() && i.icon.is_none()).filter(|i| i.source.as_ref().is_some_and(|s| s.provider != "file" && !s.project_id.is_empty())).collect();
+    let todo: Vec<instance::Instance> =
+        instance::list().into_iter().filter(|i| i.origin.is_some() && i.icon.is_none()).filter(|i| i.source.as_ref().is_some_and(|s| s.provider != "file" && !s.project_id.is_empty())).collect();
     let mut fixed = 0;
     for i in todo {
         let src = i.source.clone().unwrap();
@@ -1084,7 +1093,17 @@ mod tests {
         let (home, appdata) = (env_dir("USERPROFILE").unwrap(), env_dir("APPDATA").unwrap());
         let scan = scan_defaults(&home, &appdata);
         for c in &scan.items {
-            println!("{} | {} | {} {} {} | pack={:?} | tracked={:?} | why={}", c.source, c.name, c.mc, c.loader, c.loader_version, c.pack.as_ref().map(|p| &p.title), c.tracked.as_ref().map(|t| t.len()), c.why);
+            println!(
+                "{} | {} | {} {} {} | pack={:?} | tracked={:?} | why={}",
+                c.source,
+                c.name,
+                c.mc,
+                c.loader,
+                c.loader_version,
+                c.pack.as_ref().map(|p| &p.title),
+                c.tracked.as_ref().map(|t| t.len()),
+                c.why
+            );
         }
         println!("failed: {:?}", scan.failed);
         assert!(!scan.items.is_empty());

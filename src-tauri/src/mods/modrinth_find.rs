@@ -96,7 +96,8 @@ pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str
     if inst.managed.is_some() && kind == Kind::Mod {
         return Err("서버 인스턴스의 모드는 서버 목록이 정해요. 여기서 받을 수 없어요.".into());
     }
-    let loaders = if kind == Kind::Mod { loaders_of(&inst.loader).ok_or("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.")? } else { vec![] };
+    let loaders =
+        if kind == Kind::Mod { loaders_of(&inst.loader).ok_or("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.")? } else { vec![] };
     let dir = instance::dir_of(&inst.id).join(kind.dir_name());
     Ok((inst, loaders, dir))
 }
@@ -130,7 +131,15 @@ pub async fn inst_find_categories(provider: String, kind: String) -> Value {
     match get(&format!("{API}/tag/category")).await {
         Err(e) => fail(e),
         Ok(v) => {
-            let names: Vec<Value> = v.as_array().into_iter().flatten().filter(|c| c["project_type"] == kind.project_type()).filter_map(|c| c["name"].as_str()).filter(|n| safe_category(n)).map(|n| json!({ "id": n, "name": n })).collect();
+            let names: Vec<Value> = v
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|c| c["project_type"] == kind.project_type())
+                .filter_map(|c| c["name"].as_str())
+                .filter(|n| safe_category(n))
+                .map(|n| json!({ "id": n, "name": n }))
+                .collect();
             json!({ "ok": true, "categories": names })
         }
     }
@@ -161,7 +170,13 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
     }
     groups.extend(categories.iter().map(|c| json!([format!("categories:{c}")])));
     let facets = Value::Array(groups).to_string();
-    let index = if !sort.is_empty() { sort.as_str() } else if query.trim().is_empty() { "downloads" } else { "relevance" };
+    let index = if !sort.is_empty() {
+        sort.as_str()
+    } else if query.trim().is_empty() {
+        "downloads"
+    } else {
+        "relevance"
+    };
     let url = match url::Url::parse_with_params(&format!("{API}/search"), &[("query", query.as_str()), ("facets", &facets), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]) {
         Ok(u) => u,
         Err(e) => return fail(e.to_string()),
@@ -250,7 +265,8 @@ async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
 // 이 버전이 인스턴스의 마인크래프트 버전과 모드 로더에 맞는지
 fn compatible(v: &Value, inst: &Instance, loaders: &[&str]) -> bool {
     // 로더 이름이 없으면(팩) 마인크래프트 버전만 본다
-    v["game_versions"].as_array().is_some_and(|g| g.iter().any(|x| x == inst.mc_version.as_str())) && (loaders.is_empty() || v["loaders"].as_array().is_some_and(|l| l.iter().any(|x| loaders.iter().any(|w| x == w))))
+    v["game_versions"].as_array().is_some_and(|g| g.iter().any(|x| x == inst.mc_version.as_str()))
+        && (loaders.is_empty() || v["loaders"].as_array().is_some_and(|l| l.iter().any(|x| loaders.iter().any(|w| x == w))))
 }
 
 // mods 폴더의 모든 모드 파일(켜 둔 것·꺼 둔 것)의 (파일 이름, sha1)

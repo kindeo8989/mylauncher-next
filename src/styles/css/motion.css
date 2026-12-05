@@ -188,7 +188,9 @@ button:active:not(:disabled) {
   animation: fade-out var(--motion-fast) ease-in forwards;
 }
 
-/* 윈도우 설정에서 "애니메이션 효과"를 끈 사람에게는 움직임을 거의 없앤다 */
+/* 윈도우 설정에서 "애니메이션 효과"를 끈 사람에게는 움직임(위치·크기가 바뀌는 것)을 없앤다.
+   다만 색·투명도의 짧은 바뀜은 남겨서, 무엇이 켜지고 나타났는지는 여전히 보이게 한다 (그냥 끊으면 순간이동처럼 보인다).
+   transition-property를 색·투명도로 좁히므로 transform·width·height 등의 전환은 바로 끝난다. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -197,7 +199,9 @@ button:active:not(:disabled) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     animation-delay: 0s !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, color, background-color, border-color, outline-color, box-shadow !important;
+    transition-duration: 0.12s !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -209,7 +213,9 @@ button:active:not(:disabled) {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
   animation-delay: 0s !important;
-  transition-duration: 0.01ms !important;
+  transition-property: opacity, color, background-color, border-color, outline-color, box-shadow !important;
+  transition-duration: 0.12s !important;
+  transition-delay: 0s !important;
 }
 
 /* 움직임 줄이기: 도는 아이콘은 멈추는 대신 흐려져서 "확인 중"임을 알린다 (그냥 멈추면 일하는 중인지 알 수 없다) */

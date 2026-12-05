@@ -69,7 +69,8 @@ fn token_matches(tok: &str, mc: &str) -> Option<bool> {
     if tok == "*" || tok.eq_ignore_ascii_case("x") {
         return Some(true);
     }
-    let ops: [(&str, fn(Ordering) -> bool); 5] = [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
+    let ops: [(&str, fn(Ordering) -> bool); 5] =
+        [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
     for (op, f) in ops {
         if let Some(v) = tok.strip_prefix(op) {
             return is_plain_version(v).then(|| f(cmp(mc, v)));
@@ -165,7 +166,7 @@ fn loader_can_read(inst_loader: &str, inst_mc: &str, k: &JarKinds) -> bool {
         "forge" => k.forge,
         "neoforge" => k.neoforge || (k.forge && inst_mc == "1.20.1"), // 1.20.1의 NeoForge는 Forge 모드도 읽는다
         "fabric" => k.fabric,
-        "quilt" => k.quilt || k.fabric,                               // Quilt는 Fabric 모드도 읽는다
+        "quilt" => k.quilt || k.fabric, // Quilt는 Fabric 모드도 읽는다
         _ => false,
     }
 }
@@ -205,12 +206,8 @@ pub fn check_jar(jar: &Path, inst_mc: &str, inst_loader: &str) -> Option<String>
         _ => {
             // Fabric·Quilt 인스턴스: fabric.mod.json이나 quilt.mod.json의 minecraft 조건
             let from_fabric = fabric.as_ref().map(|v| &v["depends"]["minecraft"]).filter(|v| !v.is_null());
-            let from_quilt = quilt
-                .as_ref()
-                .and_then(|v| v["quilt_loader"]["depends"].as_array())
-                .and_then(|a| a.iter().find(|d| d["id"] == "minecraft"))
-                .map(|d| &d["versions"])
-                .filter(|v| !v.is_null());
+            let from_quilt =
+                quilt.as_ref().and_then(|v| v["quilt_loader"]["depends"].as_array()).and_then(|a| a.iter().find(|d| d["id"] == "minecraft")).map(|d| &d["versions"]).filter(|v| !v.is_null());
             let want = if inst_loader == "quilt" { from_quilt.or(from_fabric) } else { from_fabric }?;
             let ok = fabric_value_matches(want, inst_mc)?;
             (want.as_str().map(String::from).unwrap_or_else(|| want.to_string()), ok)
@@ -302,7 +299,7 @@ mod tests {
         assert_eq!(check_jar(&both, "1.20.1", "quilt"), None);
         assert_eq!(check_jar(&forge, "1.20.1", "neoforge"), None); // 1.20.1의 NeoForge는 Forge 모드도 읽는다
         assert_eq!(check_jar(&plain, "1.20.1", "forge"), None); // 알 수 없으면 경고하지 않는다
-        // 로더가 다르다
+                                                                // 로더가 다르다
         assert!(check_jar(&fabric, "1.20.1", "forge").unwrap().contains("Fabric용 모드라서 Forge"));
         assert!(check_jar(&forge, "1.21.1", "neoforge").unwrap().contains("Forge용 모드라서 NeoForge"));
         assert!(check_jar(&forge, "1.20.1", "fabric").is_some());

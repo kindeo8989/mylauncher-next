@@ -65,13 +65,8 @@ pub(super) async fn categories(kind: Kind) -> Value {
         Err(e) => fail(e),
         Ok(v) => {
             // 최상위 분류(바로 아래 분류)만 보여 준다. 분류 자체(class)는 뺀다.
-            let list: Vec<Value> = v["data"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|c| c["isClass"] != true)
-                .filter_map(|c| Some(json!({ "id": c["id"].as_u64()?.to_string(), "name": c["name"].as_str()? })))
-                .collect();
+            let list: Vec<Value> =
+                v["data"].as_array().into_iter().flatten().filter(|c| c["isClass"] != true).filter_map(|c| Some(json!({ "id": c["id"].as_u64()?.to_string(), "name": c["name"].as_str()? }))).collect();
             json!({ "ok": true, "categories": list })
         }
     }

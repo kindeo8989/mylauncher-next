@@ -43,7 +43,9 @@ async fn modrinth_detail(id: &str) -> Result<Value, String> {
         .collect();
     let slug = p["slug"].as_str().filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || "!@$()`.+,\"-_'".contains(c))).unwrap_or(id);
     let kind = p["project_type"].as_str().filter(|k| ["mod", "resourcepack", "shader"].contains(k)).unwrap_or("modpack");
-    Ok(json!({ "body": cut(&p["body"]), "format": "md", "gallery": shots, "page": format!("https://modrinth.com/{kind}/{slug}"), "created": p["published"], "updated": p["updated"], "tags": p["categories"], "follows": p["followers"], "mc": p["game_versions"], "loaders": p["loaders"] }))
+    Ok(
+        json!({ "body": cut(&p["body"]), "format": "md", "gallery": shots, "page": format!("https://modrinth.com/{kind}/{slug}"), "created": p["published"], "updated": p["updated"], "tags": p["categories"], "follows": p["followers"], "mc": p["game_versions"], "loaders": p["loaders"] }),
+    )
 }
 
 async fn curseforge_detail(id: &str) -> Result<Value, String> {
@@ -183,7 +185,10 @@ fn parse_directory(b: &[u8]) -> Vec<Entry> {
     let mut out = vec![];
     let mut i = 0;
     while b.get(i..i + 4) == Some(b"PK\x01\x02") {
-        let (Some(packed), Some(size), Some(n), Some(m), Some(k), Some(offset)) = (u32_at(b, i + 20), u32_at(b, i + 24), u16_at(b, i + 28), u16_at(b, i + 30), u16_at(b, i + 32), u32_at(b, i + 42)) else { break };
+        let (Some(packed), Some(size), Some(n), Some(m), Some(k), Some(offset)) = (u32_at(b, i + 20), u32_at(b, i + 24), u16_at(b, i + 28), u16_at(b, i + 30), u16_at(b, i + 32), u32_at(b, i + 42))
+        else {
+            break;
+        };
         let len = 46 + (n + m + k) as usize;
         let (Some(name), Some(raw)) = (b.get(i + 46..i + 46 + n as usize), b.get(i..i + len)) else { break };
         out.push(Entry { name: String::from_utf8_lossy(name).replace('\\', "/"), raw: raw.to_vec(), packed, size, offset });
@@ -280,7 +285,8 @@ async fn modrinth_contents(version_id: &str) -> Result<Vec<Value>, String> {
     let (index, names) = remote_json(&a.file.url, &["cdn.modrinth.com"], "modrinth.index.json").await?;
     let files: Vec<&Value> = index["files"].as_array().into_iter().flatten().take(MAX_ITEMS).collect();
     // 받는 주소(cdn.modrinth.com/data/<번호>/versions/…)에서 모드 번호를 안다
-    let project = |f: &Value| f["downloads"][0].as_str().and_then(|u| u.strip_prefix("https://cdn.modrinth.com/data/")).and_then(|r| r.split('/').next()).filter(|id| safe_api_id(id)).map(String::from);
+    let project =
+        |f: &Value| f["downloads"][0].as_str().and_then(|u| u.strip_prefix("https://cdn.modrinth.com/data/")).and_then(|r| r.split('/').next()).filter(|id| safe_api_id(id)).map(String::from);
     let mut ids: Vec<String> = files.iter().filter_map(|f| project(f)).collect();
     ids.sort();
     ids.dedup();

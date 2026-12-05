@@ -766,16 +766,32 @@
 .settings-panel[data-tab-panel='run'] > .tab-title + .versions {
   margin: var(--space-2) 0 var(--space-4);
 }
-.settings-panel[data-tab-panel='run'] > .card {
-  margin-top: -1px;
-  border-radius: 0;
+
+/* 전체 설정을 인스턴스 설정(isettings.css)과 같은 모양으로: 모든 탭에서 붙어 있는 카드는 한 장으로 잇고(테두리를 겹친다),
+   한 줄(.row)로 시작하는 카드는 인스턴스 설정의 줄(.is-row)처럼 낮게, 제목은 14px 보통 굵기로.
+   제목(h2)으로 시작하는 카드는 묶음이라 인스턴스 설정의 묶음 제목처럼 16px 그대로 */
+.settings-panel > .card + .card {
+  margin-top: calc(-1px - var(--space-4)); /* 탭의 칸 사이 간격(gap)을 없애고 테두리 1px을 겹친다 */
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
-.settings-panel[data-tab-panel='run'] > .card:first-of-type {
-  margin-top: 0;
-  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+.settings-panel[data-tab-panel='run'] > .card + .card {
+  margin-top: -1px; /* 실행 탭은 간격이 0 */
 }
-.settings-panel[data-tab-panel='run'] > .card:last-of-type {
-  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+.settings-panel > .card:has(+ .card) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.settings-panel > .card:has(> .row:first-child) {
+  min-height: 64px;
+  padding: var(--space-4) var(--space-5);
+  justify-content: center;
+}
+.settings-panel > .card:has(> .row:first-child) > .row:first-child .row-text > h2,
+.settings-panel .card .row:has(> .switch) .row-text > h2 {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
 }
 
 /* 좁은 창: 탭을 여러 줄로 쌓으면 내용이 밀려 내려가서, 한 줄로 늘어놓고 옆으로 넘긴다.

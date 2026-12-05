@@ -85,7 +85,8 @@ pub fn inst_shots_open_folder(app: AppHandle, id: String) -> String {
 
 // ---- 세계 ----
 fn is_real_dir(p: &Path) -> bool {
-    std::fs::symlink_metadata(p).map(|m| m.file_type().is_dir()).unwrap_or(false) // 바로가기(심볼릭 링크)는 따라가지 않는다
+    std::fs::symlink_metadata(p).map(|m| m.file_type().is_dir()).unwrap_or(false)
+    // 바로가기(심볼릭 링크)는 따라가지 않는다
 }
 
 // 폴더 안 파일 크기의 합 (바로가기는 따라가지 않고, 너무 많으면 거기까지만 센다)
@@ -117,7 +118,9 @@ fn mtime_ms(p: &Path) -> i64 {
 fn world_icon(dir: &Path) -> Value {
     let p = dir.join("icon.png");
     match std::fs::metadata(&p) {
-        Ok(m) if m.is_file() && m.len() <= MAX_ICON_BYTES => std::fs::read(&p).map(|b| json!(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))).unwrap_or(Value::Null),
+        Ok(m) if m.is_file() && m.len() <= MAX_ICON_BYTES => {
+            std::fs::read(&p).map(|b| json!(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b)))).unwrap_or(Value::Null)
+        }
         _ => Value::Null,
     }
 }

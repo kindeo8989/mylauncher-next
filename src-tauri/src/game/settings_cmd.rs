@@ -83,7 +83,15 @@ pub async fn settings_memory_advice() -> Value {
 // 모드 파일 수 (켜진 것과 꺼 둔 것 모두). 메모리를 어림잡는 데 쓴다.
 pub fn count_mod_files(game: &std::path::Path) -> usize {
     std::fs::read_dir(game.join("mods"))
-        .map(|d| d.flatten().filter(|e| e.path().is_file()).filter(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); n.ends_with(".jar") || n.ends_with(".jar.disabled") }).count())
+        .map(|d| {
+            d.flatten()
+                .filter(|e| e.path().is_file())
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    n.ends_with(".jar") || n.ends_with(".jar.disabled")
+                })
+                .count()
+        })
         .unwrap_or(0)
 }
 

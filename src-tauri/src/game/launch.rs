@@ -280,7 +280,11 @@ mod tests {
         std::fs::create_dir_all(&v).unwrap();
         std::fs::write(v.join("1.21.4.jar"), b"x").unwrap();
         let rule = |f: &str, flag: &str, var: &str| json!({"rules":[{"action":"allow","features":{f:true}}],"value":[flag, var]});
-        let args = json!(["--a", rule("is_quick_play_singleplayer", "--quickPlaySingleplayer", "${quickPlaySingleplayer}"), rule("is_quick_play_multiplayer", "--quickPlayMultiplayer", "${quickPlayMultiplayer}")]);
+        let args = json!([
+            "--a",
+            rule("is_quick_play_singleplayer", "--quickPlaySingleplayer", "${quickPlaySingleplayer}"),
+            rule("is_quick_play_multiplayer", "--quickPlayMultiplayer", "${quickPlayMultiplayer}")
+        ]);
         let info = json!({ "id": "1.21.4", "mainClass": "M", "arguments": { "game": args, "jvm": ["-cp", "${classpath}"] }, "libraries": [] });
         std::fs::write(v.join("1.21.4.json"), info.to_string()).unwrap();
         let mut i = input(&meta, &game, "1.21.4");

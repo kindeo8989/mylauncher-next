@@ -322,7 +322,7 @@ export default function HomePage({ active }: { active: boolean }) {
           <button type="button" onClick={() => showPage('instances')}>
             <span className="it-im it-all">
               <Ico g={G.note} />
-              모두 {order.length}개
+              {order.length}개
             </span>
             <span className="it-name">모두 보기</span>
             <small>찾기 · 새로 만들기</small>

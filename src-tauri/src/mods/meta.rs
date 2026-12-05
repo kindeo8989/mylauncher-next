@@ -305,7 +305,8 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
 }
 
 fn mtime_ms(m: &std::fs::Metadata) -> f64 {
-    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0) // 정수로: 소수는 JSON에 적었다 읽으면 끝자리가 달라져서 기억해 둔 것을 못 찾는다
+    m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as f64).unwrap_or(0.0)
+    // 정수로: 소수는 JSON에 적었다 읽으면 끝자리가 달라져서 기억해 둔 것을 못 찾는다
 }
 
 // 새로 읽을 jar들을 여러 개 같이 읽는다 (모드팩은 수백 개라 하나씩 읽으면 오래 걸린다)

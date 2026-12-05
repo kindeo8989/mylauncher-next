@@ -65,8 +65,9 @@
   --notice-photo: #ff5a50; /* 사진 위의 알림 점 (두 테마 모두) */
   --notice: #ff4d42; /* 알림 점(새 소식·업데이트)에만 쓴다. 고른 것·버튼의 주황과 구별되게 */
 
-  /* 켜기/끄기 스위치 */
+  /* 켜기/끄기 스위치: 켜짐은 중립색(주황은 플레이와 고른 것에만). 켜짐 = 밝은 트랙 + 어두운 동그라미, 꺼짐은 그 반대 */
   --switch-off: #38322a;
+  --switch-on: #d6cdbf;
   --switch-knob: #e3dbcf;
   --switch-knob-on: #1f1206;
 
@@ -192,12 +193,13 @@
 
   --ok: #2c5c1b; /* 회색 바탕·"최신" 칩 위에서도 4.5:1 */
   --danger: #9f1c2b; /* 빨간 글자(오류·지우기)가 회색 바탕에서도 4.5:1 이상 */
-  --warn: #7a4805; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 */
+  --warn: #683c03; /* 옅은 꼬리표 바탕 위에서도 4.5:1 이상 (회색 바탕 4.2:1이던 #7a4805보다 진하게, 올린 줄 #cdc9bd 위에서도 4.6:1) */
   --notice: #d3222f;
 
   --switch-off: #8f897d; /* 꺼진 스위치도 바탕과 3:1 이상 (옅으면 스위치가 안 보인다) */
+  --switch-on: #4f4a42; /* 켜짐은 진한 회색 트랙 + 흰 동그라미 */
   --switch-knob: #ffffff;
-  --switch-knob-on: #2a1606;
+  --switch-knob-on: #ffffff;
 
   --violet: #4f4a42;
   --violet-soft: rgba(31, 27, 20, 0.08);
@@ -288,6 +290,7 @@
   --ok: #4fd1b4; /* 포인트 초록과 같으면 "최신" 칩이 고른 것처럼 보여서 청록 */
   --warn: #e0a040;
   --switch-off: #2f3a32;
+  --switch-on: #cfd8cc;
   --switch-knob: #dfe6dc;
   --switch-knob-on: #0c1a08;
   --violet: #cfd8cc;
@@ -323,7 +326,6 @@
   --button-text: #0c1a08;
   --nav-active: #dcebd3;
   --ok: #0c6553; /* "최신" 칩 바탕 위에서도 4.5:1 */
-  --switch-knob-on: #0c1a08;
   --select-border: #3f8a30;
   --select-bg: rgba(90, 165, 72, 0.16);
   --skin-bg-top: #dbe6d3;
@@ -366,6 +368,7 @@
   --ok: #4fd1b4;
   --warn: #f0905a; /* 포인트 금색과 비슷하면 "업데이트" 칩이 고른 것처럼 보여서 주황 */
   --switch-off: #33322f;
+  --switch-on: #d3cfc6;
   --switch-knob: #e2ded6;
   --switch-knob-on: #1a1407;
   --violet: #d3cfc6;
@@ -401,7 +404,6 @@
   --button-text: #2a1d05;
   --nav-active: #f3e6c8;
   --ok: #0c6553; /* "최신" 칩 바탕 위에서도 4.5:1 */
-  --switch-knob-on: #2a1d05;
   --select-border: #c4861c;
   --select-bg: rgba(224, 162, 50, 0.16);
   --skin-bg-top: #ece5d3;

@@ -10,17 +10,17 @@ pub mod curseforge;
 pub mod detail;
 mod ftb;
 mod github;
-pub mod share;
-mod together;
 pub mod import_local;
 pub mod manual;
 pub mod modrinth;
+pub mod share;
+mod together;
 
 use crate::core::{jsonfile, logbus, paths, system};
 use crate::game::control::{self, RunControl};
-use futures_util::{stream, StreamExt};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::{self, PackSource};
+use futures_util::{stream, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -176,7 +176,7 @@ pub struct Request {
 pub struct Archive {
     pub file: DlFile,
     pub source: PackSource,
-    pub keep: bool, // 사용자가 고른 파일이면 끝난 뒤 지우지 않는다
+    pub keep: bool,    // 사용자가 고른 파일이면 끝난 뒤 지우지 않는다
     pub blocked: bool, // 만든 사람이 받기를 막아 둔 파일이라 CDN 주소로 받는다
 }
 
@@ -249,11 +249,10 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
             let zip_path = archive.file.path.clone();
             // 모드팩 종류를 알아내고 무엇을 받을지 정한다
             let zp = zip_path.clone();
-            let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<ZipPlan, String> {
-                Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?))
-            })
-            .await
-            .map_err(|e| e.to_string())?;
+            let parsed =
+                tauri::async_runtime::spawn_blocking(move || -> Result<ZipPlan, String> { Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?)) })
+                    .await
+                    .map_err(|e| e.to_string())?;
             let plan = match parsed {
                 Ok((Some(index), _, _)) => modrinth::parse_index(&index),
                 Ok((None, Some(manifest), _)) if manifest["manifestType"] == "minecraftModpack" => curseforge::plan(&manifest, log).await,

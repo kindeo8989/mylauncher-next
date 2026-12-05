@@ -192,7 +192,13 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
 
 // 인스턴스의 게임을 받는다: 마인크래프트 본체 → 필요한 Java → 모드 로더. 이미 깔려 있으면 건너뛴다 (verify면 파일을 다시 확인한다).
 // 게임을 켤 때(start)와 모드팩을 받을 때(packs) 같이 쓴다. 로그인은 필요 없다. 돌려주는 값: (쓸 Java, 실행할 버전 이름)
-pub async fn install_game(inst: &mut instance::Instance, verify: bool, java: &settings::JavaPrefs, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
+pub async fn install_game(
+    inst: &mut instance::Instance,
+    verify: bool,
+    java: &settings::JavaPrefs,
+    control: &Arc<RunControl>,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<(java::JavaChoice, String), String> {
     let meta = library::meta_dir();
     std::fs::create_dir_all(&meta).map_err(|e| e.to_string())?;
     let installed = !verify && install::is_installed(&meta, inst);
