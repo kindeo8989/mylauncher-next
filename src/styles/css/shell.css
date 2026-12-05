@@ -336,7 +336,8 @@ html.setup-open .top.on-photo .win-controls {
 }
 .hm-bg,
 .hm-shade,
-.hm-bg > img {
+.hm-layer,
+.hm-layer > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -346,7 +347,21 @@ html.setup-open .top.on-photo .win-controls {
 .hm-bg {
   background: var(--hero-sky-bottom);
 }
-.hm-bg > img {
+/* 배경 두 겹(RPG 슬라이드·일반 사진): 켜진 쪽만 보이고, 바뀔 때 서로 흐려진다 */
+.hm-layer {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-normal) ease-in-out,
+    visibility 0s linear var(--motion-normal);
+}
+.hm-layer.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--motion-normal) ease-in-out;
+}
+/* 처음 그려질 때만 또렷해지며 나타난다 (교차 흐림 .swap은 따로) */
+.hm-layer > .photo-fade.fresh {
   animation: hm-in 0.5s var(--ease-enter);
 }
 @keyframes hm-in {

@@ -124,6 +124,11 @@ export default function HomePage({ active }: { active: boolean }) {
   const order = [...list.filter((i) => i.managed), ...list.filter((i) => !i.managed)];
   const inst = order.find((i) => i.id === (preview ?? activeId)) ?? order.find((i) => i.id === activeId) ?? order[0] ?? null;
   const photo = usePhoto(inst, true);
+  // RPG 서버 인스턴스를 고른 동안에는 마지막 일반 사진을 아래에 그대로 둔다 (다시 돌아올 때 교차 흐림이 되도록)
+  const lastPhoto = useRef<string | undefined>(undefined);
+  if (inst && !inst.managed && photo) lastPhoto.current = photo;
+  const shown = inst?.managed ? lastPhoto.current : photo;
+  const hasServer = list.some((i) => i.managed);
   const worlds = useWorlds(inst && !preview ? inst : null, active);
 
   const choose = useCallback(
@@ -227,7 +232,15 @@ export default function HomePage({ active }: { active: boolean }) {
   return (
     <section className="page hm" data-page="home" hidden={!active}>
       <div className="hm-bg" aria-hidden="true">
-        {inst.managed ? <HeroSlides /> : <PhotoFade src={photo} />}
+        {/* 두 겹을 계속 켜 두고 서로 흐려지게 바꾼다 (통째로 갈아 끼우면 어두운 바탕이 번쩍인다) */}
+        {hasServer && (
+          <div className={`hm-layer${inst.managed ? ' on' : ''}`}>
+            <HeroSlides />
+          </div>
+        )}
+        <div className={`hm-layer${inst.managed ? '' : ' on'}`}>
+          <PhotoFade src={shown} />
+        </div>
       </div>
       <div className="hm-shade" aria-hidden="true"></div>
 
