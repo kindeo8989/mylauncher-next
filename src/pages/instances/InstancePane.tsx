@@ -12,6 +12,7 @@ import InstanceSettings from './InstanceSettings';
 import { InstanceTabBody, tabsFor, type AskUser, type ManageTab } from './InstanceTabs';
 import Overview from './Overview';
 import type { Instance, ListResult, UpdateInfo } from './types';
+import { swapDone } from '../../lib/animOnce';
 
 interface Props {
   inst: Instance;
@@ -57,8 +58,8 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
             <InstArt inst={inst} />
           </span>
           <div className="ip-who">
-            <h1 key={`h:${inst.id}`} className="m-swap" title={inst.name}>{inst.name}</h1>
-            <p key={`s:${inst.id}`} className="hm-status m-swap">
+            <h1 key={`h:${inst.id}`} className="m-swap" onAnimationEnd={swapDone} title={inst.name}>{inst.name}</h1>
+            <p key={`s:${inst.id}`} className="hm-status m-swap" onAnimationEnd={swapDone}>
               <StatusLine inst={inst} />
             </p>
           </div>
@@ -80,7 +81,7 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
           </button>
         ))}
       </nav>
-      <div key={`${inst.id}:${shown}:${tabSeq}`} className={`m-swap ip-body${(!(serverMods && !selected) && ['logs', 'mods', 'resourcepacks', 'shaderpacks', 'worlds', 'shots'].includes(shown)) ? ' fill' : ''}`} ref={body}>
+      <div key={`${inst.id}:${shown}:${tabSeq}`} className={`m-swap ip-body${(!(serverMods && !selected) && ['logs', 'mods', 'resourcepacks', 'shaderpacks', 'worlds', 'shots'].includes(shown)) ? ' fill' : ''}`} onAnimationEnd={swapDone} ref={body}>
         {shown === 'overview' && <Overview inst={inst} active={active} selected={selected} update={update} onTab={onTab} onManual={onManual} onUpdatePack={onUpdatePack} busy={busy} />}
         {shown === 'settings' && <InstanceSettings key={tabSeq} inst={inst} start={inner} busy={busy} update={update} askUser={askUser} onChanged={onChanged} onRename={onRename} onRemove={onRemove} onServerMods={() => onTab('mods')} />}
         {shown !== 'overview' && shown !== 'settings' && (serverMods && !selected ? <p className="versions">게임이 끝난 뒤 이 인스턴스를 고르면 서버 모드를 볼 수 있어요.</p> : <InstanceTabBody key={tabSeq} inst={inst} tab={shown} inner={inner} onMarket={onMarket} active={active} busy={busy} askUser={askUser} onChanged={onChanged} latest={update?.hasUpdate ? update.latest?.id : undefined} onUpdatePack={onUpdatePack} />)}
