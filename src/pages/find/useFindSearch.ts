@@ -90,9 +90,17 @@ export function useFindSearch(o: Options) {
     setNote(failed.length ? failed.join(' · ') : first && !mixed.length ? none : '');
   }, []);
 
+  // 화면에 다시 들어올 때는 찾는 조건이 그대로고 결과도 있으면 다시 찾지 않는다 (목록이 깜빡이고 맨 위로 올라가서)
+  const lastKey = useRef<string | null>(null);
+  const hasHits = useRef(false);
+  hasHits.current = hits.length > 0;
   useEffect(() => {
     if (!o.active || !inTauri) return;
-    const t = setTimeout(() => search(true), 400);
+    if (lastKey.current === o.key && hasHits.current) return;
+    const t = setTimeout(() => {
+      lastKey.current = o.key;
+      search(true);
+    }, 400);
     return () => clearTimeout(t);
   }, [o.active, o.key, search]);
 

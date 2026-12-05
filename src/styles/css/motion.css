@@ -301,7 +301,9 @@ button:active:not(:disabled) {
   }
 }
 
-.page:not([hidden]) {
+/* 숨겼다 다시 보이는 큰 화면(홈·인스턴스·찾기·소식·로그·설정)에는 쓰지 않는다: 보일 때마다 투명에서 시작해 깜빡여 보였다.
+   새로 그려지는 모드팩 상세(.pd)에만 쓴다. */
+.page.pd:not([hidden]) {
   animation: page-in var(--motion-normal) var(--ease-enter);
   transform-origin: 50% 30%;
 }
