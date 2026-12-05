@@ -30,6 +30,13 @@ if (channel === 'test' && !/-beta\.\d+$/.test(version)) fail(`시험판(test)은
 const notes = path.join(root, 'docs', 'release-notes', `release-notes-${version}.md`);
 if (!fs.existsSync(notes)) fail(`패치노트 파일이 없어요. 먼저 써 주세요: ${notes}`);
 
+// CurseForge 열쇠는 빌드할 때 설치 파일 안에 들어간다 (curseforge.rs의 option_env!). 없이 만들면 받는 사람 PC에서 CurseForge가 꺼진다.
+// 열쇠 내용은 화면에 찍지 않는다. 규칙은 curseforge.rs의 clean_key와 같다 (20~200자, 보이는 ASCII 글자).
+const cfKey = (process.env.CURSEFORGE_API_KEY || '').trim().replace(/^﻿/, '').trim();
+if (!/^[\x21-\x7e]{20,200}$/.test(cfKey)) {
+  fail('CURSEFORGE_API_KEY 환경 변수가 없거나 모양이 이상해요. 이 상태로 만들면 받는 사람의 CurseForge가 꺼져요.\n  PowerShell: $env:CURSEFORGE_API_KEY = "열쇠"  를 먼저 실행한 뒤 다시 하세요.');
+}
+
 // 명령을 실행하고, 실패하면 멈춘다. npm은 윈도우에서 cmd를 거쳐야 실행된다 (사용자가 준 값은 npm 명령에 넣지 않는다).
 function run(title, cmd, cmdArgs, opts = {}) {
   console.log(`\n=== ${title} ===`);
