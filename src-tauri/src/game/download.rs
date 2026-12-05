@@ -1,6 +1,6 @@
 // 여러 파일을 동시에 받는다. 이미 있는 파일은 크기·지문(sha1)으로 확인해 건너뛰고, 받은 파일도 지문을 확인한다.
 // 진행률은 1초에 한 번 "<단계>... 42% · 3.4MB/s · 약 2분 남음" 줄로 알린다 (화면 play.js가 이 모양을 읽는다).
-use crate::core::speed::SpeedMeter;
+use crate::core::speed::{SpeedMeter, Throttle};
 use futures_util::{stream, StreamExt};
 use sha1::Digest;
 use std::path::{Path, PathBuf};
@@ -71,7 +71,20 @@ async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str) -> Resul
     client.get(url).send().await.map_err(short)
 }
 
-async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
+// 받는 동안 지킬 설정 (설정 > 네트워크): 멈춤 시간과 속도 제한. 속도 제한은 같이 받는 모든 파일이 하나를 나눠 쓴다.
+pub struct Pace {
+    stall: Duration,
+    throttle: Throttle,
+}
+
+impl Pace {
+    pub fn current() -> Pace {
+        let conf = crate::core::http::conf();
+        Pace { stall: Duration::from_secs(conf.stall_secs), throttle: Throttle::new(conf.limit_bps) }
+    }
+}
+
+async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
     if let Some(dir) = f.path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }
@@ -95,10 +108,15 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, f: &DlFile, do
             loop {
                 let next = tokio::select! {
                     _ = cancel.cancelled() => return Err(super::control::CANCELLED.to_string()),
-                    n = tokio::time::timeout(Duration::from_secs(30), s.next()) => n.map_err(|_| "응답이 30초 동안 멈췄어요".to_string())?,
+                    n = tokio::time::timeout(pace.stall, s.next()) => n.map_err(|_| format!("응답이 {}초 동안 멈췄어요", pace.stall.as_secs()))?,
                 };
                 let Some(chunk) = next else { break };
                 let chunk = chunk.map_err(|e| crate::core::http::short_error(&e))?;
+                // 속도 제한이 있으면 제한에 맞게 쉬었다가 쓴다 (쉬는 동안에도 취소는 바로 먹는다)
+                tokio::select! {
+                    _ = cancel.cancelled() => return Err(super::control::CANCELLED.to_string()),
+                    _ = pace.throttle.wait(chunk.len() as u64) => {}
+                }
                 hasher.update(&chunk);
                 out.write_all(&chunk).await.map_err(|e| e.to_string())?;
                 got += chunk.len() as u64;
@@ -134,10 +152,10 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, f: &DlFile, do
 
 // 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
 pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
-    let (client, done) = (crate::core::http::client(), AtomicU64::new(0));
+    let (client, done, pace) = (crate::core::http::client(), AtomicU64::new(0), Pace::current());
     tokio::select! {
         _ = cancel.cancelled() => Err(super::control::CANCELLED.to_string()),
-        r = fetch_one(&client, None, f, &done, cancel, 1) => r,
+        r = fetch_one(&client, None, &pace, f, &done, cancel, 1) => r,
     }
 }
 
@@ -162,14 +180,20 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
     let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
     let done = Arc::new(AtomicU64::new(0));
     let client = crate::core::http::client();
+    let pace = Arc::new(Pace::current());
     let key = key.as_ref();
     let mut meter = SpeedMeter::default();
     let mut last = Instant::now() - Duration::from_secs(2);
+    // 동시에 받는 파일 수가 0이면 제한 없이 전부 한꺼번에
+    let parallel = match crate::game::settings::download_parallel() {
+        0 => todo.len().max(1),
+        n => n,
+    };
     let mut work = stream::iter(todo.into_iter().map(|f| {
-        let (client, done, cancel) = (client.clone(), done.clone(), cancel.clone());
-        async move { fetch_one(&client, key, &f, &done, &cancel, 3).await }
+        let (client, done, cancel, pace) = (client.clone(), done.clone(), cancel.clone(), pace.clone());
+        async move { fetch_one(&client, key, &pace, &f, &done, &cancel, 3).await }
     }))
-    .buffer_unordered(crate::game::settings::download_parallel());
+    .buffer_unordered(parallel);
     let mut ticker = tokio::time::interval(Duration::from_millis(250));
     loop {
         tokio::select! {

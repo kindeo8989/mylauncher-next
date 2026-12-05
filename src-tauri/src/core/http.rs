@@ -2,17 +2,84 @@
 use futures_util::StreamExt;
 use std::time::Duration;
 
+// ---- 네트워크 설정 (설정 > 네트워크) ----
+// 프록시·연결 제한 시간·받기 멈춤 시간·받기 속도 제한. 설정 파일에서 읽고, 설정이 저장될 때마다 reload로 다시 맞춘다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NetConf {
+    pub proxy: Option<String>, // 켜져 있고 주소가 맞을 때만
+    pub connect_secs: u64,
+    pub stall_secs: u64,
+    pub limit_bps: u64, // 초당 바이트, 0이면 제한 없음
+}
+
+impl NetConf {
+    // 값은 settings::normalize를 거쳐 온 것이라 믿을 수 있지만, 그래도 범위를 한 번 더 맞춘다.
+    pub fn from_settings(s: &serde_json::Value) -> NetConf {
+        let n = |k: &str, min: i64, max: i64, d: i64| s[k].as_i64().unwrap_or(d).clamp(min, max);
+        let proxy = if s["proxyEnabled"] == true { crate::game::settings::normalize_proxy(&s["proxyAddress"]) } else { None };
+        NetConf {
+            proxy,
+            connect_secs: n("connectTimeoutSec", 5, 60, crate::game::settings::DEFAULT_CONNECT_TIMEOUT) as u64,
+            stall_secs: n("stallTimeoutSec", 10, 120, crate::game::settings::DEFAULT_STALL_TIMEOUT) as u64,
+            limit_bps: n("downloadLimitMB", 0, crate::game::settings::MAX_DOWNLOAD_LIMIT_MB, 0) as u64 * 1024 * 1024,
+        }
+    }
+}
+
+// 프록시와 연결 시간을 붙인 요청 도구 틀. 프록시 주소가 이상해서 만들지 못하면 프록시 없이 만든다.
+pub fn builder_with(conf: &NetConf) -> reqwest::ClientBuilder {
+    let b = reqwest::Client::builder().user_agent(crate::core::paths::user_agent()).connect_timeout(Duration::from_secs(conf.connect_secs));
+    match conf.proxy.as_deref().and_then(|p| reqwest::Proxy::all(p).ok()) {
+        // 내 PC 안의 주소는 프록시를 거치지 않는다
+        Some(px) => b.proxy(px.no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1"))),
+        None => b,
+    }
+}
+
+// 연결 진단처럼 틀을 직접 꾸며 쓰는 곳용: 프록시만 붙인다.
+pub fn with_proxy(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    match conf().proxy.as_deref().and_then(|p| reqwest::Proxy::all(p).ok()) {
+        Some(px) => b.proxy(px.no_proxy(reqwest::NoProxy::from_string("localhost,127.0.0.1,::1"))),
+        None => b,
+    }
+}
+
+fn build(conf: &NetConf) -> reqwest::Client {
+    builder_with(conf).build().or_else(|_| builder_with(&NetConf { proxy: None, ..conf.clone() }).build()).expect("http client")
+}
+
 // 한 번만 만들고 복제해서 쓴다 (복제는 가볍고 연결 묶음을 같이 쓴다). 다시 쓰면 연결·인증서 목록을 매번 새로 읽지 않는다.
-static CLIENT: std::sync::LazyLock<reqwest::Client> =
-    std::sync::LazyLock::new(|| reqwest::Client::builder().user_agent(crate::core::paths::user_agent()).connect_timeout(Duration::from_secs(10)).build().expect("http client"));
+// 설정이 바뀌면 reload가 새로 만들어 끼운다.
+static STATE: std::sync::LazyLock<std::sync::RwLock<(NetConf, reqwest::Client)>> = std::sync::LazyLock::new(|| {
+    let conf = NetConf::from_settings(&crate::game::settings::load());
+    let client = build(&conf);
+    std::sync::RwLock::new((conf, client))
+});
 
 pub fn client() -> reqwest::Client {
-    CLIENT.clone()
+    STATE.read().unwrap_or_else(|e| e.into_inner()).1.clone()
+}
+
+pub fn conf() -> NetConf {
+    STATE.read().unwrap_or_else(|e| e.into_inner()).0.clone()
+}
+
+// 설정이 저장될 때 부른다. 바뀐 것이 없으면 아무것도 하지 않는다 (연결 묶음을 버리지 않으려고).
+pub fn reload(settings: &serde_json::Value) {
+    let conf = NetConf::from_settings(settings);
+    if STATE.read().unwrap_or_else(|e| e.into_inner()).0 == conf {
+        return;
+    }
+    let client = build(&conf);
+    *STATE.write().unwrap_or_else(|e| e.into_inner()) = (conf, client);
 }
 
 // 리다이렉트(다른 주소로 넘기기)를 따라가지 않는 요청 도구 (스킨·공지 사진처럼 주소를 검사한 곳만 받을 때)
 pub fn client_no_redirect() -> reqwest::Client {
-    reqwest::Client::builder().user_agent(crate::core::paths::user_agent()).connect_timeout(Duration::from_secs(10)).redirect(reqwest::redirect::Policy::none()).build().expect("http client")
+    let conf = conf();
+    let no_redirect = |c: &NetConf| builder_with(c).redirect(reqwest::redirect::Policy::none()).build();
+    // 프록시 때문에 만들지 못하면 프록시 없이 만든다 (따라가지 않는 규칙은 그대로)
+    no_redirect(&conf).or_else(|_| no_redirect(&NetConf { proxy: None, ..conf.clone() })).expect("http client")
 }
 
 #[derive(Debug)]

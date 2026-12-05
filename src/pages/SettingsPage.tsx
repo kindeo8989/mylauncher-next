@@ -8,6 +8,7 @@ import { getSettings, getSettingsData, getToast, loadSettingsData, saveSettings,
 import FoldersPanel from './settings/FoldersPanel';
 import LookPanel from './settings/LookPanel';
 import MemoryPanel from './settings/MemoryPanel';
+import NetworkPanel from './settings/NetworkPanel';
 import RunPanel from './settings/RunPanel';
 import { Switch } from './settings/parts';
 import NetInfoCard from './settings/NetInfoCard';
@@ -76,7 +77,7 @@ function InstanceNotice({ active }: { active: boolean }) {
 
 const TABS = [
   { group: '게임', tabs: [{ name: 'run', icon: '', label: '실행' }, { name: 'window', icon: '', label: '게임 창' }, { name: 'memory', icon: '', label: '메모리·Java' }] },
-  { group: '런처', tabs: [{ name: 'look', icon: '', label: '테마' }, { name: 'update', icon: '', label: '업데이트' }, { name: 'folders', icon: '', label: '저장 위치' }, { name: 'account', icon: '', label: '계정' }] },
+  { group: '런처', tabs: [{ name: 'look', icon: '', label: '테마' }, { name: 'update', icon: '', label: '업데이트' }, { name: 'network', icon: '', label: '네트워크' }, { name: 'folders', icon: '', label: '저장 위치' }, { name: 'account', icon: '', label: '계정' }] },
 ];
 
 export default function SettingsPage({ active }: { active: boolean }) {
@@ -170,6 +171,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
           <FoldersPanel data={data} loadSeq={loadSeq} shown={tab === 'folders' && active} hidden={hide('folders')} />
           <WindowPanel settings={settings} hidden={hide('window')} />
           <MemoryPanel settings={settings} data={data} loadFailed={loadFailed} loadSeq={loadSeq} hidden={hide('memory')} />
+          <NetworkPanel settings={settings} hidden={hide('network')} />
           {/* 업데이트 */}
           <div className="settings-panel" data-tab-panel="update" hidden={hide('update')}>
             <h2 className="tab-title">업데이트</h2>

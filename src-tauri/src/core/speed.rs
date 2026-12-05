@@ -5,6 +5,36 @@ use std::time::Instant;
 
 const MB: f64 = 1024.0 * 1024.0;
 
+// 받기 속도 제한: 여러 파일이 같이 쓰는 하나의 "시간표". 바이트를 쓰기 전에 wait를 부르면 제한 속도를 넘지 않게 기다리게 한다.
+pub struct Throttle {
+    limit_bps: u64, // 0이면 제한 없음
+    next: std::sync::Mutex<Instant>,
+}
+
+impl Throttle {
+    pub fn new(limit_bps: u64) -> Throttle {
+        Throttle { limit_bps, next: std::sync::Mutex::new(Instant::now()) }
+    }
+
+    // bytes만큼 쓰려면 지금부터 얼마나 기다려야 하는가 (자리를 미리 잡아 둔다)
+    pub fn reserve(&self, bytes: u64, now: Instant) -> std::time::Duration {
+        if self.limit_bps == 0 {
+            return std::time::Duration::ZERO;
+        }
+        let mut next = self.next.lock().unwrap_or_else(|e| e.into_inner());
+        let start = (*next).max(now);
+        *next = start + std::time::Duration::from_secs_f64(bytes as f64 / self.limit_bps as f64);
+        start.saturating_duration_since(now)
+    }
+
+    pub async fn wait(&self, bytes: u64) {
+        let delay = self.reserve(bytes, Instant::now());
+        if !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
+    }
+}
+
 pub fn format_speed(bps: f64) -> String {
     if bps >= MB {
         format!("{:.1}MB/s", bps / MB)
@@ -87,6 +117,24 @@ mod tests {
         assert_eq!(format_eta(3.0), "약 5초 남음");
         assert_eq!(format_eta(61.0), "약 2분 남음");
         assert_eq!(format_eta(3700.0), "약 1시간 2분 남음");
+    }
+
+    #[test]
+    fn throttle_spaces_out_bytes() {
+        use std::time::Duration;
+        let now = Instant::now();
+        // 제한 없음: 기다리지 않는다
+        assert_eq!(Throttle::new(0).reserve(10_000_000, now), Duration::ZERO);
+        // 초당 1MB: 첫 조각은 바로, 그다음 조각은 앞 조각이 끝날 때까지 기다린다 (여러 파일이 같은 시간표를 쓴다)
+        let t = Throttle::new(1024 * 1024);
+        let first = t.reserve(512 * 1024, now);
+        assert!(first < Duration::from_millis(50), "{first:?}");
+        let second = t.reserve(512 * 1024, now);
+        assert!(second >= Duration::from_millis(450) && second <= Duration::from_millis(550), "{second:?}");
+        let third = t.reserve(512 * 1024, now);
+        assert!(third >= Duration::from_millis(950) && third <= Duration::from_millis(1050), "{third:?}");
+        // 한참 지난 뒤에는 밀린 시간표가 쌓여 있지 않다
+        assert!(t.reserve(1024, now + Duration::from_secs(60)) < Duration::from_millis(50));
     }
 
     #[test]

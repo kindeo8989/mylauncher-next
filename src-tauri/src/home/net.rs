@@ -6,10 +6,19 @@ use std::time::{Duration, Instant};
 
 const TIMEOUT: Duration = Duration::from_secs(8);
 
-const CHECKS: [(&str, &str, &str); 7] = [
+const CHECKS: [(&str, &str, &str); 16] = [
     ("github", "GitHub (모드·런처 업데이트)", "https://github.com/"),
     ("mojang", "Mojang (게임 파일)", "https://launchermeta.mojang.com/mc/game/version_manifest_v2.json"),
+    ("mc-assets", "Minecraft 에셋·라이브러리", "https://resources.download.minecraft.net/"),
     ("forge", "Forge (모드 로더)", "https://maven.minecraftforge.net/"),
+    ("neoforge", "NeoForge (모드 로더)", "https://maven.neoforged.net/"),
+    ("fabric", "Fabric (모드 로더)", "https://meta.fabricmc.net/v2/versions/loader"),
+    ("quilt", "Quilt (모드 로더)", "https://meta.quiltmc.org/v3/versions/loader"),
+    ("modrinth", "Modrinth (모드·모드팩 검색)", "https://api.modrinth.com/v2/"),
+    ("modrinth-cdn", "Modrinth (파일 받기)", "https://cdn.modrinth.com/"),
+    ("curseforge", "CurseForge (모드·모드팩 검색)", "https://api.curseforge.com/v1/"),
+    ("curseforge-cdn", "CurseForge (파일 받기)", "https://edge.forgecdn.net/"),
+    ("ftb", "FTB (모드팩)", "https://api.feed-the-beast.com/v1/modpacks/public/modpack/popular/installs/1"),
     ("ms-login", "Microsoft 로그인", "https://login.live.com/"),
     ("xbox", "Xbox Live 인증", "https://user.auth.xboxlive.com/"),
     ("mc-services", "Minecraft 계정 서버", "https://api.minecraftservices.com/"),
@@ -36,7 +45,7 @@ fn reason(e: &reqwest::Error) -> String {
 }
 
 pub async fn run_checks() -> Value {
-    let client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).timeout(TIMEOUT).user_agent("MyLauncher-Web").build().unwrap();
+    let client = crate::core::http::with_proxy(reqwest::Client::builder()).redirect(reqwest::redirect::Policy::none()).timeout(TIMEOUT).user_agent("MyLauncher-Web").build().unwrap();
     let futs = CHECKS.iter().map(|(id, label, url)| {
         let client = client.clone();
         async move {

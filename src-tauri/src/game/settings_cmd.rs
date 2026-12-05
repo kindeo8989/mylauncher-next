@@ -11,6 +11,7 @@ pub fn apply_live(app: &AppHandle, s: &Value) {
     let on = s["closeToTray"] == true;
     app.state::<Flags>().close_to_tray.store(on, Ordering::SeqCst);
     app.state::<crate::core::tray::TrayHider>().set_persistent(app, on);
+    crate::core::http::reload(s); // 프록시·제한 시간이 바뀌었으면 새 연결 도구로 바꾼다
 }
 
 // 화면에 보일 모드 로더 글자: "Forge 47.4.26", "Fabric 0.16.14", "바닐라"

@@ -22,13 +22,39 @@ pub fn defaults() -> Value {
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
-        "autoCheckUpdate": true, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL
+        "autoCheckUpdate": true, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL,
+        "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
+    })
+}
+
+// 네트워크 설정 (설정 > 네트워크)
+pub const DEFAULT_CONNECT_TIMEOUT: i64 = 10; // 서버에 연결하는 데 기다리는 시간(초)
+pub const DEFAULT_STALL_TIMEOUT: i64 = 30; // 받는 중 데이터가 안 오면 멈췄다고 보는 시간(초)
+pub const MAX_DOWNLOAD_LIMIT_MB: i64 = 1000; // 0이면 제한 없음
+
+// 프록시 주소를 "http://주소:포트" 모양으로 맞춘다. 맞지 않으면 None.
+// http·https 프록시만 받고, 아이디·비밀번호는 설정 파일에 그대로 남기 싫어서 받지 않는다.
+pub fn normalize_proxy(v: &Value) -> Option<String> {
+    let raw = v.as_str()?.trim();
+    if raw.is_empty() || raw.len() > 200 || raw.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    let text = if raw.contains("://") { raw.to_string() } else { format!("http://{raw}") };
+    let url = reqwest::Url::parse(&text).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() || !matches!(url.path(), "" | "/") || url.query().is_some() || url.fragment().is_some() {
+        return None;
+    }
+    let host = url.host_str()?;
+    // 포트를 안 적으면 http는 80, https는 443으로 짐작하지 않고 그대로 둔다 (프록시는 보통 포트가 따로 있다)
+    Some(match url.port() {
+        Some(p) => format!("{}://{host}:{p}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
     })
 }
 
 // 한 번에 받는 파일 수 (설정 "동시에 받는 파일 수")
 pub const DEFAULT_DOWNLOAD_PARALLEL: i64 = 20;
-pub const MIN_DOWNLOAD_PARALLEL: i64 = 1;
+pub const MIN_DOWNLOAD_PARALLEL: i64 = 0; // 0이면 제한 없음 (받을 파일을 전부 한꺼번에)
 pub const MAX_DOWNLOAD_PARALLEL: i64 = 64;
 
 pub fn download_parallel() -> usize {
@@ -263,6 +289,11 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "autoCheckUpdate": match s.get("autoCheckUpdate") { None | Some(Value::Null) => true, Some(v) => v == &Value::Bool(true) },
         "lastSeenVersion": last_seen,
         "downloadParallel": clamp_int(&g("downloadParallel"), MIN_DOWNLOAD_PARALLEL, MAX_DOWNLOAD_PARALLEL, DEFAULT_DOWNLOAD_PARALLEL),
+        "proxyEnabled": t("proxyEnabled"),
+        "proxyAddress": normalize_proxy(&g("proxyAddress")).unwrap_or_default(),
+        "connectTimeoutSec": clamp_int(&g("connectTimeoutSec"), 5, 60, DEFAULT_CONNECT_TIMEOUT),
+        "stallTimeoutSec": clamp_int(&g("stallTimeoutSec"), 10, 120, DEFAULT_STALL_TIMEOUT),
+        "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
     })
 }
 
@@ -322,12 +353,32 @@ mod tests {
         assert_eq!(normalize(&json!({}), 16384)["downloadParallel"], 20); // 기본
         assert_eq!(get(json!(8)), 8);
         assert_eq!(get(json!("12")), 12); // 화면이 글자로 보내도 된다
-        assert_eq!(get(json!(0)), 1);
-        assert_eq!(get(json!(-5)), 1);
+        assert_eq!(get(json!(0)), 0); // 0은 제한 없음
+        assert_eq!(get(json!(-5)), 0);
         assert_eq!(get(json!(1000)), 64);
         assert_eq!(get(json!("abc")), 20);
         // 화면에서 바꾼 값이 합쳐져 저장 모양으로 돌아온다
         assert_eq!(apply_changes(&defaults(), &json!({ "downloadParallel": "30" }), 16384)["downloadParallel"], 30);
+    }
+
+    #[test]
+    fn network_settings_rules() {
+        let n = normalize(&json!({}), 16384);
+        assert_eq!((n["proxyEnabled"].clone(), n["proxyAddress"].clone(), n["connectTimeoutSec"].clone(), n["stallTimeoutSec"].clone(), n["downloadLimitMB"].clone()), (json!(false), json!(""), json!(10), json!(30), json!(0)));
+        // 프록시 주소: 주소만 적어도 http://가 붙고, 이상한 것·아이디 비밀번호가 든 것은 버린다
+        assert_eq!(normalize_proxy(&json!("127.0.0.1:7890")), Some("http://127.0.0.1:7890".into()));
+        assert_eq!(normalize_proxy(&json!(" https://proxy.example.com:8080/ ")), Some("https://proxy.example.com:8080".into())); // 바깥 공백은 지운다
+        assert_eq!(normalize_proxy(&json!("proxy .example.com:8080")), None); // 안쪽 공백은 안 된다
+        assert_eq!(normalize_proxy(&json!("https://proxy.example.com:8080/")), Some("https://proxy.example.com:8080".into()));
+        assert_eq!(normalize_proxy(&json!("socks5://127.0.0.1:1080")), None);
+        assert_eq!(normalize_proxy(&json!("http://user:pw@127.0.0.1:8080")), None);
+        assert_eq!(normalize_proxy(&json!("http://127.0.0.1:8080/path")), None);
+        assert_eq!(normalize_proxy(&json!("")), None);
+        assert_eq!(normalize_proxy(&json!(5)), None);
+        // 숫자 범위
+        let s = apply_changes(&defaults(), &json!({ "connectTimeoutSec": 1, "stallTimeoutSec": "500", "downloadLimitMB": -3, "proxyEnabled": true, "proxyAddress": "나쁜 주소" }), 16384);
+        assert_eq!((s["connectTimeoutSec"].clone(), s["stallTimeoutSec"].clone(), s["downloadLimitMB"].clone()), (json!(5), json!(120), json!(0)));
+        assert_eq!((s["proxyEnabled"].clone(), s["proxyAddress"].clone()), (json!(true), json!(""))); // 켜기만 하고 주소가 없어도 저장은 된다 (실제로는 프록시를 쓰지 않는다)
     }
 
     #[test]

@@ -1003,3 +1003,22 @@
   flex: 1;
   min-width: 0;
 }
+
+/* 네트워크 탭의 숫자 칸: 입력 칸과 단위를 한 덩어리로 묶고, 단위 자리를 고정해서 줄마다 입력 칸의 위치가 같게 */
+.num-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 0 0 auto;
+}
+
+.num-unit {
+  width: 48px;
+}
+
+/* 네트워크 탭: 카드 안 두 번째 줄 이후의 제목도 첫 줄과 같은 크기·굵기로 */
+[data-tab-panel="network"] .card .row-text > h2 {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text);
+}

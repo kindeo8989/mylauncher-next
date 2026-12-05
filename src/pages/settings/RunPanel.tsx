@@ -38,12 +38,6 @@ const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)
 export default function RunPanel({ settings, data, loadSeq, hidden }: { settings: Settings | null; data: SettingsData | null; loadSeq: number; hidden: boolean }) {
   const library = useLibraryInfo(loadSeq);
   const s = settings;
-  // 저장된 값으로 칸을 채운다 (범위를 벗어난 값은 가장 가까운 값으로 바뀌어 다시 채워진다)
-  const [parallel, setParallel] = useState('');
-  useEffect(() => {
-    if (s) setParallel(String(s.downloadParallel));
-  }, [s]);
-
   // ---- 백업에서 월드 복원 ----
   // 백업(날짜·버전)을 고르면 그 안의 월드 목록이 바뀌고, 월드를 골라 [복원]을 누르면 메인이 복원한다.
   // 화면은 이름 두 개만 보내고, 경로 검사와 안전 백업은 메인이 한다.
@@ -99,31 +93,6 @@ export default function RunPanel({ settings, data, loadSeq, hidden }: { settings
       <SwitchCard id="set-close-on-launch" title="게임을 실행하면 런처 닫기" desc="런처가 닫혀도 게임은 계속 켜져 있어요." checked={s?.closeOnLaunch ?? false} onChange={(v) => saveSettings({ closeOnLaunch: v })} />
       <SwitchCard id="set-close-to-tray" title="창을 닫아도 트레이에서 계속 실행" desc="X를 눌러도 꺼지지 않고 트레이에 남아요. 완전히 끄려면 트레이 아이콘을 오른쪽 클릭해요." checked={s?.closeToTray ?? false} onChange={(v) => saveSettings({ closeToTray: v })} />
       <SwitchCard id="set-hide-to-tray" title="게임 중에는 런처를 트레이로 숨기기" desc="게임하는 동안 숨었다가 게임이 끝나면 다시 나타나요. 켜면 '런처 닫기'는 꺼져요." checked={s?.hideToTray ?? false} onChange={(v) => saveSettings({ hideToTray: v })} />
-      <div className="card">
-        <div className="row">
-          <div className="row-text">
-            <h2>동시에 받는 파일 수</h2>
-            <p className="versions">게임·모드·모드팩 파일을 한 번에 몇 개씩 받을지 정해요. 높이면 빨라질 수 있지만, 받는 서버가 연결을 끊거나 인터넷이 불안정하면 낮춰 보세요. (1~64, 기본 20)</p>
-          </div>
-          <input
-            className="text-input narrow"
-            id="set-download-parallel"
-            type="number"
-            min="1"
-            max="64"
-            inputMode="numeric"
-            aria-label="동시에 받는 파일 수"
-            value={parallel}
-            onChange={(e) => setParallel(e.target.value)}
-            onBlur={(e) => {
-              if (s && e.target.value !== String(s.downloadParallel)) saveSettings({ downloadParallel: e.target.value });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        </div>
-      </div>
       <div className="card">
         <div className="row">
           <div className="row-text">
