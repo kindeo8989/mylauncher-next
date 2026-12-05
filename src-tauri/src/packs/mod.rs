@@ -11,12 +11,14 @@ pub mod detail;
 mod ftb;
 mod github;
 pub mod share;
+mod together;
 pub mod import_local;
 pub mod manual;
 pub mod modrinth;
 
 use crate::core::{jsonfile, logbus, paths, system};
-use crate::game::control::RunControl;
+use crate::game::control::{self, RunControl};
+use futures_util::{stream, StreamExt};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::{self, PackSource};
 use serde_json::{json, Value};
@@ -29,6 +31,8 @@ pub const STAGE: &str = "모드팩 받는 중";
 pub const TRACK_FILE: &str = ".mylauncher-pack.json";
 pub const MAX_API_BYTES: usize = 32 * 1024 * 1024;
 const MAX_FILES: usize = 5000;
+const EXTRA_PARALLEL: usize = 8; // 막힌 파일을 동시에 받아 보는 수
+const GAME_WEIGHT: u64 = 600 * 1024 * 1024; // 합친 진행률에서 게임·모드 로더 받기가 차지하는 무게(어림)
 const MAX_OVERRIDE_BYTES: u64 = 8 * system::GB;
 const MAX_OVERRIDE_ENTRIES: usize = 100_000;
 const SPACE_MARGIN: u64 = system::GB / 2;
@@ -310,19 +314,45 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         let r = crate::core::system::blocking(|| crate::game::backup::backup_before_update(&backup_dir, &from, &to, &token, log));
         r?;
     }
-    let result: Result<usize, String> = async {
+    // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
+    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
+    // 새로 만든 인스턴스는 모드 받기와 게임 받기를 같이 한다. 이미 있는 인스턴스를 고칠 때는 모드가 실패해도 설정이 바뀌지 않게 차례대로 한다.
+    let together = created;
+    let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
+    // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
+    let mods_log = |t: &str| match together::parse_percent(t) {
+        Some((stage, p)) if stage == STAGE => log(&mux.mods(p)),
+        _ => log(t),
+    };
+    let game_log = |t: &str| match together::parse_percent(t) {
+        Some((stage, p)) => match mux.game(&stage, p) {
+            Some(line) => log(&line),
+            None => log(&format!(" [게임] {t}")),
+        },
+        None => log(&format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
+    };
+    let mods_log: &(dyn Fn(&str) + Sync) = if together { &mods_log } else { log };
+    let mut game_inst = inst.clone();
+    let result_started = std::time::Instant::now();
+    let mods_fut = async {
         let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
         system::ensure_free_space(&dir, need)?;
         let old = read_tracked(&dir);
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
-        log(&format!("단계: {STAGE}"));
+        log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
+        let t = std::time::Instant::now();
         if plan.curseforge {
-            download::download_curseforge(files, STAGE, control.token(), log).await?;
+            download::download_curseforge(files, STAGE, control.token(), mods_log).await?;
         } else {
-            download::download_all(files, STAGE, true, control.token(), log).await?;
+            download::download_all(files, STAGE, true, control.token(), mods_log).await?;
         }
+        log(&format!("시간: 모드 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
         control.check()?;
-        get_extra(&mut plan, &dir, control, log).await?;
+        let t = std::time::Instant::now();
+        get_extra(&mut plan, &dir, control, mods_log).await?;
+        if t.elapsed().as_secs() >= 1 {
+            log(&format!("시간: 막힌 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
+        }
         let extracted = match &zip {
             Some((zip_path, _)) => {
                 log("모드팩 설정 파일을 푸는 중...");
@@ -340,8 +370,28 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
         jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": plan.files.iter().map(|f| &f.rel).collect::<Vec<_>>() }), false)?;
         Ok(extracted)
-    }
-    .await;
+    };
+    // 게임 받기는 따로 받은 인스턴스 사본으로 한다 (끝난 뒤 로더 정보만 가져온다)
+    let game_fut = async {
+        let t = std::time::Instant::now();
+        let r = crate::game::install_game(&mut game_inst, false, &java, control, &game_log).await.map(|_| ());
+        if r.is_ok() {
+            log(&mux.game_done());
+            log(&format!("시간: 게임·모드 로더 받기 {:.1}초", t.elapsed().as_secs_f32()));
+        }
+        r
+    };
+    // 같이 받다가 모드 받기가 실패·취소되면 여기서 게임 받기도 버려진다 (아래에서 지우기 전에 이미 멈춘 상태)
+    let (result, early_game): (Result<usize, String>, Option<Result<(), String>>) = if together {
+        match together::run_together(mods_fut, game_fut).await {
+            Ok((n, g)) => (Ok(n), Some(g)),
+            Err(e) => (Err(e), None),
+        }
+    } else {
+        drop(game_fut); // 차례대로 할 때는 쓰지 않는다 (인스턴스 사본을 빌린 채로 남기지 않으려고)
+        (mods_fut.await, None)
+    };
+    log(&format!("시간: 모드팩 받기 전체 {:.1}초", result_started.elapsed().as_secs_f32()));
     cleanup();
     let extracted = match result {
         Ok(n) => n,
@@ -355,12 +405,17 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
     manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
     inst.recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
     inst.source = Some(source);
+    if let Some(Ok(())) = early_game {
+        inst.version_id = game_inst.version_id.clone(); // 같이 받은 모드 로더 정보
+    }
     instance::write(&inst)?;
     log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
-    // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
-    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
-    let game_note = match crate::game::install_game(&mut inst, false, &java, control, log).await {
-        Ok(_) => {
+    let game_result = match early_game {
+        Some(r) => r,
+        None => crate::game::install_game(&mut inst, false, &java, control, log).await.map(|_| ()),
+    };
+    let game_note = match game_result {
+        Ok(()) => {
             log("게임도 받았어요. 바로 플레이할 수 있어요.");
             None
         }
@@ -390,14 +445,33 @@ async fn get_extra(plan: &mut Plan, dir: &Path, control: &Arc<RunControl>, log: 
         return Ok(());
     }
     let total = extra.len();
+    // 내 PC의 같은 파일 목록은 한 번만 만든다 (파일마다 폴더를 다시 훑지 않는다)
+    let folders: Vec<String> = extra.iter().map(|x| x.file.rel.split('/').next().unwrap_or("mods").to_string()).collect::<HashSet<_>>().into_iter().collect();
+    let index = tauri::async_runtime::spawn_blocking(move || blocked::build_index(&folders)).await.map_err(|e| e.to_string())?;
+    control.check()?;
+    let index = &index;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let done = &done;
+    // 여러 개를 동시에 받아 본다. 결과는 원래 순서대로 처리한다.
+    let mut results: Vec<(usize, blocked::Extra, Result<(), String>)> = stream::iter(extra.into_iter().enumerate().map(|(i, x)| {
+        let token = control.token();
+        async move {
+            let Some(rel) = safe_rel(&x.file.rel) else { return (i, x, Err("파일 이름이 안전하지 않아요".to_string())) };
+            let f = DlFile { url: x.file.url.clone(), path: dir.join(rel), sha1: x.file.sha1.clone(), size: x.file.size };
+            let folder = x.file.rel.split('/').next().unwrap_or("mods").to_string();
+            let r = if token.is_cancelled() { Err(control::CANCELLED.to_string()) } else { blocked::get(&f, &folder, &token, index).await };
+            let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            log(&format!("막힌 파일 받는 중 ({n}/{total})..."));
+            (i, x, r)
+        }
+    }))
+    .buffer_unordered(EXTRA_PARALLEL)
+    .collect()
+    .await;
+    control.check()?;
+    results.sort_by_key(|r| r.0);
     let mut failed = 0;
-    for (i, x) in extra.into_iter().enumerate() {
-        log(&format!("막힌 파일 받는 중 ({}/{total})...", i + 1));
-        let Some(rel) = safe_rel(&x.file.rel) else { continue };
-        let f = DlFile { url: x.file.url.clone(), path: dir.join(rel), sha1: x.file.sha1.clone(), size: x.file.size };
-        let folder = x.file.rel.split('/').next().unwrap_or("mods");
-        let r = blocked::get(&f, folder, &control.token()).await;
-        control.check()?;
+    for (_, x, r) in results {
         match r {
             Ok(()) => plan.files.push(x.file),
             Err(e) => {

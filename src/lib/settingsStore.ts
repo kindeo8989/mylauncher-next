@@ -22,6 +22,7 @@ export interface Settings {
   javaPath?: string; // 예전에 고른 Java (모든 버전용)
   javaPaths?: Record<string, string>; // 버전별 Java: 칸(8·17·21·25) → 경로
   autoCheckUpdate: boolean;
+  downloadParallel: number; // 한 번에 받는 파일 수 (1~64, 기본 20. Rust game/settings.rs와 같다)
   [key: string]: unknown;
 }
 

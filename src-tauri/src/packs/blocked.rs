@@ -8,6 +8,7 @@ use super::PackFile;
 use crate::game::download::{self, sha1_file, DlFile};
 use crate::game::instance;
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tokio_util::sync::CancellationToken;
 
@@ -48,11 +49,35 @@ fn local_dirs(folder: &str) -> Vec<PathBuf> {
     out
 }
 
+// 폴더 종류(mods 등) → (파일 크기 → 그 크기의 파일들). 막힌 파일마다 폴더를 다시 훑지 않도록 설치 한 번에 한 번만 만든다.
+pub type LocalIndex = HashMap<String, HashMap<u64, Vec<PathBuf>>>;
+
+fn index_dirs(dirs: &[PathBuf]) -> HashMap<u64, Vec<PathBuf>> {
+    let mut by_size: HashMap<u64, Vec<PathBuf>> = HashMap::new();
+    for e in dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|rd| rd.flatten().take(MAX_SCAN)) {
+        if let Ok(m) = e.metadata() {
+            if m.is_file() {
+                by_size.entry(m.len()).or_default().push(e.path());
+            }
+        }
+    }
+    by_size
+}
+
+// 막힌 파일이 들어갈 폴더 종류들에 대해 내 PC의 파일 목록을 한 번에 만든다 (오래 걸릴 수 있어 별도 스레드에서 부른다)
+pub fn build_index(folders: &[String]) -> LocalIndex {
+    folders.iter().map(|f| (f.clone(), index_dirs(&local_dirs(f)))).collect()
+}
+
 // 크기가 같은 파일만 지문을 계산해 본다 (크기를 모르면 찾지 않는다)
+fn find_indexed(candidates: &[PathBuf], sha1: &str) -> Option<PathBuf> {
+    candidates.iter().find(|p| sha1_file(p).is_some_and(|got| got.eq_ignore_ascii_case(sha1))).cloned()
+}
+
+#[cfg(test)]
 fn find_in(dirs: &[PathBuf], size: Option<u64>, sha1: &str) -> Option<PathBuf> {
     let size = size?;
-    let files = dirs.iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|rd| rd.flatten().take(MAX_SCAN));
-    files.filter(|e| e.metadata().is_ok_and(|m| m.is_file() && m.len() == size)).map(|e| e.path()).find(|p| sha1_file(p).is_some_and(|got| got.eq_ignore_ascii_case(sha1)))
+    find_indexed(index_dirs(dirs).get(&size)?, sha1)
 }
 
 fn part_path(p: &Path) -> PathBuf {
@@ -73,11 +98,13 @@ fn copy_checked(src: &Path, dest: &Path, sha1: &str) -> bool {
 }
 
 // 막힌 파일 하나를 받는다. 취소되면 CANCELLED 오류.
-pub async fn get(f: &DlFile, folder: &str, cancel: &CancellationToken) -> Result<(), String> {
+pub async fn get(f: &DlFile, folder: &str, cancel: &CancellationToken, index: &LocalIndex) -> Result<(), String> {
     let Some(sha1) = f.sha1.clone() else { return Err("파일 지문(sha1)을 몰라요".into()) };
-    let (file, folder) = (f.clone(), folder.to_string());
+    let file = f.clone();
+    // 크기가 같은 후보만 꺼내 간다 (크기를 모르면 찾지 않는다)
+    let candidates: Vec<PathBuf> = f.size.and_then(|s| index.get(folder)?.get(&s).cloned()).unwrap_or_default();
     let have = tauri::async_runtime::spawn_blocking(move || {
-        download::is_valid(&file, true) || find_in(&local_dirs(&folder), file.size, &sha1).is_some_and(|src| copy_checked(&src, &file.path, &sha1))
+        download::is_valid(&file, true) || find_indexed(&candidates, &sha1).is_some_and(|src| copy_checked(&src, &file.path, &sha1))
     })
     .await
     .unwrap_or(false);
@@ -134,6 +161,29 @@ mod tests {
         // 지문이나 번호를 모르면 받지 않는다
         assert!(build_url(&json!({ "id": 5, "fileName": "a.jar", "hashes": [] })).is_none());
         assert!(build_url(&json!({ "fileName": "a.jar", "hashes": [{ "algo": 1, "value": "a".repeat(40) }] })).is_none());
+    }
+
+    // 미리 만든 목록에서 같은 파일을 찾아 복사한다 (인터넷 없이). 같은 크기라도 지문이 다르면 받으러 가고, 주소가 없으면 실패한다.
+    #[tokio::test]
+    async fn get_uses_prebuilt_index() {
+        let d = std::env::temp_dir().join(format!("mln-blocked-idx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let src = d.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("same.jar"), b"aaa").unwrap();
+        std::fs::write(src.join("other.jar"), b"bbb").unwrap();
+        let index: LocalIndex = HashMap::from([("mods".to_string(), index_dirs(&[src.clone()]))]);
+        let sha = hex::encode(sha1::Sha1::digest(b"aaa"));
+        let want = |name: &str, sha: &str| DlFile { url: String::new(), path: d.join("out").join(name), sha1: Some(sha.to_string()), size: Some(3) };
+        let token = CancellationToken::new();
+        let ok = want("x.jar", &sha);
+        assert!(get(&ok, "mods", &token, &index).await.is_ok() && ok.path.exists());
+        // 크기만 같고 지문이 다르면 찾지 못하고, 받을 주소도 없으니 실패
+        let bad = want("y.jar", &"0".repeat(40));
+        assert!(get(&bad, "mods", &token, &index).await.is_err() && !bad.path.exists());
+        // 다른 폴더 종류의 목록에는 없다
+        assert!(get(&want("z.jar", &sha), "shaderpacks", &token, &index).await.is_err());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

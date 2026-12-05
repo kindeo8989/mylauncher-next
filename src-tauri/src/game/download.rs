@@ -48,7 +48,6 @@ pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
 }
 
 const KEY_HOST: &str = "edge.forgecdn.net";
-
 struct Keyed {
     client: reqwest::Client, // 리다이렉트를 따라가지 않는다
     key: String,
@@ -170,7 +169,7 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
         let (client, done, cancel) = (client.clone(), done.clone(), cancel.clone());
         async move { fetch_one(&client, key, &f, &done, &cancel, 3).await }
     }))
-    .buffer_unordered(16);
+    .buffer_unordered(crate::game::settings::download_parallel());
     let mut ticker = tokio::time::interval(Duration::from_millis(250));
     loop {
         tokio::select! {

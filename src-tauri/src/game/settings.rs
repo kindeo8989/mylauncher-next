@@ -22,8 +22,17 @@ pub fn defaults() -> Value {
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
-        "autoCheckUpdate": true, "lastSeenVersion": null
+        "autoCheckUpdate": true, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL
     })
+}
+
+// 한 번에 받는 파일 수 (설정 "동시에 받는 파일 수")
+pub const DEFAULT_DOWNLOAD_PARALLEL: i64 = 20;
+pub const MIN_DOWNLOAD_PARALLEL: i64 = 1;
+pub const MAX_DOWNLOAD_PARALLEL: i64 = 64;
+
+pub fn download_parallel() -> usize {
+    load()["downloadParallel"].as_i64().unwrap_or(DEFAULT_DOWNLOAD_PARALLEL) as usize
 }
 
 // 정수를 범위 안으로 맞춘다. 숫자가 아니면 기본값.
@@ -252,6 +261,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "previewChannel": t("previewChannel"),
         "autoCheckUpdate": match s.get("autoCheckUpdate") { None | Some(Value::Null) => true, Some(v) => v == &Value::Bool(true) },
         "lastSeenVersion": last_seen,
+        "downloadParallel": clamp_int(&g("downloadParallel"), MIN_DOWNLOAD_PARALLEL, MAX_DOWNLOAD_PARALLEL, DEFAULT_DOWNLOAD_PARALLEL),
     })
 }
 
@@ -303,6 +313,20 @@ mod tests {
         assert_eq!(s["javaPath"], Value::Null);
         assert_eq!(s["jvmArgs"], "-XX:+UseG1GC");
         assert_eq!(s["autoCheckUpdate"], true);
+    }
+
+    #[test]
+    fn download_parallel_stays_in_range() {
+        let get = |v: Value| normalize(&json!({ "downloadParallel": v }), 16384)["downloadParallel"].clone();
+        assert_eq!(normalize(&json!({}), 16384)["downloadParallel"], 20); // 기본
+        assert_eq!(get(json!(8)), 8);
+        assert_eq!(get(json!("12")), 12); // 화면이 글자로 보내도 된다
+        assert_eq!(get(json!(0)), 1);
+        assert_eq!(get(json!(-5)), 1);
+        assert_eq!(get(json!(1000)), 64);
+        assert_eq!(get(json!("abc")), 20);
+        // 화면에서 바꾼 값이 합쳐져 저장 모양으로 돌아온다
+        assert_eq!(apply_changes(&defaults(), &json!({ "downloadParallel": "30" }), 16384)["downloadParallel"], 30);
     }
 
     #[test]

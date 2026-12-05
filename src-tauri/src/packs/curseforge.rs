@@ -12,6 +12,7 @@ use std::time::Duration;
 
 pub const API: &str = "https://api.curseforge.com/v1";
 pub const KEY_FILE: &str = "curseforge-api-key.txt";
+const GITHUB_PARALLEL: usize = 4; // GitHub 조회를 동시에 하는 수
 const MAX_GITHUB_TRIES: usize = 20; // GitHub 조회는 로그인 없이 시간당 60번까지라 한 번에 적게
 const GAME_MINECRAFT: &str = "432";
 const CLASS_MODPACK: &str = "4471";
@@ -303,19 +304,40 @@ async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, String>, log: &(
     let found = super::modrinth::urls_by_sha1(&hashes).await;
     let total = plan.manual.len();
     let mut left = vec![];
-    let mut github_tries = 0;
-    for mut m in std::mem::take(&mut plan.manual) {
+    let items = std::mem::take(&mut plan.manual);
+    // Modrinth에서 못 찾은 파일은 모드 페이지의 소스 주소가 GitHub이면 그 릴리스에서 찾는다 (받아 보고 지문이 같을 때만).
+    // 조회 횟수 제한 때문에 적게(MAX_GITHUB_TRIES), 대신 몇 개씩 동시에 묻는다.
+    let jobs: Vec<(usize, String, String, String, Option<u64>)> = items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| {
+            let h = m["sha1"].as_str().map(str::to_lowercase)?;
+            if found.contains_key(&h) {
+                return None;
+            }
+            let src = m["sourceUrl"].as_str().filter(|s| super::github::repo_of(s).is_some())?;
+            Some((i, src.to_string(), m["name"].as_str().unwrap_or("").to_string(), h, m["size"].as_u64()))
+        })
+        .take(MAX_GITHUB_TRIES)
+        .collect();
+    let mut github: HashMap<usize, String> = HashMap::new();
+    if !jobs.is_empty() {
+        log(&format!("GitHub에서 {}개를 찾아보는 중...", jobs.len()));
+        let mut work = futures_util::StreamExt::buffer_unordered(
+            futures_util::stream::iter(jobs.into_iter().map(|(i, src, name, h, size)| async move { (i, super::github::find(&src, &name, &h, size).await) })),
+            GITHUB_PARALLEL,
+        );
+        while let Some((i, url)) = futures_util::StreamExt::next(&mut work).await {
+            if let Some(u) = url {
+                github.insert(i, u);
+            }
+        }
+    }
+    for (i, mut m) in items.into_iter().enumerate() {
         let sha1 = m["sha1"].as_str().map(str::to_lowercase);
         let (name, folder) = (m["name"].as_str().unwrap_or("").to_string(), m["folder"].as_str().unwrap_or("").to_string());
         let size = m["size"].as_u64();
-        let mut url = sha1.as_ref().and_then(|h| found.get(h)).cloned();
-        // 못 찾은 파일은 모드 페이지의 소스 주소가 GitHub이면 그 릴리스에서 찾는다 (받아 보고 지문이 같을 때만. 조회 횟수 제한 때문에 적게)
-        if url.is_none() && github_tries < MAX_GITHUB_TRIES {
-            if let (Some(h), Some(src)) = (sha1.as_deref(), m["sourceUrl"].as_str().filter(|s| super::github::repo_of(s).is_some())) {
-                github_tries += 1;
-                url = super::github::find(src, &name, h, size).await;
-            }
-        }
+        let url = sha1.as_ref().and_then(|h| found.get(h)).cloned().or_else(|| github.remove(&i));
         match url {
             Some(url) => plan.files.push(PackFile { rel: format!("{folder}/{name}"), url, sha1, size }),
             None => {

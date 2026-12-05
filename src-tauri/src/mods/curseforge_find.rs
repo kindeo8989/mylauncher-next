@@ -344,12 +344,18 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
     }
     // 막힌 파일을 먼저 받아 본다: 고른 파일(맨 앞)을 못 받으면 의존 모드도 받지 않고 멈춘다
     let sub = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let index = if extra.is_empty() {
+        Default::default()
+    } else {
+        let folders = vec![sub.clone()];
+        tauri::async_runtime::spawn_blocking(move || crate::packs::blocked::build_index(&folders)).await.unwrap_or_default()
+    };
     for (pid, name, f) in extra {
         if f.path.exists() || dir.join(format!("{name}.disabled")).exists() {
             notes.push(format!("{name}: 같은 이름의 파일이 이미 있어요"));
             continue;
         }
-        match crate::packs::blocked::get(&f, &sub, &CancellationToken::new()).await {
+        match crate::packs::blocked::get(&f, &sub, &CancellationToken::new(), &index).await {
             Ok(()) => names.push(name),
             Err(_) if pid == project_id => return blocked_fail(&pid).await,
             Err(_) => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
