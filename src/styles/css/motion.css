@@ -682,7 +682,7 @@ button:active:not(:disabled) {
   transform: scale(1.03);
 }
 
-/* 왼쪽 필터 판: 펼 때 -8px 왼쪽에서 흐림으로 (접을 때는 바로 없어지고 목록 폭만 바뀐다) */
+/* 왼쪽 필터 판·인스턴스 목록 판: 펼 때 -8px 왼쪽에서 흐림으로 (접을 때는 바로 없어지고 목록 폭만 바뀐다) */
 @keyframes fs-in {
   from {
     opacity: 0;
@@ -690,7 +690,8 @@ button:active:not(:disabled) {
   }
 }
 
-.fs {
+.fs,
+.ip-list {
   animation: fs-in var(--motion-soft) var(--ease-enter) backwards;
 }
 
