@@ -161,8 +161,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
         {todo.length > 0 && (
           <section>
             <h2>할 일</h2>
-            {todo.map((t) => (
-              <div key={t.title} className="ov-line">
+            {todo.map((t, n) => (
+              <div key={t.title} className="ov-line m-stagger" style={{ '--i': 5 + n } as CSSProperties}>
                 {line(t.icon, t.title, t.sub)}
                 {t.more && (
                   <button type="button" className="link-button ov-more" onClick={t.more.run}>
@@ -186,8 +186,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
                 모두 보기
               </button>
             </div>
-            {rpg.map((n) => (
-              <button key={n.id} type="button" className="ov-line" onClick={() => openNews({ id: n.id })}>
+            {rpg.map((n, i) => (
+              <button key={n.id} type="button" className="ov-line m-stagger" style={{ '--i': 5 + i } as CSSProperties} onClick={() => openNews({ id: n.id })}>
                 {line(n.kind === 'notice' ? G.bell : G.note, n.title, `${kindLabel(n.kind)} · ${n.label} · ${newsDate(n.date)}`)}
                 {!n.read && <span className="un" role="img" aria-label="안 읽음"></span>}
                 <span className="icon ov-go" aria-hidden="true">
@@ -208,8 +208,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
                 </button>
               )}
             </div>
-            {worlds.slice(0, 3).map((w) => (
-              <div key={w.name} className="ov-line">
+            {worlds.slice(0, 3).map((w, n) => (
+              <div key={w.name} className="ov-line m-stagger" style={{ '--i': 5 + n } as CSSProperties}>
                 {w.icon ? <img src={w.icon} alt="" /> : <Ico g={G.world} />}
                 <span className="ov-text">
                   <strong>{w.name}</strong>
@@ -223,10 +223,10 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
                 )}
               </div>
             ))}
-            {!worlds.length && <p className="versions">아직 월드가 없어요. 플레이해서 새 월드를 만들면 여기에 나와요.</p>}
+            {!worlds.length && <p className="versions m-rise">아직 월드가 없어요. 플레이해서 새 월드를 만들면 여기에 나와요.</p>}
           </section>
         )}
-        <section>
+        <section className="m-stagger" style={{ '--i': 6 } as CSSProperties}>
           <div className="ov-head">
             <h2>최근 스크린샷</h2>
             {shots && shots.length > 0 && (
