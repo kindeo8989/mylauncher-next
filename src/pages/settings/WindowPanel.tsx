@@ -90,6 +90,16 @@ export default function WindowPanel({ settings, hidden }: { settings: Settings |
           <Switch id="set-fullscreen" label="전체 화면으로 실행" checked={settings?.fullScreen ?? false} onChange={(v) => saveSettings({ fullScreen: v })} />
         </div>
       </div>
+      <div className="card">
+        <h2>Minecraft 옵션</h2>
+        <div className="row">
+          <div className="row-text">
+            <h2>게임 언어 동기화</h2>
+            <p className="versions">실행 시 마인크래프트의 언어를 런처 언어와 자동으로 동기화합니다</p>
+          </div>
+          <Switch id="set-sync-language" label="게임 언어 동기화" checked={settings?.syncGameLanguage ?? false} onChange={(v) => saveSettings({ syncGameLanguage: v })} />
+        </div>
+      </div>
     </div>
   );
 }

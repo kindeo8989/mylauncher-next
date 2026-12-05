@@ -11,6 +11,7 @@ export interface Settings {
   height: number;
   autoConnect: boolean;
   autoConnectOnlyOnline: boolean; // 서버가 켜져 있을 때만 바로 접속
+  syncGameLanguage: boolean; // 게임을 켤 때 게임 언어를 런처 언어에 맞춤
   playAfterUpdate: boolean;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;

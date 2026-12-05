@@ -104,6 +104,49 @@ pub fn ensure_default_options(game: &Path, log: &dyn Fn(&str)) -> bool {
     }
 }
 
+// 런처 화면 언어 (지금은 한국어 하나뿐)
+const LAUNCHER_LANG: &str = "ko_kr";
+
+// options.txt의 `lang:` 줄을 주어진 언어로 맞춘다. 없으면 덧붙이고, 파일이 없으면 만들지 않는다 (처음 켜기는 ensure_default_options가 한다).
+// 다른 줄은 그대로 둔다. 이미 같으면 파일을 쓰지 않는다.
+pub fn sync_language(game: &Path, lang: &str, log: &dyn Fn(&str)) -> bool {
+    let file = game.join("options.txt");
+    let Ok(text) = std::fs::read_to_string(&file) else { return false };
+    let want = format!("lang:{lang}");
+    let mut found = false;
+    let mut changed = false;
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            if l.starts_with("lang:") {
+                found = true;
+                if l != want {
+                    changed = true;
+                    return want.clone();
+                }
+            }
+            l.to_string()
+        })
+        .collect();
+    if !found {
+        lines.push(want);
+        changed = true;
+    }
+    if !changed {
+        return false;
+    }
+    match std::fs::write(&file, lines.join("\n") + "\n") {
+        Ok(()) => {
+            log("게임 언어를 런처 언어에 맞췄어요.");
+            true
+        }
+        Err(e) => {
+            log(&format!("게임 언어를 맞추지 못했어요. ({e})"));
+            false
+        }
+    }
+}
+
 #[tauri::command]
 pub fn game_installed() -> bool {
     let inst = instance::active();
@@ -283,6 +326,9 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     }
     log("다 받았어요. 게임을 켜요.");
     ensure_default_options(&game, log);
+    if s["syncGameLanguage"] == true {
+        sync_language(&game, LAUNCHER_LANG, log);
+    }
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
@@ -558,5 +604,27 @@ pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Val
     match r {
         Ok(safety) => json!({ "ok": true, "safety": safety }),
         Err(e) => json!({ "ok": false, "error": e }),
+    }
+}
+
+#[cfg(test)]
+mod sync_language_tests {
+    use super::sync_language;
+
+    #[test]
+    fn lang_line_is_replaced_added_or_left() {
+        let d = std::env::temp_dir().join(format!("ml-lang-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("options.txt");
+        assert!(!sync_language(&d, "ko_kr", &|_| {})); // 파일이 없으면 만들지 않는다
+        assert!(!f.exists());
+        std::fs::write(&f, "fov:70\nlang:en_us\nguiScale:2\n").unwrap();
+        assert!(sync_language(&d, "ko_kr", &|_| {}));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "fov:70\nlang:ko_kr\nguiScale:2\n");
+        assert!(!sync_language(&d, "ko_kr", &|_| {})); // 이미 같으면 그대로
+        std::fs::write(&f, "fov:70\n").unwrap();
+        assert!(sync_language(&d, "ko_kr", &|_| {}));
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "fov:70\nlang:ko_kr\n");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
