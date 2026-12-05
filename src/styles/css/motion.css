@@ -701,6 +701,11 @@ button:active:not(:disabled) {
   pointer-events: none;
 }
 
+/* 이전 배너는 사진만 남긴다: 글자까지 남기면 새 글자와 겹쳐 보인다 */
+.nw-slide.prev > span {
+  visibility: hidden;
+}
+
 .nw-slide.swap {
   animation: fade-in var(--motion-soft-slow) var(--ease-enter);
 }

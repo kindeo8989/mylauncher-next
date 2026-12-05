@@ -18,9 +18,9 @@ import { usePageBack } from './find/list';
 type Tab = 'all' | 'rpg' | 'mc' | 'launcher';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'all', label: '전체' },
-  { id: 'rpg', label: 'RPG 서버' },
   { id: 'mc', label: '마인크래프트' },
   { id: 'launcher', label: '런처' },
+  { id: 'rpg', label: 'RPG 서버' },
 ];
 const TAB_OF: Record<NewsKind, Tab> = { notice: 'rpg', server: 'rpg', launcher: 'launcher', pack: 'launcher' };
 const RECENT_DAYS = 45; // 패치노트(RPG·런처)는 이 기간 안의 것만 보인다
