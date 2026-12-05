@@ -70,10 +70,7 @@ if (!flags.has('--publish')) {
 }
 
 const tag = `v${version}`;
-// 릴리스 제목: "v2.0.0 - 짧은 설명" (패치노트의 <!-- title: --> 줄). 맨 앞에 v를 꼭 붙인다 (태그·옛 릴리스 제목과 같게). 런처 이름은 붙이지 않는다
-const noteTitle = /<!--\s*title:\s*(.+?)\s*-->/.exec(fs.readFileSync(notes, 'utf8'))?.[1];
-const base = noteTitle ? `v${version} - ${noteTitle}` : `v${version}`;
-const title = channel === 'stable' ? base : `${base} (시험판)`;
+const title = `v${version}`; // 제목은 버전만 (설명·(시험판) 표시는 붙이지 않는다)
 const files = [at(INSTALLER), at(`${INSTALLER}.sig`), at('changelog.json'), ...LEGACY.map(at)];
 const create = ['release', 'create', tag, ...files, '--repo', REPO, '--title', title, '--notes-file', at('release-notes.md')];
 if (channel !== 'stable') create.push('--prerelease');
