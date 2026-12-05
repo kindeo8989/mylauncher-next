@@ -296,7 +296,7 @@ export default function HomePage({ active }: { active: boolean }) {
                 <div key={i.id} className={`it${on ? ' on' : ''}${i.managed ? ' rpg' : ''}`}>
                   <button type="button" role="option" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => choose(i.id)} onDoubleClick={() => openInstanceManage(i.id, 'overview')}>
                     <span className="it-im">
-                      <InstArt inst={i} />
+                      <InstArt inst={i} fill />
                     </span>
                     <span className="it-name" title={i.name}>
                       {i.name}

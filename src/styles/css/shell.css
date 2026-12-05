@@ -595,6 +595,22 @@ html.setup-open .top.on-photo .win-controls {
   display: block;
   object-fit: cover;
 }
+.it-im {
+  position: relative;
+}
+/* 로고·아이콘: 통째로 보이고, 빈 곳은 같은 그림을 흐리게 */
+.it-im img.art-bg {
+  position: absolute;
+  inset: 0;
+  transform: scale(1.4);
+  filter: blur(14px) brightness(0.6);
+}
+.it-im img.art-icon {
+  position: relative;
+  object-fit: contain;
+  padding: 6px;
+  box-sizing: border-box;
+}
 .it:hover .it-im {
   opacity: 1;
 }
