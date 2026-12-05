@@ -707,18 +707,18 @@ pub async fn pack_icon(provider: &str, project_id: &str) -> Option<String> {
         "modrinth" => super::modrinth::get(&format!("{}/project/{project_id}", super::modrinth::API)).await.ok()?["icon_url"].as_str()?.to_string(),
         "curseforge" => {
             let v = super::curseforge::request(&format!("{}/mods/{project_id}", super::curseforge::API), None).await.ok()?;
-            v["data"]["logo"]["thumbnailUrl"].as_str().or(v["data"]["logo"]["url"].as_str())?.to_string()
+            super::curseforge::logo_url(&v["data"]["logo"]).as_str()?.to_string()
         }
         _ => return None,
     };
     (url.len() < 500 && super::https_host_in(&url, &["cdn.modrinth.com", "media.forgecdn.net"])).then_some(url)
 }
 
-// 켤 때 한 번(화면이 부른다): 다른 런처에서 가져온 모드팩 인스턴스 중 로고가 없는 것에 로고를 채운다. 채운 개수.
+// 켤 때 한 번(화면이 부른다): 출처(Modrinth·CurseForge)를 아는 모드팩 인스턴스 중 로고가 없는 것에 로고를 채운다. 채운 개수.
 #[tauri::command]
 pub async fn import_fix_icons() -> Value {
     let todo: Vec<instance::Instance> =
-        instance::list().into_iter().filter(|i| i.origin.is_some() && i.icon.is_none()).filter(|i| i.source.as_ref().is_some_and(|s| s.provider != "file" && !s.project_id.is_empty())).collect();
+        instance::list().into_iter().filter(|i| i.icon.is_none()).filter(|i| i.source.as_ref().is_some_and(|s| s.provider != "file" && !s.project_id.is_empty())).collect();
     let mut fixed = 0;
     for i in todo {
         let src = i.source.clone().unwrap();

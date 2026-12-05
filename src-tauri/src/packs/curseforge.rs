@@ -77,6 +77,11 @@ fn loader_type(loader: &str) -> Option<&'static str> {
     }
 }
 
+// 로고 주소: 작은 그림이 비어 있으면 큰 그림을 쓴다 (둘 다 없으면 null)
+pub fn logo_url(logo: &Value) -> Value {
+    ["thumbnailUrl", "url"].iter().find_map(|k| logo[*k].as_str().filter(|u| !u.trim().is_empty())).map_or(Value::Null, |u| json!(u))
+}
+
 pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
     let mut params: Vec<(&str, String)> = vec![
         ("gameId", GAME_MINECRAFT.into()),
@@ -106,7 +111,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .map(|h| {
             let (mc, loaders) = hit_versions(h);
             let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
-            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags })
+            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags })
         })
         .collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
