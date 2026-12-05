@@ -12,6 +12,13 @@ export interface Settings {
   autoConnect: boolean;
   autoConnectOnlyOnline: boolean; // 서버가 켜져 있을 때만 바로 접속
   syncGameLanguage: boolean; // 게임을 켤 때 게임 언어를 런처 언어에 맞춤
+  // 새 인스턴스를 처음 켤 때 options.txt에 넣을 기본 옵션 (기본 켜짐)
+  optMusic: number; // 배경 음악 0~100
+  optVolume: number; // 전체 소리 0~100
+  optTutorialOff: boolean;
+  optAutoJumpOff: boolean;
+  optSkipMpWarning: boolean;
+  optNarratorOff: boolean;
   playAfterUpdate: boolean;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;

@@ -5,6 +5,33 @@ import { InstanceSlot, Switch } from './parts';
 // ---- 게임 > 게임 창: 창 크기 칩 ----
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 
+// ---- 새 인스턴스 기본 옵션 (Rust game/mod.rs의 DEFAULT_OPTION_LINES와 같이 고친다) ----
+type OptKey = 'optTutorialOff' | 'optAutoJumpOff' | 'optSkipMpWarning' | 'optNarratorOff';
+const DEFAULT_OPTIONS: { key: OptKey; title: string; desc: string }[] = [
+  { key: 'optTutorialOff', title: '튜토리얼 안내 끄기', desc: '처음 켰을 때 뜨는 조작 안내 팝업을 없애요' },
+  { key: 'optAutoJumpOff', title: '자동 점프 끄기', desc: '계단·블록 앞에서 저절로 뛰지 않게 해요' },
+  { key: 'optSkipMpWarning', title: '멀티플레이 경고 건너뛰기', desc: '멀티플레이 안내 화면을 건너뛰어요 (1.19 이상)' },
+  { key: 'optNarratorOff', title: '내레이터 끄기', desc: '채팅을 읽어 주는 음성 기능을 꺼 둬요' },
+];
+
+// 소리 크기 슬라이더 한 줄 (0~100, 놓을 때 저장)
+function VolumeRow({ settings, k, title, fallback }: { settings: Settings | null; k: 'optVolume' | 'optMusic'; title: string; fallback: number }) {
+  const saved = settings?.[k] ?? fallback;
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
+  const commit = () => { if (value !== saved) saveSettings({ [k]: value }); };
+  return (
+    <div className="row">
+      <div className="row-text">
+        <h2>{title}</h2>
+        <p className="versions">처음 켰을 때의 크기예요 ({value}%)</p>
+      </div>
+      <input type="range" id={`set-${k}`} aria-label={title} min={0} max={100} step={5} value={value}
+        onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+    </div>
+  );
+}
+
 export default function WindowPanel({ settings, hidden }: { settings: Settings | null; hidden: boolean }) {
   const [customOpen, setCustomOpen] = useState(false); // "직접 입력"을 눌러서 숫자 칸이 열려 있는지
   const [width, setWidth] = useState('');
@@ -99,6 +126,21 @@ export default function WindowPanel({ settings, hidden }: { settings: Settings |
           </div>
           <Switch id="set-sync-language" label="게임 언어 동기화" checked={settings?.syncGameLanguage ?? true} onChange={(v) => saveSettings({ syncGameLanguage: v })} />
         </div>
+      </div>
+      <div className="card">
+        <h2>새 인스턴스 기본 옵션</h2>
+        <p className="versions">새 인스턴스를 처음 켤 때만 게임 옵션에 넣어요. 이미 만든 인스턴스는 바뀌지 않아요.</p>
+        <VolumeRow settings={settings} k="optVolume" title="전체 소리 크기" fallback={100} />
+        <VolumeRow settings={settings} k="optMusic" title="배경 음악 크기" fallback={0} />
+        {DEFAULT_OPTIONS.map(({ key, title, desc }) => (
+          <div className="row" key={key}>
+            <div className="row-text">
+              <h2>{title}</h2>
+              <p className="versions">{desc}</p>
+            </div>
+            <Switch id={`set-${key}`} label={title} checked={settings?.[key] ?? true} onChange={(v) => saveSettings({ [key]: v })} />
+          </div>
+        ))}
       </div>
     </div>
   );

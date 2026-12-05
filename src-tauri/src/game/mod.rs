@@ -86,14 +86,33 @@ fn last_instance() -> instance::Instance {
     with_state(|s| s.last_instance.clone()).and_then(|id| instance::read(&id)).unwrap_or_else(instance::active)
 }
 
-// 처음 켜는 게임이면 한국어·배경 음악 끔으로 시작하게 한다 (options.txt가 이미 있으면 그대로 둔다).
-pub fn ensure_default_options(game: &Path, log: &dyn Fn(&str)) -> bool {
+// 설정 키(새 인스턴스 기본 옵션) → options.txt 줄. 화면 설정 `WindowPanel`의 목록과 같이 고친다.
+const DEFAULT_OPTION_LINES: [(&str, &str); 4] = [
+    ("optTutorialOff", "tutorialStep:none"),
+    ("optAutoJumpOff", "autoJump:false"),
+    ("optSkipMpWarning", "skipMultiplayerWarning:true"),
+    ("optNarratorOff", "narrator:0"),
+];
+
+// 처음 켜는 게임이면 한국어·접근성 안내 끔으로 시작하고, 설정에서 켜 둔 기본 옵션을 더한다 (options.txt가 이미 있으면 그대로 둔다).
+pub fn ensure_default_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str)) -> bool {
     use std::io::Write;
     let file = game.join("options.txt");
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) {
         Ok(mut f) => {
-            let _ = f.write_all(b"version:3465\nlang:ko_kr\nsoundCategory_music:0.0\nonboardAccessibility:false\n");
-            log("게임 기본 설정을 만들었어요. (한국어, 배경 음악 끔)");
+            let mut text = String::from("version:3465\nlang:ko_kr\nonboardAccessibility:false\n");
+            for (key, name, fallback) in [("optVolume", "master", 100), ("optMusic", "music", 0)] {
+                let v = s[key].as_i64().unwrap_or(fallback).clamp(0, 100);
+                text.push_str(&format!("soundCategory_{name}:{}\n", v as f64 / 100.0));
+            }
+            for (key, line) in DEFAULT_OPTION_LINES {
+                if s[key] != false {
+                    text.push_str(line);
+                    text.push('\n');
+                }
+            }
+            let _ = f.write_all(text.as_bytes());
+            log("게임 기본 설정을 만들었어요.");
             true
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
@@ -325,7 +344,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         return Ok(None);
     }
     log("다 받았어요. 게임을 켜요.");
-    ensure_default_options(&game, log);
+    ensure_default_options(&game, &s, log);
     if s["syncGameLanguage"] == true {
         sync_language(&game, LAUNCHER_LANG, log);
     }

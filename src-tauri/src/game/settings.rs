@@ -19,6 +19,7 @@ pub fn defaults() -> Value {
     json!({
         "closeOnLaunch": false, "closeToTray": false, "hideToTray": false,
         "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true, "syncGameLanguage": true,
+        "optMusic": 0, "optVolume": 100, "optTutorialOff": true, "optAutoJumpOff": true, "optSkipMpWarning": true, "optNarratorOff": true,
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
@@ -254,6 +255,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
     let s = raw.as_object().unwrap_or(&empty);
     let g = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
     let t = |k: &str| s.get(k) == Some(&Value::Bool(true));
+    let on = |k: &str| s.get(k) != Some(&Value::Bool(false));
     let max_ram = normalize_ram(&g("maxRam"), total, DEFAULT_MAX_RAM, MAX_RAM_FLOOR);
     let min_ram_auto = match s.get("minRamAuto") {
         Some(Value::Bool(b)) => *b,
@@ -276,6 +278,9 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "autoConnect": t("autoConnect"),
         "autoConnectOnlyOnline": s.get("autoConnectOnlyOnline") != Some(&Value::Bool(false)), // 기본 켜짐: 서버가 켜져 있을 때만 바로 접속
         "syncGameLanguage": s.get("syncGameLanguage") != Some(&Value::Bool(false)), // 기본 켜짐. 켜면 게임을 켤 때 options.txt의 언어를 런처 언어(한국어)로 맞춘다
+        // 새 인스턴스 기본 옵션 (기본 켜짐)
+        "optMusic": clamp_int(&g("optMusic"), 0, 100, 0), "optVolume": clamp_int(&g("optVolume"), 0, 100, 100), "optTutorialOff": on("optTutorialOff"),
+        "optAutoJumpOff": on("optAutoJumpOff"), "optSkipMpWarning": on("optSkipMpWarning"), "optNarratorOff": on("optNarratorOff"),
         "playAfterUpdate": t("playAfterUpdate"),
         "backupWorlds": t("backupWorlds"),
         "backupNoticeSeen": t("backupNoticeSeen"),
