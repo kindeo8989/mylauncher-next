@@ -56,19 +56,22 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       setQuery('');
       setIndex(0);
       setError('');
-      // 검색 알약이 패널로 펼쳐진다: 열자마자 위쪽 가운데의 작은 알약 모양으로 잘라 두고, 목록이 오면 패널 크기까지 스프링으로 연다
-      const w0 = d.getBoundingClientRect().width;
-      const pill = Math.min(220, w0);
-      const cut = (h: number, w: number) => `inset(0px ${(w0 - w) / 2}px ${Math.max(0, h)}px ${(w0 - w) / 2}px round 22px)`;
+      // 위에서 아래로 내려온다: 열자마자 아래쪽을 다 잘라 두고(보이지 않음), 목록이 오면 위쪽 가장자리에서 아래로 스프링으로 펼친다
+      const hidden = 'inset(0px 0px 100% 0px)';
       const still = !openMotionOff();
-      if (still) d.style.clipPath = cut(d.getBoundingClientRect().height - 44, pill);
+      if (still) d.style.clipPath = hidden;
       build().then((list) => {
         setItems(list);
         if (!still) return;
         requestAnimationFrame(() => {
-          const r = d.getBoundingClientRect();
           const radius = getComputedStyle(d).borderTopLeftRadius || '12px';
-          const a = d.animate([{ clipPath: cut(44 > r.height ? 0 : r.height - 44, pill) }, { clipPath: `inset(0px 0px 0px 0px round ${radius})` }], { duration: SOFT_MS, easing: SOFT_EASE });
+          const a = d.animate(
+            [
+              { clipPath: hidden, transform: 'translateY(-16px)' },
+              { clipPath: `inset(0px 0px 0px 0px round ${radius})`, transform: 'translateY(0)' },
+            ],
+            { duration: SOFT_MS, easing: SOFT_EASE },
+          );
           a.onfinish = a.oncancel = () => (d.style.clipPath = '');
           d.style.clipPath = ''; // 애니메이션이 시작 모양을 잡고 있다
         });
