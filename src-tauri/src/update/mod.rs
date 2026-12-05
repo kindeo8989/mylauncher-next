@@ -30,7 +30,6 @@ pub const INSTALLER_NAME: &str = "MyLauncher-Web-Tauri-Setup.exe";
 pub const SIGNATURE_NAME: &str = "MyLauncher-Web-Tauri-Setup.exe.sig";
 const MAX_SIGNATURE_BYTES: usize = 1024;
 const MAX_INSTALLER_BYTES: u64 = 600 * 1024 * 1024;
-const CHECK_EVERY: Duration = Duration::from_secs(30 * 60);
 
 // 업데이트 서명을 확인하는 공개키 (기존 런처 update-keys.js와 같은 열쇠). 공개키는 비밀이 아니다.
 const UPDATE_PUBLIC_KEYS: [&str; 2] = [
@@ -554,7 +553,7 @@ pub fn install(app: &AppHandle) -> bool {
     run_installer_and_quit(app, &file, &version).is_ok()
 }
 
-// 런처를 켜 두는 동안 30분마다 확인한다 (설정이 켜져 있고 게임 중이 아닐 때만). 켤 때 확인을 건너뛰었으면 5초 뒤에 한 번 확인한다.
+// 런처를 켜 두는 동안 설정한 간격(기본 30분)마다 확인한다 (설정이 켜져 있고 게임 중이 아닐 때만). 켤 때 확인을 건너뛰었으면 5초 뒤에 한 번 확인한다.
 pub fn start_background(app: AppHandle, checked_at_startup: bool) {
     config::start_background(); // 서명된 원격 설정(서버 주소·모드 설명)도 같이 받아 둔다
     tauri::async_runtime::spawn(async move {
@@ -564,9 +563,14 @@ pub fn start_background(app: AppHandle, checked_at_startup: bool) {
                 check(&app).await;
             }
         }
+        // 1분마다 깨어나 설정한 간격(설정 > 업데이트)이 지났는지 본다. 간격을 바꿔도 바로 따라간다.
+        let mut last = std::time::Instant::now();
         loop {
-            tokio::time::sleep(CHECK_EVERY).await;
-            if crate::game::settings::load()["autoCheckUpdate"] == true && !busy(&app) {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            let s = crate::game::settings::load();
+            let minutes = s["updateCheckMinutes"].as_i64().unwrap_or(crate::game::settings::DEFAULT_UPDATE_CHECK_MINUTES).max(1) as u64;
+            if last.elapsed() >= Duration::from_secs(minutes * 60) && s["autoCheckUpdate"] == true && !busy(&app) {
+                last = std::time::Instant::now();
                 check(&app).await;
             }
         }

@@ -1,5 +1,6 @@
 // 설정 화면. 값은 lib/settingsStore.ts에 모이고, 탭마다 pages/settings/*.tsx가 그린다.
 import BackButton from '../components/BackButton';
+import { Dropdown } from '../components/Dropdown';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { useApp } from '../app/AppContext';
@@ -181,10 +182,24 @@ export default function SettingsPage({ active }: { active: boolean }) {
               <div className="row">
                 <div className="row-text">
                   <h2>런처 업데이트 자동 확인</h2>
-                  <p className="versions">런처를 켤 때와 켜 두는 동안 30분마다 확인해요. 새 버전이 나오면 자동으로 받아 두고, 다시 시작할 때 설치해요.</p>
+                  <p className="versions">런처를 켤 때와 켜 두는 동안 아래 간격마다 확인해요. 새 버전이 나오면 자동으로 받아 두고, 다시 시작할 때 설치해요.</p>
                 </div>
                 <Switch id="set-auto-check" label="런처 업데이트 자동 확인" checked={settings?.autoCheckUpdate ?? false} onChange={(v) => saveSettings({ autoCheckUpdate: v })} />
               </div>
+              <div className="card-line"></div>
+              <h3 id="set-check-interval-label" className="sub-title">확인 간격</h3>
+              <Dropdown
+                value={String(settings?.updateCheckMinutes ?? 30)}
+                onChange={(v) => saveSettings({ updateCheckMinutes: Number(v) })}
+                labelledBy="set-check-interval-label"
+                disabled={!settings?.autoCheckUpdate}
+                options={[
+                  { value: '15', label: '15분마다' },
+                  { value: '30', label: '30분마다' },
+                  { value: '60', label: '1시간마다' },
+                  { value: '180', label: '3시간마다' },
+                ]}
+              />
             </div>
             <VersionInstallCard shown={tab === 'update' && active} currentVersion={version} />
           </div>

@@ -23,10 +23,14 @@ pub fn defaults() -> Value {
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
-        "autoCheckUpdate": true, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL,
+        "autoCheckUpdate": true, "updateCheckMinutes": DEFAULT_UPDATE_CHECK_MINUTES, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL,
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     })
 }
+
+// 런처 업데이트를 켜 두는 동안 확인하는 간격(분). 화면의 목록(SettingsPage)과 같다.
+pub const UPDATE_CHECK_CHOICES: [i64; 4] = [15, 30, 60, 180];
+pub const DEFAULT_UPDATE_CHECK_MINUTES: i64 = 30;
 
 // 네트워크 설정 (설정 > 네트워크)
 pub const DEFAULT_CONNECT_TIMEOUT: i64 = 10; // 서버에 연결하는 데 기다리는 시간(초)
@@ -292,6 +296,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "jvmArgs": jvm,
         "previewChannel": t("previewChannel"),
         "autoCheckUpdate": match s.get("autoCheckUpdate") { None | Some(Value::Null) => true, Some(v) => v == &Value::Bool(true) },
+        "updateCheckMinutes": g("updateCheckMinutes").as_i64().filter(|m| UPDATE_CHECK_CHOICES.contains(m)).unwrap_or(DEFAULT_UPDATE_CHECK_MINUTES),
         "lastSeenVersion": last_seen,
         "downloadParallel": clamp_int(&g("downloadParallel"), MIN_DOWNLOAD_PARALLEL, MAX_DOWNLOAD_PARALLEL, DEFAULT_DOWNLOAD_PARALLEL),
         "proxyEnabled": t("proxyEnabled"),

@@ -30,6 +30,7 @@ export interface Settings {
   javaPath?: string; // 예전에 고른 Java (모든 버전용)
   javaPaths?: Record<string, string>; // 버전별 Java: 칸(8·17·21·25) → 경로
   autoCheckUpdate: boolean;
+  updateCheckMinutes: number; // 업데이트 확인 간격(분): 15·30·60·180, 기본 30 (Rust game/settings.rs와 같다)
   downloadParallel: number; // 한 번에 받는 파일 수 (0~64, 0이면 제한 없음, 기본 20. Rust game/settings.rs와 같다)
   proxyEnabled: boolean; // 네트워크 설정 (Rust game/settings.rs와 같다)
   proxyAddress: string; // "http://주소:포트" 모양으로 맞춰져 저장된다. 맞지 않는 주소는 빈 글자
