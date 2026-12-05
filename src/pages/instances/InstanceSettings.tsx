@@ -3,7 +3,7 @@
 // (그 줄에 주황 점과 [되돌리기]가 붙고, 누르면 다시 전체 설정을 따른다). 검사는 Rust가 전체 설정과 같은 규칙으로 한다.
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { invoke } from '../../lib/tauri';
-import { formatRam, gbNumber } from '../../lib/format';
+import { gbNumber } from '../../lib/format';
 import { josa } from '../../lib/josa';
 import { useInstances } from '../../lib/instancesStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
@@ -47,16 +47,8 @@ const enterToBlur = (e: KeyboardEvent<HTMLInputElement>) => {
   if (e.key === 'Enter') e.currentTarget.blur();
 };
 
-// 이 인스턴스만 바꿀 수 있는 항목 (요약 줄·목차 점·되돌리기가 쓴다). 값 이름은 Overrides의 키
+// 이 인스턴스만 바꿀 수 있는 항목 (목차 점이 쓴다)
 type OwnKey = 'ram' | 'java' | 'jvm' | 'full' | 'size';
-const OWN_KEYS: Record<OwnKey, (keyof Overrides)[]> = {
-  ram: ['maxRam', 'minRam'],
-  java: ['javaPath'],
-  jvm: ['jvmArgs'],
-  full: ['fullScreen'],
-  size: ['width', 'height'],
-};
-const OWN_LABEL: Record<OwnKey, string> = { ram: '메모리', java: 'Java', jvm: 'JVM 인자', full: '전체 화면', size: '창 크기' };
 
 // 시작 칸 이름(예전 왼쪽 메뉴 이름) → 이제는 그 묶음으로 내려간다
 const START_SECTION: Record<string, string> = { general: 'is-info', version: 'is-info', server: 'is-server', memory: 'is-mem', java: 'is-adv', window: 'is-win' };
@@ -238,9 +230,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     full: ov.fullScreen !== undefined,
     size: ov.width !== undefined || ov.height !== undefined,
   };
-  const ownList = (Object.keys(own) as OwnKey[]).filter((k) => own[k]);
-  const resetOf = (k: OwnKey, done: string) => () => save(without(...OWN_KEYS[k]), done);
-  const resetAll = () => save(without(...ownList.flatMap((k) => OWN_KEYS[k])), '모두 전체 설정을 따라요.');
 
   const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} · ${inst.source.title || ''} ${inst.source.versionName}`.trim() : '';
 
@@ -279,16 +268,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   return (
     <div className="is-wrap" ref={wrap}>
       <div className="is-sheet">
-        {ownList.length > 0 && (
-          <div className="is-sum m-rise" role="status">
-            <OwnDot />
-            <span className="is-sum-text">이 인스턴스만 다르게: {ownList.map((k) => OWN_LABEL[k]).join(' · ')}</span>
-            <button type="button" className="is-link" onClick={resetAll}>
-              모두 전체 설정으로
-            </button>
-          </div>
-        )}
-
         <Sec id="is-info" icon={''} title="정보">
           <div className="is-facts">
             <span className="is-k">이름</span>
@@ -344,7 +323,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               <Row
                 title="메모리 설정"
                 own={own.ram}
-                onReset={resetOf('ram', `전체 설정(${formatRam(g.maxRam)})을 따라요.`)}
                 below={<RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />}
               >
                 <span className="is-value">{gbNumber(ramLive ?? ramValue)}GB</span>
@@ -377,13 +355,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 <span id="is-java-label">Java 버전{own.java && <OwnDot />}</span>
                 <Dropdown value={javaValue} options={javaOptions} onChange={onJavaChange} labelledBy="is-java-label" />
                 {ov.javaPath && <span className="versions is-wrap-any">{ov.javaPath}</span>}
-                {own.java && (
-                  <div>
-                    <button type="button" className="is-link" onClick={resetOf('java', '전체 설정의 Java를 따라요.')}>
-                      전체 설정으로 되돌리기
-                    </button>
-                  </div>
-                )}
               </div>
               <div className="is-field">
                 <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
@@ -399,13 +370,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                   }}
                 />
                 <span className="versions">칸을 벗어나면 저장돼요.</span>
-                {own.jvm && (
-                  <div>
-                    <button type="button" className="is-link" onClick={resetOf('jvm', '전체 설정의 JVM 인자를 따라요.')}>
-                      전체 설정으로 되돌리기
-                    </button>
-                  </div>
-                )}
               </div>
             </div>
           )}
@@ -416,14 +380,13 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
             <p className="versions">불러오는 중…</p>
           ) : (
             <>
-              <Row title="전체 화면으로 실행" own={own.full} onReset={resetOf('full', '전체 설정의 전체 화면을 따라요.')}>
+              <Row title="전체 화면으로 실행" own={own.full}>
                 <Switch id={`iset-full-${inst.id}`} label="전체 화면으로 실행" checked={full} onChange={(v) => save({ ...ov, fullScreen: v })} />
               </Row>
               <Row
                 title="창 크기"
                 desc={full ? '전체 화면이라 쓰지 않아요' : '전체 화면이 꺼져 있을 때 써요'}
                 own={own.size}
-                onReset={resetOf('size', '전체 설정의 창 크기를 따라요.')}
                 below={
                   <div className={`is-size${full ? ' off' : ''}`}>
                     <div className="is-seg" role="group" aria-label="게임 창 크기">

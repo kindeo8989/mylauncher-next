@@ -22,7 +22,7 @@ export function OwnDot() {
 }
 
 // own: 이 인스턴스만의 값이 있다 → 점 + [되돌리기]. below: 줄 아래에 이어 그릴 것(슬라이더 등)
-export function Row({ title, desc, own, onReset, below, children }: { title: ReactNode; desc?: ReactNode; own?: boolean; onReset?: () => void; below?: ReactNode; children?: ReactNode }) {
+export function Row({ title, desc, own, below, children }: { title: ReactNode; desc?: ReactNode; own?: boolean; below?: ReactNode; children?: ReactNode }) {
   return (
     <div className="is-row">
       <div className="is-line">
@@ -33,11 +33,6 @@ export function Row({ title, desc, own, onReset, below, children }: { title: Rea
           </h3>
           {desc && <p className="versions">{desc}</p>}
         </div>
-        {own && onReset && (
-          <button type="button" className="is-link" onClick={onReset}>
-            되돌리기
-          </button>
-        )}
         {children}
       </div>
       {below}
