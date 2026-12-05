@@ -485,37 +485,80 @@ pub struct CopyStats {
     pub bytes: u64,
 }
 
-// 원본 게임 폴더의 내용을 dst로 복사한다. 원본에는 쓰지 않는다.
-pub fn copy_game(src: &Path, dst: &Path, with_saves: bool, cancelled: &dyn Fn() -> bool, progress: &dyn Fn(u64, u64)) -> Result<CopyStats, String> {
-    let (total, _) = measure(src, with_saves, usize::MAX);
-    let (mut done, mut files) = (0u64, 0usize);
-    let mut last = std::time::Instant::now();
-    walk(src, with_saves, usize::MAX, |rel, from, n| {
-        if cancelled() {
-            return Err(crate::game::control::CANCELLED.into());
-        }
-        let to = dst.join(rel);
-        if let Some(p) = to.parent() {
-            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
-        }
-        std::fs::copy(from, &to).map_err(|e| format!("{}: {e}", rel.display()))?;
-        done += n;
-        files += 1;
-        if last.elapsed().as_millis() > 250 {
-            last = std::time::Instant::now();
-            progress(done, total);
-        }
+// 가져올 파일 목록 (상대 경로, 원본 경로, 크기). 폴더를 한 번만 훑는다.
+type Entry = (PathBuf, PathBuf, u64);
+
+fn collect(src: &Path, with_saves: bool) -> Vec<Entry> {
+    let mut list = vec![];
+    let _ = walk(src, with_saves, usize::MAX, |rel, from, n| {
+        list.push((rel.to_path_buf(), from.to_path_buf(), n));
         Ok(())
-    })?;
-    progress(done, total);
-    Ok(CopyStats { files, bytes: done })
+    });
+    list
+}
+
+// 원본 게임 폴더의 내용을 dst로 복사한다. 원본에는 쓰지 않는다.
+pub fn copy_game(src: &Path, dst: &Path, with_saves: bool, cancelled: &(dyn Fn() -> bool + Sync), progress: &(dyn Fn(u64, u64) + Sync)) -> Result<CopyStats, String> {
+    copy_files(&collect(src, with_saves), dst, cancelled, progress)
+}
+
+// 여러 파일을 동시에 복사한다 (작은 파일이 많은 모드팩에서 훨씬 빠르다).
+fn copy_files(list: &[Entry], dst: &Path, cancelled: &(dyn Fn() -> bool + Sync), progress: &(dyn Fn(u64, u64) + Sync)) -> Result<CopyStats, String> {
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+    let total: u64 = list.iter().map(|e| e.2).sum();
+    let (next, done, files) = (AtomicUsize::new(0), AtomicU64::new(0), AtomicUsize::new(0));
+    let failure: Mutex<Option<String>> = Mutex::new(None);
+    let last = Mutex::new(std::time::Instant::now());
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 8);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                if failure.lock().unwrap().is_some() {
+                    return;
+                }
+                let i = next.fetch_add(1, Relaxed);
+                let Some((rel, from, n)) = list.get(i) else { return };
+                let step = (|| -> Result<(), String> {
+                    if cancelled() {
+                        return Err(crate::game::control::CANCELLED.into());
+                    }
+                    let to = dst.join(rel);
+                    if let Some(p) = to.parent() {
+                        std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                    }
+                    std::fs::copy(from, &to).map_err(|e| format!("{}: {e}", rel.display()))?;
+                    Ok(())
+                })();
+                if let Err(e) = step {
+                    failure.lock().unwrap().get_or_insert(e);
+                    return;
+                }
+                let d = done.fetch_add(*n, Relaxed) + *n;
+                files.fetch_add(1, Relaxed);
+                if let Ok(mut l) = last.try_lock() {
+                    if l.elapsed().as_millis() > 250 {
+                        *l = std::time::Instant::now();
+                        progress(d, total);
+                    }
+                }
+            });
+        }
+    });
+    if let Some(e) = failure.into_inner().unwrap() {
+        return Err(e);
+    }
+    let bytes = done.load(Relaxed);
+    progress(bytes, total);
+    Ok(CopyStats { files: files.load(Relaxed), bytes })
 }
 
 // ---- 화면에 보낼 모양 ----
 
 fn view(c: &Candidate, already: bool) -> Value {
-    let (bytes, truncated) = measure(&c.game_dir, false, SCAN_ENTRY_CAP);
-    let (saves, _) = measure_saves(&c.game_dir);
+    let (saves, (bytes, truncated)) = std::thread::scope(|s| {
+        let h = s.spawn(|| measure_saves(&c.game_dir).0);
+        (h.join().unwrap_or(0), measure(&c.game_dir, false, SCAN_ENTRY_CAP))
+    });
     json!({
         "key": c.key, "source": c.source, "name": c.name, "mc": c.mc, "loader": c.loader, "loaderVersion": c.loader_version,
         "modCount": count_mods(&c.game_dir), "bytes": bytes, "saveBytes": saves, "approx": truncated,
@@ -558,11 +601,22 @@ fn publish(scan: Scan) -> Value {
     let mut map = HashMap::new();
     let mut items = vec![];
     let mut seen = std::collections::HashSet::new();
-    for c in scan.items {
-        if !seen.insert(c.key.clone()) {
-            continue;
+    let unique: Vec<Candidate> = scan.items.into_iter().filter(|c| seen.insert(c.key.clone())).collect();
+    // 크기 재기가 느리니 인스턴스마다 동시에 한다 (순서는 그대로)
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<Mutex<Option<Value>>> = unique.iter().map(|_| Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 8);
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(c) = unique.get(i) else { return };
+                *slots[i].lock().unwrap() = Some(view(c, already.contains(&norm(Path::new(&c.origin)))));
+            });
         }
-        items.push(view(&c, already.contains(&norm(Path::new(&c.origin)))));
+    });
+    for (c, slot) in unique.into_iter().zip(slots) {
+        items.push(slot.into_inner().unwrap().unwrap_or(Value::Null));
         map.insert(c.key.clone(), c);
     }
     let mut found = FOUND.lock().unwrap();
@@ -682,7 +736,8 @@ fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<Ru
     if !c.game_dir.is_dir() {
         return Err("원본 폴더를 찾지 못했어요. 폴더가 옮겨졌거나 지워졌을 수 있어요.".into());
     }
-    let (bytes, _) = measure(&c.game_dir, with_saves, usize::MAX);
+    let entries = collect(&c.game_dir, with_saves);
+    let bytes: u64 = entries.iter().map(|e| e.2).sum();
     system::ensure_free_space(&crate::game::library::instances_dir(), bytes + SPACE_MARGIN)?;
     let mut inst = instance::create(&c.name, &c.mc, &c.loader, &c.loader_version, c.pack.clone(), None)?;
     let dir = instance::dir_of(&inst.id);
@@ -693,7 +748,7 @@ fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<Ru
     emit_state(app, &id, &name, Some(0), "");
     let result = (|| -> Result<(), String> {
         let (app2, id2, name2) = (app.clone(), id.clone(), name.clone());
-        let stats = copy_game(&c.game_dir, &dir, with_saves, &|| control.cancelled(), &move |done, total| {
+        let stats = copy_files(&entries, &dir, &|| control.cancelled(), &move |done, total| {
             let p = if total == 0 { 100 } else { (done * 100 / total).min(100) as u8 };
             emit_state(&app2, &id2, &name2, Some(p), &format!("{} / {}", size_text(done), size_text(total)));
         })?;
@@ -1033,5 +1088,15 @@ mod tests {
         }
         println!("failed: {:?}", scan.failed);
         assert!(!scan.items.is_empty());
+        // 속도: 목록 만들기(크기 재기)와, 가장 큰 인스턴스를 임시 폴더로 복사 (원본은 읽기만)
+        let (n, big) = (scan.items.len(), scan.items.iter().max_by_key(|c| count_mods(&c.game_dir)).cloned().unwrap());
+        let t = std::time::Instant::now();
+        let _ = publish(scan);
+        println!("목록 만들기: {n}개, {:?}", t.elapsed());
+        let dst = std::env::temp_dir().join(format!("mylauncher-live-copy-{}", std::process::id()));
+        let t = std::time::Instant::now();
+        let st = copy_game(&big.game_dir, &dst, false, &|| false, &|_, _| {}).unwrap();
+        println!("복사: {} (파일 {}개, {}MB) {:?}", big.name, st.files, st.bytes / 1_048_576, t.elapsed());
+        let _ = std::fs::remove_dir_all(&dst);
     }
 }
