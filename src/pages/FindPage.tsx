@@ -20,7 +20,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [source, setSource] = useState<Source>('all');
   const [cfReady, setCfReady] = useState(true);
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState('downloads');
+  const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
   const [mcList, setMcList] = useState<string[]>([]);
   const [mcFilter, setMcFilter] = useState('');
@@ -33,7 +33,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const layout = useFindLayout();
   const { grid, side } = layout;
 
-  const effSort = sortTouched.current ? sort : query.trim() ? 'relevance' : 'downloads';
+  const effSort = sortTouched.current ? sort : 'relevance';
   const filterable = source !== 'ftb';
   const cfBlocked = source === 'curseforge' && !cfReady;
   // 분류를 고를 수 있는 곳

@@ -25,7 +25,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const [source, setSource] = useState<Source>(() => (['modrinth', 'curseforge'].includes(saved('marketSource', 'all')) ? (saved('marketSource', 'all') as Source) : 'all'));
   const [cfReady, setCfReady] = useState(true);
   const [query, setQuery] = useState(startQuery);
-  const [sort, setSort] = useState('downloads');
+  const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
   const [categories, setCategories] = useState<Record<CatProvider, { id: string; name: string }[]>>({ modrinth: [], curseforge: [] });
   const [cats, setCats] = useState(NO_CATS);
@@ -42,7 +42,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   // CurseForge를 쓸 수 없게 됐으면 Modrinth에서 찾는다
   const all: CatProvider[] = cfReady ? ['curseforge', 'modrinth'] : ['modrinth'];
   const from = source === 'all' || (source === 'curseforge' && !cfReady) ? all : [source];
-  const effSort = sortTouched.current ? sort : query.trim() ? 'relevance' : 'downloads';
+  const effSort = sortTouched.current ? sort : 'relevance';
   const find = useFindSearch({
     active,
     paused: Boolean(chosen),
