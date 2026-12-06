@@ -5,7 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
-import { addServer, holdPlay, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
+import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
 import { loadModList } from '../lib/modsStore';
 import { getPlayView, subscribePlay } from '../lib/playStore';
 import InstArt from '../components/InstArt';
@@ -28,7 +28,7 @@ const SORT: [Sort, string][] = [
 ];
 
 export default function InstancesPage({ active }: { active: boolean }) {
-  const { registerRefresh, showPage } = useApp();
+  const { registerRefresh } = useApp();
   const { list, active: current, loaded } = useInstances();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const [viewId, setViewId] = useState(''); // 보고 있는 인스턴스 (게임 중이라 고르지 못해도 볼 수는 있다). 비면 고른 것
@@ -472,7 +472,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   >
                     RPG 서버 추가
                   </button>
-                  <button type="button" className="outline-button" onClick={() => showPage('find')}>
+                  <button type="button" className="outline-button" onClick={() => openFind({ kind: 'modpacks' })}>
                     모드팩 찾기
                   </button>
                   <button type="button" className="outline-button" onClick={() => setCreating(true)}>

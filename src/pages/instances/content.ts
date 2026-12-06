@@ -1,4 +1,5 @@
 // 콘텐츠(모드·리소스 팩·셰이더 팩·월드)의 종류와 이름. 설치된 목록(ContentView)과 받기 화면(ContentMarket)이 같이 쓴다.
+import { compareVersions, parseVersionText } from '../../lib/version';
 import { loaderLabel, type InstMod, type Instance } from './types';
 
 export type ContentKind = 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds';
@@ -33,3 +34,29 @@ export const nameKey = (name: string) =>
     .join('') || name.toLowerCase();
 
 export const modName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
+
+// 모드 로더 이름들 (Quilt는 Fabric 모드도 쓴다). Rust modrinth_find::loaders_of와 같은 규칙. 로더가 없는 바닐라는 빈 목록.
+export const loadersOf = (loader: string): string[] => (loader === 'quilt' ? ['quilt', 'fabric'] : ['forge', 'neoforge', 'fabric'].includes(loader) ? [loader] : []);
+
+// 이 버전(파일)이 인스턴스에 맞는가: 마인크래프트 버전이 같고, 모드는 모드 로더도 맞아야 한다
+export const versionFits = (v: { mc: string[]; loaders?: string[] }, inst: Instance, kind: ContentKind | FindKind) =>
+  v.mc.includes(inst.mcVersion) && (kind !== 'mods' || (v.loaders ?? []).some((l) => loadersOf(inst.loader).includes(l)));
+
+// 찾기 화면에서 찾을 수 있는 종류: 인스턴스에 넣는 것(모드·리소스 팩·셰이더 팩)에 더해 데이터 팩(고른 월드에 넣는다)과 월드(saves에 넣는다, CurseForge만)
+export type FindKind = MarketKind | 'datapacks' | 'worlds';
+export const findNoun = (kind: FindKind) => (kind === 'datapacks' ? '데이터 팩' : WORD[kind].noun);
+
+// ---- 월드 받기의 버전 규칙 (Rust mods/curseforge_find.rs의 world_version_ok와 같은 규칙) ----
+// 월드의 마인크래프트 버전 = 파일에 적힌 버전 중 가장 새 정식 버전. 모르면 null.
+export const worldMcOf = (mc: string[]): string | null =>
+  mc
+    .map(parseVersionText)
+    .filter((v): v is string => Boolean(v))
+    .sort((a, b) => compareVersions(b, a))[0] ?? null;
+// 같은 버전 · 인스턴스가 더 새 버전(넣을 수 있지만 확인을 받는다) · 인스턴스가 더 옛 버전(막는다) · 알 수 없음(경고하고 넣을 수 있다)
+export type WorldFit = 'same' | 'newer' | 'older' | 'unknown';
+export function worldFit(worldMc: string | null, instMc: string): WorldFit {
+  if (!worldMc || !parseVersionText(instMc)) return 'unknown';
+  const c = compareVersions(instMc, worldMc);
+  return c === 0 ? 'same' : c > 0 ? 'newer' : 'older';
+}

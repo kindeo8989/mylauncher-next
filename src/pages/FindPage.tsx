@@ -1,6 +1,7 @@
-// 모드팩 찾기: 모드팩을 찾아 새 인스턴스로 설치한다. (모드·리소스 팩·셰이더 팩은 인스턴스의 받기 화면 instances/ContentMarket)
+// 찾기: 찾기 칸 왼쪽의 종류(모드팩·모드·셰이더 팩·리소스 팩·데이터 팩·월드)를 골라 찾는다. 모드팩은 새 인스턴스로 설치하고, 나머지는 넣을 인스턴스를 고른다(find/TargetDialog).
+// 인스턴스를 정해서 받을 때(openFind에 id)는 인스턴스의 받기 화면 instances/ContentMarket으로 간다.
 // 왼쪽은 필터(받을 곳·버전·모드 로더·분류), 오른쪽은 찾기 줄과 목록(줄/카드). 줄에 올리면 [설치](가장 새 정식 버전)와 [버전 고르기], 누르면 상세(find/PackDetail).
-// "모두"는 Modrinth와 CurseForge를 같이 찾아 섞는다 (CurseForge 열쇠가 없으면 Modrinth만).
+// "모두"는 Modrinth와 CurseForge를 같이 찾아 섞는다 (CurseForge 열쇠가 없으면 Modrinth만). 월드는 CurseForge만.
 // 화면은 숨겨져도 남아 있어서 돌아오면 찾던 것이 그대로다. 다른 화면에서 열 때는 playFlow.openFind({ kind: 'modpacks' }).
 import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
@@ -10,14 +11,31 @@ import { Dropdown } from '../components/Dropdown';
 import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
-import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus } from './find/list';
+import { josa } from '../lib/josa';
+import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
+import TargetDialog from './find/TargetDialog';
+import type { FindKind } from './instances/content';
 
 type Source = 'all' | Provider;
+type Cat = { id: string; name: string };
+
+// 찾을 수 있는 종류. 모드팩만 새 인스턴스로 설치하고, 나머지는 넣을 인스턴스를 고른다 (Rust의 find_search는 모드팩을 받지 않는다)
+const KINDS = [
+  { id: 'modpacks', label: '모드팩' },
+  { id: 'mods', label: '모드' },
+  { id: 'shaderpacks', label: '셰이더 팩' },
+  { id: 'resourcepacks', label: '리소스 팩' },
+  { id: 'datapacks', label: '데이터 팩' },
+  { id: 'worlds', label: '월드' },
+] as const;
+type Kind = (typeof KINDS)[number]['id'];
+const kindOf = (id: string): Kind => KINDS.find((k) => k.id === id)?.id ?? 'modpacks';
 
 export default function FindPage({ active }: { active: boolean }) {
-  const [source, setSource] = useState<Source>('all');
+  const [kind, setKind] = useState<Kind>(() => kindOf(saved('findKind', 'modpacks')));
+  const [pickedSource, setSource] = useState<Source>('all');
   const [cfReady, setCfReady] = useState(true);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('relevance');
@@ -26,14 +44,22 @@ export default function FindPage({ active }: { active: boolean }) {
   const [mcList, setMcList] = useState<string[]>([]);
   const [mcFilter, setMcFilter] = useState('');
   const [loaderFilter, setLoaderFilter] = useState('');
-  const [categories, setCategories] = useState<Record<CatProvider, { id: string; name: string }[]>>({ modrinth: [], curseforge: [] });
+  const [catCache, setCatCache] = useState<Record<string, Cat[]>>({}); // 종류+받을 곳마다 따로 기억 (종류를 오갈 때 다시 받지 않게)
   const [cats, setCats] = useState(NO_CATS);
   const [chosen, setChosen] = useState<Found | null>(null);
   const [startTab, setStartTab] = useState<DetailTab>('intro');
   const [starting, setStarting] = useState(''); // [설치]를 눌러 시작하는 중인 모드팩
+  const [target, setTarget] = useState<{ hit: Found; version?: PackVersion } | null>(null); // 넣을 곳 고르기 창 (모드·팩·월드)
   const layout = useFindLayout();
   const { grid, side } = layout;
 
+  const kindWord = KINDS.find((k) => k.id === kind)!.label;
+  const packs = kind === 'modpacks';
+  const showLoader = kind === 'modpacks' || kind === 'mods'; // 셰이더·리소스·데이터 팩·월드는 모드 로더가 없다
+  const source: Source = kind === 'worlds' ? 'curseforge' : pickedSource; // 월드는 CurseForge에만 있다 (받을 곳을 고르지 못한다)
+  const loaderValue = showLoader ? loaderFilter : '';
+  const categories: Record<CatProvider, Cat[]> = { modrinth: catCache[`${kind}:modrinth`] ?? [], curseforge: catCache[`${kind}:curseforge`] ?? [] };
+  const noneTitle = `맞는 ${josa(kindWord, '이/가')} 없어요`;
   const effSort = sortTouched.current ? sort : 'relevance';
   const filterable = source !== 'ftb';
   const cfBlocked = source === 'curseforge' && !cfReady;
@@ -45,17 +71,33 @@ export default function FindPage({ active }: { active: boolean }) {
     paused: Boolean(chosen),
     from: source === 'all' ? sortFrom(effSort, sourcesFor(catSources, cats)) : [source],
     byDownloads: effSort === 'downloads',
-    blocked: cfBlocked ? 'CurseForge는 아직 쓸 수 없어요. 다른 곳에서 찾아보세요.' : '',
-    none: '맞는 모드팩이 없어요',
-    key: JSON.stringify([cfReady, source, query, effSort, mcFilter, loaderFilter, cats]),
-    fetch: (p, offset) => invoke<SearchResult>('packs_search', { provider: p, query, offset, ...(p === 'ftb' ? {} : { sort: effSort, mc: mcFilter, loader: loaderFilter, categories: cats[p] }) }),
+    blocked: cfBlocked ? (kind === 'worlds' ? '월드는 CurseForge에서만 받을 수 있는데, 지금은 CurseForge를 쓸 수 없어요.' : 'CurseForge는 아직 쓸 수 없어요. 다른 곳에서 찾아보세요.') : '',
+    none: noneTitle,
+    key: JSON.stringify([kind, cfReady, source, query, effSort, mcFilter, loaderValue, cats]),
+    fetch: (p, offset) =>
+      packs
+        ? invoke<SearchResult>('packs_search', { provider: p, query, offset, ...(p === 'ftb' ? {} : { sort: effSort, mc: mcFilter, loader: loaderValue, categories: cats[p] }) })
+        : invoke<SearchResult>('find_search', { provider: p, kind, query, offset, sort: effSort, mc: mcFilter, loader: loaderValue, categories: p === 'ftb' ? [] : cats[p] }),
   });
 
   // 다른 화면에서 "모드팩 찾기"로 열면 처음 목록으로
   useEffect(() => {
-    const onFind = () => {
+    const onFind = (e: Event) => {
       fromInstance.current = false;
       setChosen(null);
+      // 종류를 정해서 열었으면 그 종류로 (모드·셰이더 팩·리소스 팩은 인스턴스를 못 정했을 때만 이 화면으로 온다)
+      const k = (e as CustomEvent<{ kind?: string } | undefined>).detail?.kind;
+      if (!k) return;
+      const next = kindOf(k);
+      setKind((old) => {
+        if (old === next) return old;
+        keep('findKind', next);
+        setCats(NO_CATS);
+        sortTouched.current = false;
+        setSort('relevance');
+        return next;
+      });
+      if (next !== 'modpacks') setSource((s) => (s === 'ftb' ? 'all' : s));
     };
     window.addEventListener('mylauncher:find', onFind);
     return () => window.removeEventListener('mylauncher:find', onFind);
@@ -65,6 +107,7 @@ export default function FindPage({ active }: { active: boolean }) {
   useEffect(() => {
     const onPack = (e: Event) => {
       fromInstance.current = true;
+      setKind('modpacks'); // 인스턴스 개요의 [보기]는 모드팩 상세다
       setStartTab('intro');
       setChosen((e as CustomEvent<Found>).detail);
     };
@@ -99,15 +142,26 @@ export default function FindPage({ active }: { active: boolean }) {
     if (!active || !inTauri) return;
     let stale = false;
     for (const p of ['modrinth', 'curseforge'] as const) {
-      if (categories[p].length || (p === 'curseforge' && !cfReady)) continue;
-      invoke<{ ok: boolean; categories?: { id: string; name: string }[] }>('packs_categories', { provider: p })
-        .then((r) => !stale && r.ok && r.categories?.length && setCategories((c) => ({ ...c, [p]: r.categories! })))
-        .catch(() => {});
+      const key = `${kind}:${p}`;
+      if (catCache[key]?.length || (p === 'curseforge' && !cfReady)) continue;
+      const ask = kind === 'modpacks' ? invoke<{ ok: boolean; categories?: Cat[] }>('packs_categories', { provider: p }) : invoke<{ ok: boolean; categories?: Cat[] }>('inst_find_categories', { provider: p, kind });
+      ask.then((r) => !stale && r.ok && r.categories?.length && setCatCache((c) => ({ ...c, [key]: r.categories! }))).catch(() => {});
     }
     return () => {
       stale = true;
     };
-  }, [active, cfReady, categories]);
+  }, [active, cfReady, kind, catCache]);
+
+  // 종류를 바꾸면 검색어는 두고 분류·정렬은 처음으로. 모드팩이 아니면 FTB가 없으니 받을 곳을 모두로
+  const pickKind = (k: Kind) => {
+    if (k === kind) return;
+    setKind(k);
+    keep('findKind', k);
+    setCats(NO_CATS);
+    sortTouched.current = false;
+    setSort('relevance');
+    if (k !== 'modpacks' && source === 'ftb') setSource('all');
+  };
 
   const pickSource = (p: Source) => {
     setSource(p);
@@ -153,28 +207,35 @@ export default function FindPage({ active }: { active: boolean }) {
     }
   };
 
-  const filterCount = (mcFilter ? 1 : 0) + (loaderFilter ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
+  const filterCount = (mcFilter ? 1 : 0) + (loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
+
+  const getInto = (h: Found, version?: PackVersion) => setTarget({ hit: h, version });
 
   return (
     <>
-      {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} />}
+      {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} find={packs ? undefined : { kind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }} />}
+      {target && packs === false && <TargetDialog hit={target.hit} kind={kind as FindKind} version={target.version} onClose={() => setTarget(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen)}>
         {side && (
           <aside className="fs" aria-label="필터">
             <FilterHead count={filterCount} onReset={reset} />
             <div className="fs-scroll">
-              <RadioGroup<Source>
-                title="받을 곳"
-                name="find-source"
-                value={source}
-                options={[
-                  { id: 'all', label: '모두' },
-                  { id: 'modrinth', label: 'Modrinth', icon: <ProviderIcon provider="modrinth" /> },
-                  { id: 'curseforge', label: 'CurseForge', off: !cfReady, icon: <ProviderIcon provider="curseforge" /> },
-                  { id: 'ftb', label: 'FTB', icon: <ProviderIcon provider="ftb" /> },
-                ]}
-                onPick={pickSource}
-              />
+              {kind === 'worlds' ? (
+                <p className="versions fs-hint">월드는 CurseForge에서만 받을 수 있어요</p>
+              ) : (
+                <RadioGroup<Source>
+                  title="받을 곳"
+                  name="find-source"
+                  value={source}
+                  options={[
+                    { id: 'all', label: '모두' },
+                    { id: 'modrinth', label: 'Modrinth', icon: <ProviderIcon provider="modrinth" /> },
+                    { id: 'curseforge', label: 'CurseForge', off: !cfReady, icon: <ProviderIcon provider="curseforge" /> },
+                    ...(packs ? [{ id: 'ftb' as const, label: 'FTB', icon: <ProviderIcon provider="ftb" /> }] : []),
+                  ]}
+                  onPick={pickSource}
+                />
+              )}
               {filterable && (
                 <>
                   <Group title="마인크래프트 버전">
@@ -183,7 +244,7 @@ export default function FindPage({ active }: { active: boolean }) {
                     </span>
                     <Dropdown value={mcFilter} onChange={setMcFilter} labelledBy="market-mc" options={[{ value: '', label: '모든 버전' }, ...mcList.map((v) => ({ value: v, label: v }))]} />
                   </Group>
-                  <RadioGroup<string> title="모드 로더" name="find-loader" value={loaderFilter} options={[{ id: '', label: '모두' }, ...LOADERS.filter((l) => l.id !== 'vanilla')]} onPick={setLoaderFilter} />
+                  {showLoader && <RadioGroup<string> title="모드 로더" name="find-loader" value={loaderFilter} options={[{ id: '', label: '모두' }, ...LOADERS.filter((l) => l.id !== 'vanilla')]} onPick={setLoaderFilter} />}
                   <CategoryGroups from={catSources} categories={categories} cats={cats} setCats={setCats} />
                 </>
               )}
@@ -196,7 +257,15 @@ export default function FindPage({ active }: { active: boolean }) {
             filterCount={filterCount}
             query={query}
             setQuery={setQuery}
-            placeholder="모드팩 이름으로 찾기"
+            kindPicker={
+              <>
+                <span id="find-kind" className="sr-only">
+                  찾을 종류
+                </span>
+                <Dropdown className="fm-kind" fit value={kind} onChange={(v) => pickKind(kindOf(v))} labelledBy="find-kind" options={KINDS.map((k) => ({ value: k.id, label: k.label }))} />
+              </>
+            }
+            placeholder={`${kindWord} 이름으로 찾기`}
             sort={filterable ? effSort : null}
             setSort={(v) => {
               sortTouched.current = true;
@@ -204,19 +273,25 @@ export default function FindPage({ active }: { active: boolean }) {
             }}
             source={source === 'all' && !cfReady ? 'modrinth' : source}
           >
-            <button type="button" className="outline-button fm-new" onClick={() => openNewInstance('import')}>
-              파일 불러오기
-            </button>
+            {packs && (
+              <button type="button" className="outline-button fm-new" onClick={() => openNewInstance('import')}>
+                파일 불러오기
+              </button>
+            )}
           </FindBar>
           <FindResults
             find={find}
             grid={grid}
             onOpen={(h) => choose(h)}
             onVersions={(h) => choose(h, 'versions')}
-            onGet={quickInstall}
-            get={(h) => ({ label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) })}
+            onGet={packs ? quickInstall : (h) => getInto(h)}
+            get={(h) =>
+              packs
+                ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
+                : { label: '받기', title: '넣을 인스턴스를 골라 받아요', disabled: false }
+            }
             info={hitVersionLine}
-            noneTitle="맞는 모드팩이 없어요"
+            noneTitle={noneTitle}
             onClear={query || filterCount ? () => (setQuery(''), reset()) : undefined}
           />
         </div>

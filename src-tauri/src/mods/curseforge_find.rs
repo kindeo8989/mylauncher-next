@@ -3,7 +3,7 @@
 // 만든 사람이 외부 받기를 막은 파일은 Modrinth → 내 PC → CDN(packs/blocked.rs) 순서로 받아 보고, 안 되면 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
 // 이미 들어 있는지는 파일 이름으로만 본다 (CurseForge에는 Modrinth 같은 지문 조회를 쓰지 않는다).
 use super::instance_mods::view_async;
-use super::modrinth_find::{editable, fail, file_name_ok, safe_category, target, Kind};
+use super::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
 use crate::packs::curseforge::{hash_of, request, API, DOWNLOAD_HOSTS};
@@ -21,6 +21,8 @@ fn class_id(kind: Kind) -> &'static str {
         Kind::Mod => "6",
         Kind::Resource => "12",
         Kind::Shader => "6552",
+        Kind::Data => "6945",
+        Kind::World => "17",
     }
 }
 
@@ -85,6 +87,14 @@ pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort:
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    search_run(kind, query, offset, sort, &inst.mc_version, &inst.loader, categories).await
+}
+
+// 마인크래프트 버전(mc)·모드 로더(loader)로 찾는다. 빈 값은 그 조건을 쓰지 않는다. 로더는 모드만 쓴다.
+pub(super) async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loader: &str, categories: &[String]) -> Value {
+    if let Some(e) = need_key() {
+        return e;
+    }
     // CurseForge는 분류를 하나만 고른다 (둘 이상 보내도 첫 번째만 쓴다)
     if categories.len() > 8 || !categories.iter().all(|c| safe_num(c) || safe_category(c)) {
         return fail("분류 이름이 올바르지 않아요.");
@@ -98,10 +108,12 @@ pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort:
         ("sortOrder", if matches!(sort, "name" | "author") { "asc" } else { "desc" }.into()),
         ("pageSize", "20".into()),
         ("index", offset.min(9_980).to_string()),
-        ("gameVersion", inst.mc_version.clone()),
     ];
+    if !mc.is_empty() {
+        params.push(("gameVersion", mc.to_string()));
+    }
     if kind == Kind::Mod {
-        if let Some(t) = loader_type(&inst.loader) {
+        if let Some(t) = loader_type(loader) {
             params.push(("modLoaderType", t.into()));
         }
     }
@@ -136,12 +148,18 @@ fn file_loaders(f: &Value) -> Vec<String> {
 
 // 이 인스턴스에 맞는 파일인지: 마인크래프트 버전이 맞고, 모드는 로더도 맞아야 한다
 fn file_compatible(f: &Value, inst: &Instance, kind: Kind) -> bool {
-    let mc = f["gameVersions"].as_array().is_some_and(|g| g.iter().any(|v| v == inst.mc_version.as_str()));
-    if kind != Kind::Mod {
+    // 로더가 없는 바닐라 인스턴스에는 모드가 맞지 않는다
+    (kind != Kind::Mod || loader_type(&inst.loader).is_some()) && file_matches(f, &inst.mc_version, &inst.loader, kind)
+}
+
+// 마인크래프트 버전과 (모드는) 모드 로더가 맞는지. 빈 값은 그 조건을 보지 않는다.
+fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
+    let mc = mc_version.is_empty() || f["gameVersions"].as_array().is_some_and(|g| g.iter().any(|v| v == mc_version));
+    if kind != Kind::Mod || loader.is_empty() {
         return mc;
     }
     let loaders = file_loaders(f);
-    let want: &[&str] = match inst.loader.as_str() {
+    let want: &[&str] = match loader {
         "forge" => &["forge"],
         "neoforge" => &["neoforge"],
         "fabric" => &["fabric"],
@@ -161,14 +179,22 @@ fn release_type(f: &Value) -> &'static str {
 
 // 이 인스턴스에 맞는 파일 목록 (최신 순)
 async fn compatible_files(project_id: &str, inst: &Instance, kind: Kind) -> Result<Vec<Value>, String> {
-    let mut url = format!("{API}/mods/{project_id}/files?pageSize=50&gameVersion={}", inst.mc_version);
+    files_for(project_id, &inst.mc_version, &inst.loader, kind, |f| file_compatible(f, inst, kind)).await
+}
+
+// 마인크래프트 버전·로더로 거른 파일 목록 (최신 순). 빈 값은 거르지 않는다.
+async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, keep: impl Fn(&Value) -> bool) -> Result<Vec<Value>, String> {
+    let mut url = format!("{API}/mods/{project_id}/files?pageSize=50");
+    if !mc.is_empty() {
+        url.push_str(&format!("&gameVersion={mc}"));
+    }
     if kind == Kind::Mod {
-        if let Some(t) = loader_type(&inst.loader) {
+        if let Some(t) = loader_type(loader) {
             url.push_str(&format!("&modLoaderType={t}"));
         }
     }
     let v = request(&url, None).await?;
-    let mut list: Vec<Value> = v["data"].as_array().cloned().unwrap_or_default().into_iter().filter(|f| file_compatible(f, inst, kind)).collect();
+    let mut list: Vec<Value> = v["data"].as_array().cloned().unwrap_or_default().into_iter().filter(|f| keep(f)).collect();
     list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
     Ok(list)
 }
@@ -184,7 +210,22 @@ pub(super) async fn versions(id: &str, kind: Kind, project_id: &str) -> Value {
     if !safe_num(project_id) {
         return fail("정보가 올바르지 않아요.");
     }
-    match compatible_files(project_id, &inst, kind).await {
+    versions_out(compatible_files(project_id, &inst, kind).await)
+}
+
+// 인스턴스 없이 버전 목록 (찾기 화면)
+pub(super) async fn versions_run(kind: Kind, project_id: &str, mc: &str, loader: &str) -> Value {
+    if let Some(e) = need_key() {
+        return e;
+    }
+    if !safe_num(project_id) {
+        return fail("정보가 올바르지 않아요.");
+    }
+    versions_out(files_for(project_id, mc, loader, kind, |f| file_matches(f, mc, loader, kind)).await)
+}
+
+fn versions_out(files: Result<Vec<Value>, String>) -> Value {
+    match files {
         Err(e) => fail(e),
         Ok(list) => {
             let rows: Vec<Value> = list
@@ -237,6 +278,10 @@ async fn modrinth_copy(f: &Value, dir: &Path, kind: Kind) -> Option<(String, DlF
 
 // Modrinth에도 없는 막힌 파일: 내 PC의 똑같은 파일이나 CDN에서 받을 정보 (지문을 모르거나 너무 크면 None)
 fn blocked_file(f: &Value, dir: &Path, kind: Kind) -> Option<(String, DlFile)> {
+    // 데이터 팩은 월드 안 폴더라 내 PC·CDN 찾기의 폴더 규칙(인스턴스 폴더 바로 아래)과 맞지 않는다
+    if kind == Kind::Data {
+        return None;
+    }
     let name = f["fileName"].as_str().filter(|n| file_name_ok(kind, n))?;
     let sha1 = hash_of(f)?;
     let size = f["fileLength"].as_u64().filter(|s| *s <= kind.max_bytes())?;
@@ -259,14 +304,102 @@ async fn blocked_fail(project_id: &str) -> Value {
     r
 }
 
-pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str) -> Value {
-    if let Some(e) = need_key() {
-        return e;
+// 파일에 적힌 마인크래프트 버전들 중 가장 새 것 (정식 버전 모양만 본다. 못 알아내면 None)
+pub(super) fn world_mc(f: &Value) -> Option<String> {
+    use crate::core::version::{compare_versions, parse_version_text};
+    f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter_map(parse_version_text).max_by(|a, b| compare_versions(a, b))
+}
+
+// 월드의 버전 규칙: 인스턴스가 같거나 더 새 버전이면 넣을 수 있다 (더 새 버전은 화면이 먼저 확인을 받는다). 더 옛 버전은 거부. 버전을 모르면 넣을 수 있다.
+pub(super) fn world_version_ok(world: Option<&str>, inst_mc: &str) -> Result<(), String> {
+    use crate::core::version::{compare_versions, parse_version_text};
+    let (Some(w), Some(i)) = (world, parse_version_text(inst_mc)) else { return Ok(()) };
+    if compare_versions(&i, w) == std::cmp::Ordering::Less {
+        return Err(format!("이 월드는 마인크래프트 {w}용이에요. 이 인스턴스({inst_mc})는 월드보다 옛 버전이라 열면 월드가 망가질 수 있어서 넣지 않아요."));
     }
-    let (inst, _, dir) = match editable(id, kind) {
+    Ok(())
+}
+
+// 월드 받기: zip을 임시 폴더에 받아 풀고 검사한 뒤 saves로 옮긴다 (mods/world_zip.rs). 같은 이름의 월드는 덮어쓰지 않고 `이름 (2)`로.
+async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
+    let (inst, _, saves) = match editable(id, Kind::World) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    if !safe_num(project_id) || !safe_num(file_id) {
+        return fail("정보가 올바르지 않아요.");
+    }
+    let file = match request(&format!("{API}/mods/{project_id}/files/{file_id}"), None).await {
+        Ok(v) => v["data"].clone(),
+        Err(e) => return fail(e),
+    };
+    if file["modId"].as_u64().map(|m| m.to_string()).as_deref() != Some(project_id) {
+        return fail("이 파일의 정보를 받지 못했어요.");
+    }
+    let wmc = world_mc(&file);
+    if let Err(e) = world_version_ok(wmc.as_deref(), &inst.mc_version) {
+        return fail(e);
+    }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let tmp = crate::game::instance::dir_of(id).join(format!(".tmp-world-{stamp}"));
+    if let Err(e) = std::fs::create_dir_all(&tmp) {
+        return fail(format!("임시 폴더를 만들지 못했어요. ({e})"));
+    }
+    let clean = |tmp: &Path| {
+        let _ = std::fs::remove_dir_all(tmp);
+    };
+    let (name, dl) = match pick_file(&file, &tmp, Kind::World) {
+        Ok(x) => x,
+        Err(Pick::Blocked) => {
+            clean(&tmp);
+            return blocked_fail(project_id).await;
+        }
+        Err(Pick::Bad(e)) => {
+            clean(&tmp);
+            return fail(e);
+        }
+    };
+    if let Err(e) = download::download_curseforge(vec![dl], "월드 받는 중", CancellationToken::new(), &|_| {}).await {
+        clean(&tmp);
+        return fail(e);
+    }
+    let (zip, stem, t2) = (tmp.join(&name), name.trim_end_matches(".zip").to_string(), tmp.clone());
+    let placed = tauri::async_runtime::spawn_blocking(move || super::world_zip::install_zip(&zip, &stem, &saves, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
+    clean(&tmp);
+    match placed {
+        Err(e) => fail(e),
+        Ok(world) => {
+            let mut warnings: Vec<String> = vec![];
+            if wmc.is_none() {
+                warnings.push("월드의 마인크래프트 버전을 알 수 없어요. 열어 보고 이상하면 백업에서 되돌리세요.".into());
+            } else if wmc.as_deref() != Some(inst.mc_version.as_str()) {
+                warnings.push(format!("이 월드는 {}용이에요. 처음 열면 {}으로 바뀌고 그 뒤에는 옛 버전에서 열 수 없어요.", wmc.unwrap_or_default(), inst.mc_version));
+            }
+            if file_loaders(&file).iter().any(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())) {
+                warnings.push("모드로 만든 월드예요. 같은 모드가 없으면 모드 블록이 사라져요.".into());
+            }
+            json!({ "ok": true, "added": [world], "skipped": [], "warnings": warnings })
+        }
+    }
+}
+
+pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str, world: Option<&str>) -> Value {
+    if let Some(e) = need_key() {
+        return e;
+    }
+    if kind == Kind::World {
+        return install_world(id, project_id, file_id).await;
+    }
+    let (inst, _, mut dir) = match editable(id, kind) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    if kind == Kind::Data {
+        dir = match datapack_dir(id, world) {
+            Ok(d) => d,
+            Err(e) => return fail(e),
+        };
+    }
     if !safe_num(project_id) || !safe_num(file_id) {
         return fail("정보가 올바르지 않아요.");
     }
@@ -364,8 +497,16 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
     if names.is_empty() && !notes.is_empty() {
         return fail(notes.join(" / "));
     }
+    if kind == Kind::Data {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return fail(format!("데이터 팩 폴더를 만들지 못했어요. ({e})"));
+        }
+    }
     if let Err(e) = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await {
         return fail(e);
+    }
+    if kind == Kind::Data {
+        return json!({ "ok": true, "added": names, "skipped": notes });
     }
     let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { super::instance_packs::view(&dir) };
     r["added"] = json!(names);
@@ -407,5 +548,24 @@ mod tests {
         assert_eq!((sort_field("name", false), sort_field("author", false), sort_field("category", false), sort_field("gameversion", false), sort_field("popularity", false)), ("4", "5", "7", "8", "2"));
         assert!(safe_num("123") && !safe_num("12a") && !safe_num(""));
         assert_eq!((loader_type("quilt"), loader_type("neoforge"), loader_type("vanilla")), (Some("4"), Some("6"), None));
+    }
+}
+
+#[cfg(test)]
+mod world_tests {
+    use super::*;
+
+    #[test]
+    fn world_version_rules() {
+        let f = json!({ "gameVersions": ["1.20.1", "1.19.2", "Forge"] });
+        assert_eq!(world_mc(&f).as_deref(), Some("1.20.1")); // 여러 버전이면 가장 새 것
+        assert_eq!(world_mc(&json!({ "gameVersions": ["Fabric"] })), None);
+        // 같은 버전·더 새 버전 인스턴스는 넣을 수 있고, 더 옛 버전은 거부, 모르면 허용
+        assert!(world_version_ok(Some("1.20.1"), "1.20.1").is_ok());
+        assert!(world_version_ok(Some("1.19.2"), "1.20.1").is_ok());
+        assert!(world_version_ok(Some("26.3"), "1.20.1").is_err());
+        assert!(world_version_ok(Some("1.20.1"), "1.19.4").is_err());
+        assert!(world_version_ok(None, "1.19.4").is_ok());
+        assert!(world_version_ok(Some("1.20.1"), "23w31a").is_ok()); // 스냅샷은 비교하지 않는다
     }
 }

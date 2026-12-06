@@ -115,9 +115,10 @@ interface BarProps {
   setSort: (s: string) => void;
   source: string; // 받을 곳(all·modrinth·curseforge): 쓸 수 있는 정렬이 다르다
   lead?: ReactNode; // 맨 앞에 놓을 것 (필터를 숨겼을 때의 뒤로 버튼)
+  kindPicker?: ReactNode; // 찾기 칸 왼쪽에 놓을 종류 고르기 (모드팩·모드 …). 인스턴스의 받기(ContentMarket)는 쓰지 않는다
   children?: ReactNode;
 }
-export function FindBar({ layout, filterCount, query, setQuery, placeholder, sort, setSort, source, lead, children }: BarProps) {
+export function FindBar({ layout, filterCount, query, setQuery, placeholder, sort, setSort, source, lead, kindPicker, children }: BarProps) {
   const { grid, side, setGrid, setSide } = layout;
   const sortId = useId();
   const label = side ? '필터 숨기기' : '필터 보기';
@@ -128,10 +129,23 @@ export function FindBar({ layout, filterCount, query, setQuery, placeholder, sor
         <Ico g={G.filter} />
         {!side && filterCount > 0 && <small>{filterCount}</small>}
       </button>
-      <label className="search-box">
-        <Ico g={G.search} />
-        <input type="search" value={query} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      {/* 종류 고르기가 있으면 찾기 칸 안 왼쪽에 같이 넣는다 (칸 하나처럼 보이게) */}
+      {(() => {
+        const box = (
+          <label className="search-box">
+            <Ico g={G.search} />
+            <input type="search" value={query} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setQuery(e.target.value)} />
+          </label>
+        );
+        return kindPicker ? (
+          <div className="fm-find">
+            {kindPicker}
+            {box}
+          </div>
+        ) : (
+          box
+        );
+      })()}
       {sort !== null && (
         <>
           <span id={sortId} className="sr-only">

@@ -296,6 +296,8 @@ fn main() {
             mods::list::mods_delete,
             mods::list::mods_open_link,
             mods::meta::mods_meta,
+            mods::modrinth_find::find_search,
+            mods::modrinth_find::find_versions,
             mods::shaders::shaders_list,
             mods::shaders::shaders_select,
             mods::shaders::shaders_add,

@@ -148,7 +148,7 @@ async fn worlds_view(saves: PathBuf) -> Value {
 }
 
 // 지울·백업할 세계 폴더: 안전한 이름이고 saves 안에 실제로 있는 폴더만
-fn world_path(saves: &Path, name: &str) -> Result<PathBuf, String> {
+pub(crate) fn world_path(saves: &Path, name: &str) -> Result<PathBuf, String> {
     let p = saves.join(name);
     if !backup::is_safe_world_name(name) || !is_real_dir(&p) {
         return Err("세계를 찾지 못했어요.".into());

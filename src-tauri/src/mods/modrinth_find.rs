@@ -48,6 +48,8 @@ pub(super) enum Kind {
     Mod,
     Resource,
     Shader,
+    Data, // 데이터 팩: 인스턴스가 아니라 고른 월드의 datapacks 폴더에 넣는다 (찾기 화면 전용)
+    World, // 월드: saves 폴더에 zip을 풀어 넣는다 (CurseForge만, 찾기 화면 전용)
 }
 
 impl Kind {
@@ -56,6 +58,8 @@ impl Kind {
             "mods" => Some(Kind::Mod),
             "resourcepacks" => Some(Kind::Resource),
             "shaderpacks" => Some(Kind::Shader),
+            "datapacks" => Some(Kind::Data),
+            "worlds" => Some(Kind::World),
             _ => None,
         }
     }
@@ -64,13 +68,17 @@ impl Kind {
             Kind::Mod => "mod",
             Kind::Resource => "resourcepack",
             Kind::Shader => "shader",
+            Kind::Data => "datapack",
+            Kind::World => "world", // Modrinth에는 없다 (월드는 CurseForge만)
         }
     }
+    // 인스턴스 폴더 안의 받을 폴더. 데이터 팩은 월드마다 달라서 saves까지만 (월드는 datapack_dir가 정한다)
     pub(super) fn dir_name(self) -> &'static str {
         match self {
             Kind::Mod => "mods",
             Kind::Resource => "resourcepacks",
             Kind::Shader => "shaderpacks",
+            Kind::Data | Kind::World => "saves",
         }
     }
     pub(super) fn label(self) -> &'static str {
@@ -78,15 +86,39 @@ impl Kind {
             Kind::Mod => "모드",
             Kind::Resource => "리소스 팩",
             Kind::Shader => "셰이더 팩",
+            Kind::Data => "데이터 팩",
+            Kind::World => "월드",
         }
     }
     pub(super) fn max_bytes(self) -> u64 {
         match self {
             Kind::Mod => MAX_MOD_BYTES,
-            Kind::Resource => 1024 * 1024 * 1024,
+            Kind::Resource | Kind::Data => 1024 * 1024 * 1024,
+            Kind::World => 4 * 1024 * 1024 * 1024,
             Kind::Shader => 200 * 1024 * 1024,
         }
     }
+    // Modrinth 파일·버전의 로더 이름: 모드는 모드 로더, 데이터 팩은 `datapack`(모드로도 나오는 파일은 받지 않는다), 나머지는 없다
+    pub(super) fn version_loaders(self, loader: &str) -> Vec<&'static str> {
+        match self {
+            Kind::Mod => loaders_of(loader).unwrap_or_default(),
+            Kind::Data => vec!["datapack"],
+            _ => vec![],
+        }
+    }
+}
+
+// 월드는 CurseForge에만 있다 (Modrinth에는 월드 종류가 없다)
+pub(super) fn curseforge_only(kind: Kind, provider: &str) -> Option<Value> {
+    (kind == Kind::World && provider != "curseforge").then(|| fail("월드는 CurseForge에서만 받을 수 있어요."))
+}
+
+// 데이터 팩을 넣을 폴더: 이 인스턴스의 saves 안에 실제로 있는 월드의 datapacks 폴더 (화면에서 온 월드 이름은 목록에 있는 것만 믿는다)
+pub(super) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, String> {
+    let world = world.filter(|w| !w.is_empty()).ok_or("데이터 팩을 넣을 월드를 골라 주세요.")?;
+    let saves = instance::dir_of(id).join("saves");
+    let p = crate::game::instance_files::world_path(&saves, world).map_err(|_| "그 월드를 찾지 못했어요.".to_string())?;
+    Ok(p.join("datapacks"))
 }
 
 // 인스턴스와 로더 이름들, 받을 폴더. 안 되는 인스턴스는 이유를 오류로. 로더 이름은 모드만 쓴다 (팩은 빈 목록).
@@ -96,8 +128,10 @@ pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str
     if inst.managed.is_some() && kind == Kind::Mod {
         return Err("서버 인스턴스의 모드는 서버 목록이 정해요. 여기서 받을 수 없어요.".into());
     }
-    let loaders =
-        if kind == Kind::Mod { loaders_of(&inst.loader).ok_or("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.")? } else { vec![] };
+    if kind == Kind::Mod && loaders_of(&inst.loader).is_none() {
+        return Err("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.".into());
+    }
+    let loaders = kind.version_loaders(&inst.loader);
     let dir = instance::dir_of(&inst.id).join(kind.dir_name());
     Ok((inst, loaders, dir))
 }
@@ -125,6 +159,9 @@ pub(super) fn safe_category(s: &str) -> bool {
 #[tauri::command]
 pub async fn inst_find_categories(provider: String, kind: String) -> Value {
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if let Some(e) = curseforge_only(kind, &provider) {
+        return e;
+    }
     if provider == "curseforge" {
         return super::curseforge_find::categories(kind).await;
     }
@@ -149,6 +186,9 @@ pub async fn inst_find_categories(provider: String, kind: String) -> Value {
 #[tauri::command]
 pub async fn inst_find_search(provider: String, id: String, kind: String, query: String, offset: u32, sort: String, categories: Vec<String>) -> Value {
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if let Some(e) = curseforge_only(kind, &provider) {
+        return e;
+    }
     if provider == "curseforge" {
         return super::curseforge_find::search(&id, kind, &query, offset, &sort, &categories).await;
     }
@@ -156,28 +196,61 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    if categories.len() > 8 || !categories.iter().all(|c| safe_category(c)) {
-        return fail("분류 이름이 올바르지 않아요.");
+    search_run(kind, &query, offset, &sort, &inst.mc_version, &loaders, &categories).await
+}
+
+// 인스턴스 없이 필터 값(마인크래프트 버전·모드 로더)으로 찾는다 (찾기 화면). 빈 값은 그 조건을 쓰지 않는다. 로더는 모드만 쓴다.
+// 모드팩은 packs_search가 맡으므로 여기서 받지 않는다.
+#[tauri::command]
+pub async fn find_search(provider: String, kind: String, query: String, offset: u32, sort: String, mc: String, loader: String, categories: Vec<String>) -> Value {
+    let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if let Some(e) = curseforge_only(kind, &provider) {
+        return e;
     }
-    if !sort.is_empty() && !SORTS.contains(&sort.as_str()) {
-        return fail("정렬 방법이 올바르지 않아요.");
+    let f = match crate::packs::clean_filters(&sort, &mc, &loader, &categories) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    if provider == "curseforge" {
+        return super::curseforge_find::search_run(kind, &query, offset, &f.sort, &f.mc, &f.loader, &f.categories).await;
     }
-    // 마인크래프트 버전이 맞는 것만. 모드는 로더도 맞고 내 PC(클라이언트)에서 쓰는 것만. 고른 분류는 하나씩 모두 맞아야 한다.
-    let mut groups = vec![json!([format!("project_type:{}", kind.project_type())]), json!([format!("versions:{}", inst.mc_version)])];
+    let loaders = if kind == Kind::Mod { loaders_of(&f.loader).unwrap_or_default() } else { vec![] };
+    search_run(kind, &query, offset.min(10_000), &f.sort, &f.mc, &loaders, &f.categories).await
+}
+
+// Modrinth 찾기 조건(facets) 만들기. 마인크래프트 버전이 맞는 것만. 모드는 로더도 맞고 내 PC(클라이언트)에서 쓰는 것만. 고른 분류는 하나씩 모두 맞아야 한다.
+// mc가 비면 버전을 거르지 않고, loaders가 비면 로더를 거르지 않는다.
+fn search_facets(kind: Kind, mc: &str, loaders: &[&str], categories: &[String]) -> String {
+    let mut groups = vec![json!([format!("project_type:{}", kind.project_type())])];
+    if !mc.is_empty() {
+        groups.push(json!([format!("versions:{mc}")]));
+    }
     if kind == Kind::Mod {
-        groups.push(json!(loaders.iter().map(|l| format!("categories:{l}")).collect::<Vec<_>>()));
+        if !loaders.is_empty() {
+            groups.push(json!(loaders.iter().map(|l| format!("categories:{l}")).collect::<Vec<_>>()));
+        }
         groups.push(json!(["client_side:required", "client_side:optional"]));
     }
     groups.extend(categories.iter().map(|c| json!([format!("categories:{c}")])));
-    let facets = Value::Array(groups).to_string();
+    Value::Array(groups).to_string()
+}
+
+async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loaders: &[&str], categories: &[String]) -> Value {
+    if categories.len() > 8 || !categories.iter().all(|c| safe_category(c)) {
+        return fail("분류 이름이 올바르지 않아요.");
+    }
+    if !sort.is_empty() && !SORTS.contains(&sort) {
+        return fail("정렬 방법이 올바르지 않아요.");
+    }
+    let facets = search_facets(kind, mc, loaders, categories);
     let index = if !sort.is_empty() {
-        sort.as_str()
+        sort
     } else if query.trim().is_empty() {
         "downloads"
     } else {
         "relevance"
     };
-    let url = match url::Url::parse_with_params(&format!("{API}/search"), &[("query", query.as_str()), ("facets", &facets), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]) {
+    let url = match url::Url::parse_with_params(&format!("{API}/search"), &[("query", query), ("facets", &facets), ("limit", "20"), ("offset", &offset.to_string()), ("index", index)]) {
         Ok(u) => u,
         Err(e) => return fail(e.to_string()),
     };
@@ -197,8 +270,15 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
 
 // 이 인스턴스에 맞는 버전들 (최신 순)
 async fn compatible_versions(project_id: &str, inst: &Instance, loaders: &[&str]) -> Result<Vec<Value>, String> {
-    // 로더 이름은 모드만 쓴다 (리소스 팩·셰이더 팩은 마인크래프트 버전만 본다)
-    let mut params = vec![("game_versions", json!([inst.mc_version]).to_string())];
+    versions_for(project_id, &inst.mc_version, loaders).await
+}
+
+// 마인크래프트 버전·로더 이름으로 거른 버전들 (최신 순). 로더 이름은 모드만 쓴다 (리소스 팩·셰이더 팩은 마인크래프트 버전만 본다). 빈 값은 거르지 않는다.
+async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Vec<Value>, String> {
+    let mut params: Vec<(&str, String)> = vec![];
+    if !mc.is_empty() {
+        params.push(("game_versions", json!([mc]).to_string()));
+    }
     if !loaders.is_empty() {
         params.push(("loaders", json!(loaders).to_string()));
     }
@@ -206,9 +286,36 @@ async fn compatible_versions(project_id: &str, inst: &Instance, loaders: &[&str]
     Ok(get(url.as_str()).await?.as_array().cloned().unwrap_or_default())
 }
 
+// 인스턴스 없이 버전 목록 (찾기 화면). mc·loader가 비면 그 조건은 거르지 않고 최근 50개.
+#[tauri::command]
+pub async fn find_versions(provider: String, kind: String, project_id: String, mc: String, loader: String) -> Value {
+    let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if let Some(e) = curseforge_only(kind, &provider) {
+        return e;
+    }
+    let f = match crate::packs::clean_filters("", &mc, &loader, &[]) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    if provider == "curseforge" {
+        return super::curseforge_find::versions_run(kind, &project_id, &f.mc, &f.loader).await;
+    }
+    if !safe_mid(&project_id) {
+        return fail("모드 정보가 올바르지 않아요.");
+    }
+    let loaders = kind.version_loaders(&f.loader);
+    match versions_for(&project_id, &f.mc, &loaders).await {
+        Err(e) => fail(e),
+        Ok(list) => json!({ "ok": true, "versions": list.iter().take(50).map(version_row).collect::<Vec<_>>() }),
+    }
+}
+
 #[tauri::command]
 pub async fn inst_find_versions(provider: String, id: String, kind: String, project_id: String) -> Value {
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
+    if let Some(e) = curseforge_only(kind, &provider) {
+        return e;
+    }
     if provider == "curseforge" {
         return super::curseforge_find::versions(&id, kind, &project_id).await;
     }
@@ -385,11 +492,17 @@ async fn installed_projects(dir: PathBuf) -> HashSet<String> {
 }
 
 // 리소스 팩·셰이더 팩 받기: 고른 버전의 zip 하나 (의존 팩은 없다). 같은 이름의 파일이 있으면 받지 않는다.
-async fn install_pack(id: String, kind: Kind, project_id: String, version_id: String) -> Value {
-    let (inst, loaders, dir) = match editable(&id, kind) {
+async fn install_pack(id: String, kind: Kind, project_id: String, version_id: String, world: Option<String>) -> Value {
+    let (inst, loaders, mut dir) = match editable(&id, kind) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    if kind == Kind::Data {
+        dir = match datapack_dir(&id, world.as_deref()) {
+            Ok(d) => d,
+            Err(e) => return fail(e),
+        };
+    }
     if !safe_mid(&project_id) || !safe_mid(&version_id) {
         return fail("정보가 올바르지 않아요.");
     }
@@ -407,25 +520,35 @@ async fn install_pack(id: String, kind: Kind, project_id: String, version_id: St
     if file.path.exists() {
         return fail(format!("{name} 파일이 이미 있어요."));
     }
+    if kind == Kind::Data {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return fail(format!("데이터 팩 폴더를 만들지 못했어요. ({e})"));
+        }
+    }
     if let Err(e) = download::download_all(vec![file], "받는 중", true, CancellationToken::new(), &|_| {}).await {
         return fail(e);
+    }
+    if kind == Kind::Data {
+        return json!({ "ok": true, "added": [name] });
     }
     let mut r = super::instance_packs::view(&dir);
     r["added"] = json!([name]);
     r
 }
 
+// world: 데이터 팩을 넣을 월드 이름 (데이터 팩일 때만, 필수)
 #[tauri::command]
-pub async fn inst_find_install(provider: String, id: String, kind: String, project_id: String, version_id: String) -> Value {
+pub async fn inst_find_install(provider: String, id: String, kind: String, project_id: String, version_id: String, world: Option<String>) -> Value {
     if provider == "curseforge" {
         return match Kind::parse(&kind) {
-            Some(k) => super::curseforge_find::install(&id, k, &project_id, &version_id).await,
+            Some(k) => super::curseforge_find::install(&id, k, &project_id, &version_id, world.as_deref()).await,
             None => fail("알 수 없는 종류예요."),
         };
     }
     match Kind::parse(&kind) {
         Some(Kind::Mod) => install_mod(id, project_id, version_id).await,
-        Some(k) => install_pack(id, k, project_id, version_id).await,
+        Some(Kind::World) => fail("월드는 CurseForge에서만 받을 수 있어요."),
+        Some(k) => install_pack(id, k, project_id, version_id, world).await,
         None => fail("알 수 없는 종류예요."),
     }
 }
@@ -520,6 +643,39 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn search_facets_for_instance_and_find_screen() {
+        let cats = vec!["adventure".to_string()];
+        // 인스턴스 쪽(버전·로더가 다 있음)
+        let f = search_facets(Kind::Mod, "1.20.1", &["forge"], &cats);
+        assert_eq!(f, r#"[["project_type:mod"],["versions:1.20.1"],["categories:forge"],["client_side:required","client_side:optional"],["categories:adventure"]]"#);
+        // 찾기 화면: 버전·로더를 안 고르면 그 조건이 없다
+        let f = search_facets(Kind::Mod, "", &[], &[]);
+        assert_eq!(f, r#"[["project_type:mod"],["client_side:required","client_side:optional"]]"#);
+        // 리소스 팩·셰이더 팩은 로더·클라이언트 조건을 붙이지 않는다
+        let f = search_facets(Kind::Shader, "1.20.1", &["forge"], &[]);
+        assert_eq!(f, r#"[["project_type:shader"],["versions:1.20.1"]]"#);
+    }
+
+    #[test]
+    fn data_packs_use_datapack_loader_and_known_worlds_only() {
+        assert!(Kind::parse("datapacks") == Some(Kind::Data) && Kind::Data.project_type() == "datapack");
+        // 데이터 팩은 모드 로더가 아니라 `datapack` 파일만, 모드는 모드 로더, 나머지는 로더를 보지 않는다
+        assert_eq!(Kind::Data.version_loaders("forge"), vec!["datapack"]);
+        assert_eq!(Kind::Mod.version_loaders("quilt"), vec!["quilt", "fabric"]);
+        assert!(Kind::Shader.version_loaders("forge").is_empty());
+        let facets = search_facets(Kind::Data, "1.20.1", &[], &[]);
+        assert_eq!(facets, r#"[["project_type:datapack"],["versions:1.20.1"]]"#);
+        // 월드를 안 골랐거나, 목록에 없는 이름·경로 탈출은 거부
+        assert!(datapack_dir("no-such-instance", None).is_err());
+        assert!(datapack_dir("no-such-instance", Some("")).is_err());
+        assert!(datapack_dir("no-such-instance", Some("World")).is_err());
+        assert!(datapack_dir("no-such-instance", Some("../..")).is_err());
+        let zip = json!({ "files": [{ "filename": "Pack.zip", "url": "https://cdn.modrinth.com/data/x/p.zip", "hashes": { "sha1": "b".repeat(40) } }] });
+        assert_eq!(pick_file(&zip, std::path::Path::new("datapacks"), Kind::Data).unwrap().0, "Pack.zip");
+        assert!(file_name_ok(Kind::Data, "a.jar") == false);
+    }
 
     #[test]
     fn loader_names_and_ids() {

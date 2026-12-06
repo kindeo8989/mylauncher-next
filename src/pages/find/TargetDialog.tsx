@@ -1,0 +1,180 @@
+// 넣을 곳 고르기 창: 찾기 화면에서 모드·리소스 팩·셰이더 팩의 [받기]를 누르면 뜬다. 넣을 인스턴스를 고르면 그 인스턴스에 받는다.
+// 줄마다 넣을 수 있는지 바로 보인다 (서버·바닐라 인스턴스의 모드, 맞는 파일이 없는 인스턴스는 흐리게 + 이유). 맞는 인스턴스가 위에 온다.
+// 맞는 파일이 있는지는 창을 열 때 필터 없이 받은 버전 목록 하나로 화면에서 맞춰 본다 (인스턴스마다 물어보지 않는다).
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { openInstanceManage, openNewInstance } from '../../lib/playFlow';
+import { useInstances } from '../../lib/instancesStore';
+import { josa } from '../../lib/josa';
+import { invoke } from '../../lib/tauri';
+import { closeDialog } from '../../lib/ui';
+import { findNoun, marketOk, versionFits, worldFit, worldMcOf, type FindKind } from '../instances/content';
+import { startContentTask } from '../../lib/contentTasks';
+import { InstIcon } from '../instances/parts';
+import { loaderLabel, type Instance, type ModVersion, type PackVersion } from '../instances/types';
+import { keep, saved } from './list';
+import type { Found } from './useFindSearch';
+
+const lastKey = 'findTarget';
+
+export default function TargetDialog({ hit, kind, version, onClose }: { hit: Found; kind: FindKind; version?: PackVersion; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const { list } = useInstances();
+  const [versions, setVersions] = useState<ModVersion[] | null>(version ? [version] : null); // 맞춰 볼 버전들 (특정 버전을 골랐으면 그것 하나)
+  const [loadError, setLoadError] = useState('');
+  const noun = findNoun(kind);
+  const data = kind === 'datapacks'; // 데이터 팩은 인스턴스 안의 월드까지 고른다
+  const world = kind === 'worlds'; // 월드는 saves에 풀어 넣는다 (CurseForge만)
+  const [open, setOpen] = useState(''); // 월드를 펼친 인스턴스
+  const [worlds, setWorlds] = useState<Record<string, string[] | 'error'>>({});
+
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  useEffect(() => {
+    if (version) return;
+    let stale = false;
+    invoke<{ ok: boolean; error?: string; versions?: ModVersion[] }>('find_versions', { provider: hit.provider, kind, projectId: hit.id, mc: '', loader: '' })
+      .catch((e) => ({ ok: false, error: String(e), versions: undefined }))
+      .then((r) => {
+        if (stale) return;
+        if (r.ok) setVersions(r.versions ?? []);
+        else setLoadError(r.error ?? '버전 목록을 받지 못했어요.');
+      });
+    return () => {
+      stale = true;
+    };
+  }, [hit.provider, hit.id, kind, version]);
+
+  // 월드: 받을 파일 하나(고른 버전, 없으면 가장 새 정식 버전)의 마인크래프트 버전과 인스턴스를 견줘 본다 (Rust도 같은 규칙으로 더 옛 버전은 거부한다)
+  const cand = useMemo(() => version ?? versions?.find((v) => v.type === 'release') ?? versions?.[0] ?? null, [version, versions]);
+  const wmc = useMemo(() => (cand ? worldMcOf(cand.mc) : null), [cand]);
+  const modded = world && Boolean(cand?.loaders?.some((l) => ['forge', 'neoforge', 'fabric', 'quilt'].includes(l)));
+  const [confirm, setConfirm] = useState<Instance | null>(null); // 월드의 버전이 달라서 한 번 더 묻는 인스턴스
+
+  // 줄마다: 넣을 수 없는 이유 (넣을 수 있으면 '')
+  const reasonOf = (i: Instance): string => {
+    if (world) {
+      if (versions && !cand) return '받을 수 있는 파일이 없어요';
+      return cand && worldFit(wmc, i.mcVersion) === 'older' ? '이 월드보다 옛 버전이에요' : '';
+    }
+    if (!data && !marketOk(i, kind)) return i.managed ? '서버가 모드를 정해요' : '모드 로더가 없어요';
+    if (!data && versions && !versions.some((v) => versionFits(v, i, kind))) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
+    if (data && versions && !versions.some((v) => v.mc.includes(i.mcVersion))) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
+    return '';
+  };
+  // 월드 줄 아래 글자: 같은 버전인지
+  const worldNote = (i: Instance) => {
+    const fit = worldFit(wmc, i.mcVersion);
+    return fit === 'same' ? '월드와 같은 버전' : fit === 'newer' ? '월드보다 새 버전 · 넣기 전에 한 번 더 물어요' : fit === 'unknown' ? '월드 버전을 알 수 없어요' : '';
+  };
+
+  const rows = useMemo(() => {
+    const last = saved(lastKey, '');
+    const order = { same: 0, newer: 1, unknown: 2, older: 3 };
+    const rank = (i: Instance) => (reasonOf(i) ? 4 : world ? order[worldFit(wmc, i.mcVersion)] : 0);
+    return [...list]
+      .map((i) => ({ i, reason: reasonOf(i) }))
+      .sort((a, b) => rank(a.i) - rank(b.i) || Number(b.i.id === last) - Number(a.i.id === last) || (b.i.lastPlayed ?? '').localeCompare(a.i.lastPlayed ?? ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, versions, kind, version, wmc]);
+
+  // 고르면 받기를 시작하고, 그 인스턴스의 해당 칸(모드·셰이더 팩·리소스 팩, 데이터 팩·월드는 월드 칸)으로 가서 "받는 중" 줄로 보여 준다 (lib/contentTasks)
+  const put = async (i: Instance, worldName?: string) => {
+    keep(lastKey, i.id);
+    startContentTask({ provider: hit.provider, instId: i.id, kind, projectId: hit.id, title: hit.title, icon: hit.icon, versionId: world ? cand?.id : version?.id, world: worldName });
+    await closeDialog(dialog.current!);
+    openInstanceManage(i.id, data || world ? 'worlds' : kind);
+  };
+
+  // 데이터 팩: 인스턴스를 누르면 그 아래에 월드 목록을 펼친다 (월드를 고르면 받기 시작). 월드: 버전이 같지 않으면 먼저 확인을 받는다.
+  const pick = (i: Instance) => {
+    if (world) return worldFit(wmc, i.mcVersion) === 'same' ? void put(i) : setConfirm(i);
+    if (!data) return void put(i);
+    setOpen(open === i.id ? '' : i.id);
+    if (worlds[i.id]) return;
+    invoke<{ ok: boolean; worlds?: { name: string }[] }>('inst_worlds_list', { id: i.id })
+      .then((r) => setWorlds((w) => ({ ...w, [i.id]: r.ok ? (r.worlds ?? []).map((x) => x.name) : 'error' })))
+      .catch(() => setWorlds((w) => ({ ...w, [i.id]: 'error' })));
+  };
+
+  return (
+    <dialog ref={dialog} className="notice-dialog inst-dialog" aria-labelledby="target-title" onClose={onClose}>
+      <div className="notice-dialog-body">
+        <h2 id="target-title">{josa(`'${hit.title}'`, '을/를')} 어느 인스턴스에 넣을까요?</h2>
+        {version && <p className="versions">{version.number || version.name} 버전을 받아요.</p>}
+        {data && <p className="versions">인스턴스를 누르면 월드를 고를 수 있어요. 데이터 팩은 월드마다 넣어요.</p>}
+        {world && wmc && <p className="versions">이 월드는 마인크래프트 {wmc}용이에요.</p>}
+        {modded && <p className="versions td-warn">모드로 만든 월드예요. 같은 모드가 없으면 모드 블록이 사라져요.</p>}
+        {confirm && (
+          <div className="td-confirm" role="alertdialog" aria-label="월드를 넣기 전에 확인">
+            <p>
+              {wmc
+                ? `이 월드는 ${wmc}용이에요. 열면 ${confirm.mcVersion}(으)로 바뀌고, 그 뒤에는 옛 버전에서 열 수 없어요. 맵의 장치가 다르게 움직일 수 있어요.`
+                : '월드의 마인크래프트 버전을 알 수 없어요. 열어 보고 이상하면 백업에서 되돌리세요.'}
+            </p>
+            <div>
+              <button type="button" className="secondary-button" onClick={() => setConfirm(null)}>
+                취소
+              </button>
+              <button type="button" className="outline-button inst-primary" onClick={() => put(confirm)}>
+                그래도 '{confirm.name}'에 넣기
+              </button>
+            </div>
+          </div>
+        )}
+        {versions === null && !loadError && <p className="versions">맞는 인스턴스를 확인하는 중…</p>}
+        {loadError && <p className="versions bad">{loadError}</p>}
+        {!list.length ? (
+          <div className="td-empty">
+            <p className="versions">인스턴스가 없어요. 먼저 만들어야 {josa(noun, '을/를')} 넣을 수 있어요.</p>
+            <button
+              type="button"
+              className="outline-button"
+              onClick={async () => {
+                await closeDialog(dialog.current!);
+                openNewInstance('create');
+              }}
+            >
+              새 인스턴스 만들기
+            </button>
+          </div>
+        ) : (
+          <ul className="td-list">
+            {rows.map(({ i, reason }) => (
+              <li key={i.id}>
+                <button type="button" className="td-row" disabled={Boolean(reason)} title={reason || `이 인스턴스에 ${josa(noun, '을/를')} 받아요`} aria-expanded={data ? open === i.id : undefined} onClick={() => pick(i)}>
+                  <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
+                  <span>
+                    <strong title={i.name}>{i.name}</strong>
+                    <small>{reason || [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), world ? worldNote(i) : ''].filter(Boolean).join(' · ')}</small>
+                  </span>
+                </button>
+                {data && open === i.id && (
+                  <ul className="td-worlds" aria-label={`${i.name}의 월드`}>
+                    {!worlds[i.id] && <li className="versions">월드를 읽는 중…</li>}
+                    {worlds[i.id] === 'error' && <li className="versions bad">월드 목록을 읽지 못했어요.</li>}
+                    {Array.isArray(worlds[i.id]) && !(worlds[i.id] as string[]).length && <li className="versions">월드가 없어요. 게임에서 월드를 한 번 만들고 오세요.</li>}
+                    {Array.isArray(worlds[i.id]) &&
+                      (worlds[i.id] as string[]).map((name) => (
+                        <li key={name}>
+                          <button type="button" className="td-world" title={`'${name}' 월드에 넣어요`} onClick={() => put(i, name)}>
+                            {name}
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="logout-foot">
+          <button className="secondary-button" type="button" onClick={() => closeDialog(dialog.current!)}>
+            닫기
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}

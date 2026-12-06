@@ -3,6 +3,7 @@
 // 모든 명령은 인스턴스 id로 동작한다. RPG 서버의 모드는 ServerModsView(같은 틀 모양)가 맡는다.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { getMods, subscribeMods } from '../../lib/modsStore';
+import { dismissContentTask, useContentTasks } from '../../lib/contentTasks';
 import { ShaderTable, useShaders } from '../mods/shaders';
 import { inTauri, invoke } from '../../lib/tauri';
 import { formatSize } from '../../lib/format';
@@ -52,6 +53,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const locked = working || busy;
+  const tasks = useContentTasks().filter((t) => t.instId === id && (t.kind === kind || (kind === 'worlds' && t.kind === 'datapacks'))); // 찾기 화면에서 시작한 받기 (받는 중인 것을 이 칸에서 보인다)
 
   // ---- 설치된 것 ----
   const [local, setItems] = useState<Item[] | null>(null);
@@ -546,6 +548,39 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         <p className="versions cv-note" role="status">
           {note || '처음 여는 모드들의 이름과 그림을 읽고 있어요…'}
         </p>
+      )}
+      {tasks.length > 0 && (
+        <ul className="ct-tasks" aria-label="받는 중">
+          {tasks.map((t) => (
+            <li key={t.key} className={`ct-task ${t.state}`} role="status">
+              <ItemIcon icon={t.icon} />
+              <span className="ct-task-text">
+                <strong title={t.title}>{t.title}</strong>
+                <small>
+                  {t.state === 'running' && '받는 중…'}
+                  {t.world && t.state !== 'failed' && ` · 월드 '${t.world}'에 넣어요`}
+                  {t.state === 'waiting' && '기다리는 중'}
+                  {t.state === 'done' && '넣었어요'}
+                  {t.state === 'failed' && (t.error ?? '받지 못했어요.')}
+                </small>
+              </span>
+              {t.state === 'running' && <span className="ct-bar" aria-hidden="true" />}
+              {t.state === 'done' && <Ico g={G.check} />}
+              {t.state === 'failed' && (
+                <>
+                  {t.openUrl && (
+                    <button type="button" className="link-button" onClick={() => invoke('packs_open_link', { url: t.openUrl })}>
+                      CurseForge 페이지 열기
+                    </button>
+                  )}
+                  <button type="button" className="link-button" onClick={() => dismissContentTask(t.key)}>
+                    닫기
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {serverShaders ? (
         <ShaderTable shaders={shaders} result={modsResult} query={query} />

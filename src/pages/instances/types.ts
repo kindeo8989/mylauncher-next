@@ -232,6 +232,7 @@ export interface InstModsResult {
   mods?: InstMod[];
   added?: string[];
   skipped?: string[];
+  warnings?: string[]; // 월드 받기: 넣었지만 알려 둘 것 (다른 버전용·모드로 만든 월드)
 }
 
 // 다른 런처에서 가져오기 (Rust packs/import_local.rs의 import_scan·import_pick_folder)

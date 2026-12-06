@@ -1,4 +1,4 @@
-// 창 맨 위의 메뉴 줄 (제목 줄을 겸한다): ← · 홈 · 인스턴스 · 모드팩 찾기 · 소식 ……… 빠른 찾기 · 받기와 업데이트 · 더 보기 · 전체 설정 · 계정 · 창 버튼.
+// 창 맨 위의 메뉴 줄 (제목 줄을 겸한다): ← · 홈 · 인스턴스 · 찾기 · 소식 ……… 빠른 찾기 · 받기와 업데이트 · 더 보기 · 전체 설정 · 계정 · 창 버튼.
 // 빈 곳을 잡고 끌면 창이 움직이고, 두 번 누르면 최대화된다 (data-tauri-drag-region). 홈에서는 사진 위에 얹힌다.
 import { useSyncExternalStore } from 'react';
 import type { PageName } from '../app/pages';
@@ -17,7 +17,7 @@ import WindowControls from './WindowControls';
 const NAV: { page: PageName; label: string }[] = [
   { page: 'home', label: '홈' },
   { page: 'instances', label: '인스턴스' },
-  { page: 'find', label: '모드팩 찾기' },
+  { page: 'find', label: '찾기' },
   { page: 'news', label: '소식' },
 ];
 

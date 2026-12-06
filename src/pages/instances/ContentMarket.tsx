@@ -14,7 +14,8 @@ import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, sav
 import { sortFrom, sortOk } from '../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
 import { WORD, fitLine, marketOk, modName, nameKey, type MarketKind } from './content';
-import type { FindResult, InstModsResult, InstPacksResult, Instance, ModVersion } from './types';
+import { installContent } from './contentInstall';
+import type { InstModsResult, InstPacksResult, Instance } from './types';
 import { useFileDrop } from './useFileDrop';
 
 type Source = 'all' | CatProvider;
@@ -94,26 +95,12 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   // 받기: 누른 차례대로 하나씩. versionId가 없으면 이 인스턴스에 맞는 가장 새 정식 버전
   const run = async (h: Found, versionId?: string) => {
     const key = keyOf(h);
-    try {
-      let vid = versionId;
-      if (!vid) {
-        const v = await invoke<{ ok: boolean; error?: string; versions?: ModVersion[] }>('inst_find_versions', { provider: h.provider, id, kind, projectId: h.id });
-        vid = (v.versions?.find((x) => x.type === 'release') ?? v.versions?.[0])?.id;
-        if (!v.ok || !vid) return setFailed({ title: h.title, text: v.error ?? '이 인스턴스에 맞는 버전이 없어요.' });
-      }
-      const r = await invoke<FindResult>('inst_find_install', { provider: h.provider, id, kind, projectId: h.id, versionId: vid });
-      if (!r.ok) return setFailed({ title: h.title, text: r.error ?? '받지 못했어요.', openUrl: r.openUrl });
+    const r = await installContent({ provider: h.provider, id, kind, projectId: h.id, title: h.title, versionId });
+    if (r.ok) {
       setGot((s) => new Set(s).add(key));
       setFailed(null);
-      const more = (r.added?.length ?? 1) - 1;
-      const skipped = r.skipped?.length ? ` (건너뜀: ${r.skipped.join(' / ')})` : '';
-      showToast(more > 0 ? `${josa(`'${h.title}'`, '과/와')} 꼭 필요한 모드 ${more}개를 넣었어요.${skipped}` : `${josa(`'${h.title}'`, '을/를')} 넣었어요.${skipped}`);
-      window.dispatchEvent(new CustomEvent<string>('mylauncher:inst-files', { detail: id }));
-    } catch (e) {
-      setFailed({ title: h.title, text: String(e) });
-    } finally {
-      setWaiting((l) => l.filter((x) => x !== key));
-    }
+    } else setFailed({ title: h.title, text: r.error, openUrl: r.openUrl });
+    setWaiting((l) => l.filter((x) => x !== key));
   };
   const install = (h: Found, versionId?: string) => {
     const key = keyOf(h);

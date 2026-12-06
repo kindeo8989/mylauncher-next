@@ -212,8 +212,17 @@ function Changes({ hit, versions, version, setVersion }: { hit: Found; versions:
   );
 }
 
-export default function PackDetail({ active, hit, start, content }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget }) {
-  const word = content ? '받기' : '설치';
+// 찾기 화면에서 모드·리소스 팩·셰이더 팩을 볼 때 (인스턴스를 아직 안 정함): 찾기 화면의 필터에 맞는 버전을 보이고, [받기]는 넣을 곳 고르기 창(pick)을 연다
+export interface FindTarget {
+  kind: string;
+  mc: string;
+  loader: string;
+  pick: (version?: PackVersion) => void;
+}
+
+export default function PackDetail({ active, hit, start, content, find }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget; find?: FindTarget }) {
+  const word = content || find ? '받기' : '설치';
+  const [relax, setRelax] = useState(false); // 필터에 맞는 것만 보이다가 모든 버전을 본다 (찾기 화면)
   const [tab, setTab] = useState<DetailTab>(start);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState('');
@@ -244,9 +253,19 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
     invoke<Detail>('packs_detail', { provider: hit.provider, projectId: hit.id })
       .then((r) => !stale && (r.ok ? setDetail(r) : setError(r.error ?? '소개를 불러오지 못했어요.')))
       .catch((e) => !stale && setError(String(e)));
+    return () => {
+      stale = true;
+    };
+  }, [hit.provider, hit.id]);
+  const findMc = find && !relax ? find.mc : '';
+  const findLoader = find && !relax ? find.loader : '';
+  useEffect(() => {
+    let stale = false;
     (target
       ? invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('inst_find_versions', { provider: hit.provider, projectId: hit.id, ...target })
-      : invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: hit.provider, projectId: hit.id })
+      : find
+        ? invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('find_versions', { provider: hit.provider, kind: find.kind, projectId: hit.id, mc: findMc, loader: findLoader })
+        : invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: hit.provider, projectId: hit.id })
     )
       .then((r) => {
         if (stale) return;
@@ -258,7 +277,8 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
     return () => {
       stale = true;
     };
-  }, [hit.provider, hit.id, target]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hit.provider, hit.id, target, findMc, findLoader]);
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
   }, [tab]);
@@ -273,6 +293,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
 
   const install = async (v: PackVersion | undefined) => {
     if (!v) return;
+    if (find) return find.pick(v); // 넣을 곳 고르기 창에서 이어서
     setStarting(v.id);
     if (content) {
       await content.install(v.id);
@@ -303,7 +324,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
   };
   const step = (n: number) => setBig((b) => (b === null ? b : (b + n + gallery.length) % gallery.length));
 
-  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
+  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content || find ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
 
   return (
     <section className="page pd" data-page={content ? 'instances' : 'find'} hidden={!active} ref={scroller}>
@@ -332,7 +353,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
             </span>
           ) : (
             <span className="pd-get">
-              <button type="button" className="pd-install" disabled={!latest || starting !== '' || Boolean(content?.state)} title={!latest ? undefined : content ? `'${content.name}'에 ${josa(versionName(latest), '을/를')} 받아요${content.kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}` : `${josa(versionName(latest), '을/를')} 새 인스턴스로 설치해요. 게임 파일과 모드를 같이 받아요.`} onClick={() => install(latest)}>
+              <button type="button" className="pd-install" disabled={!latest || starting !== '' || Boolean(content?.state)} title={!latest ? undefined : find ? `${josa(versionName(latest), '을/를')} 받을 인스턴스를 골라요` : content ? `'${content.name}'에 ${josa(versionName(latest), '을/를')} 받아요${content.kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}` : `${josa(versionName(latest), '을/를')} 새 인스턴스로 설치해요. 게임 파일과 모드를 같이 받아요.`} onClick={() => (find ? find.pick() : install(latest))}>
                 <Ico g={G.down} />
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
@@ -346,7 +367,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
       <nav className="pd-tabs" aria-label={`${hit.title} 메뉴`}>
         <TabIndicator />
         {headGone && <BackButton className="back-sq pd-tab-back" />}
-        {TABS.filter((t) => !content || t.id !== 'contents').map((t) => (
+        {TABS.filter((t) => !(content || find) || t.id !== 'contents').map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id === 'shots' && gallery.length > 0 && ` ${gallery.length}`}
@@ -393,6 +414,14 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
                 '{content.name}'에 맞는 버전만 보여요 · {content.fit}
               </p>
             )}
+            {find && (find.mc || (find.kind === 'mods' && find.loader)) && (
+              <p className="versions pd-fit">
+                {relax ? '모든 버전을 보여요. ' : `${[find.mc, find.kind === 'mods' && find.loader ? loaderLabel(find.loader) : ''].filter(Boolean).join(' · ')}에 맞는 버전만 보여요. `}
+                <button type="button" className="link-button" onClick={() => setRelax(!relax)}>
+                  {relax ? '필터에 맞는 것만' : '모두 보기'}
+                </button>
+              </p>
+            )}
             {versions === null ? (
               <p className="versions pd-wait">불러오는 중…</p>
             ) : (
@@ -432,10 +461,10 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
                           className="link-button"
                           onClick={() => {
                             setVersion(v.id);
-                            setTab(content ? 'changes' : 'contents');
+                            setTab(content || find ? 'changes' : 'contents');
                           }}
                         >
-                          {content ? '바뀐 점' : '들어 있는 것'}
+                          {content || find ? '바뀐 점' : '들어 있는 것'}
                         </button>
                         <button type="button" className="outline-button" disabled={starting !== '' || Boolean(content?.state)} onClick={() => install(v)}>
                           <Ico g={G.down} />
@@ -447,7 +476,7 @@ export default function PackDetail({ active, hit, start, content }: { active: bo
                 </tbody>
               </table>
             )}
-            {versions !== null && !rows.length && <p className="versions pd-wait">{content ? '이 인스턴스에 맞는 버전이 없어요.' : '받을 수 있는 버전이 없어요.'}</p>}
+            {versions !== null && !rows.length && <p className="versions pd-wait">{content ? '이 인스턴스에 맞는 버전이 없어요.' : find && !relax && (find.mc || find.loader) ? '필터에 맞는 버전이 없어요. 모두 보기를 눌러 보세요.' : '받을 수 있는 버전이 없어요.'}</p>}
             {!all && rows.length > SHOW && (
               <button type="button" className="outline-button pd-all" onClick={() => setAll(true)}>
                 모두 보기 ({rows.length}개)

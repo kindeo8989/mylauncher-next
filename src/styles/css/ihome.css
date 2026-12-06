@@ -729,3 +729,84 @@ button.ichip.cv-upd {
   font-style: normal;
   opacity: 0.75;
 }
+
+/* 찾기 화면에서 시작한 받기: 목록 위의 "받는 중" 줄 (lib/contentTasks, ContentView) */
+.ct-tasks {
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+.ct-task {
+  position: relative;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--hover-strong);
+}
+.ct-task.waiting {
+  opacity: 0.7;
+}
+.ct-task-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ct-task-text strong,
+.ct-task-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ct-task-text strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ct-task-text small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ct-task.failed small {
+  white-space: normal;
+  color: var(--danger, var(--text-muted));
+}
+/* 받는 중 막대: 줄 아래에서 좌우로 흐른다 */
+.ct-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  overflow: hidden;
+}
+.ct-bar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 30%;
+  background: var(--text-muted);
+  animation: ct-flow 1.2s ease-in-out infinite;
+}
+@keyframes ct-flow {
+  from {
+    left: -30%;
+  }
+  to {
+    left: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-bar::after {
+    left: 0;
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
+}
