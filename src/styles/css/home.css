@@ -20,6 +20,14 @@
 
 .hero-slide.is-active {
   opacity: 1;
+  z-index: 2; /* 새 사진이 옛 사진 위로 서서히 덮는다 */
+}
+
+/* 옛 사진은 새 사진이 다 덮을 때까지 그대로 둔다. 둘이 동시에 흐려지면 가운데쯤 배경이 비쳐 화면이 번쩍인다 */
+.hero-slide.is-leaving {
+  opacity: 1;
+  z-index: 1;
+  transition: none;
 }
 
 /* 사라지는 중인 사진도 확대를 이어 가야 전환할 때 화면이 튀지 않는다 */

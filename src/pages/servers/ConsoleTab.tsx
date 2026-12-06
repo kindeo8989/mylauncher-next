@@ -37,9 +37,12 @@ export function uptimeText(secs: number): string {
 // 켜진 서버의 메모리·CPU·켜진 시간 (2초마다 묻는다)
 function ResourcePanel({ server }: { server: Server }) {
   const [m, setM] = useState<Metrics | null>(null);
+  useEffect(() => setM(null), [server.id]); // 서버를 바꿀 때만 비운다 (켜지는 중 → 켜짐에서 "…"로 돌아가면 깜빡여 보인다)
   useEffect(() => {
-    setM(null);
-    if (server.state === 'stopped') return;
+    if (server.state === 'stopped') {
+      setM(null);
+      return;
+    }
     let alive = true;
     const poll = () =>
       invoke<Metrics>('server_metrics', { id: server.id }).then(
