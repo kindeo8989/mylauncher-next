@@ -10,7 +10,7 @@ import { showToast } from '../lib/toast';
 import { openServers } from '../lib/serverFlow';
 import { reloadServers } from '../lib/serverStore';
 import { Dropdown } from '../components/Dropdown';
-import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
+import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { josa } from '../lib/josa';
@@ -27,6 +27,7 @@ type Cat = { id: string; name: string };
 const KINDS = [
   { id: 'modpacks', label: '모드팩' },
   { id: 'mods', label: '모드' },
+  { id: 'plugins', label: '플러그인' }, // 플러그인 서버(Paper 등)용. Rust에는 모드(mods)로 묻고 플러그인 로더를 함께 보낸다
   { id: 'shaderpacks', label: '셰이더 팩' },
   { id: 'resourcepacks', label: '리소스 팩' },
   { id: 'datapacks', label: '데이터 팩' },
@@ -57,9 +58,14 @@ export default function FindPage({ active }: { active: boolean }) {
 
   const kindWord = KINDS.find((k) => k.id === kind)!.label;
   const packs = kind === 'modpacks';
-  const showLoader = kind === 'modpacks' || kind === 'mods'; // 셰이더·리소스·데이터 팩·월드는 모드 로더가 없다
+  const plugins = kind === 'plugins';
+  const rustKind: FindKind | 'modpacks' = plugins ? 'mods' : kind; // Rust·받기 창이 아는 종류 이름
+  const showLoader = kind === 'modpacks' || kind === 'mods' || plugins; // 셰이더·리소스·데이터 팩·월드는 모드 로더가 없다
   const source: Source = kind === 'worlds' ? 'curseforge' : pickedSource; // 월드는 CurseForge에만 있다 (받을 곳을 고르지 못한다)
-  const loaderValue = showLoader ? loaderFilter : '';
+  // 모드·모드팩에는 모드 로더만, 플러그인에는 플러그인 로더만 보낸다 (플러그인은 로더를 안 고르면 Paper 계열 전부)
+  const modLoader = LOADERS.some((l) => l.id === loaderFilter) ? loaderFilter : '';
+  const pluginLoader = PLUGIN_LOADERS.some((l) => l.id === loaderFilter) ? loaderFilter : 'paper';
+  const loaderValue = plugins ? pluginLoader : showLoader ? modLoader : '';
   const categories: Record<CatProvider, Cat[]> = { modrinth: catCache[`${kind}:modrinth`] ?? [], curseforge: catCache[`${kind}:curseforge`] ?? [] };
   const noneTitle = `맞는 ${josa(kindWord, '이/가')} 없어요`;
   const effSort = sortTouched.current ? sort : 'relevance';
@@ -79,7 +85,7 @@ export default function FindPage({ active }: { active: boolean }) {
     fetch: (p, offset) =>
       packs
         ? invoke<SearchResult>('packs_search', { provider: p, query, offset, ...(p === 'ftb' ? {} : { sort: effSort, mc: mcFilter, loader: loaderValue, categories: cats[p] }) })
-        : invoke<SearchResult>('find_search', { provider: p, kind, query, offset, sort: effSort, mc: mcFilter, loader: loaderValue, categories: p === 'ftb' ? [] : cats[p] }),
+        : invoke<SearchResult>('find_search', { provider: p, kind: rustKind, query, offset, sort: effSort, mc: mcFilter, loader: loaderValue, categories: p === 'ftb' ? [] : cats[p] }),
   });
 
   // 다른 화면에서 "모드팩 찾기"로 열면 처음 목록으로
@@ -146,7 +152,7 @@ export default function FindPage({ active }: { active: boolean }) {
     for (const p of ['modrinth', 'curseforge'] as const) {
       const key = `${kind}:${p}`;
       if (catCache[key]?.length || (p === 'curseforge' && !cfReady)) continue;
-      const ask = kind === 'modpacks' ? invoke<{ ok: boolean; categories?: Cat[] }>('packs_categories', { provider: p }) : invoke<{ ok: boolean; categories?: Cat[] }>('inst_find_categories', { provider: p, kind });
+      const ask = kind === 'modpacks' ? invoke<{ ok: boolean; categories?: Cat[] }>('packs_categories', { provider: p }) : invoke<{ ok: boolean; categories?: Cat[] }>('inst_find_categories', { provider: p, kind: rustKind, plugin: plugins });
       ask.then((r) => !stale && r.ok && r.categories?.length && setCatCache((c) => ({ ...c, [key]: r.categories! }))).catch(() => {});
     }
     return () => {
@@ -189,12 +195,12 @@ export default function FindPage({ active }: { active: boolean }) {
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
       // 필터에서 고른 버전·모드 로더에 맞는 것 중에서 고른다
-      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!loaderFilter || !x.loaders?.length || x.loaders.includes(loaderFilter)));
+      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!modLoader || !x.loaders?.length || x.loaders.includes(modLoader)));
       const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
       // 같은 마인크래프트 버전에 모드 로더가 여럿이면 저절로 고르지 않고 물어본다
       const loaders = new Set(fits.filter((x) => x.type === pickVersion.type && x.mc[0] === pickVersion.mc[0]).flatMap((x) => (x.loaders ?? []).filter((l) => LOADERS.some((k) => k.id === l))));
-      if (!loaderFilter && loaders.size > 1) {
+      if (!modLoader && loaders.size > 1) {
         showToast('모드 로더가 여러 개인 모드팩이에요. 받을 버전을 골라 주세요.');
         return choose(h, 'versions');
       }
@@ -214,7 +220,7 @@ export default function FindPage({ active }: { active: boolean }) {
     setStarting(keyOf(h));
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
-      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!loaderFilter || !x.loaders?.length || x.loaders.includes(loaderFilter)));
+      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!modLoader || !x.loaders?.length || x.loaders.includes(modLoader)));
       const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
       const r = await invoke<{ ok: boolean; error?: string; created?: string }>('server_from_pack', { provider: h.provider, projectId: h.id, versionId: pickVersion.id, title: h.title });
@@ -229,14 +235,14 @@ export default function FindPage({ active }: { active: boolean }) {
     }
   };
 
-  const filterCount = (mcFilter ? 1 : 0) + (loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
+  const filterCount = (mcFilter ? 1 : 0) + (plugins ? (loaderFilter ? 1 : 0) : loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
 
   const getInto = (h: Found, version?: PackVersion) => setTarget({ hit: h, version });
 
   return (
     <>
-      {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} find={packs ? undefined : { kind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }} />}
-      {target && packs === false && <TargetDialog hit={target.hit} kind={kind as FindKind} version={target.version} onClose={() => setTarget(null)} />}
+      {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }} />}
+      {target && packs === false && <TargetDialog hit={target.hit} kind={rustKind as FindKind} plugin={plugins} version={target.version} onClose={() => setTarget(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen)}>
         {side && (
           <aside className="fs" aria-label="필터">
@@ -244,6 +250,8 @@ export default function FindPage({ active }: { active: boolean }) {
             <div className="fs-scroll">
               {kind === 'worlds' ? (
                 <p className="versions fs-hint">월드는 CurseForge에서만 받을 수 있어요</p>
+              ) : plugins ? (
+                <p className="versions fs-hint">플러그인은 Modrinth에서 받아요</p>
               ) : (
                 <RadioGroup<Source>
                   title="받을 곳"
@@ -266,7 +274,11 @@ export default function FindPage({ active }: { active: boolean }) {
                     </span>
                     <Dropdown value={mcFilter} onChange={setMcFilter} labelledBy="market-mc" options={[{ value: '', label: '모든 버전' }, ...mcList.map((v) => ({ value: v, label: v }))]} />
                   </Group>
-                  {showLoader && <RadioGroup<string> title="모드 로더" name="find-loader" value={loaderFilter} options={[{ id: '', label: '모두' }, ...LOADERS.filter((l) => l.id !== 'vanilla')]} onPick={setLoaderFilter} />}
+                  {plugins ? (
+                    <RadioGroup<string> title="서버 종류" name="find-plugin-loader" value={pluginLoader} options={PLUGIN_LOADERS} onPick={setLoaderFilter} />
+                  ) : (
+                    showLoader && <RadioGroup<string> title="모드 로더" name="find-loader" value={modLoader} options={[{ id: '', label: '모두' }, ...LOADERS.filter((l) => l.id !== 'vanilla')]} onPick={setLoaderFilter} />
+                  )}
                   <CategoryGroups from={catSources} categories={categories} cats={cats} setCats={setCats} />
                 </>
               )}
@@ -311,7 +323,7 @@ export default function FindPage({ active }: { active: boolean }) {
             get={(h) =>
               packs
                 ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
-                : { label: '받기', title: '넣을 인스턴스를 골라 받아요', disabled: false }
+                : { label: '받기', title: plugins ? '넣을 플러그인 서버를 골라 받아요' : '넣을 인스턴스를 골라 받아요', disabled: false }
             }
             info={hitVersionLine}
             noneTitle={noneTitle}

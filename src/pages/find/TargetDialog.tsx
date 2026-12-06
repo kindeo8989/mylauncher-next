@@ -4,21 +4,33 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { openInstanceManage, openNewInstance } from '../../lib/playFlow';
 import { useInstances } from '../../lib/instancesStore';
+import { openServers } from '../../lib/serverFlow';
+import { useServers } from '../../lib/serverStore';
+import { serverAsInstance } from '../servers/asInstance';
 import { josa } from '../../lib/josa';
 import { invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
 import { findNoun, marketOk, versionFits, worldFit, worldMcOf, type FindKind } from '../instances/content';
 import { startContentTask } from '../../lib/contentTasks';
 import { InstIcon } from '../instances/parts';
-import { loaderLabel, type Instance, type ModVersion, type PackVersion } from '../instances/types';
+import { isPluginLoader, loaderLabel, type Instance, type ModVersion, type PackVersion } from '../instances/types';
 import { keep, saved } from './list';
 import type { Found } from './useFindSearch';
 
 const lastKey = 'findTarget';
 
-export default function TargetDialog({ hit, kind, version, onClose }: { hit: Found; kind: FindKind; version?: PackVersion; onClose: () => void }) {
+// plugin: 플러그인 서버(Paper 등)에 넣을 플러그인을 받는 중이다 → 넣을 곳은 플러그인 서버만. 모드(mods)는 인스턴스에 더해 모드 서버(Forge·Fabric 등)도 고를 수 있다.
+export default function TargetDialog({ hit, kind, version, plugin, onClose }: { hit: Found; kind: FindKind; version?: PackVersion; plugin?: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { list } = useInstances();
+  const { list: instances } = useInstances();
+  const { list: serverList } = useServers();
+  // 서버는 "srv.<id>"라는 인스턴스처럼 보여 같은 규칙으로 맞춰 본다. 서버가 켜져 있거나 받는 중이면 Rust가 거부하므로 미리 이유를 보인다.
+  const servers = useMemo(() => (kind === 'mods' ? serverList.filter((s) => (plugin ? isPluginLoader(s.loader) : !isPluginLoader(s.loader))) : []), [kind, plugin, serverList]);
+  const busyServer = (i: Instance) => {
+    const s = servers.find((x) => `srv.${x.id}` === i.id);
+    return s && (s.state !== 'stopped' || s.installing) ? '서버를 끈 뒤에 받을 수 있어요' : '';
+  };
+  const list = useMemo(() => [...(plugin ? [] : instances), ...servers.map(serverAsInstance)], [plugin, instances, servers]);
   const [versions, setVersions] = useState<ModVersion[] | null>(version ? [version] : null); // 맞춰 볼 버전들 (특정 버전을 골랐으면 그것 하나)
   const [loadError, setLoadError] = useState('');
   const noun = findNoun(kind);
@@ -89,6 +101,8 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
       if (versions && !cand) return '받을 수 있는 파일이 없어요';
       return cand && worldFit(wmc, i.mcVersion) === 'older' ? '이 월드보다 옛 버전이에요' : '';
     }
+    const busy = busyServer(i);
+    if (busy) return busy;
     if (!data && !marketOk(i, kind)) return i.managed ? '서버가 모드를 정해요' : '모드 로더가 없어요';
     const fits = version ? (data ? version.mc.includes(i.mcVersion) : versionFits(version, i, kind)) : fitsOf(i);
     if (fits === false) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
@@ -115,7 +129,8 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
     keep(lastKey, i.id);
     startContentTask({ provider: hit.provider, instId: i.id, kind, projectId: hit.id, title: hit.title, icon: hit.icon, versionId: world ? cand?.id : version?.id, world: worldName });
     await closeDialog(dialog.current!);
-    openInstanceManage(i.id, data || world ? 'worlds' : kind);
+    if (i.id.startsWith('srv.')) openServers(i.id.slice(4), 'mods');
+    else openInstanceManage(i.id, data || world ? 'worlds' : kind);
   };
 
   // 데이터 팩: 인스턴스를 누르면 그 아래에 월드 목록을 펼친다 (월드를 고르면 받기 시작). 월드: 버전이 같지 않으면 먼저 확인을 받는다.
@@ -132,7 +147,7 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
   return (
     <dialog ref={dialog} className="notice-dialog inst-dialog" aria-labelledby="target-title" onClose={onClose}>
       <div className="notice-dialog-body">
-        <h2 id="target-title">{josa(`'${hit.title}'`, '을/를')} 어느 인스턴스에 넣을까요?</h2>
+        <h2 id="target-title">{josa(`'${hit.title}'`, '을/를')} 어느 {plugin ? '서버' : '인스턴스'}에 넣을까요?</h2>
         {version && <p className="versions">{version.number || version.name} 버전을 받아요.</p>}
         {data && <p className="versions">인스턴스를 누르면 월드를 고를 수 있어요. 데이터 팩은 월드마다 넣어요.</p>}
         {world && wmc && <p className="versions">이 월드는 마인크래프트 {wmc}용이에요.</p>}
@@ -158,24 +173,25 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
         {loadError && <p className="versions bad">{loadError}</p>}
         {!list.length ? (
           <div className="td-empty">
-            <p className="versions">인스턴스가 없어요. 먼저 만들어야 {josa(noun, '을/를')} 넣을 수 있어요.</p>
+            <p className="versions">{plugin ? '플러그인 서버가 없어요. 내 서버에서 Paper 같은 플러그인 서버를 먼저 만들어야 플러그인을 넣을 수 있어요.' : `인스턴스가 없어요. 먼저 만들어야 ${josa(noun, '을/를')} 넣을 수 있어요.`}</p>
             <button
               type="button"
               className="outline-button"
               onClick={async () => {
                 await closeDialog(dialog.current!);
-                openNewInstance('create');
+                if (plugin) openServers();
+                else openNewInstance('create');
               }}
             >
-              새 인스턴스 만들기
+              {plugin ? '내 서버로 가기' : '새 인스턴스 만들기'}
             </button>
           </div>
         ) : (
           <ul className="td-list">
             {rows.map(({ i, reason }) => (
               <li key={i.id}>
-                <button type="button" className="td-row" disabled={Boolean(reason)} title={reason || `이 인스턴스에 ${josa(noun, '을/를')} 받아요`} aria-expanded={data ? open === i.id : undefined} onClick={() => pick(i)}>
-                  <InstIcon icon={i.icon} server={Boolean(i.managed)} name={i.name} />
+                <button type="button" className="td-row" disabled={Boolean(reason)} title={reason || `${plugin ? '이 서버' : '이 인스턴스'}에 ${josa(plugin ? '플러그인' : noun, '을/를')} 받아요`} aria-expanded={data ? open === i.id : undefined} onClick={() => pick(i)}>
+                  <InstIcon icon={i.icon} server={Boolean(i.managed) || i.id.startsWith('srv.')} name={i.name} />
                   <span>
                     <strong title={i.name}>{i.name}</strong>
                     <small>{reason || [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), world ? worldNote(i) : ''].filter(Boolean).join(' · ')}</small>

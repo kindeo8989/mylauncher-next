@@ -16,7 +16,17 @@ use tokio_util::sync::CancellationToken;
 const GAME_MINECRAFT: &str = "432";
 const MAX_MODS_PER_INSTALL: usize = 25;
 
-fn class_id(kind: Kind) -> &'static str {
+// 플러그인 서버(Paper·Spigot …)의 로더인지: CurseForge에서는 모드(6)가 아니라 Bukkit 플러그인(5) 분류에서 찾는다
+fn is_plugin(kind: Kind, loader: &str) -> bool {
+    kind == Kind::Mod && crate::game::server::paper::is_plugin_loader(loader)
+}
+
+const PLUGIN_CLASS: &str = "5";
+
+fn class_id(kind: Kind, plugin: bool) -> &'static str {
+    if plugin {
+        return PLUGIN_CLASS;
+    }
     match kind {
         Kind::Mod => "6",
         Kind::Resource => "12",
@@ -63,11 +73,11 @@ fn need_key() -> Option<Value> {
     crate::packs::curseforge::key().is_none().then(|| fail("지금은 CurseForge를 쓸 수 없어요. 새 런처를 받거나 런처를 준 사람에게 알려 주세요."))
 }
 
-pub(super) async fn categories(kind: Kind) -> Value {
+pub(super) async fn categories(kind: Kind, plugin: bool) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
-    let url = format!("{API}/categories?gameId={GAME_MINECRAFT}&classId={}", class_id(kind));
+    let url = format!("{API}/categories?gameId={GAME_MINECRAFT}&classId={}", class_id(kind, plugin && kind == Kind::Mod));
     match request(&url, None).await {
         Err(e) => fail(e),
         Ok(v) => {
@@ -102,7 +112,7 @@ pub(super) async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str,
     let q: String = query.chars().filter(|c| !c.is_control()).take(100).collect();
     let mut params: Vec<(&str, String)> = vec![
         ("gameId", GAME_MINECRAFT.into()),
-        ("classId", class_id(kind).into()),
+        ("classId", class_id(kind, is_plugin(kind, loader)).into()),
         ("searchFilter", q.clone()),
         ("sortField", sort_field(sort, !q.trim().is_empty()).into()),
         ("sortOrder", if matches!(sort, "name" | "author") { "asc" } else { "desc" }.into()),
@@ -148,14 +158,15 @@ fn file_loaders(f: &Value) -> Vec<String> {
 
 // 이 인스턴스에 맞는 파일인지: 마인크래프트 버전이 맞고, 모드는 로더도 맞아야 한다
 fn file_compatible(f: &Value, inst: &Instance, kind: Kind) -> bool {
-    // 로더가 없는 바닐라 인스턴스에는 모드가 맞지 않는다
-    (kind != Kind::Mod || loader_type(&inst.loader).is_some()) && file_matches(f, &inst.mc_version, &inst.loader, kind)
+    // 로더가 없는 바닐라 인스턴스에는 모드가 맞지 않는다 (플러그인 서버는 로더가 있다)
+    (kind != Kind::Mod || loader_type(&inst.loader).is_some() || is_plugin(kind, &inst.loader)) && file_matches(f, &inst.mc_version, &inst.loader, kind)
 }
 
 // 마인크래프트 버전과 (모드는) 모드 로더가 맞는지. 빈 값은 그 조건을 보지 않는다.
 fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
     let mc = mc_version.is_empty() || f["gameVersions"].as_array().is_some_and(|g| g.iter().any(|v| v == mc_version));
-    if kind != Kind::Mod || loader.is_empty() {
+    // 플러그인(Bukkit) 파일은 로더 이름이 없고 마인크래프트 버전만 맞으면 된다
+    if kind != Kind::Mod || loader.is_empty() || is_plugin(kind, loader) {
         return mc;
     }
     let loaders = file_loaders(f);
@@ -548,6 +559,10 @@ mod tests {
         assert_eq!((sort_field("name", false), sort_field("author", false), sort_field("category", false), sort_field("gameversion", false), sort_field("popularity", false)), ("4", "5", "7", "8", "2"));
         assert!(safe_num("123") && !safe_num("12a") && !safe_num(""));
         assert_eq!((loader_type("quilt"), loader_type("neoforge"), loader_type("vanilla")), (Some("4"), Some("6"), None));
+        // 플러그인 서버: Bukkit 플러그인 분류(5), 로더 이름 없이 마인크래프트 버전만 본다
+        assert_eq!((class_id(Kind::Mod, is_plugin(Kind::Mod, "paper")), class_id(Kind::Mod, is_plugin(Kind::Mod, "forge")), class_id(Kind::Resource, is_plugin(Kind::Resource, "paper"))), ("5", "6", "12"));
+        let bukkit = json!({ "gameVersions": ["1.20.1", "Bukkit"] });
+        assert!(file_matches(&bukkit, "1.20.1", "purpur", Kind::Mod) && !file_matches(&bukkit, "1.19.4", "purpur", Kind::Mod) && !file_matches(&bukkit, "1.20.1", "forge", Kind::Mod));
     }
 }
 

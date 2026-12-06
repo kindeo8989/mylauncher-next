@@ -23,6 +23,7 @@ export interface EulaAsk {
 const gb = (mb: number) => Math.round((mb / 1024) * 10) / 10;
 
 export function openServers(id?: string, tab?: string) {
+  window.__reactNav?.showPage('servers'); // 내 서버 화면으로 간다 (다른 화면에서 불러도 화면이 바뀌게)
   window.dispatchEvent(new CustomEvent('mylauncher:servers', { detail: { id: id ?? '', tab: tab ?? '' } }));
 }
 

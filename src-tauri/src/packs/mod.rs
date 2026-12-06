@@ -582,7 +582,7 @@ pub(crate) fn clean_filters(sort: &str, mc: &str, loader: &str, categories: &[St
     if !mc.is_empty() && !instance::safe_version(mc) {
         return Err("마인크래프트 버전이 올바르지 않아요.".into());
     }
-    if !loader.is_empty() && !["forge", "neoforge", "fabric", "quilt"].contains(&loader) {
+    if !loader.is_empty() && !["forge", "neoforge", "fabric", "quilt", "paper", "purpur", "folia", "spigot", "craftbukkit"].contains(&loader) {
         return Err("모드 로더가 올바르지 않아요.".into());
     }
     if categories.len() > 8 || !categories.iter().all(|c| safe_filter_word(c)) {

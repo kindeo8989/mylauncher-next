@@ -175,13 +175,13 @@ pub(super) fn safe_category(s: &str) -> bool {
 
 // 받을 수 있는 분류 목록 (종류별). 화면의 "분류" 필터에 쓴다.
 #[tauri::command]
-pub async fn inst_find_categories(provider: String, kind: String) -> Value {
+pub async fn inst_find_categories(provider: String, kind: String, plugin: Option<bool>) -> Value {
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
     if let Some(e) = curseforge_only(kind, &provider) {
         return e;
     }
     if provider == "curseforge" {
-        return super::curseforge_find::categories(kind).await;
+        return super::curseforge_find::categories(kind, plugin.unwrap_or(false)).await;
     }
     match get(&format!("{API}/tag/category")).await {
         Err(e) => fail(e),
@@ -190,7 +190,7 @@ pub async fn inst_find_categories(provider: String, kind: String) -> Value {
                 .as_array()
                 .into_iter()
                 .flatten()
-                .filter(|c| c["project_type"] == kind.project_type())
+                .filter(|c| c["project_type"] == if plugin == Some(true) && kind == Kind::Mod { "plugin" } else { kind.project_type() })
                 .filter_map(|c| c["name"].as_str())
                 .filter(|n| safe_category(n))
                 .map(|n| json!({ "id": n, "name": n }))
@@ -233,7 +233,9 @@ pub async fn find_search(provider: String, kind: String, query: String, offset: 
         return super::curseforge_find::search_run(kind, &query, offset, &f.sort, &f.mc, &f.loader, &f.categories).await;
     }
     let loaders = if kind == Kind::Mod { loaders_of(&f.loader).unwrap_or_default() } else { vec![] };
-    search_run(kind, &query, offset.min(10_000), &f.sort, &f.mc, &loaders, &f.categories, false).await
+    // 플러그인 서버용 로더(paper 등)면 내 PC(클라이언트)용이 아니라 서버용 파일을 찾는다
+    let server = kind == Kind::Mod && crate::game::server::paper::is_plugin_loader(&f.loader);
+    search_run(kind, &query, offset.min(10_000), &f.sort, &f.mc, &loaders, &f.categories, server).await
 }
 
 // Modrinth 찾기 조건(facets) 만들기. 마인크래프트 버전이 맞는 것만. 모드는 로더도 맞고 내 PC(클라이언트)에서 쓰는 것만. 고른 분류는 하나씩 모두 맞아야 한다.

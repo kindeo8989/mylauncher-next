@@ -27,7 +27,8 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const w = wordOf(inst, kind);
   const [source, setSource] = useState<Source>(() => (['modrinth', 'curseforge'].includes(saved('marketSource', 'all')) ? (saved('marketSource', 'all') as Source) : 'all'));
   const [cfAvail, setCfReady] = useState(true);
-  const cfReady = cfAvail && !(kind === 'mods' && isPluginLoader(inst.loader)); // 플러그인은 Modrinth에서만 받는다 (CurseForge의 플러그인은 따로 있다)
+  const plugin = kind === 'mods' && isPluginLoader(inst.loader); // 플러그인 서버: CurseForge의 Bukkit 플러그인 분류에서 찾는다
+  const cfReady = cfAvail;
   const [query, setQuery] = useState(startQuery);
   const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
@@ -67,13 +68,13 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       .then((r) => !stale && setCfReady(r.curseforge))
       .catch(() => {});
     for (const provider of ['modrinth', 'curseforge'] as const)
-      invoke<{ ok: boolean; categories?: { id: string; name: string }[] }>('inst_find_categories', { provider, kind })
+      invoke<{ ok: boolean; categories?: { id: string; name: string }[] }>('inst_find_categories', { provider, kind, plugin })
         .then((r) => !stale && r.ok && r.categories && setCategories((c) => ({ ...c, [provider]: r.categories! })))
         .catch(() => {});
     return () => {
       stale = true;
     };
-  }, [kind]);
+  }, [kind, plugin]);
 
   // 이미 들어 있는 것
   const readNames = useCallback((r: InstModsResult & InstPacksResult) => {

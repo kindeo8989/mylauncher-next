@@ -90,7 +90,8 @@ const TYPE_NOTE: Record<string, string> = { snapshot: ' (스냅샷)', old_beta: 
 export type VersionPickerState = ReturnType<typeof useVersionPicker>;
 
 // 모드 로더 타일의 그림: 바닐라는 잔디 블록(직접 그림), 나머지는 Modrinth 앱에 들어 있는 로더 그림(public/images/loaders, 96px로 줄임)
-const LOADER_IMG: Record<string, string> = { forge: 'forge', neoforge: 'neoforge', fabric: 'fabric', quilt: 'quilt' };
+// 플러그인 서버 그림은 각 프로젝트의 공식 로고(Paper·Purpur·Spigot·Folia는 GitHub 프로젝트 그림, Bukkit·CraftBukkit은 Modrinth의 Bukkit 그림)
+const LOADER_IMG: Record<string, string> = { forge: 'forge.png', neoforge: 'neoforge.png', fabric: 'fabric.png', quilt: 'quilt.png', paper: 'paper.png', purpur: 'purpur.png', folia: 'folia.png', spigot: 'spigot.png', craftbukkit: 'bukkit.svg' };
 const GrassBlock = () => (
   <svg className="loader-ico" viewBox="0 0 26 30" aria-hidden="true">
     <path d="M13 1 25 8 13 15 1 8Z" fill="#79c850" />
@@ -101,13 +102,6 @@ const GrassBlock = () => (
     <path d="M13 4.5 17 6.8 13 9.1 9 6.8Z" fill="#8fdc62" />
     <path d="M4 14l2 1.2v2.2L4 16.2ZM9 20l2 1.2v2.2L9 22.2Z" fill="#5e3a21" />
     <path d="M21 14.6 19 15.8v2.2l2-1.2Z" fill="#563320" />
-  </svg>
-);
-
-// 플러그인 서버 타일의 그림 (퍼즐 조각)
-const PluginPiece = () => (
-  <svg className="loader-ico" viewBox="0 0 26 26" aria-hidden="true">
-    <path d="M4 9h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v3h-5a3 3 0 1 0-6 0H4v-6a3 3 0 1 1 0-6Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
   </svg>
 );
 
@@ -146,7 +140,7 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
         <div className="loader-tiles" role="group" aria-label="모드 로더">
           {LOADERS.filter((l) => !loaders || loaders.includes(l.id)).map((l) => (
             <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
-              {LOADER_IMG[l.id] ? <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}.png`} alt="" draggable={false} /> : <GrassBlock />}
+              {LOADER_IMG[l.id] ? <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}`} alt="" draggable={false} /> : <GrassBlock />}
               {l.label}
             </button>
           ))}
@@ -158,7 +152,7 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
           <div className="loader-tiles" role="group" aria-label="플러그인 서버">
             {PLUGIN_LOADERS.filter((l) => !loaders || loaders.includes(l.id)).map((l) => (
               <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
-                <PluginPiece />
+                <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}`} alt="" draggable={false} />
                 {l.label}
               </button>
             ))}
