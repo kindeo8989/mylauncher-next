@@ -31,8 +31,9 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
     dialog.current?.showModal();
   }, []);
 
+  // 월드: 필터 없이 최근 버전 목록 하나 (받을 파일의 마인크래프트 버전만 보면 된다)
   useEffect(() => {
-    if (version) return;
+    if (version || !world) return;
     let stale = false;
     invoke<{ ok: boolean; error?: string; versions?: ModVersion[] }>('find_versions', { provider: hit.provider, kind, projectId: hit.id, mc: '', loader: '' })
       .catch((e) => ({ ok: false, error: String(e), versions: undefined }))
@@ -44,7 +45,37 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
     return () => {
       stale = true;
     };
-  }, [hit.provider, hit.id, kind, version]);
+  }, [hit.provider, hit.id, kind, version, world]);
+
+  // 모드·팩·데이터 팩: 필터 없는 목록은 최근 50개뿐이라 옛 버전 인스턴스의 파일이 빠진다. 인스턴스의 (마인크래프트 버전, 로더)마다 그 조건으로 따로 묻는다 (같은 조건은 한 번만).
+  const keyOf = (i: Instance) => `${i.mcVersion}|${kind === 'mods' ? i.loader : ''}`;
+  const [byKey, setByKey] = useState<Record<string, ModVersion[] | 'error'>>({});
+  useEffect(() => {
+    if (version || world) return;
+    let stale = false;
+    const keys = [...new Set(list.filter((i) => data || marketOk(i, kind)).map(keyOf))];
+    keys.forEach((k) => {
+      const [mc, loader] = k.split('|');
+      invoke<{ ok: boolean; error?: string; versions?: ModVersion[] }>('find_versions', { provider: hit.provider, kind, projectId: hit.id, mc, loader: loader === 'vanilla' ? '' : loader })
+        .catch((e) => ({ ok: false, error: String(e), versions: undefined }))
+        .then((r) => {
+          if (stale) return;
+          setByKey((m) => ({ ...m, [k]: r.ok ? (r.versions ?? []) : 'error' }));
+          if (!r.ok) setLoadError(r.error ?? '버전 목록을 받지 못했어요.');
+        });
+    });
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hit.provider, hit.id, kind, version, world, list]);
+  // 이 인스턴스에 맞는 파일이 있는지: true / false / 아직 모름(undefined)
+  const fitsOf = (i: Instance): boolean | undefined => {
+    const v = byKey[keyOf(i)];
+    if (!v) return undefined;
+    if (v === 'error') return undefined;
+    return v.some((x) => versionFits(x, i, kind));
+  };
 
   // 월드: 받을 파일 하나(고른 버전, 없으면 가장 새 정식 버전)의 마인크래프트 버전과 인스턴스를 견줘 본다 (Rust도 같은 규칙으로 더 옛 버전은 거부한다)
   const cand = useMemo(() => version ?? versions?.find((v) => v.type === 'release') ?? versions?.[0] ?? null, [version, versions]);
@@ -59,8 +90,8 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
       return cand && worldFit(wmc, i.mcVersion) === 'older' ? '이 월드보다 옛 버전이에요' : '';
     }
     if (!data && !marketOk(i, kind)) return i.managed ? '서버가 모드를 정해요' : '모드 로더가 없어요';
-    if (!data && versions && !versions.some((v) => versionFits(v, i, kind))) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
-    if (data && versions && !versions.some((v) => v.mc.includes(i.mcVersion))) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
+    const fits = version ? (data ? version.mc.includes(i.mcVersion) : versionFits(version, i, kind)) : fitsOf(i);
+    if (fits === false) return version ? '이 버전은 이 인스턴스에 맞지 않아요' : '이 버전에 맞는 파일이 없어요';
     return '';
   };
   // 월드 줄 아래 글자: 같은 버전인지
@@ -77,7 +108,7 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
       .map((i) => ({ i, reason: reasonOf(i) }))
       .sort((a, b) => rank(a.i) - rank(b.i) || Number(b.i.id === last) - Number(a.i.id === last) || (b.i.lastPlayed ?? '').localeCompare(a.i.lastPlayed ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, versions, kind, version, wmc]);
+  }, [list, versions, byKey, kind, version, wmc]);
 
   // 고르면 받기를 시작하고, 그 인스턴스의 해당 칸(모드·셰이더 팩·리소스 팩, 데이터 팩·월드는 월드 칸)으로 가서 "받는 중" 줄로 보여 준다 (lib/contentTasks)
   const put = async (i: Instance, worldName?: string) => {
@@ -123,7 +154,7 @@ export default function TargetDialog({ hit, kind, version, onClose }: { hit: Fou
             </div>
           </div>
         )}
-        {versions === null && !loadError && <p className="versions">맞는 인스턴스를 확인하는 중…</p>}
+        {(world ? versions === null : !version && list.some((i) => (data || marketOk(i, kind)) && !byKey[keyOf(i)])) && !loadError && <p className="versions">맞는 인스턴스를 확인하는 중…</p>}
         {loadError && <p className="versions bad">{loadError}</p>}
         {!list.length ? (
           <div className="td-empty">

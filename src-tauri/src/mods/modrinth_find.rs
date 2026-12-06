@@ -718,4 +718,26 @@ mod tests {
         let (name, f) = pick_file(&vs[0], std::path::Path::new("mods"), Kind::Mod).unwrap();
         println!("{name} {} {:?}", f.url, f.size);
     }
+
+    // 실제 서버 확인: 찾기 화면의 종류별 검색·버전 목록 (Modrinth). CurseForge는 열쇠가 있을 때만 결과가 나오므로 값만 찍는다.
+    // cargo test live_find_screen -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_find_screen() {
+        for kind in ["mods", "resourcepacks", "shaderpacks", "datapacks"] {
+            let r = find_search("modrinth".into(), kind.into(), String::new(), 0, "downloads".into(), "1.20.1".into(), String::new(), vec![]).await;
+            assert_eq!(r["ok"], true, "{kind}: {r}");
+            let hits = r["hits"].as_array().or_else(|| r["results"].as_array()).cloned().unwrap_or_default();
+            println!("{kind}: {} hits, keys {:?}", hits.len(), r.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()));
+            assert!(!hits.is_empty(), "{kind}: 결과가 없어요");
+            let id = hits[0]["id"].as_str().unwrap_or_default().to_string();
+            let v = find_versions("modrinth".into(), kind.into(), id.clone(), "1.20.1".into(), String::new()).await;
+            println!("  {id}: versions ok={} n={}", v["ok"], v["versions"].as_array().map_or(0, |a| a.len()));
+            assert_eq!(v["ok"], true, "{kind}: {v}");
+        }
+        for kind in ["mods", "datapacks", "worlds"] {
+            let r = find_search("curseforge".into(), kind.into(), String::new(), 0, "downloads".into(), "1.20.1".into(), String::new(), vec![]).await;
+            println!("curseforge {kind}: ok={} hits={} {}", r["ok"], r["hits"].as_array().map_or(0, |a| a.len()), r["error"].as_str().unwrap_or(""));
+        }
+    }
 }
