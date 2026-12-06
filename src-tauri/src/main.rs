@@ -164,12 +164,14 @@ fn main() {
                     }
                     game::settings_cmd::apply_live(&h, &game::settings::load());
                     update::start_background(h, true);
+                    account::auth::start_warmup();
                 });
             } else {
                 create_main_window(&handle)?;
                 handle.once("main-ready", |_| update::pending::mark_healthy());
                 game::settings_cmd::apply_live(&handle, &settings); // 창닫기→트레이가 켜져 있으면 처음부터 트레이 아이콘을 둔다
                 update::start_background(handle, false);
+                account::auth::start_warmup();
             }
             Ok(())
         })

@@ -303,14 +303,19 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
 
     let verify = mode == "verify";
     let update_only = mode == "update" || verify;
-    let mut account = None;
     if verify {
         log("게임 파일을 검사해요. 게임·모드 로더·모드 파일을 확인하고 깨진 파일은 다시 받아요. 게임은 켜지 않아요.");
     } else if update_only {
         log("업데이트만 해요. 다 받아도 게임은 켜지 않아요.");
-    } else {
-        // 게임을 켤 때만 로그인을 확인한다. 큰 파일을 받기 전에 바로 알리려고 먼저 확인한다. 오프라인 실행은 하지 않는다.
-        // (개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_OFFLINE=이름 이면 시험용 임시 계정으로 실행 명령을 확인한다. 배포판에는 이 코드가 없다.)
+    }
+    // 게임을 켤 때만 로그인을 확인한다. 오프라인 실행은 하지 않는다.
+    // 로그인 확인(인터넷 요청)과 게임·Java 확인은 서로 기다릴 필요가 없어서 동시에 한다.
+    // 로그인이 실패하면 받던 것을 바로 멈추고 안내한다 (큰 파일을 받기 전에 알리던 것과 같다).
+    // (개발용 빌드에서만: 환경 변수 MYLAUNCHER_TEST_OFFLINE=이름 이면 시험용 임시 계정으로 실행 명령을 확인한다. 배포판에는 이 코드가 없다.)
+    let login = async {
+        if update_only {
+            return Ok::<Option<crate::account::auth::McSession>, String>(None);
+        }
         #[cfg(debug_assertions)]
         let session = match std::env::var("MYLAUNCHER_TEST_OFFLINE") {
             Ok(name) => Some(crate::account::auth::McSession { name, id: "00000000000040008000000000000001".into(), access_token: "0".into(), xuid: "0".into() }),
@@ -321,8 +326,8 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         control.check()?;
         let session = session.ok_or("로그인이 필요해요. Microsoft 계정으로 로그인한 뒤 다시 시작해 주세요.")?;
         log(&format!("정품 계정으로 실행: {}", session.name));
-        account = Some(session);
-    }
+        Ok(Some(session))
+    };
 
     let meta = library::meta_dir();
     let game = instance::dir_of(&inst.id);
@@ -330,7 +335,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     log(&format!("게임 폴더: {}", game.display()));
     // 마인크래프트 본체·모드 로더·Java: 이미 깔려 있으면 건너뛴다 (모드팩을 받을 때도 같은 함수로 미리 받아 둔다)
     let java_prefs = settings::JavaPrefs::new(&settings::load(), inst.settings.java_path.clone());
-    let (choice, fid) = install_game(&mut inst, verify, &java_prefs, control, log).await?;
+    let (account, (choice, fid)) = tokio::try_join!(login, install_game(&mut inst, verify, &java_prefs, control, log))?;
 
     if managed {
         log("단계: 모드 확인 중");

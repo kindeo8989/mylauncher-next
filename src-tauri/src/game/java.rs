@@ -101,8 +101,34 @@ pub async fn detect_java(java: &Path) -> Result<(u32, bool), String> {
     parse_java_version(&text).ok_or_else(|| "Java 버전을 읽지 못했어요.".into())
 }
 
+// 같은 파일(경로·크기·수정 시각이 같음)이면 `java -version`을 다시 실행하지 않고 지난번에 알아낸 큰 번호를 쓴다.
+// 켤 때마다 프로세스를 하나 띄우는 시간(0.1~0.3초)을 아끼려는 것이다. 파일이 바뀌면 열쇠가 달라져 다시 실행한다.
+fn java_cache_key(java: &Path) -> Option<String> {
+    let m = std::fs::metadata(java).ok()?;
+    let secs = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+    Some(format!("{}|{}|{}", java.to_string_lossy().to_lowercase(), m.len(), secs))
+}
+
+fn java_cache_file() -> PathBuf {
+    crate::core::paths::user_data().join("java-detect.json")
+}
+
 async fn java_major(java: &Path) -> Result<u32, String> {
-    detect_java(java).await.map(|v| v.0)
+    let key = java_cache_key(java);
+    let file = java_cache_file();
+    let mut cache: serde_json::Map<String, serde_json::Value> = crate::core::jsonfile::read_json_value(&file).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    if let Some(m) = key.as_ref().and_then(|k| cache.get(k)).and_then(|v| v.as_u64()) {
+        return Ok(m as u32);
+    }
+    let major = detect_java(java).await?.0;
+    if let Some(k) = key {
+        if cache.len() > 50 {
+            cache.clear(); // 오래된 항목이 쌓이지 않게
+        }
+        cache.insert(k, major.into());
+        let _ = crate::core::jsonfile::write_atomic(&file, serde_json::Value::Object(cache).to_string().as_bytes());
+    }
+    Ok(major)
 }
 
 // Mojang의 Java 목록에서 이 PC용 Java 17 파일 목록을 받는다.

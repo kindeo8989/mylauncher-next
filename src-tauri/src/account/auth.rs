@@ -253,6 +253,7 @@ pub async fn token_request(client: &reqwest::Client, p: &Provider, params: &[(&s
     Ok(body)
 }
 
+#[derive(Clone)]
 pub struct McSession {
     pub name: String,
     pub id: String,
@@ -395,6 +396,7 @@ pub fn load() -> Option<Saved> {
 }
 
 pub fn clear() {
+    forget_session();
     let _ = std::fs::remove_file(store_path());
     // 옛 런처의 로그인 파일은 건드리지 않고, 다시 가져오지만 않게 표시해 둔다
     let _ = std::fs::write(import_off_path(), b"1");
@@ -410,9 +412,38 @@ pub async fn refresh_session(p: &Provider, saved: &Saved) -> Result<McSession, A
     let client = crate::core::http::client();
     let ms = token_request(&client, p, &[("grant_type", "refresh_token"), ("refresh_token", &saved.refresh_token)]).await?;
     let session = login_minecraft(&client, p, ms["access_token"].as_str().unwrap_or(""), &|_| {}, false).await?;
+    // 갱신하는 동안 로그아웃했거나 다른 계정으로 바꿨다면 저장하지 않는다 (지운 로그인이 되살아나지 않게)
+    if !load_for(p).is_some_and(|cur| cur.refresh_token == saved.refresh_token) {
+        return Err(AuthError::new("갱신하는 동안 로그인 정보가 바뀌었어요."));
+    }
     let refresh = ms["refresh_token"].as_str().map(String::from).unwrap_or_else(|| saved.refresh_token.clone());
     let _ = save(&Saved { provider: p.id.into(), refresh_token: refresh, name: Some(session.name.clone()), id: Some(session.id.clone()) });
     Ok(session)
+}
+
+// 갱신해 둔 로그인 결과를 잠깐 기억한다 (메모리에만, 마인크래프트 토큰은 하루쯤 유효하니 20분이면 넉넉하다).
+// 런처를 켠 뒤 뒤에서 미리 갱신해 두면(`start_warmup`) 플레이를 눌렀을 때 인터넷 요청을 기다리지 않는다.
+const SESSION_TTL: Duration = Duration::from_secs(20 * 60);
+static SESSION_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static SESSION_CACHE: std::sync::Mutex<Option<(std::time::Instant, String, McSession)>> = std::sync::Mutex::new(None);
+
+fn cached_session(who: &str) -> Option<McSession> {
+    let c = SESSION_CACHE.lock().unwrap();
+    c.as_ref().filter(|(t, w, _)| w == who && t.elapsed() < SESSION_TTL).map(|(_, _, s)| s.clone())
+}
+
+pub fn forget_session() {
+    *SESSION_CACHE.lock().unwrap() = None;
+}
+
+// 로그인한 상태면 뒤에서 15분마다 미리 갱신한다. 실패는 조용히 넘어간다 (게임을 켤 때 다시 시도하고 그때 안내한다).
+pub fn start_warmup() {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let _ = get_session().await;
+            tokio::time::sleep(Duration::from_secs(15 * 60)).await;
+        }
+    });
 }
 
 // 게임 시작 직전에 부른다. 로그인 안 했으면 Ok(None)(오프라인), 열쇠가 무효면 오류.
@@ -422,8 +453,17 @@ pub async fn get_session() -> Result<Option<McSession>, String> {
     if saved.refresh_token.is_empty() {
         return Ok(None);
     }
+    // 한 번에 하나만 갱신한다 (미리 갱신과 게임 시작이 겹치면 같은 열쇠를 두 번 쓰지 않게, 뒤에 온 쪽은 앞의 결과를 쓴다)
+    let _turn = SESSION_TURN.lock().await;
+    let who = format!("{}:{}", p.id, saved.id.clone().unwrap_or_default());
+    if let Some(s) = cached_session(&who) {
+        return Ok(Some(s));
+    }
     match refresh_session(&p, &saved).await {
-        Ok(s) => Ok(Some(s)),
+        Ok(s) => {
+            *SESSION_CACHE.lock().unwrap() = Some((std::time::Instant::now(), who, s.clone()));
+            Ok(Some(s))
+        }
         Err(e) if e.is_app_blocked() => Err(APP_BLOCKED_MESSAGE.into()),
         Err(e) => Err(format!("로그인이 만료됐거나 확인하지 못했어요. 다시 로그인해 주세요. ({})", mask_secrets(&e.message).chars().take(200).collect::<String>())),
     }
