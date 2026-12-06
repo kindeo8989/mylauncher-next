@@ -46,7 +46,15 @@ h1, h2, h3 { font-weight: 600; color: var(--text-title); }
 .tabs button { padding: 8px 12px; color: var(--text-muted); border-radius: 6px; }
 .tabs button.on { background: var(--nav-active); color: var(--text-title); }
 
-/* ===== 새 설정 칸 ===== */
+/* ===== 새 설정 칸 (전체 설정 목업 settings.html과 같은 카드·제목·줄 모양) ===== */
+:root {
+  --sheet-card: var(--secondary-bg);
+  --sheet-line: color-mix(in srgb, var(--text-muted) 34%, var(--sheet-card));
+  --row-line: color-mix(in srgb, var(--text-muted) 18%, var(--sheet-card));
+}
+:root[data-theme='light'] { --sheet-card: var(--card-bg); --sheet-line: color-mix(in srgb, var(--text-muted) 55%, var(--sheet-card)); }
+.card { background: var(--sheet-card); border: 1px solid var(--sheet-line); border-radius: 8px; padding: 4px 20px; box-shadow: 0 1px 2px var(--shadow); margin-top: 12px; }
+b, strong { font-weight: 600; }
 .body { flex: 1; overflow-y: auto; scrollbar-gutter: stable; display: flex; gap: 48px; padding: 32px 12px 64px 40px; }
 .sheet { flex: 1; max-width: 720px; min-width: 0; }
 
@@ -60,13 +68,13 @@ h1, h2, h3 { font-weight: 600; color: var(--text-title); }
 
 /* 묶음: 상자 없이 제목 + 줄 */
 .sec { margin-bottom: 40px; scroll-margin-top: 24px; }
-.sec > h2 { font-size: 16px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.sec > h2 { font-size: 20px; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
 .sec > h2 .i { color: var(--text-muted); font-size: 16px; }
 .sec > .m { margin-bottom: 8px; }
-.row { display: flex; align-items: center; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--border); min-height: 64px; }
+.row { display: flex; align-items: center; gap: 24px; padding: 16px 0; border-bottom: 1px solid var(--row-line); min-height: 64px; }
 .row:last-child { border-bottom: 0; }
 .row .t { flex: 1; min-width: 0; }
-.row .t b { font-weight: 400; color: var(--text); display: flex; align-items: center; gap: 8px; }
+.row .t b { font-weight: 500; color: var(--text-title); display: flex; align-items: center; gap: 8px; }
 .row .t .m { display: block; }
 .row.col { flex-direction: column; align-items: stretch; gap: 12px; }
 .row.col .line { display: flex; align-items: center; gap: 24px; }
@@ -82,9 +90,9 @@ h1, h2, h3 { font-weight: 600; color: var(--text-title); }
 textarea.field { height: auto; padding: 8px 12px; resize: vertical; line-height: 1.5; }
 
 /* 스위치 */
-.sw { width: 40px; height: 24px; border-radius: 12px; background: var(--switch-off); position: relative; flex: none; }
-.sw::after { content: ''; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 8px; background: var(--switch-knob); transition: transform .2s var(--ease-enter); }
-.sw[aria-checked='true'] { background: var(--text-muted); }
+.sw { width: 40px; height: 24px; border-radius: 12px; background: transparent; box-shadow: inset 0 0 0 2px var(--field-border); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 8px; background: var(--field-border); transition: transform .2s var(--ease-enter); }
+.sw[aria-checked='true'] { background: var(--switch-on); box-shadow: none; }
 .sw[aria-checked='true']::after { transform: translateX(16px); background: var(--switch-knob-on); }
 .sw:disabled { opacity: .4; cursor: default; }
 
@@ -102,7 +110,8 @@ textarea.field { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .ram .marks em { font-style: normal; color: var(--ok); }
 
 /* 고급: 접기 */
-details { border-bottom: 1px solid var(--border); }
+details { border-bottom: 1px solid var(--row-line); }
+details:last-child { border-bottom: 0; }
 summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 16px 0; color: var(--text-muted); }
 summary::-webkit-details-marker { display: none; }
 summary .i { font-size: 12px; transition: transform .2s; }
@@ -111,7 +120,7 @@ details .in { padding: 0 0 16px; display: flex; flex-direction: column; gap: 12p
 
 /* 정보 줄 (일반) */
 .facts { display: grid; grid-template-columns: 112px 1fr auto; gap: 0 24px; align-items: center; }
-.facts > * { padding: 12px 0; border-bottom: 1px solid var(--border); min-height: 56px; display: flex; align-items: center; }
+.facts > * { padding: 12px 0; border-bottom: 1px solid var(--row-line); min-height: 56px; display: flex; align-items: center; }
 .facts > :nth-last-child(-n+3) { border-bottom: 0; }
 .facts .k { color: var(--text-muted); font-size: 13px; }
 .facts .v { min-width: 0; color: var(--text); }
@@ -180,25 +189,30 @@ details .in { padding: 0 0 16px; display: flex; flex-direction: column; gap: 12p
           <!-- 정보 -->
           <section class="sec" id="s-info">
             <h2><span class="i">&#xE946;</span>정보</h2>
+            <div class="card">
             <div class="facts">
               <span class="k">이름</span><span class="v name"><input id="nameIn" value="Distant Horizons &amp; Iris Shaders" aria-label="이름 (눌러서 바꾸기)" /></span><span></span>
               <span class="k">버전</span><span class="v" id="verLine">마인크래프트 26.2 · Fabric 0.20.1</span><span><button class="link only-pack">버전 칸에서 바꾸기 →</button><span class="m only-rpg">서버가 정함</span></span>
               <span class="k only-pack">모드팩</span><span class="v only-pack">CurseForge · 0.4.2+26.2.fabric</span><span class="only-pack"><button class="link">변경내역 →</button></span>
               <span class="k">폴더</span><span class="v m mono" id="folder">…\instances\distant-horizons-iris</span><span><button class="b"><span class="i">&#xE838;</span>열기</button></span>
             </div>
+          </div>
           </section>
 
           <!-- RPG 서버만 -->
           <section class="sec only-rpg" id="s-server">
             <h2><span class="i">&#xE774;</span>서버</h2>
+            <div class="card">
             <div class="row"><div class="t"><b>켜면 바로 서버에 접속</b><span class="m">메인 화면을 건너뛰고 RPG 서버로 들어가요</span></div><button class="sw" role="switch" aria-checked="true" aria-label="켜면 바로 서버에 접속"></button></div>
             <div class="row"><div class="t"><b>서버 모드</b><span class="m">새로 받을 모드 3개 · 42MB · 플레이하면 알아서 받아요</span></div><button class="b">보기</button></div>
             <div class="row"><div class="t"><b>모드팩 먼저 받아 보기</b><span class="m">서버에 올라가기 전의 시험판을 받아요. 문제가 생길 수 있어요</span></div><button class="sw" role="switch" aria-checked="false" aria-label="모드팩 먼저 받아 보기"></button></div>
+          </div>
           </section>
 
           <!-- 메모리 · Java -->
           <section class="sec" id="s-mem">
             <h2><span class="i">&#xE950;</span>메모리 · Java</h2>
+            <div class="card">
             <div class="row col" data-key="ram">
               <div class="line">
                 <div class="t"><b><span class="dot" hidden></span>게임에 줄 메모리</b><span class="m">모드 214개 · 6GB 이상 권해요. PC 메모리(31GB)의 절반을 넘기지 마세요</span></div>
@@ -223,11 +237,13 @@ details .in { padding: 0 0 16px; display: flex; flex-direction: column; gap: 12p
                 <div><button class="link" hidden data-reset>전체 설정으로 되돌리기</button></div>
               </div>
             </details>
+          </div>
           </section>
 
           <!-- 게임 창 -->
           <section class="sec" id="s-win">
             <h2><span class="i">&#xE7F4;</span>게임 창</h2>
+            <div class="card">
             <div class="row" data-key="full">
               <div class="t"><b><span class="dot" hidden></span>전체 화면으로 실행</b></div>
               <button class="link" hidden data-reset>되돌리기</button>
@@ -244,23 +260,28 @@ details .in { padding: 0 0 16px; display: flex; flex-direction: column; gap: 12p
                 </div>
               </div>
             </div>
+          </div>
           </section>
 
           <!-- 서버 자동 접속 (RPG 서버가 아닌 것만) -->
           <section class="sec only-pack" id="s-join">
             <h2><span class="i">&#xE968;</span>서버 자동 접속</h2>
             <p class="m">게임을 켜면 이 서버로 바로 들어가요. 마인크래프트 1.20 이상.</p>
+            <div class="card">
             <div class="row col">
               <input class="field mono" id="addr" placeholder="비워 두면 꺼져요 · 예: play.example.com:25565" aria-label="자동으로 들어갈 서버 주소" />
               <div class="line"><div class="t"><b>서버가 켜져 있을 때만 접속</b><span class="m">꺼져 있으면 메인 화면으로 시작해요</span></div><button class="sw" id="only" role="switch" aria-checked="true" aria-label="서버가 켜져 있을 때만 접속" disabled></button></div>
             </div>
+          </div>
           </section>
 
           <!-- 관리 -->
           <section class="sec zone" id="s-manage">
             <h2><span class="i">&#xE90F;</span>관리</h2>
+            <div class="card">
             <div class="row"><div class="t"><b>게임 파일 고치기</b><span class="m">게임이 안 켜질 때. 깨진 파일만 다시 받고 모드·월드는 그대로예요</span></div><button class="b">고치기</button></div>
             <div class="row only-pack"><div class="t"><b>인스턴스 지우기</b><span class="m">폴더 전체를 휴지통으로 보내요. 월드·스크린샷도 같이 가요</span></div><button class="b danger">지우기</button></div>
+          </div>
           </section>
         </div>
 

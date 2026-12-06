@@ -1,9 +1,10 @@
-// 설정 > 업데이트 > "버전 골라서 설치": GitHub 릴리스 목록을 보여 주고, 고른 버전을 받아 설치한다 (받기·서명 확인은 메인 프로세스가 한다).
-// 확인 창(dialog)도 이 카드 안에 있다. 정보 탭의 "실행 환경" 줄(RuntimeVersions)도 여기서 같이 그린다.
+// 설정 › 업데이트 › "버전 골라서 설치"(접기 칸 안): GitHub 릴리스 목록을 보여 주고, 고른 버전을 받아 설치한다 (받기·서명 확인은 메인 프로세스가 한다).
+// 확인 창(dialog)도 여기 있다. 정보 묶음의 "실행 환경" 글자(runtimeText)도 여기서 만든다.
 import { useEffect, useRef, useState } from 'react';
 import { compareVersions } from '../../lib/version';
 import { getSettings, saveSettings } from '../../lib/settingsStore';
 import { closeDialog } from '../../lib/ui';
+import { Row } from './sheet';
 
 interface Item {
   version: string;
@@ -15,8 +16,8 @@ interface Pending {
   lower: boolean;
 }
 
-export function VersionInstallCard({ shown, currentVersion }: { shown: boolean; currentVersion: string }) {
-  const [list, setList] = useState<Item[] | null>(null); // 불러온 목록
+export function VersionInstallList({ shown, currentVersion }: { shown: boolean; currentVersion: string }) {
+  const [list, setList] = useState<Item[] | null>(null);
   const [status, setStatus] = useState('');
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -47,12 +48,11 @@ export function VersionInstallCard({ shown, currentVersion }: { shown: boolean; 
     setLoading(false);
   };
 
-  // 업데이트 탭을 처음 열 때 한 번 자동으로 불러온다
+  // 접기 칸을 처음 열 때 한 번 자동으로 불러온다
   useEffect(() => {
     if (shown && !listRef.current && !busyRef.current) load();
   }, [shown]);
 
-  // 받는 중 진행 상황
   useEffect(
     () =>
       window.launcher.onVersionProgress(({ version, phase, percent }) => {
@@ -61,7 +61,7 @@ export function VersionInstallCard({ shown, currentVersion }: { shown: boolean; 
     [],
   );
 
-  // "설치" 버튼: 확인 창을 먼저 띄운다 (낮은 버전이면 주의 글을 붙인다)
+  // "설치…": 확인 창을 먼저 띄운다 (낮은 버전이면 주의 글을 붙인다)
   const ask = (version: string) => {
     setPending({ version, lower: compareVersions(version, currentVersion) < 0 });
     dialog.current?.showModal();
@@ -88,54 +88,50 @@ export function VersionInstallCard({ shown, currentVersion }: { shown: boolean; 
   };
 
   return (
-    <div className="card">
-      <div className="row">
-        <div className="row-text">
-          <h2>버전 골라서 설치</h2>
-          <p className="versions">{'원하는 버전을 직접 받아 설치해요. "테스트"는 아직 충분히 시험되지 않은 버전이에요. 지금보다 낮은 버전을 설치하면 자동 업데이트가 꺼져요.'}</p>
-        </div>
-        <button className="outline-button" id="versions-load" type="button" disabled={loading || busy} onClick={load}>새로고침</button>
-      </div>
-      <p className={`versions${isError ? ' error' : ''}`} id="versions-status" aria-live="polite">{status}</p>
-      <div className="version-list" id="version-list">
-        {(list ?? []).map((item) => {
-          const isCurrent = item.version === currentVersion;
-          return (
-            <div className="version-row" key={item.version}>
-              <strong>{`v${item.version}`}</strong>
-              <span className={`chip ${item.prerelease ? 'warn' : 'accent'}`}>{item.prerelease ? '시험판' : '정식'}</span>
-              <span className="versions version-date">{item.date}</span>
-              <button type="button" className="outline-button version-install" data-version={item.version} disabled={isCurrent || busy} onClick={() => ask(item.version)}>
-                {isCurrent ? '설치됨' : '설치'}
+    <>
+      <Row desc="설치 파일의 서명을 확인한 뒤 설치하고 런처를 다시 켜요. 누르면 확인 창이 떠요. 지금보다 낮은 버전을 설치하면 자동 업데이트가 꺼져요" after={status && <span className={`sp-m${isError ? ' sp-err' : ''}`} aria-live="polite">{status}</span>}>
+        <button type="button" className="sp-b" disabled={loading || busy} onClick={load}>
+          새로고침
+        </button>
+      </Row>
+      {(list ?? []).map((item) => {
+        const isCurrent = item.version === currentVersion;
+        const lower = compareVersions(item.version, currentVersion) < 0;
+        return (
+          <Row key={item.version} title={`v${item.version}`} tags={item.prerelease ? <span className="sp-tag beta">시험판 · 아직 덜 시험됨</span> : undefined} desc={[item.prerelease ? '' : '정식', item.date, lower ? '지금보다 낮은 버전' : ''].filter(Boolean).join(' · ')}>
+            {isCurrent ? (
+              <span className="sp-m">설치됨</span>
+            ) : (
+              <button type="button" className="sp-b" disabled={busy} onClick={() => ask(item.version)}>
+                설치…
               </button>
-            </div>
-          );
-        })}
-      </div>
+            )}
+          </Row>
+        );
+      })}
       <dialog ref={dialog} id="version-dialog" className="notice-dialog logout-dialog" aria-labelledby="version-dialog-title">
         <div className="notice-dialog-body">
           <h2 id="version-dialog-title">{pending ? `v${pending.version}을 설치할까요?` : ''}</h2>
-          <p className="versions" id="version-dialog-desc">설치 파일을 받아서 서명을 확인한 뒤 설치하고, 런처가 다시 켜져요. 게임을 하는 중에는 설치할 수 없어요.</p>
-          <p className="versions" id="version-dialog-warn" hidden={!pending?.lower}>
-            지금보다 낮은 버전이에요. 설정이나 모드 파일이 맞지 않을 수 있어요. 자동 업데이트는 꺼 둘게요 (설정 → 업데이트에서 다시 켤 수 있어요).
+          <p className="versions">설치 파일을 받아서 서명을 확인한 뒤 설치하고, 런처가 다시 켜져요. 게임을 하는 중에는 설치할 수 없어요.</p>
+          <p className="versions" hidden={!pending?.lower}>
+            지금보다 낮은 버전이에요. 설정이나 모드 파일이 맞지 않을 수 있어요. 자동 업데이트는 꺼 둘게요 (전체 설정 › 업데이트에서 다시 켤 수 있어요).
           </p>
           <div className="logout-foot">
-            <button className="secondary-button" id="version-dialog-cancel" type="button" onClick={() => closeDialog(dialog.current!)}>취소</button>
-            <button id="version-dialog-ok" type="button" onClick={install}>설치</button>
+            <button className="secondary-button" type="button" onClick={() => closeDialog(dialog.current!)}>
+              취소
+            </button>
+            <button type="button" onClick={install}>
+              설치
+            </button>
           </div>
         </div>
       </dialog>
-    </div>
+    </>
   );
 }
 
-// 정보 탭의 "실행 환경" 값
-export function RuntimeVersions() {
+// 정보 묶음의 "실행 환경" 값
+export function runtimeText() {
   const v = window.launcher.versions;
-  return (
-    <>
-      <dt>실행 환경</dt>
-      <dd id="versions">{`Tauri ${v.tauri} · WebView2 ${v.webview} · Rust`}</dd>
-    </>
-  );
+  return `Tauri ${v.tauri} · WebView2 ${v.webview}`;
 }

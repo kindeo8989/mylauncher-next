@@ -1,6 +1,7 @@
 // 런처 설정을 모아 두는 곳. 설정 화면(React)과 옛 화면 코드(src/lib/playFlow.ts 등)가 같이 쓴다.
 // 저장은 saveSettings 한 곳으로만 한다: 메인 프로세스가 값을 검사해 돌려주면 그 값으로 화면을 다시 채운다.
 import { publishSettingsMeta, type SettingsMeta as ReactMeta } from './launcherInfo';
+import { showToast } from './toast';
 
 export interface Settings {
   closeOnLaunch: boolean;
@@ -57,6 +58,7 @@ export interface SettingsData {
   ramCeiling: number;
   recommendedRam: number;
   defaultJvmArgs: string;
+  defaults?: Partial<Settings>; // 처음 값 (Rust settings::defaults). 설정 화면의 [기본값으로]가 쓴다
   info: {
     managed?: boolean; // false면 서버 인스턴스가 아니다
     launcherVersion: string;
@@ -75,8 +77,6 @@ export const BACKUP_KEEP_CHOICES = [2, 3, 5, 10, 0]; // 0은 모두 남김 (Rust
 
 let meta: SettingsData | null = null;
 let current: Settings | null = null; // 마지막으로 저장된(검사를 거친) 설정
-let toast: { text: string; failed: boolean; seq: number } | null = null;
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((fn) => fn());
 
@@ -88,7 +88,6 @@ export function subscribeSettings(fn: () => void) {
 }
 export const getSettingsData = () => meta;
 export const getSettings = () => current;
-export const getToast = () => toast;
 
 // 설정 화면 정보(메모리 범위, 기본 JVM 인자, 인스턴스 정보 …)를 새로 받았다
 export function setSettingsData(data: SettingsData) {
@@ -103,34 +102,37 @@ export function fillSettings(s: Settings) {
   emit();
 }
 
-// 저장 결과를 화면 위쪽에 잠깐 보여 준다 (바꿨는데 아무 표시가 없으면 저장됐는지 알 수 없어서)
-function showToast(text: string, failed = false) {
-  toast = { text, failed, seq: (toast?.seq ?? 0) + 1 };
-  emit();
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(
-    () => {
-      toast = null;
-      emit();
-    },
-    failed ? 5000 : 1800,
-  );
-}
-
 // 함께 켤 수 없는 두 스위치: 하나를 켜면 메인 프로세스가 다른 하나를 끈다. 말없이 꺼지면 헷갈리니 알려 준다.
 const SWITCH_NAMES: Record<string, string> = { closeOnLaunch: '런처 닫기', hideToTray: '트레이로 숨기기' };
 
-export async function saveSettings(changes: Record<string, unknown>) {
+export interface SaveOptions {
+  /** 저장한 뒤 화면 아래에 보일 말 ("전체 화면으로 실행: 켬"). 주지 않으면 조용히 저장한다 (실패는 늘 알린다) */
+  label?: string;
+  /** false면 [되돌리기]를 붙이지 않는다 (되돌리기 자체를 저장할 때) */
+  undo?: boolean;
+}
+
+// 저장하고, 검사를 거친 값을 돌려준다 (실패하면 null). label을 주면 무엇을 바꿨는지 말하고 [되돌리기]를 붙인다.
+export async function saveSettings(changes: Record<string, unknown>, opts: SaveOptions = {}): Promise<Settings | null> {
   const before = current;
   try {
     const saved: Settings = await window.launcher.setSettings(changes);
     fillSettings(saved);
-    const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
-    showToast(flipped ? `저장됐어요 · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : '저장됐어요');
+    if (opts.label) {
+      const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
+      const text = flipped ? `${opts.label} · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : opts.label;
+      // 되돌리기: 바꾼 칸(과 저절로 꺼진 칸)을 바꾸기 전 값으로 다시 저장한다
+      const keys = [...Object.keys(changes), ...(flipped ? [flipped] : [])];
+      const back = before ? Object.fromEntries(keys.filter((k) => k in before).map((k) => [k, before[k]])) : null;
+      const undo = opts.undo !== false && back && Object.keys(back).length ? { label: '되돌리기', run: () => void saveSettings(back, { label: '되돌렸어요', undo: false }) } : undefined;
+      showToast(text, false, undo);
+    }
+    return saved;
   } catch {
     // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.
     fillSettings((await window.launcher.getSettings()).settings);
     showToast('저장하지 못했어요. 원래 값으로 돌려놨어요. 다시 해 보세요.', true);
+    return null;
   }
 }
 
@@ -142,7 +144,8 @@ export async function loadSettingsData() {
   return data;
 }
 
-// 설정 화면의 탭을 바꿔 달라고 알린다 (다른 화면에서 "설정의 메모리 탭으로" 같은 이동을 할 때)
+// 설정 화면의 한 묶음으로 내려가 달라고 알린다 (다른 화면에서 "설정의 계정으로" 같은 이동을 할 때).
+// 이름은 account·folders·run·window·memory·look·update·network·info (SettingsPage의 JUMP)
 export function showSettingsTab(name: string) {
   window.dispatchEvent(new CustomEvent('mylauncher:settings-tab', { detail: name }));
 }

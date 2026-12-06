@@ -1,101 +1,200 @@
-// 설정 화면. 값은 lib/settingsStore.ts에 모이고, 탭마다 pages/settings/*.tsx가 그린다.
-import BackButton from '../components/BackButton';
-import { Dropdown } from '../components/Dropdown';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { createPortal } from 'react-dom';
+// 전체 설정: 왼쪽 목차(+찾기) + 오른쪽 한 장(9묶음). 목업 docs/mockup/settings.html, 계획 docs/settings-plan.md.
+// 값은 lib/settingsStore.ts에 모이고, 묶음마다 pages/settings/*Section.tsx가 그린다. 바꾸면 바로 저장하고 아래 안내에 [되돌리기]가 붙는다.
+// 다른 화면이 showSettingsTab('account' …)을 부르면 그 묶음으로 내려간다 (JUMP).
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
-import { inTauri, invoke } from '../lib/tauri';
-import { getSettings, getSettingsData, getToast, loadSettingsData, saveSettings, subscribeSettings } from '../lib/settingsStore';
-import FoldersPanel from './settings/FoldersPanel';
-import LookPanel from './settings/LookPanel';
-import MemoryPanel from './settings/MemoryPanel';
-import NetworkPanel from './settings/NetworkPanel';
-import RunPanel from './settings/RunPanel';
-import { Switch } from './settings/parts';
-import NetInfoCard from './settings/NetInfoCard';
-import { AccountChip, AccountPanel } from './settings/AccountPanel';
-import UpdateStatusCard from './settings/UpdateStatusCard';
-import { RuntimeVersions, VersionInstallCard } from './settings/VersionInstallCard';
-import { updateSkin } from '../lib/accountStore';
+import BackButton from '../components/BackButton';
+import { doLogin, getAccount, requestLogout, subscribeAccount, updateSkin } from '../lib/accountStore';
 import { openInstanceManage } from '../lib/playFlow';
-import WindowPanel from './settings/WindowPanel';
+import { drawSkin } from '../lib/skin';
+import { getSettings, getSettingsData, loadSettingsData, subscribeSettings } from '../lib/settingsStore';
+import { inTauri, invoke } from '../lib/tauri';
+import AdvSection from './settings/AdvSection';
+import GameSection from './settings/GameSection';
+import { BehaveSection, LookSection, NetSection, UpdateSection } from './settings/LauncherSections';
+import StorageSection, { useLibraryInfo } from './settings/StorageSection';
+import { runtimeText } from './settings/VersionInstallCard';
+import { I, Row, ScopeTag, Sec, setOpenInstSettings, type ActiveInst } from './settings/sheet';
 
-// 설정 화면 맨 위의 안내 칸 (새로 만든 부분): 아래 설정은 모든 인스턴스에 적용되고, 고른 인스턴스가 따로 정한 항목이 있으면 알려 준다.
-const OVERRIDE_LABEL: Record<string, string> = { maxRam: '메모리', minRam: '메모리', width: '게임 창', height: '게임 창', fullScreen: '게임 창', javaPath: 'Java', jvmArgs: 'JVM 인자' };
+setOpenInstSettings((id, tab) => openInstanceManage(id, tab));
 
-function InstanceNotice({ active }: { active: boolean }) {
-  const [info, setInfo] = useState<{ id: string; name: string; labels: string[] } | null>(null);
-  const [slots, setSlots] = useState<Element[]>([]); // 탭 안에 한 줄을 넣을 자리들 (Body가 그린 뒤에 찾는다)
-  useEffect(() => setSlots([...document.querySelectorAll('[data-instance-line]')]), []);
+// 목차: 큰 묶음과 게임 기본값 안의 작은 묶음(sub)
+const TOC: { id: string; label: string; icon?: string; group?: string; sub?: boolean }[] = [
+  { id: 's-account', label: '계정', icon: '' },
+  { id: 's-game', label: '게임 기본값', icon: '', group: '게임' },
+  { id: 'g-mem', label: '메모리', sub: true },
+  { id: 'g-win', label: '게임 창·옵션', sub: true },
+  { id: 'g-backup', label: '월드 백업', sub: true },
+  { id: 'g-java', label: 'Java', sub: true },
+  { id: 's-behave', label: '런처 동작', icon: '', group: '런처' },
+  { id: 's-look', label: '모양', icon: '' },
+  { id: 's-storage', label: '저장 공간', icon: '' },
+  { id: 's-update', label: '업데이트', icon: '' },
+  { id: 's-net', label: '네트워크', icon: '' },
+  { id: 's-adv', label: '고급', icon: '', group: '그 밖' },
+  { id: 's-info', label: '정보', icon: '' },
+];
 
-  const load = useCallback(async () => {
-    if (!inTauri) return;
-    try {
-      const list = await invoke<{ ok: boolean; active?: string; instances?: { id: string; name: string }[] }>('instances_list');
-      const cur = list.instances?.find((i) => i.id === list.active);
-      if (!list.ok || !cur) return;
-      const s = await invoke<{ ok: boolean; overrides?: Record<string, unknown> }>('instance_settings_get', { id: cur.id });
-      const labels = [...new Set(Object.keys(s.overrides ?? {}).map((k) => OVERRIDE_LABEL[k]).filter(Boolean))];
-      setInfo({ id: cur.id, name: cur.name, labels });
-    } catch {
-      // 못 읽으면 안내 칸을 그대로 둔다
-    }
-  }, []);
+// showSettingsTab(이름) → 내려갈 곳. 예전 탭 이름도 받는다
+const JUMP: Record<string, string> = {
+  account: 's-account',
+  game: 's-game',
+  memory: 'g-mem',
+  window: 'g-win',
+  backup: 'g-backup',
+  java: 'g-java',
+  run: 's-behave',
+  behave: 's-behave',
+  look: 's-look',
+  folders: 's-storage',
+  storage: 's-storage',
+  update: 's-update',
+  network: 's-net',
+  advanced: 's-adv',
+  info: 's-info',
+};
 
-  useEffect(() => {
-    if (active) load();
-  }, [active, load]);
-  useEffect(() => {
-    window.addEventListener('mylauncher:instance', load);
-    return () => window.removeEventListener('mylauncher:instance', load);
-  }, [load]);
+const reduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  if (!info || !slots.length) return null;
-  // 고른 인스턴스 화면(홈)의 설정 탭을 연다
-  const open = () => openInstanceManage(info.id, 'settings');
-  // 탭 설명 바로 아래의 안내 상자 (실행·게임 창·메모리 탭에만 자리가 있다).
-  // 예전에는 설정 화면 맨 위에 있었는데, 탭마다 나타났다 사라지며 아래 높이가 출렁여서 탭 안으로 옮겼다.
-  const line = (
-    <div className="card settings-instance-note" role="note">
-      <p className="versions">
-        {info.labels.length ? (
-          <>
-            모든 인스턴스에 같이 쓰는 설정이에요. 다만 <strong>{info.name}</strong> 인스턴스는 따로 정한 항목({info.labels.join('·')})이 있어서, 그 항목만 인스턴스 설정을 써요.
-          </>
-        ) : (
-          <>
-            모든 인스턴스에 같이 쓰는 설정이에요. <strong>{info.name}</strong>만 따로 바꾸려면 인스턴스 설정에서 해요.
-          </>
-        )}
-      </p>
-      <button className="outline-button" type="button" onClick={open}>
-        인스턴스 설정 열기
-      </button>
-    </div>
-  );
-  return <>{slots.map((slot, i) => createPortal(line, slot, String(i)))}</>;
+// ---- 찾기: 화면 글자를 보고 거른다 (data-off로 숨김, data-why로 "별칭으로 찾음", data-last로 마지막 줄 선 없애기) ----
+const lc = (s: string | null | undefined) => (s ?? '').toLowerCase();
+const txt = (el: Element | null) => el?.textContent ?? '';
+const isFold = (u: Element) => u.classList.contains('sp-fold');
+const titleOf = (u: Element) =>
+  lc(isFold(u) ? txt(u.querySelector(':scope > summary .sp-ft')) : u.classList.contains('sp-facts') ? txt(u) : [txt(u.querySelector(':scope > .sp-t > b, :scope > .sp-line > .sp-t > b')), ...[...u.querySelectorAll(':scope .sp-seg button')].map(txt)].join(' '));
+const descOf = (u: Element) => lc(isFold(u) ? txt(u.querySelector(':scope > summary > .sp-m')) : [...u.querySelectorAll(':scope > .sp-t > .sp-m, :scope > .sp-line > .sp-t > .sp-m')].map(txt).join(' '));
+const keysOf = (u: Element | null) => lc(u?.getAttribute('data-k')).split(' ').filter(Boolean);
+type HL = { highlights?: { set(k: string, v: unknown): void; delete(k: string): boolean } };
+type HighlightCtor = new (...r: Range[]) => unknown;
+
+function clearSearch(sheet: HTMLElement) {
+  sheet.querySelectorAll('[data-off]').forEach((e) => e.removeAttribute('data-off'));
+  sheet.querySelectorAll('[data-why]').forEach((e) => e.removeAttribute('data-why'));
+  sheet.querySelectorAll('[data-last]').forEach((e) => e.removeAttribute('data-last'));
+  (CSS as unknown as HL).highlights?.delete('settings-find');
 }
 
-const TABS = [
-  { group: '게임', tabs: [{ name: 'run', icon: '', label: '실행' }, { name: 'window', icon: '', label: '게임 창' }, { name: 'memory', icon: '', label: '메모리·Java' }] },
-  { group: '런처', tabs: [{ name: 'look', icon: '', label: '테마' }, { name: 'update', icon: '', label: '업데이트' }, { name: 'network', icon: '', label: '네트워크' }, { name: 'folders', icon: '', label: '저장 위치' }, { name: 'account', icon: '', label: '계정' }] },
-];
+// 찾아서 거른다. 하나라도 남으면 true
+function runSearch(sheet: HTMLElement, raw: string) {
+  clearSearch(sheet);
+  const folds = [...sheet.querySelectorAll<HTMLDetailsElement>('.sp-fold')];
+  folds.forEach((d) => (d.open = false));
+  const s = lc(raw.trim());
+  if (!s) return true;
+  const off = (e: Element) => e.setAttribute('data-off', '');
+  const rows = [...sheet.querySelectorAll('.sp-row, .sp-facts')].filter((u) => !(u as HTMLElement).hidden);
+  const strong = (u: Element) => titleOf(u).includes(s) || keysOf(u).includes(s) || keysOf(u.closest('.sp-fold')).includes(s);
+  const loose = (u: Element) => strong(u) || descOf(u).includes(s);
+  const test = [...rows, ...folds].some(strong) ? strong : loose;
+  for (const d of folds) {
+    const inner = [...d.querySelectorAll('.sp-row')];
+    const whole = test(d);
+    const hit = inner.filter(test);
+    if (whole || hit.length) {
+      d.open = true;
+      if (!whole) inner.filter((r) => !hit.includes(r)).forEach(off);
+    } else off(d);
+  }
+  for (const u of rows) if (!u.closest('.sp-fold') && !test(u)) off(u);
+  sheet.querySelectorAll('.sp-card').forEach((c) => {
+    if (![...c.children].some((x) => !x.hasAttribute('data-off') && !(x as HTMLElement).hidden && !x.classList.contains('sp-warn'))) off(c);
+  });
+  sheet.querySelectorAll('.sp-sec h3').forEach((h) => h.nextElementSibling?.hasAttribute('data-off') && off(h));
+  sheet.querySelectorAll('.sp-note, .sp-confirm').forEach(off);
+  // 별칭으로만 찾은 줄에는 왜 나왔는지 한 줄
+  sheet.querySelectorAll('.sp-row').forEach((u) => {
+    if (u.closest('[data-off]') || titleOf(u).includes(s) || descOf(u).includes(s) || !keysOf(u).includes(s)) return;
+    u.querySelector('.sp-t')?.setAttribute('data-why', `‘${raw.trim()}’(으)로 찾았어요`);
+  });
+  // 걸러진 카드에서 마지막으로 보이는 줄 아래 선 없애기
+  sheet.querySelectorAll('.sp-card, .sp-in').forEach((box) => {
+    const vis = [...box.children].filter((x) => x.matches('.sp-row, .sp-fold') && !x.hasAttribute('data-off'));
+    vis.at(-1)?.setAttribute('data-last', '');
+  });
+  let any = false;
+  sheet.querySelectorAll('.sp-sec').forEach((sec) => {
+    const vis = [...sec.querySelectorAll('.sp-card')].some((c) => !c.hasAttribute('data-off'));
+    if (!vis) off(sec);
+    any ||= vis;
+  });
+  // 찾은 글자 칠하기 (보이는 제목·설명만, 경로는 빼고)
+  const H = (window as unknown as { Highlight?: HighlightCtor }).Highlight;
+  const reg = (CSS as unknown as HL).highlights;
+  if (H && reg) {
+    const ranges: Range[] = [];
+    const walk = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const n = walk.currentNode as Text;
+      const p = n.parentElement;
+      if (!p || p.closest('[data-off], .sp-path, .sp-none, dialog, .dd-list')) continue;
+      const t = lc(n.data);
+      for (let i = t.indexOf(s); i >= 0; i = t.indexOf(s, i + s.length)) {
+        const r = new Range();
+        r.setStart(n, i);
+        r.setEnd(n, i + s.length);
+        ranges.push(r);
+      }
+    }
+    reg.set('settings-find', new H(...ranges));
+  }
+  return any;
+}
+
+// ---- 계정 ----
+function AccountSection() {
+  const { name, uuid, skin, loginRunning } = useSyncExternalStore(subscribeAccount, getAccount);
+  const draw = (canvas: HTMLCanvasElement | null) => {
+    if (canvas && skin) drawSkin(canvas, skin.img, skin.slim);
+  };
+  return (
+    <Sec id="s-account" title="계정" desc="게임에 들어갈 Microsoft 계정이에요">
+      <div className="sp-card">
+        {name ? (
+          <Row k="로그인 로그아웃 아이디 계정 마이크로소프트" className="acct" title={name} desc="사용자 이름" after={uuid && <span className="sp-path" title={uuid}>UUID {uuid}</span>}>
+            <span className={`sp-skin${skin ? '' : ' off'}`} aria-hidden="true">
+              {skin ? <canvas width="16" height="32" ref={draw} /> : <I g={''} />}
+            </span>
+            <button type="button" className="sp-b" onClick={requestLogout}>
+              로그아웃…
+            </button>
+          </Row>
+        ) : (
+          <Row k="로그인 로그아웃 아이디 계정 마이크로소프트" className="acct" title="로그인이 필요해요" desc="마인크래프트를 가진 Microsoft 계정으로 로그인하면 게임을 할 수 있어요">
+            <span className="sp-skin off" aria-hidden="true">
+              <I g={''} />
+            </span>
+            <button type="button" className="sp-b strong" disabled={loginRunning} onClick={doLogin}>
+              Microsoft로 로그인
+            </button>
+          </Row>
+        )}
+      </div>
+    </Sec>
+  );
+}
 
 export default function SettingsPage({ active }: { active: boolean }) {
   const { registerRefresh } = useApp();
   const settings = useSyncExternalStore(subscribeSettings, getSettings);
   const data = useSyncExternalStore(subscribeSettings, getSettingsData);
-  const toast = useSyncExternalStore(subscribeSettings, getToast);
-  const [tab, setTab] = useState('run');
+  const { name: accountName } = useSyncExternalStore(subscribeAccount, getAccount);
   const [loadSeq, setLoadSeq] = useState(0); // 설정을 새로 읽을 때마다 올라간다 (Java·폴더 정보도 같이 다시 확인한다)
   const [loadFailed, setLoadFailed] = useState(false);
   const [pack, setPack] = useState('확인 중…');
+  const [own, setOwn] = useState<Set<string>>(new Set());
+  const library = useLibraryInfo(loadSeq);
 
   // 설정 화면을 열 때마다 저장된 값을 다시 읽는다 (제목 줄 새로고침·F5도 같다)
   const load = useCallback(async () => {
     try {
-      await loadSettingsData();
+      const d = await loadSettingsData();
       setLoadFailed(false);
+      // 고른 인스턴스가 따로 정한 값 (꼬리표·안내 줄)
+      const id = String(d.info.instanceId ?? '');
+      if (inTauri && id) {
+        const r = await invoke<{ ok: boolean; overrides?: Record<string, unknown> }>('instance_settings_get', { id }).catch(() => null);
+        setOwn(new Set(Object.entries(r?.overrides ?? {}).filter(([, v]) => v !== null && v !== undefined).map(([k]) => k)));
+      } else setOwn(new Set());
     } catch {
       setLoadFailed(true);
     }
@@ -105,26 +204,26 @@ export default function SettingsPage({ active }: { active: boolean }) {
     if (active) load();
   }, [active, load]);
   useEffect(() => registerRefresh('settings', load), [registerRefresh, load]);
-  // 설정 화면을 열 때마다 스킨도 새로 받는다 (설정 밖에서 바뀌었을 수 있다)
   useEffect(() => {
-    if (active) updateSkin();
+    if (active) updateSkin(); // 설정 밖에서 바뀌었을 수 있다
   }, [active]);
-
-  // 다른 화면이 "설정의 ○○ 탭으로"를 부탁하면 그 탭을 연다
   useEffect(() => {
-    const open = (e: Event) => setTab((e as CustomEvent<string>).detail);
-    window.addEventListener('mylauncher:settings-tab', open);
-    return () => window.removeEventListener('mylauncher:settings-tab', open);
-  }, []);
+    const on = () => active && load();
+    window.addEventListener('mylauncher:instance', on);
+    return () => window.removeEventListener('mylauncher:instance', on);
+  }, [active, load]);
 
-  // 모드팩 이름: 서버 인스턴스는 서버 목록에서 가져온다 (60초 동안은 기억된 목록을 쓴다). 못 가져와도 설정 화면은 그대로 쓴다.
-  // 서버 인스턴스가 아니면 서버 목록이 없으므로, 인스턴스에 적어 둔 모드팩 정보를 보여 준다.
-  const managed = data?.info.managed !== false;
+  const instId = String(data?.info.instanceId ?? '');
+  const inst: ActiveInst | null = instId ? { id: instId, name: data?.info.instance || instId, own } : null;
+  const managed = data?.info.managed === true;
+  const version = data?.info.launcherVersion ?? '';
+
+  // 모드팩 이름: 서버 인스턴스는 서버 목록에서 (60초 동안은 기억된 목록), 아니면 인스턴스에 적어 둔 모드팩 정보
   useEffect(() => {
     if (!data) return;
     if (!managed) {
       const p = data.info.pack;
-      setPack(p ? `${p.title} ${p.version}`.trim() : '없음 (직접 만든 인스턴스)');
+      setPack(p ? `${p.title ?? ''} ${p.version ?? ''}`.trim() : '없음 (직접 만든 인스턴스)');
       return;
     }
     let alive = true;
@@ -137,114 +236,236 @@ export default function SettingsPage({ active }: { active: boolean }) {
     };
   }, [data, managed, loadSeq]);
 
-  const hide = (name: string) => tab !== name;
-  const version = data?.info.launcherVersion ?? '';
+  // ---- 목차: 누르면 내려가고, 내리면 지금 묶음이 켜진다 (화면 위 35% 기준) ----
+  const body = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const [spot, setSpot] = useState<{ sec: string; sub: string }>({ sec: 's-account', sub: '' });
+  const spy = useCallback(() => {
+    const b = body.current;
+    const sh = sheet.current;
+    if (!b || !sh) return;
+    const top = b.getBoundingClientRect().top;
+    const line = b.clientHeight * 0.35;
+    const secs = [...sh.querySelectorAll<HTMLElement>('.sp-sec:not([data-off])')];
+    let sec = secs[0]?.id ?? '';
+    let sub = '';
+    for (const s of secs) {
+      if (s.getBoundingClientRect().top - top >= line) break;
+      sec = s.id;
+      sub = '';
+      for (const h of s.querySelectorAll<HTMLElement>('h3[id]:not([data-off])')) if (h.getBoundingClientRect().top - top < line) sub = h.id;
+    }
+    if (b.scrollTop > 0 && b.scrollTop + b.clientHeight >= b.scrollHeight - 4 && secs.length) [sec, sub] = [secs[secs.length - 1].id, ''];
+    setSpot((o) => (o.sec === sec && o.sub === sub ? o : { sec, sub }));
+  }, []);
+  const spyFrame = useRef(0);
+  const onScroll = () => {
+    cancelAnimationFrame(spyFrame.current);
+    spyFrame.current = requestAnimationFrame(spy);
+  };
+  // 좁은 창(목차가 가로줄)에서는 켜진 목차가 보이게 옆으로 민다
+  useEffect(() => {
+    const a = side.current?.querySelector<HTMLElement>('a.on:not(.sub)');
+    if (a && side.current && getComputedStyle(side.current).flexDirection === 'row') a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [spot.sec]);
+  const go = useCallback((id: string, smooth = true) => {
+    const el = document.getElementById(id);
+    if (!el || !body.current) return;
+    el.scrollIntoView({ behavior: smooth && !reduced() ? 'smooth' : 'auto', block: 'start' });
+  }, []);
+
+  // ---- 찾기 ----
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState(true);
+  const search = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!sheet.current) return;
+    setFound(runSearch(sheet.current, query));
+    if (body.current) body.current.scrollTop = 0;
+    spy();
+  }, [query, spy]);
+  const searching = Boolean(query.trim());
+  const dimmed = (id: string) => {
+    if (!searching) return false;
+    const el = document.getElementById(id);
+    return !el || Boolean(el.closest('[data-off]'));
+  };
+  const clearQuery = () => {
+    setQuery('');
+    search.current?.focus();
+  };
+  // Ctrl+F: 설정 찾기 칸으로
+  useEffect(() => {
+    if (!active) return;
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f' && !document.querySelector('dialog[open]')) {
+        e.preventDefault();
+        search.current?.focus();
+        search.current?.select();
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, [active]);
+
+  // ---- 다른 화면이 부탁한 묶음으로 내려가기 (화면이 보인 뒤에) ----
+  const pending = useRef('');
+  useEffect(() => {
+    const open = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      pending.current = JUMP[name] ?? (/^[sg]-/.test(name) ? name : '');
+      setQuery('');
+      if (!active) return;
+      requestAnimationFrame(() => {
+        if (pending.current) go(pending.current, false);
+        pending.current = '';
+      });
+    };
+    window.addEventListener('mylauncher:settings-tab', open);
+    return () => window.removeEventListener('mylauncher:settings-tab', open);
+  }, [active, go]);
+  useEffect(() => {
+    if (!active) return;
+    requestAnimationFrame(() => {
+      if (pending.current) go(pending.current, false);
+      pending.current = '';
+      spy();
+    });
+  }, [active, go, spy]);
+
+  // ---- 저장 공간 묶음이 화면에 보이면 용량을 계산한다 (열 때마다 한 번) ----
+  const [storageSeen, setStorageSeen] = useState(false);
+  useEffect(() => {
+    if (!active) return setStorageSeen(false);
+    const el = document.getElementById('s-storage');
+    if (!el || !body.current) return;
+    const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setStorageSeen(true), { root: body.current });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [active]);
+
+  const backupRoot = library && instId ? `${library.root}\\instances\\${instId}\\mylauncher-backups` : '';
 
   return (
-    // data-tab: 위쪽 인스턴스 안내 줄은 인스턴스마다 따로 정할 수 있는 탭(실행·게임 창·메모리)에서만 보인다 (settings.css)
-    <section className="page" data-page="settings" data-tab={tab} hidden={!active}>
-      <div className="page-head">
-        <BackButton className="back-sq page-back" />
-        <div>
-          <h1>전체 설정</h1>
-          <p className="page-sub">모든 인스턴스에 적용돼요. 인스턴스마다 다르게 하려면 그 인스턴스의 설정에서 바꿔요.</p>
-        </div>
-        {" "}
-        {/* 바꾼 값이 저장됐는지 잠깐 알려 주는 한 줄 */}
-        <p className={`settings-toast${toast?.failed ? ' failed' : ''}`} id="settings-toast" role="status" aria-live="polite" hidden={!toast}>{toast?.text}</p>
-      </div>
-      <div className="settings-layout">
-        <nav className="settings-tabs" aria-label="설정 메뉴">
-          <AccountChip active={tab === 'account'} onOpen={() => setTab('account')} />
-          {TABS.map((g) => (
-            <GroupTabs key={g.group} group={g.group} tabs={g.tabs} tab={tab} setTab={setTab} />
+    <section className="page sp" data-page="settings" hidden={!active}>
+      <div className="sp-main">
+        <nav className={`sp-side${spot.sec === 's-game' ? ' in-game' : ''}${searching ? ' searching' : ''}`} ref={side} aria-label="설정 목차">
+          <div className="sp-back">
+            <BackButton className="sp-sq" />
+            <h1>전체 설정</h1>
+          </div>
+          <label className="sp-find">
+            <I g={''} />
+            <input
+              ref={search}
+              type="search"
+              placeholder="설정 찾기"
+              aria-label="설정 찾기"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && query) {
+                  e.stopPropagation(); // 화면을 옮기지 않고 찾기만 지운다
+                  setQuery('');
+                }
+              }}
+            />
+            {searching ? (
+              <button type="button" className="sp-clr" aria-label="찾기 지우기" onClick={clearQuery}>
+                <I g={''} />
+              </button>
+            ) : (
+              <span className="sp-keys" aria-hidden="true">
+                <kbd>Ctrl</kbd>+<kbd>F</kbd>
+              </span>
+            )}
+          </label>
+          <span className="sp-brk" />
+          {TOC.map((t) => (
+            <TocLink key={t.id} t={t} on={t.sub ? spot.sub === t.id : spot.sec === t.id} dim={dimmed(t.id)} onGo={go} dot={t.id === 's-account' && !accountName} mark={t.id === 's-storage' && Boolean(library?.missing)} />
           ))}
-          <hr className="settings-divider" />
-          <button className={`settings-tab${tab === 'info' ? ' active' : ''}`} type="button" data-tab="info" aria-current={tab === 'info' ? 'true' : undefined} onClick={() => setTab('info')}>
-            <span className="icon" aria-hidden="true">{""}</span>
-            정보
-          </button>
         </nav>
-        <div className="settings-body">
-          <AccountPanel hidden={hide('account')} />
-          <RunPanel settings={settings} data={data} loadSeq={loadSeq} hidden={hide('run')} />
-          <LookPanel hidden={hide('look')} />
-          <FoldersPanel data={data} loadSeq={loadSeq} shown={tab === 'folders' && active} hidden={hide('folders')} />
-          <WindowPanel settings={settings} hidden={hide('window')} />
-          <MemoryPanel settings={settings} data={data} loadFailed={loadFailed} loadSeq={loadSeq} hidden={hide('memory')} />
-          <NetworkPanel settings={settings} hidden={hide('network')} />
-          {/* 업데이트 */}
-          <div className="settings-panel" data-tab-panel="update" hidden={hide('update')}>
-            <h2 className="tab-title">업데이트</h2>
-            <p className="versions">런처 프로그램의 새 버전을 확인하고 설치해요. 모드는 홈의 플레이·업데이트 버튼이 맞춰요.</p>
-            <UpdateStatusCard version={version} />
-            <div className="card">
-              <div className="row">
-                <div className="row-text">
-                  <h2>런처 업데이트 자동 확인</h2>
-                  <p className="versions">런처를 켤 때와 켜 두는 동안 아래 간격마다 확인해요. 새 버전이 나오면 자동으로 받아 두고, 다시 시작할 때 설치해요.</p>
+
+        <div className="sp-body" ref={body} onScroll={onScroll}>
+          <div className="sp-sheet" ref={sheet}>
+            {!found && (
+              <div className="sp-none">
+                <span className="sp-m">"{query.trim()}"에 맞는 설정이 없어요</span>
+                <button type="button" className="sp-b" onClick={clearQuery}>
+                  찾기 지우기
+                </button>
+              </div>
+            )}
+            <AccountSection />
+            <GameSection settings={settings} data={data} inst={inst} folderMissing={Boolean(library?.missing)} backupRoot={backupRoot} loadSeq={loadSeq} loadFailed={loadFailed} />
+            <BehaveSection settings={settings} />
+            <LookSection loadSeq={loadSeq} />
+            <StorageSection data={data} library={library} inst={inst} visible={storageSeen || searching} />
+            <UpdateSection settings={settings} version={version} />
+            <NetSection settings={settings} />
+            <AdvSection settings={settings} data={data} inst={inst} />
+            <Sec id="s-info" title="정보" desc="런처와 지금 고른 인스턴스예요">
+              <div className="sp-card">
+                <div className="sp-facts" data-k="버전 정보">
+                  <span className="k">런처</span>
+                  <span>{version ? `MyLauncher v${version}` : 'MyLauncher'}</span>
+                  <span className="k">실행 환경</span>
+                  <span className="sp-m">{runtimeText()}</span>
+                  {inst ? (
+                    <>
+                      <span className="sub-head">
+                        <ScopeTag inst={inst} />
+                        <button type="button" className="sp-link" onClick={() => openInstanceManage(inst.id, 'overview')}>
+                          인스턴스 화면에서 보기
+                        </button>
+                      </span>
+                      <span className="k">마인크래프트</span>
+                      <span>{[data?.info.minecraft, data?.info.forge].filter(Boolean).join(' · ')}</span>
+                      <span className="k">모드팩</span>
+                      <span>{pack}</span>
+                      {managed && (
+                        <>
+                          <span className="k">서버 주소</span>
+                          <span>{data?.info.server}</span>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="k">고른 인스턴스</span>
+                      <span className="sp-m">없음</span>
+                    </>
+                  )}
                 </div>
-                <Switch id="set-auto-check" label="런처 업데이트 자동 확인" checked={settings?.autoCheckUpdate ?? false} onChange={(v) => saveSettings({ autoCheckUpdate: v })} />
               </div>
-              <div className="card-line"></div>
-              <h3 id="set-check-interval-label" className="sub-title">확인 간격</h3>
-              <Dropdown
-                value={String(settings?.updateCheckMinutes ?? 30)}
-                onChange={(v) => saveSettings({ updateCheckMinutes: Number(v) })}
-                labelledBy="set-check-interval-label"
-                disabled={!settings?.autoCheckUpdate}
-                options={[
-                  { value: '15', label: '15분마다' },
-                  { value: '30', label: '30분마다' },
-                  { value: '60', label: '1시간마다' },
-                  { value: '180', label: '3시간마다' },
-                ]}
-              />
-            </div>
-            <VersionInstallCard shown={tab === 'update' && active} currentVersion={version} />
-          </div>
-          {/* 정보 */}
-          <div className="settings-panel" data-tab-panel="info" hidden={hide('info')}>
-            <h2 className="tab-title">정보</h2>
-            <p className="versions">런처 버전과, 지금 고른 인스턴스의 게임 정보예요</p>
-            <div className="card">
-              <div className="row row-start">
-                <h2 className="account-big">MyLauncher</h2>
-                <span className="chip muted" data-info="version">{version ? `v${version}` : ''}</span>
-              </div>
-              <div className="card-line"></div>
-              <dl className="info-list">
-                <dt>지금 고른 인스턴스</dt>
-                <dd data-info="instance">{data?.info.instance}</dd>
-                <dt>마인크래프트</dt>
-                <dd data-info="minecraft">{data?.info.minecraft}</dd>
-                <dt>모드팩</dt>
-                <dd data-info="pack">{pack}</dd>
-                <dt hidden={!managed}>서버 주소</dt>
-                <dd data-info="server" hidden={!managed}>{data?.info.server}</dd>
-                <RuntimeVersions />
-              </dl>
-            </div>
-            <NetInfoCard />
+            </Sec>
           </div>
         </div>
       </div>
-      <InstanceNotice active={active} />
     </section>
   );
 }
 
-// 메뉴의 한 묶음: 제목과 탭 버튼들
-function GroupTabs({ group, tabs, tab, setTab }: { group: string; tabs: { name: string; icon: string; label: string }[]; tab: string; setTab: (name: string) => void }) {
+function TocLink({ t, on, dim, dot, mark, onGo }: { t: (typeof TOC)[number]; on: boolean; dim: boolean; dot: boolean; mark: boolean; onGo: (id: string) => void }) {
   return (
     <>
-      <p className="settings-group">{group}</p>
-      {tabs.map((t) => (
-        <button className={`settings-tab${tab === t.name ? ' active' : ''}`} type="button" key={t.name} data-tab={t.name} aria-current={tab === t.name ? 'true' : undefined} onClick={() => setTab(t.name)}>
-          <span className="icon" aria-hidden="true">{t.icon}</span>
-          {t.label}
-        </button>
-      ))}
+      {t.group && <span className="sp-grp">{t.group}</span>}
+      <a
+        href={`#${t.id}`}
+        className={`${t.sub ? 'sub' : ''}${on ? ' on' : ''}${dim ? ' dim' : ''}`}
+        aria-current={on ? 'location' : undefined}
+        tabIndex={dim ? -1 : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          onGo(t.id);
+        }}
+      >
+        {t.icon && <I g={t.icon} />}
+        {t.label}
+        {dot && <span className="sp-dot" role="img" aria-label="로그인이 필요해요" title="로그인이 필요해요" />}
+        {mark && <I g={''} className="mark" />}
+      </a>
     </>
   );
 }

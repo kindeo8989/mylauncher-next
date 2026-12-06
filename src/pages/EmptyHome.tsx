@@ -49,7 +49,7 @@ export default function EmptyHome({ active }: { active: boolean }) {
         {missing ? (
           <>
             <h1>게임 폴더를 찾을 수 없어요</h1>
-            <p>드라이브를 뺐다면 다시 연결하고 런처를 켜 주세요. 다른 곳으로 옮겼다면 저장 위치에서 바꿀 수 있어요.</p>
+            <p>드라이브를 뺐다면 다시 연결하고 런처를 켜 주세요. 다른 곳으로 옮겼다면 전체 설정 › 저장 공간에서 바꿀 수 있어요.</p>
             <p className="eh-path">{missing}</p>
             <div className="eh-acts">
               <button

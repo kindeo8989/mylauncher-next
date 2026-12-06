@@ -61,7 +61,7 @@
   - 잠깐 안내 `lib/toast.ts`의 `showToast`(`components/Toast`), 아이콘 글자 `components/Ico.tsx`.
   - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
     무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
-  - `pages/LogPage.tsx`·`SettingsPage.tsx`(전체 설정, +`pages/settings/` 탭별 파일). 로그 줄 `lib/logStore.ts`, 설정 값 `lib/settingsStore.ts`, 모드 목록 결과 모양 `lib/modTypes.ts`(Rust `mods/list.rs`·`shaders.rs`와 같이 고친다), 공지 `lib/newsStore.ts`, 서버 상태·연결 진단 `lib/statusStores.ts`, 계정·스킨 `lib/accountStore.ts`(얼굴 그림 `components/FaceBox`), 플레이 버튼에 보일 모양·런처 업데이트 상태 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`), "내 버전" `lib/launcherInfo.ts`. 설정의 "버전 골라서 설치"는 `settings/VersionInstallCard.tsx`.
+  - `pages/LogPage.tsx`·`SettingsPage.tsx`(전체 설정: 왼쪽 목차·찾기(Ctrl+F) + 한 장 9묶음. 묶음은 `pages/settings/*Section.tsx`, 부품·찾기용 data-k·[기본값으로](Rust `defaults`)는 `settings/sheet.tsx`, 모양 `styles/css/settings-page.css`, 목업 `docs/mockup/settings.html`. 바꾸면 바로 저장하고 `saveSettings(changes, { label })`이 아래 안내에 [되돌리기]·Ctrl+Z를 붙인다(`showToast`의 action). 다른 화면에서는 `showSettingsTab(이름)`으로 그 묶음에 내려간다). 로그 줄 `lib/logStore.ts`, 설정 값 `lib/settingsStore.ts`, 모드 목록 결과 모양 `lib/modTypes.ts`(Rust `mods/list.rs`·`shaders.rs`와 같이 고친다), 공지 `lib/newsStore.ts`, 서버 상태·연결 진단 `lib/statusStores.ts`, 계정·스킨 `lib/accountStore.ts`(얼굴 그림 `components/FaceBox`), 플레이 버튼에 보일 모양·런처 업데이트 상태 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`), "내 버전" `lib/launcherInfo.ts`. 설정의 "버전 골라서 설치"는 `settings/VersionInstallCard.tsx`.
   - 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 `dialogs/`에서 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"는 `lib/problemReport.ts`.
   - `components/`: 여러 화면이 같이 쓰는 부품 (`RamSlider`, `Dropdown`, `HomePills`(연결 상태 알약), `HeroSlides`, `UpdatePill`, 위의 `PlayButton`·`TasksButton`·`MoreMenu`·`AccountCard`·`FaceBox`·`QuickFind`·`Toast`).
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`, `menuKeys.ts`, `usePresence.ts`.
@@ -113,7 +113,7 @@
 - Fabric·Quilt: 공식 메타 서버의 버전 정보(profile json)를 저장하고 라이브러리를 받는다 (허용된 maven 서버만).
 - Java: 버전 정보의 `javaVersion.component`대로 Mojang 런처 전용 Java를 받는다. 직접 고른 Java는 그 버전에 맞을 때만 쓴다.
   직접 고르는 Java는 **버전별 칸**(8·17·21·25, 설정 `javaPaths`)이다. 게임이 필요로 하는 버전 → 칸은 `settings::java_slot`(8 이하→8, 17 이하→17, 21 이하→21, 그 위→25).
-  쓰는 순서(`settings::JavaPrefs::for_need`): 인스턴스 설정의 Java → 그 버전의 칸 → 예전에 고른 Java(`javaPath`, 모든 버전용) → 런처 전용 Java. 칸은 고를 때 그 버전과 **같은 Java인지** 실행해서 확인한다. Java 칸은 화면의 일반 설정 저장(`apply_changes`)으로 바뀌지 않고 `settings_pick_java(slot)`·`settings_reset_java(slot)`로만 바뀐다. 칸 목록(JAVA_SLOTS)은 `settings.rs`와 `MemoryPanel.tsx` 두 곳.
+  쓰는 순서(`settings::JavaPrefs::for_need`): 인스턴스 설정의 Java → 그 버전의 칸 → 예전에 고른 Java(`javaPath`, 모든 버전용) → 런처 전용 Java. 칸은 고를 때 그 버전과 **같은 Java인지** 실행해서 확인한다. Java 칸은 화면의 일반 설정 저장(`apply_changes`)으로 바뀌지 않고 `settings_pick_java(slot)`·`settings_reset_java(slot)`로만 바뀐다. 칸 목록(JAVA_SLOTS)은 `settings.rs`와 `pages/settings/GameSection.tsx` 두 곳.
   인스턴스 설정(`InstanceSettings`)은 바꾸면 바로 저장한다(JVM 인자·서버 주소는 칸을 벗어날 때). RPG 서버 인스턴스의 "켜면 바로 서버에 접속"·"모드팩 먼저 받아 보기"는 서버 칸에 있고 값은 전체 설정 파일(`autoConnect`·`previewChannel`)에 저장된다. `playAfterUpdate`는 이제 쓰지 않는다(파일에는 남는다).
 
 ## 모드팩

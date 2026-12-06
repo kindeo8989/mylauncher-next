@@ -24,6 +24,7 @@ import './styles/css/setup.css';
 import './styles/css/servers.css';
 import './styles/css/shell.css';
 import './styles/css/isettings.css';
+import './styles/css/settings-page.css'; // 전체 설정 (새 한 장 화면)
 import App from './App';
 import { launcher } from './bridge/launcher';
 
