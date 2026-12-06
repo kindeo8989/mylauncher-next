@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import BackButton from '../../components/BackButton';
 import { Dropdown } from '../../components/Dropdown';
-import { G, Ico } from '../../components/Ico';
+import { G, Ico, ServerIco } from '../../components/Ico';
 import { packStarted } from '../../lib/playFlow';
 import { openServers } from '../../lib/serverFlow';
 import { reloadServers } from '../../lib/serverStore';
@@ -32,6 +32,7 @@ export interface ContentTarget {
   state: string; // '받는 중…' · '기다리는 중' · ''
   install: (versionId?: string) => Promise<unknown>;
   problem: ReactNode;
+  page?: string; // 이 화면이 속한 화면 이름 (기본 instances. 서버 화면은 servers)
 }
 
 interface Shot {
@@ -346,7 +347,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content || find ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
 
   return (
-    <section className="page pd" data-page={content ? 'instances' : 'find'} hidden={!active} ref={scroller}>
+    <section className="page pd" data-page={content ? (content.page ?? 'instances') : 'find'} hidden={!active} ref={scroller}>
       <header className="pd-head" ref={head}>
         {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />
@@ -376,12 +377,13 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                 <Ico g={G.down} />
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
-              <button type="button" className="pd-more" title="버전 고르기" aria-label="버전 고르기" onClick={() => setTab('versions')}>
-                <Ico g={G.note} />
-              </button>
-              {!content && !find && (
-                <button type="button" className="pd-more" title={latest ? `${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 손님 전용 모드는 빼요.` : undefined} aria-label="서버로 받기" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
-                  서버
+              {!content && !find ? (
+                <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 다운: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 다운" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
+                  <ServerIco />
+                </button>
+              ) : (
+                <button type="button" className="pd-more" title="버전 고르기" aria-label="버전 고르기" onClick={() => setTab('versions')}>
+                  <Ico g={G.note} />
                 </button>
               )}
             </span>

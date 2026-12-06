@@ -1,7 +1,7 @@
 // 찾기 목록의 부품: 왼쪽 필터 묶음, 위쪽 찾기 줄, 결과 목록(줄/카드). 모드팩 찾기(FindPage)와 인스턴스의 받기(ContentMarket)가 같이 쓴다.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Dropdown } from '../../components/Dropdown';
-import { G, Ico } from '../../components/Ico';
+import { G, Ico, ServerIco } from '../../components/Ico';
 import { count } from '../instances/types';
 import { InstIcon } from '../instances/parts';
 import { ProviderIcon } from '../../components/ProviderIcon';
@@ -183,12 +183,13 @@ interface ResultsProps {
   onOpen: (h: Found) => void;
   onVersions: (h: Found) => void;
   onGet: (h: Found) => void;
+  onServer?: (h: Found) => void; // 있으면 [버전 고르기] 자리에 [서버 파일 다운]
   get: (h: Found) => RowGet;
   info: (h: Found) => string;
   noneTitle?: string; // 결과가 하나도 없을 때
   onClear?: () => void; // 찾는 말과 필터를 모두 지운다
 }
-export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, info, noneTitle, onClear }: ResultsProps) {
+export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServer, get, info, noneTitle, onClear }: ResultsProps) {
   const { hits, note, total, loading, canMore, scroller, end } = find;
   const none = !hits.length && !loading && note !== '' && note === noneTitle;
   const failed = !hits.length && !loading && note !== '' && !none;
@@ -288,9 +289,15 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, get, i
                     <Ico g={G.down} />
                     {g.label}
                   </button>
-                  <button type="button" className="fr-ver" title="버전 고르기" aria-label={`${h.title} 버전 고르기`} onClick={() => onVersions(h)}>
-                    <Ico g={G.note} />
-                  </button>
+                  {onServer && h.provider !== 'ftb' ? (
+                    <button type="button" className="fr-ver fr-server" title="서버 파일 다운: 가장 새 정식 버전을 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요." aria-label={`${h.title} 서버 파일 다운`} disabled={g.disabled} onClick={() => onServer(h)}>
+                      <ServerIco />
+                    </button>
+                  ) : (
+                    <button type="button" className="fr-ver" title="버전 고르기" aria-label={`${h.title} 버전 고르기`} onClick={() => onVersions(h)}>
+                      <Ico g={G.note} />
+                    </button>
+                  )}
                 </span>
               )}
             </li>

@@ -3,6 +3,7 @@
 //   model.rs    server.json·폴더·검사      install.rs  서버 파일 받기(바닐라·Fabric)
 //   run.rs      켜기·멈추기·콘솔·상태      props.rs    server.properties 읽고 쓰기
 // 이벤트: server:log {id,line} · server:state {id,state,players} · server:install {id,line} · server:installed {id,ok,error?}
+pub mod buildtools;
 pub mod content;
 pub mod from_instance;
 pub mod from_pack;
@@ -10,8 +11,10 @@ pub mod install;
 pub mod loader;
 pub mod metrics;
 pub mod model;
+pub mod paper;
 pub mod players;
 pub mod props;
+pub mod recover;
 pub mod run;
 pub mod worlds;
 

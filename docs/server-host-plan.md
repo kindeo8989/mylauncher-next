@@ -9,7 +9,7 @@
 ## 하지 않는 것 (1차)
 - 포트 열기 자동화(UPnP)·터널(playit 등)·방화벽 규칙 자동 추가. → 안내 글만.
 - 서버를 런처 밖에서 계속 돌리기(서비스 등록). 런처를 닫으면 서버도 안전하게 끈다.
-- 플러그인 서버(Paper·Spigot·Purpur). 로더는 지금 클라이언트와 같은 5개(vanilla·forge·neoforge·fabric·quilt)만.
+- ~~플러그인 서버~~ → **추가함**. 1단계: Paper·Purpur·Folia (`game/server/paper.rs`, 로더 버전 = 빌드 번호, 플러그인은 `plugins` 폴더·Modrinth만). 2단계: Spigot·CraftBukkit은 `game/server/buildtools.rs`가 BuildTools(GitHub 릴리스, sha256 확인)를 돌려 PC에서 직접 만든다(처음 5~15분, 만든 jar는 `meta/.mylauncher/buildtools/built`에 캐시, loader_version = 마인크래프트 버전).
 - RCON·원격 관리.
 
 ---

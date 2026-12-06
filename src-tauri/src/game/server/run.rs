@@ -102,7 +102,16 @@ fn launcher_line(app: &AppHandle, id: &str, text: &str) {
     push_log(app, id, &format!("[런처] {text}"));
 }
 
+// Paper 계열은 콘솔 줄에 색깔 제어 글자(ESC[…m)를 넣는다. 화면에 깨져 보이지 않게, 줄을 읽기 전에 뺀다.
+pub fn strip_ansi(line: &str) -> std::borrow::Cow<'_, str> {
+    if !line.contains('') {
+        return line.into();
+    }
+    crate::re!(r"\x1b\[[0-9;?]*[ -/]*[@-~]").replace_all(line, "")
+}
+
 fn handle_line(app: &AppHandle, id: &str, line: &str) {
+    let line = &*strip_ansi(line);
     push_log(app, id, line);
     let Some(ev) = parse_log(line) else { return };
     let changed = {
@@ -269,6 +278,10 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
         map.insert(id.to_string(), RunningServer { name: info.name.clone(), port: info.port, max_ram: info.max_ram, state: State::Starting, players: vec![], started: Instant::now(), has_child: false, pid: 0, cmd_tx: tx, kill: token.clone() });
         (token, rx)
     };
+    // 사용자가 직접 켠 것이면 모드 자동 끄기 횟수를 처음부터 센다 (자동으로 다시 켠 것은 이어서 센다)
+    if !AUTO_START.lock().unwrap().remove(id) {
+        RECOVERS.lock().unwrap().remove(id);
+    }
     LOGS.lock().unwrap().remove(id);
     emit_state(app, id);
     match launch(app, id, info, token, cmd_rx).await {
@@ -422,6 +435,10 @@ async fn supervise(
         (c, _) => launcher_line(&app, &id, &format!("서버가 꺼졌어요. (종료 코드 {})", c.map(|c| c.to_string()).unwrap_or("?".into()))),
     }
     emit_state(&app, &id);
+    // 켜지는 도중에 모드 때문에 꺼졌으면 원인 모드를 끄고 다시 켠다 (Forge는 실패해도 종료 코드 0으로 끝날 수 있어 코드는 보지 않는다)
+    if was_starting == Some(true) && !was_stopping && !kill.is_cancelled() && try_recover(&app, &id, started).await {
+        return;
+    }
     // 사용자가 끈 것도, 켜지는 도중에 꺼진 것도 아닌데 꺼졌으면(멈춤·튕김) 켜 둔 서버는 다시 켠다
     let unexpected = !was_stopping && !kill.is_cancelled() && was_starting == Some(false);
     if unexpected && model::read(&id).is_some_and(|i| i.auto_restart) {
@@ -433,6 +450,59 @@ async fn supervise(
             None => launcher_line(&app, &id, &format!("서버가 {}분 안에 {MAX_RESTARTS}번 꺼져서 더 다시 켜지 않아요. 로그를 확인해 주세요.", RESTART_WINDOW.as_secs() / 60)),
         }
     }
+}
+
+// ---- 모드 때문에 켜지지 않을 때 ----
+static RECOVERS: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+static AUTO_START: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(|| Mutex::new(Default::default()));
+
+// 원인 모드를 찾아 끄고 다시 켜기로 했으면 true
+async fn try_recover(app: &AppHandle, id: &str, started: Instant) -> bool {
+    let dir = model::dir_of(id);
+    let mods = super::content::mods_dir(&format!("{}{id}", super::content::PREFIX)); // 모드 서버는 mods, 플러그인 서버는 plugins
+    if !mods.is_dir() {
+        return false;
+    }
+    let n = RECOVERS.lock().unwrap().get(id).copied().unwrap_or(0);
+    if n >= super::recover::MAX_ATTEMPTS {
+        launcher_line(app, id, &format!("모드를 {n}개 꺼 봤지만 아직 켜지지 않아요. 로그를 확인해 주세요."));
+        return false;
+    }
+    let since = std::time::SystemTime::now() - started.elapsed() - Duration::from_secs(5);
+    let text = log_of(id).join("
+");
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        let all = format!("{text}
+{}", super::recover::newest_crash_report(&dir, since));
+        // 원인으로 보이는 모드를 한꺼번에 모두 끈다
+        let found: Vec<(String, String)> = super::recover::find_culprits(&mods, &all);
+        found.into_iter().filter(|c| super::recover::disable(&mods, &c.0)).collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_default();
+    if found.is_empty() {
+        launcher_line(app, id, "켜지지 않은 원인이 되는 모드를 찾지 못했어요. 로그를 확인해 주세요.");
+        return false;
+    }
+    RECOVERS.lock().unwrap().insert(id.to_string(), n + 1);
+    for (file, why) in &found {
+        launcher_line(app, id, &format!("{why}. '{file}'을(를) 꺼 뒀어요(.disabled)."));
+    }
+    launcher_line(app, id, &format!("모드 {}개를 꺼 두고 다시 켜요. ({}/{})", found.len(), n + 1, super::recover::MAX_ATTEMPTS));
+    emit_state(app, id);
+    tauri::async_runtime::spawn(recover_later(app.clone(), id.to_string()));
+    true
+}
+
+fn recover_later(app: AppHandle, id: String) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    Box::pin(async move {
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        if RUNNING.lock().unwrap().contains_key(&id) {
+            return;
+        }
+        AUTO_START.lock().unwrap().insert(id.clone());
+        let _ = start(&app, &id).await;
+    })
 }
 
 // 자동으로 다시 켜기: 10분 안에 최대 3번. 지금이 몇 번째인지(1부터)를 돌려주고, 한도를 넘으면 None.
@@ -587,6 +657,13 @@ pub fn ask_close(app: &AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ansi_colors_are_removed() {
+        assert_eq!(strip_ansi("[06:25:33 INFO]: [38;5;10mLuckPerms[0m"), "[06:25:33 INFO]: LuckPerms");
+        assert_eq!(strip_ansi("plain"), "plain");
+        assert_eq!(parse_log(&strip_ansi("[06:25:33 INFO]: [0mSteve joined the game")), Some(LogEvent::Joined("Steve".into())));
+    }
 
     #[test]
     fn log_lines_to_events() {

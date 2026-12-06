@@ -30,7 +30,7 @@ pub async fn server_java(info: &ServerInfo, cancel: &CancellationToken, log: &(d
     Ok(choice.java)
 }
 
-fn cache_dir() -> PathBuf {
+pub(super) fn cache_dir() -> PathBuf {
     library::meta_dir().join(".mylauncher").join("installers")
 }
 
@@ -72,7 +72,12 @@ async fn expected_sha1(url: &str, cancel: &CancellationToken) -> Option<String> 
 }
 
 // 설치 도구를 돌리고 출력의 마지막 줄들을 모아 둔다. 끝나면 종료 상태를 돌려준다.
-async fn run_tool(label: &str, mut cmd: tokio::process::Command, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+async fn run_tool(label: &str, cmd: tokio::process::Command, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    run_tool_with(label, cmd, cancel, log, RUN_LIMIT, &|l| l.contains("Downloading") || l.contains("Extracting") || l.contains("Processor") || l.contains("Task:") || l.contains("Installing"), 8).await
+}
+
+// limit: 이보다 오래 걸리면 멈춘다 · show: 진행으로 보일 줄인지 · every: 보일 줄 중 몇 번째마다 하나씩 로그로 보낼지
+pub(super) async fn run_tool_with(label: &str, mut cmd: tokio::process::Command, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync), limit: Duration, show: &(dyn Fn(&str) -> bool + Sync), every: u32) -> Result<(), String> {
     let mut child = cmd
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -85,7 +90,7 @@ async fn run_tool(label: &str, mut cmd: tokio::process::Command, cancel: &Cancel
     let mut tail: Vec<String> = vec![];
     let (mut out_open, mut err_open) = (true, true);
     let mut shown = 0u32;
-    let deadline = tokio::time::sleep(RUN_LIMIT);
+    let deadline = tokio::time::sleep(limit);
     tokio::pin!(deadline);
     let status = loop {
         tokio::select! {
@@ -100,9 +105,9 @@ async fn run_tool(label: &str, mut cmd: tokio::process::Command, cancel: &Cancel
             line = out.next_line(), if out_open => match line {
                 Ok(Some(l)) => {
                     // 진행 줄은 많아서 몇 개만 보여 준다
-                    if l.contains("Downloading") || l.contains("Extracting") || l.contains("Processor") || l.contains("Task:") || l.contains("Installing") {
+                    if show(&l) {
                         shown += 1;
-                        if shown % 8 == 1 { log(&format!("[{label}] {}", l.trim())); }
+                        if shown % every == 1 || every == 1 { log(&format!("[{label}] {}", l.trim())); }
                     }
                     tail.push(l);
                     if tail.len() > 30 { tail.remove(0); }

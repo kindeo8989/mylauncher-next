@@ -11,7 +11,8 @@ import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { usePresence } from '../../lib/usePresence';
-import { loaderLabel } from '../instances/types';
+import type { FindKind } from '../instances/content';
+import { isPluginLoader, loaderLabel } from '../instances/types';
 import ConsoleTab from './ConsoleTab';
 import PlayersTab from './PlayersTab';
 import RulesTab from './RulesTab';
@@ -22,9 +23,9 @@ import { STATE_LABEL, type Reply, type Server } from './types';
 
 const TABS = [
   { id: 'console', label: '콘솔' },
+  { id: 'mods', label: '모드' },
   { id: 'rules', label: '게임 규칙' },
   { id: 'players', label: '플레이어' },
-  { id: 'mods', label: '모드' },
   { id: 'worlds', label: '월드' },
   { id: 'settings', label: '서버 설정' },
 ] as const;
@@ -37,6 +38,7 @@ interface Props {
   onRename: () => void;
   onRemove: () => void;
   onReinstall: () => void;
+  onMarket: (kind: FindKind, query: string) => void; // 받기 화면(모드·데이터 팩·월드)을 연다
 }
 
 export const versionLine = (s: Server) => [s.mcVersion, s.loader === 'vanilla' ? '바닐라' : loaderLabel(s.loader), `:${s.port}`].join(' · ');
@@ -202,7 +204,7 @@ function InstallBody({ server }: { server: Server }) {
   );
 }
 
-export default function ServerPane({ server, tab, onTab, onRename, onRemove, onReinstall }: Props) {
+export default function ServerPane({ server, tab, onTab, onRename, onRemove, onReinstall, onMarket }: Props) {
   const { installs, failed } = useServers();
   const [starting, setStarting] = useState(false);
   const preparing = server.installing || Boolean(installs[server.id]);
@@ -275,7 +277,7 @@ export default function ServerPane({ server, tab, onTab, onRename, onRemove, onR
             <TabIndicator />
             {TABS.map((t) => (
               <button key={t.id} type="button" className={shown === t.id ? 'on' : ''} aria-current={shown === t.id ? 'page' : undefined} onClick={() => onTab(t.id)}>
-                {t.label}
+                {t.id === 'mods' && isPluginLoader(server.loader) ? '플러그인' : t.label}
               </button>
             ))}
           </nav>
@@ -287,9 +289,9 @@ export default function ServerPane({ server, tab, onTab, onRename, onRemove, onR
             ) : shown === 'players' ? (
               <PlayersTab server={server} />
             ) : shown === 'mods' ? (
-              <ModsTab server={server} />
+              <ModsTab server={server} onMarket={(q) => onMarket('mods', q)} />
             ) : shown === 'worlds' ? (
-              <WorldsTab server={server} />
+              <WorldsTab server={server} onMarket={onMarket} />
             ) : (
               <ServerSettings server={server} onChanged={reloadServers} onReinstall={onReinstall} onRemove={onRemove} onFolder={() => void invoke('server_open_folder', { id: server.id })} />
             )}

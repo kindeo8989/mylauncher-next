@@ -13,7 +13,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { GLYPH, Icon, RowSwitch } from '../mods/helpers';
 import type { InstMod, InstModsResult, InstPack, InstPacksResult, InstWorld, InstWorldsResult, Instance, ModOnline, ModUpdate } from './types';
-import { WORD, marketOk as canMarket, modName, type ContentKind } from './content';
+import { wordOf, marketOk as canMarket, modName, type ContentKind } from './content';
 import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from './ItemIcon';
 import { useFileDrop } from './useFileDrop';
@@ -47,7 +47,7 @@ function toItems(kind: ContentKind, r: { mods?: InstMod[]; packs?: InstPack[]; w
 
 export default function ContentView({ inst, kind, busy, askUser, onMarket }: { inst: Instance; kind: ContentKind; busy: boolean; askUser: AskUser; onMarket: (query: string) => void }) {
   const id = inst.id;
-  const w = WORD[kind];
+  const w = wordOf(inst, kind);
   const marketOk = canMarket(inst, kind);
   const [query, setQuery] = useState('');
   const [note, setNote] = useState('');

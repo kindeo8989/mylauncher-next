@@ -219,7 +219,7 @@ async fn lookup(dir: PathBuf, cache_file: PathBuf, accept: fn(&str) -> bool) -> 
 pub async fn inst_mods_online(id: String) -> Value {
     let Some(inst) = crate::game::server::content::read(&id) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
     let _guard = RUNNING.lock().await; // 같은 파일을 두 번 읽지 않게 하나씩
-    let dir = crate::game::server::content::dir_of(&inst.id).join("mods");
+    let dir = crate::game::server::content::mods_dir(&inst.id);
     let cache = paths::user_data().join("mod-online").join(format!("{}.json", inst.id));
     json!({ "ok": true, "mods": lookup(dir, cache, |n| local_mod_name(n).is_some()).await })
 }

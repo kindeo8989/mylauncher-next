@@ -1,4 +1,4 @@
-// 서버 파일 설치. 바닐라(공식 server.jar)·Fabric(공식 서버 실행 jar)은 여기서, Forge·NeoForge·Quilt는 loader.rs에서 설치한다.
+// 서버 파일 설치. 바닐라(공식 server.jar)·Fabric(공식 서버 실행 jar)은 여기서, Forge·NeoForge·Quilt는 loader.rs, Paper·Purpur·Folia는 paper.rs에서 설치한다.
 // Java는 서버를 켤 때 고른다(run.rs). 여기서는 서버 폴더에 파일만 받는다.
 use super::model::{self, Launch, ServerInfo};
 use crate::game::download::{self, DlFile};
@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 // 지금 만들 수 있는 서버 종류
-pub const SUPPORTED: [&str; 5] = ["vanilla", "fabric", "forge", "neoforge", "quilt"];
+pub const SUPPORTED: [&str; 10] = ["vanilla", "fabric", "forge", "neoforge", "quilt", "paper", "purpur", "folia", "spigot", "craftbukkit"];
 pub const STAGE_SERVER: &str = "서버 파일 받는 중";
 const VANILLA_JAR: &str = "server.jar";
 const FABRIC_JAR: &str = "fabric-server-launch.jar";
@@ -29,21 +29,25 @@ pub fn vanilla_server_file(version: &serde_json::Value) -> Option<(String, Strin
     crate::packs::https_host_in(url, &SERVER_HOSTS).then(|| (url.to_string(), sha1.to_lowercase(), s["size"].as_u64()))
 }
 
-// Fabric 서버 jar인지 확인: 지문이 없으므로 zip이 열리고 Main-Class가 있는지만 본다.
-pub fn check_fabric_jar(jar: &Path) -> Result<(), String> {
+// 서버 jar인지 확인 (지문이 없거나 약할 때): zip이 열리고 Main-Class가 있는지만 본다. label은 안내 글에 쓸 이름(Fabric·Paper …).
+pub fn check_server_jar(jar: &Path, label: &str) -> Result<(), String> {
     let size = std::fs::metadata(jar).map_err(|e| e.to_string())?.len();
     if size < 1024 {
-        return Err("받은 Fabric 서버 파일이 너무 작아요.".into());
+        return Err(format!("받은 {label} 서버 파일이 너무 작아요."));
     }
     let f = std::fs::File::open(jar).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipArchive::new(f).map_err(|_| "받은 Fabric 서버 파일이 올바르지 않아요.".to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|_| format!("받은 {label} 서버 파일이 올바르지 않아요."))?;
     let mut manifest = String::new();
-    let entry = zip.by_name("META-INF/MANIFEST.MF").map_err(|_| "받은 Fabric 서버 파일에 실행 정보가 없어요.".to_string())?;
+    let entry = zip.by_name("META-INF/MANIFEST.MF").map_err(|_| format!("받은 {label} 서버 파일에 실행 정보가 없어요."))?;
     std::io::Read::read_to_string(&mut std::io::Read::take(entry, 64 * 1024), &mut manifest).map_err(|e| e.to_string())?;
     if !manifest.lines().any(|l| l.trim_start().starts_with("Main-Class:")) {
-        return Err("받은 Fabric 서버 파일에 실행 정보(Main-Class)가 없어요.".into());
+        return Err(format!("받은 {label} 서버 파일에 실행 정보(Main-Class)가 없어요."));
     }
     Ok(())
+}
+
+pub fn check_fabric_jar(jar: &Path) -> Result<(), String> {
+    check_server_jar(jar, "Fabric")
 }
 
 async fn fabric_installer_version(cancel: &CancellationToken) -> Result<String, String> {
@@ -102,6 +106,8 @@ pub async fn install(info: &mut ServerInfo, cancel: CancellationToken, log: &(dy
         }
         "forge" | "neoforge" => info.launch = Some(super::loader::install_forge_like(info, &dir, &cancel, log).await?),
         "quilt" => info.launch = Some(super::loader::install_quilt(info, &dir, &cancel, log).await?),
+        "spigot" | "craftbukkit" => info.launch = Some(super::buildtools::install(info, &dir, &cancel, log).await?),
+        "paper" | "purpur" | "folia" => info.launch = Some(super::paper::install(&loader, &mc, &info.loader_version, &dir, STAGE_SERVER, cancel, log).await?),
         _ => return Err("이 모드 로더의 서버는 아직 받을 수 없어요.".into()),
     }
     info.installed = true;
@@ -164,7 +170,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_server_install() {
-        for (loader, mc, lv) in [("vanilla", "1.20.1", ""), ("fabric", "1.20.1", "0.16.14")] {
+        for (loader, mc, lv) in [("vanilla", "1.20.1", ""), ("fabric", "1.20.1", "0.16.14"), ("paper", "1.20.1", "196"), ("purpur", "1.20.1", "2062"), ("folia", "1.20.1", "17")] {
             let mut info = model::create(&format!("live {loader}"), mc, loader, lv, 25999).unwrap();
             install(&mut info, CancellationToken::new(), &|l| println!("[{loader}] {l}")).await.unwrap();
             assert!(info.installed);
@@ -177,6 +183,6 @@ mod tests {
 
     #[test]
     fn supported_loaders() {
-        assert_eq!(SUPPORTED, ["vanilla", "fabric", "forge", "neoforge", "quilt"]);
+        assert_eq!(SUPPORTED, ["vanilla", "fabric", "forge", "neoforge", "quilt", "paper", "purpur", "folia", "spigot", "craftbukkit"]);
     }
 }

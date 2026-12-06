@@ -13,19 +13,21 @@ import { ProviderIcon } from '../../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../find/list';
 import { sortFrom, sortOk } from '../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
-import { WORD, fitLine, marketOk, modName, nameKey, type MarketKind } from './content';
+import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type MarketKind } from './content';
 import { installContent } from './contentInstall';
-import type { InstModsResult, InstPacksResult, Instance } from './types';
+import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance } from './types';
 import { useFileDrop } from './useFileDrop';
 
 type Source = 'all' | CatProvider;
 const KINDS: MarketKind[] = ['mods', 'resourcepacks', 'shaderpacks'];
 
-export default function ContentMarket({ inst, kind, active, startQuery, onKind, onClose }: { inst: Instance; kind: MarketKind; active: boolean; startQuery: string; onKind: (kind: MarketKind) => void; onClose: () => void }) {
+// kinds: 왼쪽에서 고를 수 있는 종류 (기본은 인스턴스의 모드·리소스 팩·셰이더 팩). page: 이 화면이 속한 화면 이름 (뒤로 가기가 그 화면으로 돌아오게. 서버 화면은 servers)
+export default function ContentMarket({ inst, kind, active, startQuery, onKind, onClose, kinds: kindList, page = 'instances' }: { inst: Instance; kind: FindKind; active: boolean; startQuery: string; onKind: (kind: FindKind) => void; onClose: () => void; kinds?: FindKind[]; page?: string }) {
   const id = inst.id;
-  const w = WORD[kind];
+  const w = wordOf(inst, kind);
   const [source, setSource] = useState<Source>(() => (['modrinth', 'curseforge'].includes(saved('marketSource', 'all')) ? (saved('marketSource', 'all') as Source) : 'all'));
-  const [cfReady, setCfReady] = useState(true);
+  const [cfAvail, setCfReady] = useState(true);
+  const cfReady = cfAvail && !(kind === 'mods' && isPluginLoader(inst.loader)); // 플러그인은 Modrinth에서만 받는다 (CurseForge의 플러그인은 따로 있다)
   const [query, setQuery] = useState(startQuery);
   const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
@@ -42,15 +44,17 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const { grid, side } = layout;
 
   // CurseForge를 쓸 수 없게 됐으면 Modrinth에서 찾는다
-  const all: CatProvider[] = cfReady ? ['curseforge', 'modrinth'] : ['modrinth'];
-  const from = source === 'all' || (source === 'curseforge' && !cfReady) ? all : [source];
+  const worlds = kind === 'worlds'; // 월드는 CurseForge에만 있다
+  const listed = kind === 'mods' || kind === 'resourcepacks' || kind === 'shaderpacks'; // 이미 들어 있는 것을 읽을 수 있는 종류
+  const all: CatProvider[] = worlds ? (cfReady ? ['curseforge'] : []) : cfReady ? ['curseforge', 'modrinth'] : ['modrinth'];
+  const from = worlds ? all : source === 'all' || (source === 'curseforge' && !cfReady) ? all : [source];
   const effSort = sortTouched.current ? sort : 'relevance';
   const find = useFindSearch({
     active,
     paused: Boolean(chosen),
     from: sortFrom(effSort, sourcesFor(from, cats)),
     byDownloads: effSort === 'downloads',
-    blocked: '',
+    blocked: worlds && !cfReady ? '월드는 CurseForge에서만 찾을 수 있어요. 이 PC에서는 CurseForge를 쓸 수 없어요.' : '',
     none: `맞는 ${josa(w.noun, '이/가')} 없어요`,
     key: JSON.stringify([cfReady, source, query, effSort, cats, inst.mcVersion, inst.loader]),
     fetch: (provider, offset) => invoke<SearchResult>('inst_find_search', { provider, id, kind, query: query.trim(), offset, sort: effSort, categories: cats[provider as CatProvider] }),
@@ -76,7 +80,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
     if (r.ok) setNames(new Set([...(r.mods ?? []).map(modName), ...(r.packs ?? []).map((p) => p.name.replace(/\.zip$/i, ''))].map(nameKey)));
   }, []);
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || !listed) return setNames(new Set());
     let stale = false;
     const load = () =>
       invoke<InstModsResult & InstPacksResult>(kind === 'mods' ? 'inst_mods_list' : 'inst_packs_list', { id, kind })
@@ -89,7 +93,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       stale = true;
       window.removeEventListener('mylauncher:inst-files', onFiles);
     };
-  }, [id, kind, readNames]);
+  }, [id, kind, listed, readNames]);
   const has = (h: Found) => got.has(keyOf(h)) || names.has(nameKey(h.title));
 
   // 받기: 누른 차례대로 하나씩. versionId가 없으면 이 인스턴스에 맞는 가장 새 정식 버전
@@ -125,10 +129,10 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
     },
     [id, kind, readNames],
   );
-  useFileDrop(active, onDrop);
+  useFileDrop(active && listed, onDrop);
 
   // 뒤로: 상세 → 목록 → 인스턴스 화면
-  usePageBack(active, 'instances', () => (chosen ? setChosen(null) : onClose()));
+  usePageBack(active, page, () => (chosen ? setChosen(null) : onClose()));
   useReturnFocus(Boolean(chosen));
   // 열면 찾기 칸에서 시작한다
   const root = useRef<HTMLElement>(null);
@@ -142,7 +146,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   };
   const filterCount = cats.modrinth.length + cats.curseforge.length;
   const fit = fitLine(inst, kind);
-  const kinds = useMemo(() => KINDS.filter((k) => marketOk(inst, k)), [inst]);
+  const kinds = useMemo<FindKind[]>(() => kindList ?? KINDS.filter((k) => marketOk(inst, k)), [inst, kindList]);
 
   const problem = failed && (
     <p className="versions bad fm-fail" role="status">
@@ -168,10 +172,10 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
           active={active}
           hit={chosen}
           start={startTab}
-          content={{ id, kind, name: inst.name, mc: inst.mcVersion, fit, have: has(chosen), state: stateOf(chosen), install: (v) => install(chosen, v), problem }}
+          content={{ id, kind, name: inst.name, mc: inst.mcVersion, fit, have: has(chosen), state: stateOf(chosen), install: (v) => install(chosen, v), problem, page }}
         />
       )}
-      <section className={`page fp${side ? '' : ' wide'}`} data-page="instances" hidden={!active || Boolean(chosen)} ref={root}>
+      <section className={`page fp${side ? '' : ' wide'}`} data-page={page} hidden={!active || Boolean(chosen)} ref={root}>
         {side && (
           <aside className="fs" aria-label="받을 것 고르기">
             <div className="fs-inst">
@@ -186,7 +190,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               <div className="fs-kinds" role="group" aria-label="받을 것의 종류">
                 {kinds.map((k) => (
                   <button key={k} type="button" className={k === kind ? 'on' : ''} aria-pressed={k === kind} onClick={() => k !== kind && onKind(k)}>
-                    {WORD[k].noun}
+                    {wordOf(inst, k).noun}
                   </button>
                 ))}
               </div>
@@ -196,10 +200,10 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               <RadioGroup<Source>
                 title="받을 곳"
                 name="content-source"
-                value={source === 'curseforge' && !cfReady ? 'all' : source}
+                value={worlds ? 'curseforge' : source === 'curseforge' && !cfReady ? 'all' : source}
                 options={[
                   { id: 'all', label: '모두' },
-                  { id: 'modrinth', label: 'Modrinth', icon: <ProviderIcon provider="modrinth" /> },
+                  { id: 'modrinth', label: 'Modrinth', off: worlds, icon: <ProviderIcon provider="modrinth" /> },
                   { id: 'curseforge', label: 'CurseForge', off: !cfReady, icon: <ProviderIcon provider="curseforge" /> },
                 ]}
                 onPick={(p) => {
@@ -229,7 +233,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
               sortTouched.current = true;
               setSort(v);
             }}
-            source={!cfReady ? 'modrinth' : source}
+            source={worlds ? 'curseforge' : !cfReady ? 'modrinth' : source}
           />
           <FindResults
             find={find}

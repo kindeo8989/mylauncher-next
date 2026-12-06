@@ -6,11 +6,11 @@ import { Switch } from '../../components/Switch';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { Row, Sec } from '../instances/settingsParts';
-import { GROUPS, HIDDEN, KNOWN, checkValue, type Rule } from './propsSchema';
+import { GROUPS, HIDDEN, KNOWN, availableFor, checkValue, type Rule } from './propsSchema';
 import type { Reply, Server } from './types';
 
 // 묶음 제목 앞의 아이콘 (윈도우 아이콘 글꼴)
-const ICONS: Record<string, string> = { game: '\uE7FC', world: '\uE774', join: '\uE716', etc: '\uE712' };
+const ICONS: Record<string, string> = { game: '\uE7FC', world: '\uE774', network: '\uE716', performance: '\uE713', security: '\uE72E' };
 
 interface PropsReply extends Reply {
   exists?: boolean;
@@ -94,7 +94,7 @@ export default function RulesTab({ server }: { server: Server }) {
     return <TextField rule={r} value={v} onSave={(nv) => save(r.key, nv)} />;
   };
 
-  const shown = GROUPS.map((g) => ({ ...g, rules: g.rules.filter(match) })).filter((g) => g.rules.length);
+  const shown = GROUPS.map((g) => ({ ...g, rules: g.rules.filter((r) => match(r) && (availableFor(r, server.mcVersion) || r.key in values)) })).filter((g) => g.rules.length);
   return (
     <div className="is-wrap sv-settings">
       <div className="is-sheet">

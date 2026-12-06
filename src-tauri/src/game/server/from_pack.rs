@@ -46,6 +46,57 @@ async fn disable_client_only(dir: &std::path::Path, log: &(dyn Fn(&str) + Sync))
     n
 }
 
+// CurseForge 파일에 만든 사람이 올려 둔 서버 팩(serverPackFileId)이 있으면 받아서 경로를 돌려준다. 없거나 받지 못하면 None.
+async fn download_server_pack(project_id: &str, file_id: &str, cache: &std::path::Path, token: &CancellationToken) -> Option<std::path::PathBuf> {
+    let v = curseforge::request(&format!("{}/mods/{project_id}/files/{file_id}", curseforge::API), None).await.ok()?;
+    let sid = v["data"]["serverPackFileId"].as_u64().filter(|n| *n > 0)?.to_string();
+    let a = curseforge::archive(project_id, &sid, cache).await.ok()?;
+    let nolog = |_: &str| {};
+    let got = if a.blocked { blocked::get_archive(&a.file, token).await } else { download::download_curseforge(vec![a.file.clone()], STAGE, token.clone(), &nolog).await };
+    if got.is_err() {
+        let _ = std::fs::remove_file(&a.file.path);
+        return None;
+    }
+    Some(a.file.path)
+}
+
+// 서버 팩 zip이 폴더 하나로 감싸져 있으면 그 폴더 이름("이름/"), 아니면 ""
+fn server_pack_root(zip_path: &std::path::Path) -> String {
+    let Ok(f) = std::fs::File::open(zip_path) else { return String::new() };
+    let Ok(zip) = zip::ZipArchive::new(f) else { return String::new() };
+    let mut top = std::collections::HashSet::new();
+    let mut nested = false;
+    for n in zip.file_names() {
+        let n = n.replace('\\', "/");
+        match n.split_once('/') {
+            Some((first, rest)) => {
+                top.insert(first.to_string());
+                nested |= !rest.is_empty();
+            }
+            None => {
+                top.insert(n);
+            }
+        }
+    }
+    match (top.len(), top.iter().next()) {
+        (1, Some(t)) if nested && !matches!(t.as_str(), "mods" | "config" | "defaultconfigs" | "libraries") => format!("{t}/"),
+        _ => String::new(),
+    }
+}
+
+// 서버 팩에 든 시작 스크립트·설치 프로그램·eula.txt는 쓰지 않는다 (런처가 직접 서버를 켜고, EULA는 사용자가 동의해야 한다)
+fn clean_server_pack(dir: &std::path::Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        let junk = e.file_type().map(|t| t.is_file()).unwrap_or(false)
+            && (name == "eula.txt" || [".bat", ".sh", ".ps1", ".command", ".cmd"].iter().any(|x| name.ends_with(x)) || (name.contains("installer") && name.ends_with(".jar")));
+        if junk {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
 // 모드팩 파일에서 서버를 만든다. 모드팩 파일(작은 zip)을 받아 읽을 때까지 기다리고, 모드는 뒤에서 받는다.
 #[tauri::command]
 pub async fn server_from_pack(app: AppHandle, provider: String, project_id: String, version_id: String, title: String) -> Value {
@@ -91,6 +142,9 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
             return fail(e);
         }
     };
+    // CurseForge: 만든 사람이 올려 둔 서버 팩이 있으면 그걸 쓴다 (모드 목록이 가장 정확하다)
+    let server_zip = if provider == "curseforge" { download_server_pack(&project_id, &version_id, &cache, &token).await } else { None };
+    let used_server_pack = server_zip.is_some();
     let taken: Vec<u16> = model::list().iter().map(|s| s.port).collect();
     let name = if title.trim().is_empty() { plan.name.clone() } else { title };
     let server = match model::create(&name, &plan.mc, &plan.loader, &plan.loader_version, model::next_free_port(&taken)) {
@@ -105,6 +159,28 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
     let skipped = plan.extra.len() + plan.manual.len(); // 만든 사람이 받기를 막아 둔 파일(서버에서는 받지 않는다)
     let pre: run::PreStep = Box::new(move |cancel, log| {
         Box::pin(async move {
+            if let Some(sz) = server_zip {
+                // 서버 팩: 통째로 푼다 (모드·설정 모두 만든 사람이 고른 것)
+                let size = std::fs::metadata(&sz).map(|m| m.len()).unwrap_or(0);
+                system::ensure_free_space(&dir, size * 3 + SPACE_MARGIN)?;
+                log("단계: 서버 팩 푸는 중");
+                log("만든 사람이 올려 둔 서버 팩을 써요.");
+                let (z, d) = (sz.clone(), dir.clone());
+                let r = tauri::async_runtime::spawn_blocking(move || {
+                    let root = server_pack_root(&z);
+                    let n = packs::extract_overrides(&z, &[root], &d)?;
+                    clean_server_pack(&d);
+                    Ok::<_, String>(n)
+                })
+                .await
+                .map_err(|e| e.to_string())
+                .and_then(|r| r);
+                let _ = std::fs::remove_file(&sz);
+                let _ = std::fs::remove_file(&zip);
+                let n = r?;
+                log(&format!("서버 팩의 파일 {n}개를 넣었어요."));
+                return Ok(());
+            }
             let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
             system::ensure_free_space(&dir, need)?;
             let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
@@ -142,5 +218,40 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
         };
         let _ = app.emit("server:installed", payload);
     });
-    json!({ "ok": true, "created": id, "name": server.name })
+    json!({ "ok": true, "created": id, "name": server.name, "serverPack": used_server_pack })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn zip_of(path: &std::path::Path, names: &[&str]) {
+        let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for n in names {
+            w.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(b"x").unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    #[test]
+    fn server_pack_root_folder_and_cleanup() {
+        let d = std::env::temp_dir().join(format!("mlw-srvpack-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let wrapped = d.join("a.zip");
+        zip_of(&wrapped, &["Pack-1.0/mods/a.jar", "Pack-1.0/start.bat"]);
+        assert_eq!(server_pack_root(&wrapped), "Pack-1.0/");
+        let flat = d.join("b.zip");
+        zip_of(&flat, &["mods/a.jar", "config/x.toml"]);
+        assert_eq!(server_pack_root(&flat), "");
+        // 시작 스크립트·설치 프로그램·eula.txt만 지운다
+        for f in ["start.bat", "run.sh", "eula.txt", "forge-installer.jar", "keep.txt"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        clean_server_pack(&d);
+        assert!(d.join("keep.txt").exists() && !d.join("start.bat").exists() && !d.join("eula.txt").exists() && !d.join("forge-installer.jar").exists() && !d.join("run.sh").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

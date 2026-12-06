@@ -1,6 +1,8 @@
 // 인스턴스 화면에서 같이 쓰는 자료 모양(Rust가 돌려주는 값)과 작은 상수·도우미.
 
-export type Loader = 'vanilla' | 'forge' | 'neoforge' | 'fabric' | 'quilt';
+// 플러그인 서버(내 서버 만들기 전용): 모드 대신 플러그인을 쓴다. 인스턴스에는 쓰지 않는다.
+export type PluginLoader = 'paper' | 'purpur' | 'folia' | 'spigot' | 'craftbukkit';
+export type Loader = 'vanilla' | 'forge' | 'neoforge' | 'fabric' | 'quilt' | PluginLoader;
 
 export const LOADERS: { id: Loader; label: string }[] = [
   { id: 'vanilla', label: '바닐라' },
@@ -10,7 +12,20 @@ export const LOADERS: { id: Loader; label: string }[] = [
   { id: 'quilt', label: 'Quilt' },
 ];
 
-export const loaderLabel = (id: string) => LOADERS.find((l) => l.id === id)?.label ?? id;
+export const PLUGIN_LOADERS: { id: PluginLoader; label: string }[] = [
+  { id: 'paper', label: 'Paper' },
+  { id: 'purpur', label: 'Purpur' },
+  { id: 'folia', label: 'Folia' },
+  { id: 'spigot', label: 'Spigot' },
+  { id: 'craftbukkit', label: 'CraftBukkit' },
+];
+
+// 로더 버전이 빌드 번호(숫자)인 플러그인 서버. Spigot·CraftBukkit은 직접 만들어서 마인크래프트 버전이 곧 버전이다.
+export const hasBuildNumbers = (id: string) => ['paper', 'purpur', 'folia'].includes(id);
+
+export const isPluginLoader = (id: string): id is PluginLoader => PLUGIN_LOADERS.some((l) => l.id === id);
+
+export const loaderLabel = (id: string) => LOADERS.find((l) => l.id === id)?.label ?? PLUGIN_LOADERS.find((l) => l.id === id)?.label ?? id;
 
 interface PackSource {
   provider: string;

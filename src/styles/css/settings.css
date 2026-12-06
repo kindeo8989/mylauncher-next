@@ -661,7 +661,7 @@
 }
 
 .dd-list.closing {
-  animation: dd-out 0.4s ease-in forwards;
+  animation: dd-out 0.15s ease-in forwards;
 }
 
 .dd-item {

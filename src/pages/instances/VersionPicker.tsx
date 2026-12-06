@@ -2,7 +2,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { Dropdown } from '../../components/Dropdown';
-import { LOADERS, loaderLabel, type Loader, type LoaderVersion, type McVersion } from './types';
+import { LOADERS, PLUGIN_LOADERS, hasBuildNumbers, loaderLabel, type Loader, type LoaderVersion, type McVersion } from './types';
 
 export interface VersionChoice {
   mc: string;
@@ -104,6 +104,13 @@ const GrassBlock = () => (
   </svg>
 );
 
+// 플러그인 서버 타일의 그림 (퍼즐 조각)
+const PluginPiece = () => (
+  <svg className="loader-ico" viewBox="0 0 26 26" aria-hidden="true">
+    <path d="M4 9h5a3 3 0 1 1 6 0h5v5a3 3 0 1 0 0 6v3h-5a3 3 0 1 0-6 0H4v-6a3 3 0 1 1 0-6Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+  </svg>
+);
+
 // onlyLv: 마인크래프트 버전·모드 로더 종류는 고정(모드팩)이라 로더 버전만 고르게 한다
 // loaders: 고를 수 있는 모드 로더를 줄일 때 (서버 만들기는 지원하는 종류만)
 export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; onlyLv?: boolean; loaders?: Loader[] }) {
@@ -145,17 +152,30 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
           ))}
         </div>
       </div>
+      {PLUGIN_LOADERS.some((l) => !loaders || loaders.includes(l.id)) && (
+        <div className="inst-field inst-span">
+          <span>플러그인 서버 (모드 없이 접속)</span>
+          <div className="loader-tiles" role="group" aria-label="플러그인 서버">
+            {PLUGIN_LOADERS.filter((l) => !loaders || loaders.includes(l.id)).map((l) => (
+              <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
+                <PluginPiece />
+                {l.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       </>
       )}
       {/* 바닐라일 때도 자리는 그대로 두고 보이지만 않게 한다 (높이가 들쭉날쭉하지 않게) */}
       <div className="inst-field inst-span" style={p.loader === 'vanilla' ? { visibility: 'hidden' } : undefined} aria-hidden={p.loader === 'vanilla'}>
-        <span id={lvLabel}>{p.loader === 'vanilla' ? '모드 로더 버전' : `${loaderLabel(p.loader)} 버전`}</span>
+        <span id={lvLabel}>{p.loader === 'vanilla' ? '모드 로더 버전' : hasBuildNumbers(p.loader) ? `${loaderLabel(p.loader)} 빌드` : `${loaderLabel(p.loader)} 버전`}</span>
         <Dropdown
           value={p.lv}
           onChange={p.setLv}
           labelledBy={lvLabel}
           disabled={p.loader === 'vanilla' || !p.loaderVersions.length}
-          options={p.loaderVersions.map((v) => ({ value: v.version, label: `${v.version}${v.recommended ? ' (추천)' : ''}` }))}
+          options={p.loaderVersions.map((v) => ({ value: v.version, label: `${hasBuildNumbers(p.loader) ? '빌드 ' : ''}${v.version}${v.recommended ? ' (추천)' : ''}` }))}
         />
       </div>
     </>

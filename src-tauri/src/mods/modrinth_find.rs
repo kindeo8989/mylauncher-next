@@ -33,6 +33,12 @@ pub fn loaders_of(loader: &str) -> Option<Vec<&'static str>> {
         "neoforge" => Some(vec!["neoforge"]),
         "fabric" => Some(vec!["fabric"]),
         "quilt" => Some(vec!["quilt", "fabric"]),
+        // 플러그인 서버: Paper는 Bukkit·Spigot 플러그인도 쓴다. Purpur는 Paper 플러그인을, Folia는 Folia를 지원한다고 적은 플러그인만 쓴다.
+        "paper" => Some(vec!["paper", "spigot", "bukkit"]),
+        "purpur" => Some(vec!["purpur", "paper", "spigot", "bukkit"]),
+        "folia" => Some(vec!["folia"]),
+        "spigot" => Some(vec!["spigot", "bukkit"]),
+        "craftbukkit" => Some(vec!["bukkit"]),
         _ => None,
     }
 }
@@ -114,11 +120,17 @@ pub(super) fn curseforge_only(kind: Kind, provider: &str) -> Option<Value> {
 }
 
 // 데이터 팩을 넣을 폴더: 이 인스턴스의 saves 안에 실제로 있는 월드의 datapacks 폴더 (화면에서 온 월드 이름은 목록에 있는 것만 믿는다)
+// 서버는 월드를 고르지 않으면 지금 쓰는 월드(level-name)에 넣고, 아직 만들어지기 전이어도 그 월드 폴더에 넣는다 (처음 켤 때 쓰인다)
 pub(super) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, String> {
-    let world = world.filter(|w| !w.is_empty()).ok_or("데이터 팩을 넣을 월드를 골라 주세요.")?;
-    let saves = crate::game::server::content::dir_of(id).join("saves");
-    let p = crate::game::instance_files::world_path(&saves, world).map_err(|_| "그 월드를 찾지 못했어요.".to_string())?;
-    Ok(p.join("datapacks"))
+    use crate::game::server::content;
+    let active = content::level_name(id);
+    let world = world.filter(|w| !w.is_empty()).map(String::from).or_else(|| active.clone()).ok_or("데이터 팩을 넣을 월드를 골라 주세요.")?;
+    let saves = content::saves_dir(id);
+    match crate::game::instance_files::world_path(&saves, &world) {
+        Ok(p) => Ok(p.join("datapacks")),
+        Err(_) if active.as_deref() == Some(world.as_str()) && crate::game::backup::is_safe_world_name(&world) => Ok(saves.join(&world).join("datapacks")),
+        Err(_) => Err("그 월드를 찾지 못했어요.".to_string()),
+    }
 }
 
 // 인스턴스와 로더 이름들, 받을 폴더. 안 되는 인스턴스는 이유를 오류로. 로더 이름은 모드만 쓴다 (팩은 빈 목록).
@@ -132,7 +144,13 @@ pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str
         return Err("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.".into());
     }
     let loaders = kind.version_loaders(&inst.loader);
-    let dir = crate::game::server::content::dir_of(&inst.id).join(kind.dir_name());
+    let dir = if matches!(kind, Kind::Data | Kind::World) {
+        crate::game::server::content::saves_dir(&inst.id)
+    } else if kind == Kind::Mod {
+        crate::game::server::content::mods_dir(&inst.id)
+    } else {
+        crate::game::server::content::dir_of(&inst.id).join(kind.dir_name())
+    };
     Ok((inst, loaders, dir))
 }
 
@@ -222,7 +240,9 @@ pub async fn find_search(provider: String, kind: String, query: String, offset: 
 // mc가 비면 버전을 거르지 않고, loaders가 비면 로더를 거르지 않는다.
 // server가 true면 내 PC(클라이언트)용이 아니라 서버에서 쓰는 모드만 (서버에서 쓸 수 없다고 적힌 모드는 뺀다)
 fn search_facets(kind: Kind, mc: &str, loaders: &[&str], categories: &[String], server: bool) -> String {
-    let mut groups = vec![json!([format!("project_type:{}", kind.project_type())])];
+    // 플러그인 서버(Paper 등)의 플러그인은 Modrinth에서 project_type이 plugin이다 (mod로 거르면 LuckPerms 같은 것이 빠진다)
+    let plugin = kind == Kind::Mod && loaders.iter().any(|l| ["paper", "purpur", "folia", "spigot", "bukkit"].contains(l));
+    let mut groups = vec![json!([format!("project_type:{}", if plugin { "plugin" } else { kind.project_type() })])];
     if !mc.is_empty() {
         groups.push(json!([format!("versions:{mc}")]));
     }
@@ -679,6 +699,14 @@ mod tests {
         let zip = json!({ "files": [{ "filename": "Pack.zip", "url": "https://cdn.modrinth.com/data/x/p.zip", "hashes": { "sha1": "b".repeat(40) } }] });
         assert_eq!(pick_file(&zip, std::path::Path::new("datapacks"), Kind::Data).unwrap().0, "Pack.zip");
         assert!(file_name_ok(Kind::Data, "a.jar") == false);
+    }
+
+    #[test]
+    fn plugin_search_uses_plugin_type() {
+        let f: Value = serde_json::from_str(&search_facets(Kind::Mod, "1.20.1", &["paper", "spigot", "bukkit"], &[], true)).unwrap();
+        assert_eq!(f[0][0], "project_type:plugin");
+        let g: Value = serde_json::from_str(&search_facets(Kind::Mod, "1.20.1", &["fabric"], &[], true)).unwrap();
+        assert_eq!(g[0][0], "project_type:mod");
     }
 
     #[test]

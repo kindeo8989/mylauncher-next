@@ -28,6 +28,25 @@ pub fn dir_of(id: &str) -> PathBuf {
     }
 }
 
+// 모드(플러그인) 파일을 넣는 폴더: 인스턴스·모드 서버는 mods, 플러그인 서버(Paper 등)는 plugins
+pub fn mods_dir(id: &str) -> PathBuf {
+    let plugin = read(id).is_some_and(|i| super::paper::is_plugin_loader(&i.loader));
+    dir_of(id).join(if plugin { super::paper::PLUGINS_DIR } else { "mods" })
+}
+
+// 월드가 있는 폴더: 인스턴스는 saves, 서버는 서버 폴더 바로 아래 (월드마다 level.dat가 든 폴더)
+pub fn saves_dir(id: &str) -> PathBuf {
+    match server_id(id) {
+        Some(sid) => model::dir_of(sid),
+        None => instance::dir_of(id).join("saves"),
+    }
+}
+
+// 서버가 지금 쓰는 월드 이름 (server.properties의 level-name). 서버가 아니면 None.
+pub fn level_name(id: &str) -> Option<String> {
+    server_id(id).map(|sid| super::worlds::level_name(&model::dir_of(sid)))
+}
+
 // 파일을 바꾸는 명령 앞에서: 서버면 꺼져 있을 때만, 인스턴스면 게임이 꺼져 있을 때만. 안 되면 이유.
 pub fn blocked(id: &str) -> Option<String> {
     match server_id(id) {

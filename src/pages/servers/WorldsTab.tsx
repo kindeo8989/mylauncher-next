@@ -8,6 +8,7 @@ import { showToast } from '../../lib/toast';
 import { Sec } from '../instances/settingsParts';
 import { AskDialog, type Ask } from '../instances/parts';
 import { GLYPH, Icon } from '../mods/helpers';
+import type { FindKind } from '../instances/content';
 import type { Reply, Server } from './types';
 
 interface World {
@@ -23,7 +24,7 @@ interface WorldsReply extends Reply {
   backup?: string;
 }
 
-export default function WorldsTab({ server }: { server: Server }) {
+export default function WorldsTab({ server, onMarket }: { server: Server; onMarket: (kind: FindKind, query: string) => void }) {
   const [data, setData] = useState<WorldsReply | null>(null);
   const [busy, setBusy] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -39,6 +40,12 @@ export default function WorldsTab({ server }: { server: Server }) {
     setData(null);
     void load();
   }, [load, server.state]);
+  // 받기 화면에서 월드를 넣으면 목록을 다시 읽는다
+  useEffect(() => {
+    const onFiles = (e: Event) => (e as CustomEvent<string>).detail === `srv.${server.id}` && void load();
+    window.addEventListener('mylauncher:inst-files', onFiles);
+    return () => window.removeEventListener('mylauncher:inst-files', onFiles);
+  }, [load, server.id]);
 
   const run = async (cmd: string, name: string, done: string, wait?: string) => {
     setBusy(name);
@@ -59,6 +66,12 @@ export default function WorldsTab({ server }: { server: Server }) {
       <div className="is-sheet">
         <Sec id="sv-worlds" icon={''} title="월드" desc={live ? '서버가 켜져 있는 동안은 백업·지우기·바꾸기를 할 수 없어요.' : '서버 폴더에 있는 월드예요. 지우면 휴지통으로 가요.'}>
           <div className="sv-tools">
+            <button type="button" className="outline-button" onClick={() => onMarket('worlds', '')}>
+              <Ico g={G.down} /> 월드 받기
+            </button>
+            <button type="button" className="outline-button" onClick={() => onMarket('datapacks', '')}>
+              <Ico g={G.down} /> 데이터 팩 받기
+            </button>
             <button type="button" className="outline-button" onClick={() => void invoke('server_backups_open_folder', { id: server.id })}>
               <Ico g={G.folder} /> 백업 폴더 열기
             </button>

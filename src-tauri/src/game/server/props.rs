@@ -121,14 +121,17 @@ pub fn all(text: &str) -> Vec<(String, String)> {
 
 // ---- 화면이 보내는 값 검사 ----
 
-const BOOLS: [&str; 17] = [
+const BOOLS: [&str; 26] = [
     "force-gamemode", "hardcore", "pvp", "allow-flight", "generate-structures", "online-mode", "white-list", "enforce-whitelist", "enable-command-block", "spawn-monsters",
-    "spawn-animals", "spawn-npcs", "allow-nether", "enable-status", "hide-online-players", "broadcast-console-to-ops", "require-resource-pack",
+    "spawn-animals", "spawn-npcs", "allow-nether", "enable-status", "hide-online-players", "broadcast-console-to-ops", "require-resource-pack", "prevent-proxy-connections",
+    "enable-query", "enforce-secure-profile", "log-ips", "broadcast-rcon-to-ops", "enable-jmx-monitoring", "sync-chunk-writes", "use-native-transport", "accepts-transfers",
 ];
 // (키, 가장 작은 값, 가장 큰 값)
-const INTS: [(&str, i64, i64); 8] = [
+const INTS: [(&str, i64, i64); 15] = [
     ("spawn-protection", 0, 1000), ("view-distance", 2, 32), ("simulation-distance", 2, 32), ("max-players", 1, 100000), ("max-world-size", 1, 29999984),
-    ("player-idle-timeout", 0, 100000), ("op-permission-level", 1, 4), ("entity-broadcast-range-percentage", 10, 500),
+    ("player-idle-timeout", 0, 100000), ("op-permission-level", 1, 4), ("entity-broadcast-range-percentage", 10, 500), ("function-permission-level", 1, 4),
+    ("network-compression-threshold", -1, 1048576), ("rate-limit", 0, 1000000), ("max-tick-time", -1, 2147483647), ("max-chained-neighbor-updates", -1, 2147483647),
+    ("pause-when-empty-seconds", -1, 2147483647), ("query.port", 1024, 65535),
 ];
 const DIFFICULTY: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
 const GAMEMODE: [&str; 4] = ["survival", "creative", "adventure", "spectator"];

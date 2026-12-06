@@ -280,6 +280,34 @@ pub fn parse_mcmod_info(bytes: &[u8]) -> HashMap<&'static str, String> {
     out
 }
 
+// 플러그인(Paper·Spigot·Bukkit)의 plugin.yml·paper-plugin.yml: 맨 앞 칸의 `키: 값` 줄만 읽는다 (YAML 전체를 읽지 않는다).
+// 이름(name)·버전(version)·설명(description)·제작자(author 또는 authors: [a, b])·누리집(website)
+pub fn parse_plugin_yml(text: &str) -> HashMap<&'static str, String> {
+    let mut out = HashMap::new();
+    let unquote = |v: &str| v.trim().trim_matches(|c| c == '"' || c == '\'').trim().to_string();
+    for line in text.lines().take(400) {
+        if line.starts_with([' ', '\t', '#', '-']) {
+            continue; // 들여쓴 줄(안쪽 항목)·주석·목록 항목은 건너뛴다
+        }
+        let Some((k, v)) = line.split_once(':') else { continue };
+        let v = unquote(v);
+        let key = match k.trim() {
+            "name" => "name",
+            "version" => "version",
+            "description" => "description",
+            "author" => "authors",
+            "authors" => "authors",
+            "website" => "url",
+            _ => continue,
+        };
+        let v = if key == "authors" { v.trim_matches(|c| c == '[' || c == ']').split(',').map(unquote).filter(|a| !a.is_empty()).collect::<Vec<_>>().join(", ") } else { v };
+        if !v.is_empty() && !v.starts_with(['|', '>']) {
+            out.entry(key).or_insert(v);
+        }
+    }
+    out
+}
+
 pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let f = std::fs::File::open(jar).ok()?;
     let mut zip = zip::ZipArchive::new(f).ok()?;
@@ -288,6 +316,8 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
         parse_mods_toml(&String::from_utf8_lossy(&b))
     } else if let Some(b) = read_entry(&mut zip, "fabric.mod.json", MAX_JSON_BYTES).or_else(|| read_entry(&mut zip, "quilt.mod.json", MAX_JSON_BYTES)) {
         parse_mod_json(&serde_json::from_slice(&b).ok()?)
+    } else if let Some(b) = read_entry(&mut zip, "paper-plugin.yml", MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, "plugin.yml", MAX_TOML_BYTES)) {
+        parse_plugin_yml(&String::from_utf8_lossy(&b))
     } else {
         parse_mcmod_info(&read_entry(&mut zip, "mcmod.info", MAX_JSON_BYTES)?)
     };
@@ -411,6 +441,25 @@ mod tests {
         let q = parse_mod_json(&json!({ "quilt_loader": { "version": "1.2", "metadata": { "name": "Q", "contributors": { "amy": "Owner" }, "icon": { "32": "a.png", "128": "b.png" } } } }));
         assert_eq!((q["name"].as_str(), q["version"].as_str(), q["authors"].as_str(), q["logoFile"].as_str()), ("Q", "1.2", "amy", "b.png"));
         assert!(parse_mod_json(&json!({})).is_empty());
+    }
+
+    #[test]
+    fn plugin_yml() {
+        let a = parse_plugin_yml("name: EssentialsX
+version: '2.20.1'
+main: com.x.Main
+authors: [md_5, \"Zenexer\"]
+website: https://essentialsx.net
+commands:
+  name:
+    description: no
+# c
+description: |
+  multi
+");
+        assert_eq!((a["name"].as_str(), a["version"].as_str(), a["authors"].as_str(), a["url"].as_str()), ("EssentialsX", "2.20.1", "md_5, Zenexer", "https://essentialsx.net"));
+        assert!(!a.contains_key("description")); // 여러 줄 글은 건너뛴다
+        assert!(parse_plugin_yml("").is_empty());
     }
 
     #[test]

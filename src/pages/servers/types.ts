@@ -56,5 +56,5 @@ export interface InstallLine {
 
 export const STATE_LABEL: Record<ServerState, string> = { stopped: '꺼짐', starting: '켜는 중', running: '켜짐', stopping: '끄는 중' };
 
-// 지원하는 서버 종류 (Rust game/server/install.rs의 SUPPORTED와 같이 고친다)
-export const SERVER_LOADERS: Loader[] = ['vanilla', 'forge', 'neoforge', 'fabric', 'quilt'];
+// 지원하는 서버 종류 (Rust game/server/install.rs의 SUPPORTED와 같이 고친다). paper·purpur·folia는 플러그인 서버: 로더 버전이 빌드 번호
+export const SERVER_LOADERS: Loader[] = ['vanilla', 'forge', 'neoforge', 'fabric', 'quilt', 'paper', 'purpur', 'folia', 'spigot', 'craftbukkit'];

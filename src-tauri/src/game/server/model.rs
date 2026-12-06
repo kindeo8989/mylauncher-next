@@ -27,7 +27,8 @@ pub struct ServerInfo {
     pub id: String,
     pub name: String,
     pub mc_version: String,
-    pub loader: String, // instance::LOADERS 중 하나
+    pub loader: String, // instance::LOADERS 중 하나, 또는 플러그인 서버(paper·purpur·folia)
+    // 플러그인 서버는 loader_version이 빌드 번호
     pub loader_version: String,
     pub port: u16,
     pub max_ram: i64,
@@ -52,6 +53,25 @@ pub fn dir_of(id: &str) -> PathBuf {
     servers_dir().join(id)
 }
 
+// 서버가 쓸 수 있는 종류: 인스턴스와 같은 모드 로더 + 플러그인 서버
+pub fn loader_known(loader: &str) -> bool {
+    instance::LOADERS.contains(&loader) || super::paper::is_plugin_loader(loader)
+}
+
+// 만들 때 버전 글자 검사. 플러그인 서버의 로더 버전은 빌드 번호(숫자)여야 한다.
+pub fn check_version(mc_version: &str, loader: &str, loader_version: &str) -> Result<(), String> {
+    if super::paper::is_plugin_loader(loader) {
+        if !instance::safe_version(mc_version) {
+            return Err("마인크래프트 버전을 다시 골라 주세요.".into());
+        }
+        if !super::paper::loader_version_ok(loader, mc_version, loader_version) {
+            return Err(format!("{} 버전을 다시 골라 주세요.", super::paper::label(loader)));
+        }
+        return Ok(());
+    }
+    instance::check_version(mc_version, loader, loader_version)
+}
+
 pub fn safe_id(id: &str) -> bool {
     instance::safe_id(id)
 }
@@ -74,7 +94,7 @@ pub fn read(id: &str) -> Option<ServerInfo> {
     }
     let mut s: ServerInfo = jsonfile::read_json(&dir_of(id).join(INFO_FILE)).ok()?;
     s.id = id.to_string(); // 폴더 이름이 기준이다
-    if !instance::LOADERS.contains(&s.loader.as_str()) || !instance::safe_version(&s.mc_version) || (s.loader != "vanilla" && !instance::safe_version(&s.loader_version)) {
+    if !loader_known(&s.loader) || !instance::safe_version(&s.mc_version) || (s.loader != "vanilla" && !instance::safe_version(&s.loader_version)) {
         return None;
     }
     if !port_valid(s.port as i64) {
@@ -119,7 +139,7 @@ pub fn clean_ram(max: i64, min: i64, total: i64) -> (i64, i64) {
 
 pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, port: u16) -> Result<ServerInfo, String> {
     let name = instance::clean_name(name).ok_or("이름을 입력해 주세요.")?;
-    instance::check_version(mc_version, loader, loader_version)?;
+    check_version(mc_version, loader, loader_version)?;
     if !super::install::SUPPORTED.contains(&loader) {
         return Err("이 모드 로더의 서버는 아직 만들 수 없어요.".into());
     }
@@ -190,6 +210,14 @@ mod tests {
         for bad in ["", "../a", "a/../b", "/a", "C:/a", "a\\b", "a//b", "./a", "a/."] {
             assert!(!safe_rel(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn plugin_server_versions() {
+        assert!(check_version("1.20.1", "paper", "196").is_ok() && check_version("1.20.1", "purpur", "2062").is_ok());
+        assert!(check_version("1.20.1", "paper", "").is_err() && check_version("1.20.1", "paper", "../1").is_err() && check_version("1.20.1", "paper", "latest").is_err());
+        assert!(check_version("1.20.1", "forge", "47.4.26").is_ok() && check_version("1.20.1", "spigot", "1").is_err() && check_version("1.20.1", "spigot", "1.20.1").is_ok());
+        assert!(loader_known("folia") && loader_known("forge") && !loader_known("bukkit"));
     }
 
     #[test]

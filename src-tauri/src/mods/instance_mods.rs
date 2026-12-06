@@ -19,7 +19,7 @@ fn fail(e: impl Into<String>) -> Value {
 // 인스턴스의 mods 폴더. 서버 모드로 관리하는 인스턴스는 (None)으로 알린다.
 fn mods_dir_of(id: &str) -> Result<Option<PathBuf>, String> {
     let inst = crate::game::server::content::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
-    Ok(inst.managed.is_none().then(|| crate::game::server::content::dir_of(&inst.id).join("mods")))
+    Ok(inst.managed.is_none().then(|| crate::game::server::content::mods_dir(&inst.id)))
 }
 
 // 바꾸는 명령용: 서버 인스턴스·게임 실행 중이면 막는다.
@@ -271,7 +271,7 @@ pub async fn inst_mods_pick(app: AppHandle, id: String) -> Value {
 pub fn inst_mods_open_folder(app: AppHandle, id: String) -> String {
     let dir = match mods_dir_of(&id) {
         Ok(Some(d)) => d,
-        Ok(None) => crate::game::server::content::dir_of(&id).join("mods"),
+        Ok(None) => crate::game::server::content::mods_dir(&id),
         Err(e) => return e,
     };
     let _ = std::fs::create_dir_all(&dir);

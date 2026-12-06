@@ -155,7 +155,7 @@ export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? CF_LABEL[c] ?? 
 export const hitTags = (h: Hit) => (h.tags ?? []).filter((t) => !LOADER_IDS.has(t) && !OTHER_LOADERS.has(t)).map(categoryLabel);
 
 const LOADER_IDS = new Set<string>(LOADERS.map((l) => l.id).filter((id) => id !== 'vanilla'));
-const OTHER_LOADERS = new Set(['babric', 'bta-babric', 'java-agent', 'legacy-fabric', 'liteloader', 'modloader', 'nilloader', 'ornithe', 'rift', 'minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla', 'mrpack']);
+const OTHER_LOADERS = new Set(['babric', 'bta-babric', 'java-agent', 'legacy-fabric', 'liteloader', 'modloader', 'nilloader', 'ornithe', 'rift', 'minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla', 'mrpack', 'paper', 'purpur', 'folia', 'spigot', 'bukkit', 'sponge', 'velocity', 'bungeecord', 'waterfall']);
 
 // 검색 결과 줄에 보일 "MC 1.20.1–1.21.1 · Forge, Fabric". 정식 버전 번호(숫자.숫자…)만 골라 가장 낮은 것과 높은 것을 쓴다.
 const cmpMc = (a: string, b: string) => {

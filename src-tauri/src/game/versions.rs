@@ -109,6 +109,8 @@ async fn loader_versions(loader: &str, mc: &str) -> Result<Vec<Value>, String> {
             let rec = all.iter().find(|(v, stable)| *stable || (loader == "quilt" && !v.contains('-'))).map(|(v, _)| v.clone());
             Ok(all.iter().map(|(v, _)| item(v, rec.as_ref() == Some(v))).collect())
         }
+        // 플러그인 서버(내 서버 만들기): 빌드 번호 목록. 그 마인크래프트 버전이 없으면 빈 목록.
+        "paper" | "purpur" | "folia" | "spigot" | "craftbukkit" => super::server::paper::builds(loader, mc).await,
         _ => Err("모르는 모드 로더예요.".into()),
     }
 }

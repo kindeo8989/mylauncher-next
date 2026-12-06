@@ -4,7 +4,6 @@ import { listen } from '@tauri-apps/api/event';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
-import { formatRam } from '../../lib/format';
 import { showToast } from '../../lib/toast';
 import type { Reply, Server } from './types';
 
@@ -60,7 +59,7 @@ function ResourcePanel({ server }: { server: Server }) {
   return (
     <dl className="sv-res">
       <dt>메모리</dt>
-      <dd>{m?.memMb != null ? `${formatRam(m.memMb)} / ${formatRam(server.maxRam)}` : '…'}</dd>
+      <dd>{m?.memMb != null ? `${(m.memMb / 1024).toFixed(2) + 'GB'} / ${(server.maxRam / 1024).toFixed(2) + 'GB'}` : '…'}</dd>
       <dt>CPU</dt>
       <dd>{m?.cpu != null ? `${m.cpu}%` : '…'}</dd>
       <dt>켜진 시간</dt>

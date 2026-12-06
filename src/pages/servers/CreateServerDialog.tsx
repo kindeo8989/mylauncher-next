@@ -1,11 +1,10 @@
-// 새 서버 창: 이름 · 종류(바닐라·Forge·NeoForge·Fabric·Quilt) · 게임 버전 · 로더 버전 · 포트. EULA는 여기서 묻지 않고 처음 [시작]할 때 따로 묻는다.
+// 새 서버 창: 이름 · 종류(바닐라·Forge·NeoForge·Fabric·Quilt·Paper·Purpur·Folia) · 게임 버전 · 로더 버전 · 포트. EULA는 여기서 묻지 않고 처음 [시작]할 때 따로 묻는다.
 import { useEffect, useState } from 'react';
-import RamSlider, { type RamRange } from '../../components/RamSlider';
 import { invoke } from '../../lib/tauri';
-import { loaderLabel } from '../instances/types';
+import { isPluginLoader, loaderLabel } from '../instances/types';
 import { useDialog } from '../instances/parts';
 import { VersionFields, useVersionPicker } from '../instances/VersionPicker';
-import { SERVER_LOADERS, type ListReply, type Summary } from './types';
+import { SERVER_LOADERS, type ListReply } from './types';
 
 interface PortReply {
   ok: boolean;
@@ -21,20 +20,11 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
   const [taken, setTaken] = useState<number[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
-  const [range, setRange] = useState<RamRange | null>(null);
-  const [ram, setRam] = useState(2048);
 
-  // 열 때마다 비어 있는 포트와 메모리 범위를 받는다
+  // 열 때마다 비어 있는 포트를 받는다
   useEffect(() => {
     if (!open) return;
     setMsg('');
-    invoke<Summary>('server_running_summary').then(
-      (r) => {
-        setRange({ totalRam: r.totalRam, ramStep: r.ramStep, floor: r.ramFloor, ceiling: r.ramCeiling, recommendedRam: 4096 });
-        setRam((cur) => Math.min(Math.max(cur, r.ramFloor), r.ramCeiling));
-      },
-      () => {},
-    );
     invoke<PortReply>('server_suggest_port').then(
       (r) => {
         setPort(String(r.port));
@@ -63,7 +53,6 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
       const r = await invoke<ListReply>('server_create', { name: name.trim() || autoName, mcVersion: p.mc, loader: p.loader, loaderVersion: p.loader === 'vanilla' ? '' : p.lv, port: portNum });
       if (!r.ok || !r.created) return setMsg(r.error ?? '만들지 못했어요.');
       // 만들고 바로 서버 파일 받기를 시작한다
-      await invoke('server_update', { id: r.created, changes: { maxRam: ram, minRam: Math.min(ram, 1024) } });
       const i = await invoke<{ ok: boolean; error?: string }>('server_install', { id: r.created });
       setName('');
       onCreated(r.created);
@@ -86,16 +75,20 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
             <input className="text-input" value={name} maxLength={60} placeholder={autoName || '예: 친구들과 서버'} onChange={(e) => setName(e.target.value)} />
           </label>
           <VersionFields p={p} loaders={SERVER_LOADERS} />
+          {isPluginLoader(p.loader) && (
+            <p className="versions inst-span sv-note">
+              {p.loader === 'folia'
+                ? '모드 없는 일반 클라이언트로 접속해요. Folia는 멀티스레드 서버라서 Folia를 지원한다고 적힌 플러그인만 쓸 수 있어요.'
+                : p.loader === 'spigot' || p.loader === 'craftbukkit'
+                ? '서버 파일을 이 PC에서 직접 만들어요. 처음엔 5~15분 걸리고 디스크 3GB쯤 필요해요. 한 번 만든 버전은 다음 서버에서 바로 써요.'
+                : '모드 없는 일반 클라이언트로 접속해요. 기능은 모드 대신 플러그인(plugins 폴더)으로 더해요.'}
+            </p>
+          )}
           <label className="inst-field inst-span">
             <span>포트</span>
             <input className={`text-input sv-port${portBad || portUsed ? ' bad' : ''}`} inputMode="numeric" value={port} maxLength={5} aria-invalid={portBad || portUsed} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
           </label>
-          <div className="inst-field inst-span">
-            <span>메모리 (최대 {Math.round((ram / 1024) * 10) / 10}GB)</span>
-            <RamSlider range={range} value={ram} onInput={setRam} label="서버 최대 메모리" />
-          </div>
         </div>
-        <p className="versions foot-note">Forge·NeoForge·Quilt 서버는 아직 만들 수 없어요.</p>
         <div className="logout-foot">
           <p className={`versions foot-note${portBad || portUsed ? ' bad' : ''}`} role="status">
             {status}

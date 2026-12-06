@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
 import { backToInstances, openNewInstance, packStarted } from '../lib/playFlow';
 import { showToast } from '../lib/toast';
+import { openServers } from '../lib/serverFlow';
+import { reloadServers } from '../lib/serverStore';
 import { Dropdown } from '../components/Dropdown';
 import { LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
@@ -207,6 +209,26 @@ export default function FindPage({ active }: { active: boolean }) {
     }
   };
 
+  // 줄의 [서버 파일 다운]: 필터에 맞는 가장 새 정식 버전을 내 PC의 서버로 만든다
+  const quickServer = async (h: Found) => {
+    setStarting(keyOf(h));
+    try {
+      const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
+      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!loaderFilter || !x.loaders?.length || x.loaders.includes(loaderFilter)));
+      const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
+      if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
+      const r = await invoke<{ ok: boolean; error?: string; created?: string }>('server_from_pack', { provider: h.provider, projectId: h.id, versionId: pickVersion.id, title: h.title });
+      if (!r.ok) return showToast(r.error ?? '서버를 만들지 못했어요.', true);
+      reloadServers();
+      showToast('서버를 만들었어요. 모드를 받고 서버 파일을 설치하는 중이에요.');
+      openServers(r.created, 'console');
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
+
   const filterCount = (mcFilter ? 1 : 0) + (loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
 
   const getInto = (h: Found, version?: PackVersion) => setTarget({ hit: h, version });
@@ -285,6 +307,7 @@ export default function FindPage({ active }: { active: boolean }) {
             onOpen={(h) => choose(h)}
             onVersions={(h) => choose(h, 'versions')}
             onGet={packs ? quickInstall : (h) => getInto(h)}
+            onServer={packs ? quickServer : undefined}
             get={(h) =>
               packs
                 ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }

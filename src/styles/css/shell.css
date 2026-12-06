@@ -2653,6 +2653,11 @@ ul.nw-body {
   padding: 0;
   border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
 }
+.fr-ver.fr-server {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 .fr-acts .icon {
   width: auto;
   font-size: 16px;
