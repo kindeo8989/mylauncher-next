@@ -923,7 +923,7 @@ html.setup-open .top.on-photo .win-controls {
   min-height: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 304px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 0;
 }
 .ip-list {
@@ -2047,7 +2047,7 @@ ul.nw-body {
 /* ===== 좁은 창 ===== */
 @media (max-width: 1160px) {
   .page.ip {
-    grid-template-columns: 256px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
   }
   .ip-body {
     padding: 16px;
@@ -2196,7 +2196,7 @@ ul.nw-body {
   min-height: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: 288px minmax(0, 1fr);
+  grid-template-columns: 280px minmax(0, 1fr);
   gap: 0;
 }
 .page.fp.wide {
@@ -2659,7 +2659,7 @@ ul.nw-body {
 }
 @media (max-width: 1160px) {
   .page.fp {
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
   }
   .fm-bar {
     padding: 28px 16px 16px;

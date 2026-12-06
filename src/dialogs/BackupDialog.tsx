@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { josa } from '../lib/josa';
 import { backupRequests } from '../lib/playDialogs';
 import { getPlayActions } from '../lib/playStore';
-import { BACKUP_KEEP, fillSettings, getSettingsData } from '../lib/settingsStore';
+import { BACKUP_KEEP, fillSettings, getSettings, getSettingsData } from '../lib/settingsStore';
 import { closeDialog } from '../lib/ui';
 
 export default function BackupDialog() {
@@ -13,6 +13,7 @@ export default function BackupDialog() {
   const [where, setWhere] = useState('');
   const [busy, setBusy] = useState(false);
   const data = request.data;
+  const keep = getSettings()?.backupKeep ?? BACKUP_KEEP;
 
   useEffect(() => {
     if (!request.seq) return;
@@ -48,9 +49,17 @@ export default function BackupDialog() {
           {data ? `서버 모드가 ${data.from}에서 ${josa(String(data.to), '으로/로')} 바뀌어요. 모드가 바뀐 뒤에는 월드가 깨질 수도 있어요.` : ''}
         </p>
         <p className="versions">
-          {'백업은 서버 모드 버전이 바뀌는 업데이트 전에 월드(saves 폴더)를 복사해 둬요. 최근 '}
-          <b id="backup-keep">{BACKUP_KEEP}</b>
-          개만 남기고, 월드가 크면 시간과 디스크 공간을 써요. 설정에서 언제든 끄고 켤 수 있어요.
+          {'백업은 서버 모드 버전이 바뀌는 업데이트 전에 월드(saves 폴더)를 복사해 둬요. '}
+          {keep === 0 ? (
+            '오래된 백업도 지우지 않고 모두 남기고, '
+          ) : (
+            <>
+              {'최근 '}
+              <b id="backup-keep">{keep}</b>
+              {'개만 남기고, '}
+            </>
+          )}
+          월드가 크면 시간과 디스크 공간을 써요. 설정에서 언제든 끄고 켤 수 있어요.
         </p>
         <p className="versions" id="backup-where">{where}</p>
         <div className="logout-foot">

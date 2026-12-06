@@ -6,6 +6,8 @@ import BackButton from '../../components/BackButton';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { packStarted } from '../../lib/playFlow';
+import { openServers } from '../../lib/serverFlow';
+import { reloadServers } from '../../lib/serverStore';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
 import { newsDate } from '../../lib/newsFeed';
@@ -310,6 +312,23 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
     }
   };
 
+  // 이 모드팩으로 내 PC에 서버 만들기 (가장 새 정식 버전). 서버 화면에서 진행을 본다.
+  const makeServer = async (v: PackVersion | undefined) => {
+    if (!v) return;
+    setStarting(v.id);
+    try {
+      const r = await invoke<{ ok: boolean; error?: string; created?: string }>('server_from_pack', { provider: hit.provider, projectId: hit.id, versionId: v.id, title: hit.title });
+      if (!r.ok) return showToast(r.error ?? '서버를 만들지 못했어요.', true);
+      reloadServers();
+      showToast('서버를 만들었어요. 모드를 받고 서버 파일을 설치하는 중이에요.');
+      openServers(r.created, 'console');
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
+
   // 크게 보기
   useEffect(() => {
     const d = viewer.current;
@@ -360,6 +379,11 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
               <button type="button" className="pd-more" title="버전 고르기" aria-label="버전 고르기" onClick={() => setTab('versions')}>
                 <Ico g={G.note} />
               </button>
+              {!content && !find && (
+                <button type="button" className="pd-more" title={latest ? `${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 손님 전용 모드는 빼요.` : undefined} aria-label="서버로 받기" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
+                  서버
+                </button>
+              )}
             </span>
           )}
         </div>

@@ -105,7 +105,8 @@ const GrassBlock = () => (
 );
 
 // onlyLv: 마인크래프트 버전·모드 로더 종류는 고정(모드팩)이라 로더 버전만 고르게 한다
-export function VersionFields({ p, onlyLv }: { p: VersionPickerState; onlyLv?: boolean }) {
+// loaders: 고를 수 있는 모드 로더를 줄일 때 (서버 만들기는 지원하는 종류만)
+export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; onlyLv?: boolean; loaders?: Loader[] }) {
   const uid = useId();
   const mcLabel = `${uid}-mc`;
   const lvLabel = `${uid}-lv`;
@@ -136,7 +137,7 @@ export function VersionFields({ p, onlyLv }: { p: VersionPickerState; onlyLv?: b
       <div className="inst-field inst-span">
         <span>모드 로더</span>
         <div className="loader-tiles" role="group" aria-label="모드 로더">
-          {LOADERS.map((l) => (
+          {LOADERS.filter((l) => !loaders || loaders.includes(l.id)).map((l) => (
             <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
               {LOADER_IMG[l.id] ? <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}.png`} alt="" draggable={false} /> : <GrassBlock />}
               {l.label}

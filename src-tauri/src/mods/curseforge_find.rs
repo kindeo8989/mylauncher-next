@@ -341,7 +341,7 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
         return fail(e);
     }
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let tmp = crate::game::instance::dir_of(id).join(format!(".tmp-world-{stamp}"));
+    let tmp = crate::game::server::content::dir_of(id).join(format!(".tmp-world-{stamp}"));
     if let Err(e) = std::fs::create_dir_all(&tmp) {
         return fail(format!("임시 폴더를 만들지 못했어요. ({e})"));
     }

@@ -11,6 +11,7 @@ import { getSettings, getSettingsData } from '../../lib/settingsStore';
 import { showToast } from '../../lib/toast';
 import RamSlider from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
+import { HOOK_FIELDS, HOOK_WARNING, InstanceHookField, type HookKey } from '../settings/HooksCard';
 import { Switch } from '../settings/parts';
 import ServerPanel from './ServerPanel';
 import { recall, remember } from '../../lib/lastSeen';
@@ -29,13 +30,17 @@ interface Overrides {
   jvmArgs?: string;
   autoConnect?: string;
   autoConnectOnlyOnline?: boolean;
+  preLaunchCmd?: string;
+  postExitCmd?: string;
+  wrapperCmd?: string;
+  envVars?: string;
 }
 interface SettingsInfo {
   ok: boolean;
   error?: string;
   name: string;
   overrides: Overrides;
-  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string; autoConnectOnlyOnline?: boolean };
+  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string; autoConnectOnlyOnline?: boolean } & Partial<Record<HookKey, string>>;
   ramStep: number;
   ramFloor: number;
   ramCeiling: number;
@@ -48,7 +53,7 @@ const enterToBlur = (e: KeyboardEvent<HTMLInputElement>) => {
 };
 
 // 이 인스턴스만 바꿀 수 있는 항목 (목차 점이 쓴다)
-type OwnKey = 'ram' | 'java' | 'jvm' | 'full' | 'size';
+type OwnKey = 'ram' | 'java' | 'jvm' | 'full' | 'size' | 'hooks';
 
 // 시작 칸 이름(예전 왼쪽 메뉴 이름) → 이제는 그 묶음으로 내려간다
 const START_SECTION: Record<string, string> = { general: 'is-info', version: 'is-info', server: 'is-server', memory: 'is-mem', java: 'is-adv', window: 'is-win' };
@@ -229,6 +234,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     jvm: ov.jvmArgs !== undefined,
     full: ov.fullScreen !== undefined,
     size: ov.width !== undefined || ov.height !== undefined,
+    hooks: HOOK_FIELDS.some((f) => ov[f.key] !== undefined),
   };
 
   const source = inst.source && inst.source.provider !== 'file' ? `${PROVIDER_LABEL[inst.source.provider] ?? inst.source.provider} · ${inst.source.title || ''} ${inst.source.versionName}`.trim() : '';
@@ -238,7 +244,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     { id: 'is-info', label: '정보', dot: false },
     ...(inst.managed ? [{ id: 'is-server', label: '서버', dot: false }] : []),
     { id: 'is-mem', label: '메모리', dot: own.ram },
-    { id: 'is-adv', label: '고급 설정', dot: own.java || own.jvm },
+    { id: 'is-adv', label: '고급 설정', dot: own.java || own.jvm || own.hooks },
     { id: 'is-win', label: '게임 창', dot: own.full || own.size },
     ...(!inst.managed ? [{ id: 'is-join', label: '서버 자동 접속', dot: false }] : []),
     { id: 'is-manage', label: '관리', dot: false },
@@ -371,6 +377,18 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 />
                 <span className="versions">칸을 벗어나면 저장돼요.</span>
               </div>
+              <p className="versions">{HOOK_WARNING} 이 인스턴스만 다르게 적을 수 있고, 비워 두면 이 인스턴스는 쓰지 않아요.</p>
+              {HOOK_FIELDS.map((f) => (
+                <InstanceHookField
+                  key={f.key}
+                  field={f}
+                  value={ov[f.key] ?? g[f.key] ?? ''}
+                  own={ov[f.key] !== undefined}
+                  ownDot={<OwnDot />}
+                  onCommit={(text) => save({ ...ov, [f.key]: text })}
+                  onReset={() => save(without(f.key), '전체 설정을 따라요.')}
+                />
+              ))}
             </div>
           )}
         </Sec>

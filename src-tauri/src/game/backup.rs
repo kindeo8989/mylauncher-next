@@ -89,7 +89,12 @@ pub enum BackupResult {
     Space { bytes: u64 },
 }
 
+// 설정 "월드 백업 보관 개수"만큼 남긴다 (기본 2개, 0이면 지우지 않는다)
 pub fn backup_worlds(game: &Path, from: &str, to: &str, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<BackupResult, String> {
+    backup_worlds_keep(game, from, to, cancel, log, super::settings::backup_keep())
+}
+
+pub fn backup_worlds_keep(game: &Path, from: &str, to: &str, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync), keep: usize) -> Result<BackupResult, String> {
     let saves = game.join("saves");
     let root = game.join(BACKUP_DIR);
     if !saves.exists() {
@@ -127,7 +132,7 @@ pub fn backup_worlds(game: &Path, from: &str, to: &str, cancel: &CancellationTok
         let _ = std::fs::remove_dir_all(&temp);
         return Err(e);
     }
-    let removed = prune(&root, KEEP_BACKUPS, pat);
+    let removed = prune(&root, keep, pat);
     Ok(BackupResult::Done { name, bytes, removed })
 }
 
@@ -271,9 +276,9 @@ mod tests {
         std::fs::write(g.join("saves").join("World1").join("level.dat"), b"v1").unwrap();
         std::fs::write(g.join("saves").join("World1").join("session.lock"), b"x").unwrap();
         let c = CancellationToken::new();
-        let r = backup_worlds(&g, "1.0", "1.1", &c, &|_| {}).unwrap();
+        let r = backup_worlds_keep(&g, "1.0", "1.1", &c, &|_| {}, KEEP_BACKUPS).unwrap();
         assert!(matches!(r, BackupResult::Done { .. }));
-        assert!(matches!(backup_worlds(&g, "1.0", "1.1", &c, &|_| {}).unwrap(), BackupResult::Exists));
+        assert!(matches!(backup_worlds_keep(&g, "1.0", "1.1", &c, &|_| {}, KEEP_BACKUPS).unwrap(), BackupResult::Exists));
         let list = list_backups(&g);
         assert_eq!(list[0]["worlds"][0], "World1");
         std::fs::write(g.join("saves").join("World1").join("level.dat"), b"v2").unwrap();
@@ -286,5 +291,25 @@ mod tests {
         assert!(!backup_re().is_match("saves-..\\..\\x-to-y-20260101-000000"));
         assert!(!backup_re().is_match("saves-a/b-to-c-20260101-000000"));
         let _ = std::fs::remove_dir_all(g);
+    }
+
+    #[test]
+    fn prune_keeps_requested_count() {
+        let root = std::env::temp_dir().join(format!("mlw-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let names: Vec<String> = (1..=6).map(|i| format!("saves-1.{i}-to-1.{}-2026010{i}-000000", i + 1)).collect();
+        let make = || names.iter().for_each(|n| std::fs::create_dir_all(root.join(n)).unwrap());
+        let left = || {
+            let mut v: Vec<String> = std::fs::read_dir(&root).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            v.sort();
+            v
+        };
+        make();
+        assert_eq!(prune(&root, 3, backup_re()).len(), 3);
+        assert_eq!(left(), names[3..].to_vec()); // 가장 새 것 3개가 남는다
+        make();
+        assert!(prune(&root, usize::MAX, backup_re()).is_empty()); // 0(무제한)은 지우지 않는다
+        assert_eq!(left().len(), 6);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

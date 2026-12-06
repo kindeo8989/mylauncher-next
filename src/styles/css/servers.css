@@ -1,0 +1,481 @@
+/* ===== 내 서버 화면 (pages/ServersPage, pages/servers/*) =====
+   틀(왼쪽 목록 + 오른쪽 사진 머리·칸)은 인스턴스 화면의 .ip-* 규칙을 그대로 쓰고, 여기에는 서버에만 있는 것만 둔다.
+   색은 theme.css 변수만. 글자 크기 12·13·14·16·20·24, 굵기 600 이하, 간격 4px 눈금. 켜짐 표시는 초록(--ok), 주황은 [시작]에만. */
+
+/* ---- 위쪽 메뉴 "서버" 옆: 켜진 서버가 있으면 초록 점 (2개 이상이면 숫자) ---- */
+.sv-nav-on {
+  min-width: 8px;
+  height: 8px;
+  margin-left: 4px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  background: var(--ok);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+}
+.sv-nav-on:not(:empty) {
+  height: 16px;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+}
+
+/* ---- 왼쪽 목록 ---- */
+.sv-tools-head {
+  align-items: center;
+  justify-content: space-between;
+}
+.sv-list-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv-letter {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 4px;
+  background: var(--text-muted);
+  opacity: 0.5;
+}
+.sv-dot.running {
+  background: var(--ok);
+  opacity: 1;
+}
+.sv-dot.starting,
+.sv-dot.stopping {
+  background: var(--warn);
+  opacity: 1;
+}
+.sv-add {
+  flex: none;
+  margin: 8px 12px 12px;
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+.sv-add:hover {
+  background: var(--hover-strong);
+}
+
+/* ---- 머리 ---- */
+.sv-icon {
+  display: grid;
+  place-items: center;
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+  font-size: 24px;
+}
+.sv-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+  font-size: 12px;
+}
+.sv-pill.running {
+  color: var(--ok);
+}
+.sv-pill.starting,
+.sv-pill.stopping {
+  color: var(--warn);
+}
+/* 켜는 것만 주황: 플레이 버튼과 같은 모양 */
+.sv-play {
+  flex: none;
+  height: 40px;
+  min-width: 112px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  background: var(--button-bg);
+  color: var(--button-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv-play:hover:not(:disabled) {
+  background: var(--play-hover-bg);
+}
+.sv-play .icon {
+  font-size: 16px;
+}
+.sv-play.stop {
+  background: var(--secondary-bg);
+  color: var(--text);
+}
+.sv-play.stop:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+.sv-play:disabled {
+  opacity: 0.6;
+}
+
+/* ---- 콘솔 칸 ---- */
+.sv-console {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 16px;
+}
+.sv-main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sv-tools {
+  flex: none;
+  display: flex;
+  gap: 8px;
+}
+.sv-tools .search-box {
+  flex: 1;
+}
+.sv-log {
+  flex: 1;
+  min-height: 0;
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--log-bg);
+  font: 13px / 1.5 Consolas, 'Malgun Gothic', monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.sv-log > div.warn {
+  color: var(--warn);
+}
+.sv-log > div.err {
+  color: var(--danger);
+}
+.sv-log > div.launcher {
+  color: var(--text-muted);
+}
+.sv-log > div.cmd {
+  color: var(--accent-ink);
+}
+.sv-log-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+}
+.sv-tip {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sv-send {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sv-send > span {
+  color: var(--text-muted);
+  font: 14px Consolas, monospace;
+}
+.sv-send .text-input {
+  flex: 1;
+  font-family: Consolas, 'Malgun Gothic', monospace;
+}
+.sv-side {
+  min-height: 0;
+  overflow-y: auto;
+}
+.sv-side h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.sv-side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-side li {
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.sv-side h3.sv-side-gap {
+  margin-top: 24px;
+}
+.sv-local {
+  margin: 12px 0 0;
+}
+.sv-local code {
+  font-family: Consolas, monospace;
+}
+.sv-res {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+}
+.sv-res dt {
+  color: var(--text-muted);
+}
+.sv-res dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* ---- 받는 모습 ---- */
+.sv-install {
+  max-width: 560px;
+  display: grid;
+  gap: 12px;
+}
+.sv-install h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* ---- 서버 설정 칸 ---- */
+.is-row .sv-port, .sv-port {
+  width: 96px;
+  flex: none;
+  text-align: right;
+}
+/* 메모리 슬라이더: 이름·설명은 왼쪽, 슬라이더는 오른쪽 */
+.sv-ram {
+  flex: none;
+  width: min(400px, 50%);
+}
+.is-row .sv-ram .ram-slider {
+  margin-top: 0;
+}
+.text-input.bad {
+  border-color: var(--danger);
+}
+.sv-fold {
+  padding: 12px 0;
+}
+.sv-fold summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+.sv-jvm {
+  width: 100%;
+  margin: 8px 0;
+  resize: vertical;
+  font-family: Consolas, 'Malgun Gothic', monospace;
+}
+.sv-friends {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+.sv-friends p {
+  margin: 0;
+}
+.sv-friends .outline-button {
+  justify-self: start;
+}
+
+/* ---- 게임 규칙·플레이어 칸 ---- */
+.sv-rules-tools {
+  margin-bottom: 8px;
+}
+.sv-note {
+  margin: 8px 0;
+}
+.sv-select {
+  flex: none;
+  width: 200px;
+}
+.sv-text {
+  flex: none;
+  width: 280px;
+}
+.sv-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}
+.sv-seg button {
+  height: 32px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.sv-seg button:hover {
+  background: var(--hover-strong);
+  color: var(--text);
+}
+.sv-seg button.on {
+  background: var(--hover-strong);
+  color: var(--text);
+}
+.sv-seg-n {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sv-pl-add {
+  display: flex;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.sv-pl-add .text-input {
+  flex: 1;
+  min-width: 0;
+}
+.sv-pl-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-pl-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.sv-pl-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-pl-name small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.sv-world-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sv-world-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sv-world-icon {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  font-size: 20px;
+}
+.sv-world-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.sv-world-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.sv-world-text strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sv-world-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.sv-world-on {
+  flex: none;
+  padding: 0 8px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--secondary-bg);
+  color: var(--ok);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+/* ---- EULA 창 ---- */
+.sv-eula-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--warn);
+  font-size: 16px;
+  font-weight: 600;
+}
+.sv-eula-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+
+@media (max-width: 1100px) {
+  .sv-console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sv-side {
+    display: none;
+  }
+}

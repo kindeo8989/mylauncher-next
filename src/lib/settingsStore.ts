@@ -6,6 +6,13 @@ export interface Settings {
   closeOnLaunch: boolean;
   hideToTray: boolean;
   closeToTray: boolean;
+  minimizeOnLaunch: boolean; // 게임을 켜면 런처 창을 작업 표시줄로 내림 (닫기·트레이로 숨기기와 같이 켜지 않는다)
+  // 게임 시작 전·후 명령, Java 앞에 붙일 명령, 게임 환경 변수 ("이름=값"을 한 줄에 하나). Rust game/hooks.rs와 같은 규칙
+  preLaunchCmd: string;
+  postExitCmd: string;
+  wrapperCmd: string;
+  envVars: string;
+  backupKeep: number; // 월드 백업 보관 개수: 2·3·5·10, 0이면 모두 남김 (Rust game/settings.rs의 BACKUP_KEEP_CHOICES)
   fullScreen: boolean;
   width: number;
   height: number;
@@ -63,7 +70,8 @@ export interface SettingsData {
   };
 }
 
-export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지 (Rust game/backup.rs의 KEEP_BACKUPS와 같다). 백업 안내 창(play.ts)도 쓴다.
+export const BACKUP_KEEP = 2; // 월드 백업을 몇 개 남기는지의 기본값 (Rust game/settings.rs의 DEFAULT_BACKUP_KEEP와 같다). 백업 안내 창도 쓴다.
+export const BACKUP_KEEP_CHOICES = [2, 3, 5, 10, 0]; // 0은 모두 남김 (Rust BACKUP_KEEP_CHOICES와 같다)
 
 let meta: SettingsData | null = null;
 let current: Settings | null = null; // 마지막으로 저장된(검사를 거친) 설정

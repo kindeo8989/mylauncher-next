@@ -2,7 +2,6 @@
 // 보기·추가(zip 복사)·지우기(휴지통)·폴더 열기만 한다. 어떤 팩을 쓸지는 게임 안(옵션)에서 고른다.
 // 서버 인스턴스에도 내가 넣은 팩은 넣고 지울 수 있다. 서버 목록이 받은 팩(상태 파일에 적힌 것)은 지우지 못한다 (모드 화면에서 끈다). 게임이 켜져 있는 동안에는 바꾸지 않는다.
 use crate::core::system;
-use crate::game::instance;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
@@ -55,14 +54,14 @@ pub(super) fn is_zip(name: &str) -> bool {
 // 팩 폴더
 fn dir_of(id: &str, kind: &str) -> Result<(Kind, PathBuf), String> {
     let kind = Kind::parse(kind).ok_or("알 수 없는 팩 종류예요.")?;
-    let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
-    Ok((kind, instance::dir_of(&inst.id).join(kind.dir_name())))
+    let inst = crate::game::server::content::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    Ok((kind, crate::game::server::content::dir_of(&inst.id).join(kind.dir_name())))
 }
 
 fn editable(id: &str, kind: &str) -> Result<(Kind, PathBuf), String> {
     let (k, dir) = dir_of(id, kind)?;
-    if crate::game::is_running() {
-        return Err("게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into());
+    if let Some(why) = crate::game::server::content::blocked(id) {
+        return Err(why);
     }
     Ok((k, dir))
 }

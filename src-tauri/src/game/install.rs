@@ -188,7 +188,7 @@ pub fn installer_url(loader: &str, mc: &str, lv: &str) -> Option<(String, String
 // 설치 프로그램이 할 일의 수로 퍼센트를 낸다. 설치 프로그램은 라이브러리마다 "Considering library …"를, 처리 단계마다 "  MainClass: …"를 한 줄씩 찍는다.
 // 라이브러리를 다 보면 절반(처리 단계가 없으면 전부), 처리 단계를 하나 끝낼 때마다 나머지를 채운다. 프로그램이 끝나기 전에는 99%를 넘지 않는다.
 #[derive(Default)]
-struct InstallSteps {
+pub struct InstallSteps {
     libs: u32,
     procs: u32,
     seen_libs: u32,
@@ -204,7 +204,7 @@ impl InstallSteps {
     }
 
     // 진행에 관한 줄이면 퍼센트를 돌려준다
-    fn line(&mut self, l: &str) -> Option<u8> {
+    pub fn line(&mut self, l: &str) -> Option<u8> {
         if l.starts_with("Considering library") {
             self.seen_libs += 1;
         } else if l.trim_start().starts_with("MainClass:") {
@@ -225,7 +225,7 @@ impl InstallSteps {
 }
 
 // 설치 프로그램 안의 install_profile.json에서 설치될 버전 이름과 할 일의 수를 읽는다. 옛 방식(1.12.2 초기 이하) 설치 프로그램이면 Err.
-fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
+pub fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
     let f = std::fs::File::open(jar).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("설치 프로그램을 열지 못했어요. ({e})"))?;
     let entry = zip.by_name("install_profile.json").map_err(|_| "설치 프로그램에 설치 정보가 없어요.".to_string())?;

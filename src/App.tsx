@@ -10,6 +10,8 @@ import { closeDialog, topDialog } from './lib/ui';
 import TopBar from './layout/TopBar';
 import HomePage from './pages/HomePage';
 import InstancesPage from './pages/InstancesPage';
+import ServersPage from './pages/ServersPage';
+import { startServers } from './lib/serverStore';
 import FindPage from './pages/FindPage';
 import NewsPage from './pages/NewsPage';
 import LogPage from './pages/LogPage';
@@ -96,6 +98,8 @@ export default function App() {
   useEffect(() => startNewsFeed(), []);
   // 인스턴스 목록 (홈의 선반·인스턴스 화면)
   useEffect(() => startInstances(), []);
+  // 내 서버 목록·상태 (서버 화면, 위쪽 메뉴의 초록 점)
+  useEffect(() => startServers(), []);
   // 받을 수 있는 업데이트 (위쪽 ↓)
   useEffect(() => startUpdateChecks(), []);
   // 런처 자신의 업데이트 상태 (홈 알약·사이드바 점·설정 > 업데이트)
@@ -205,6 +209,7 @@ export default function App() {
         <main className="content">
           <HomePage active={page === 'home'} />
           <InstancesPage active={page === 'instances'} />
+          <ServersPage active={page === 'servers'} />
           <FindPage active={page === 'find'} />
           <NewsPage active={page === 'news'} />
           <LogPage active={page === 'log'} />

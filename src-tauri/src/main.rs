@@ -38,6 +38,9 @@ pub fn request_quit(app: &AppHandle) {
         app.dialog().message("게임을 받거나 하는 중에는 런처를 끌 수 없어요.\n\n게임이 끝난 뒤 다시 시도해 주세요.").title("MyLauncher").kind(MessageDialogKind::Info).show(|_| {});
         return;
     }
+    if game::server::run::ask_close(app) {
+        return; // 켜진 서버를 끄고 닫을지 묻는 중
+    }
     flags.quitting.store(true, Ordering::SeqCst);
     app.exit(0);
 }
@@ -72,6 +75,11 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
             if flags.library_moving.load(Ordering::SeqCst) {
                 api.prevent_close();
                 game::move_library::ask_close_while_moving(&handle);
+                return;
+            }
+            // 켜진 서버가 있으면 끄고 닫을지 묻는다 (트레이로 숨기는 설정이면 서버는 그대로 두고 숨기기만 한다).
+            if !flags.quitting.load(Ordering::SeqCst) && !flags.close_to_tray.load(Ordering::SeqCst) && game::server::run::ask_close(&handle) {
+                api.prevent_close();
                 return;
             }
             // 창의 X 버튼: "창을 닫아도 트레이에서 계속 실행"이 켜져 있으면 끄지 않고 숨긴다.
@@ -237,6 +245,42 @@ fn main() {
             game::instance::instance_set_max_ram,
             game::versions::versions_minecraft,
             game::versions::versions_loader,
+            // 내 서버 열기 (game/server)
+            game::server::server_list,
+            game::server::server_get,
+            game::server::server_create,
+            game::server::server_suggest_port,
+            game::server::server_install,
+            game::server::server_install_cancel,
+            game::server::server_reinstall,
+            game::server::server_accept_eula,
+            game::server::server_running_summary,
+            game::server::server_start,
+            game::server::server_stop,
+            game::server::server_kill,
+            game::server::server_command,
+            game::server::server_log,
+            game::server::server_update,
+            game::server::server_rename,
+            game::server::server_delete,
+            game::server::server_open_folder,
+            game::server::server_local_ip,
+            game::server::props::server_props_get,
+            game::server::props::server_props_set,
+            game::server::players::server_players_get,
+            game::server::players::server_player_action,
+            game::server::metrics::server_metrics,
+            game::server::server_join_arm,
+            game::server::server_join_disarm,
+            game::server::worlds::server_worlds_list,
+            game::server::worlds::server_world_delete,
+            game::server::worlds::server_world_backup,
+            game::server::worlds::server_world_activate,
+            game::server::worlds::server_backups_open_folder,
+            game::server::from_instance::server_from_instance_plan,
+            game::server::from_instance::server_from_instance,
+            game::server::from_pack::server_from_pack,
+            game::server::server_open_eula,
             // 모드팩
             packs::packs_providers,
             packs::packs_search,
@@ -268,6 +312,8 @@ fn main() {
             mods::modrinth_find::inst_find_categories,
             mods::modrinth_find::inst_find_search,
             mods::modrinth_find::inst_find_versions,
+            mods::modrinth_find::find_search,
+            mods::modrinth_find::find_versions,
             mods::modrinth_find::inst_find_install,
             mods::modrinth_find::inst_mods_check_updates,
             mods::modrinth_find::inst_mod_update,
@@ -296,8 +342,6 @@ fn main() {
             mods::list::mods_delete,
             mods::list::mods_open_link,
             mods::meta::mods_meta,
-            mods::modrinth_find::find_search,
-            mods::modrinth_find::find_versions,
             mods::shaders::shaders_list,
             mods::shaders::shaders_select,
             mods::shaders::shaders_add,
@@ -332,6 +376,8 @@ fn main() {
             game::move_library::library_cancel,
             game::usage::library_usage,
             game::usage::library_clean_logs,
+            game::usage::cache_info,
+            game::usage::cache_clear_all,
             // 6단계: 업데이트
             update::updater_get,
             update::updater_check,

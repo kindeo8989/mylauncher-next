@@ -67,6 +67,36 @@ export default function FoldersPanel({ data, loadSeq, shown, hidden }: { data: S
     }
   };
 
+  // ---- 캐시·임시 파일: 모드 정보 기억과 받다 만 파일. 지워도 다시 만들어지고, 휴지통으로 가요 ----
+  const [cache, setCache] = useState<{ cacheBytes: number; partBytes: number; partCount: number } | null>(null);
+  const [cacheNote, setCacheNote] = useState('');
+  const [cacheBusy, setCacheBusy] = useState(false);
+  const refreshCache = useCallback(async () => {
+    try {
+      const r = await window.launcher.getCacheInfo();
+      setCache(r.ok ? r : null);
+    } catch {
+      setCache(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (shown) refreshCache();
+  }, [shown, refreshCache]);
+  const cacheTotal = cache ? cache.cacheBytes + cache.partBytes : 0;
+  const clearCache = async () => {
+    setCacheBusy(true);
+    setCacheNote('');
+    try {
+      const r = await window.launcher.clearCache();
+      setCacheNote(r.ok ? `${r.count}개를 휴지통으로 보내서 ${formatBytes(r.freed)}를 비웠어요.` : r.error);
+      await refreshCache();
+    } catch {
+      setCacheNote('지우지 못했어요.');
+    } finally {
+      setCacheBusy(false);
+    }
+  };
+
   // ---- 게임 폴더 위치 바꾸기 ----
   // 폴더를 고르면 메인이 검사하고, 통과하면 확인 창을 띄운다. 경로는 메인이 기억해서 "옮기기"에서 쓴다.
   const dialog = useRef<HTMLDialogElement>(null);
@@ -141,6 +171,19 @@ export default function FoldersPanel({ data, loadSeq, shown, hidden }: { data: S
         </div>
         <p className="versions library-missing" id="library-missing" hidden={!library?.missing}>이 폴더를 찾을 수 없어요. 다른 드라이브를 뺐다면 다시 연결하거나, 위치 바꾸기로 새 폴더를 골라 주세요.</p>
         <p className="versions" id="library-message" hidden={!message}>{message}</p>
+      </div>
+      <div className="card">
+        <h2>캐시·임시 파일</h2>
+        <div className="row">
+          <div className="row-text">
+            <p className="versions" id="cache-text">
+              {cache ? `모드 정보 기억 ${formatBytes(cache.cacheBytes)} · 받다 만 파일 ${formatBytes(cache.partBytes)} (${cache.partCount}개)` : '크기를 계산하는 중…'}
+            </p>
+            <p className="versions">지워도 필요할 때 다시 만들어져요. 모드 목록의 그림·이름이 이상할 때 지우면 새로 읽어 와요. 게임 본체·월드·모드 파일은 건드리지 않고, 지운 파일은 휴지통으로 가요.</p>
+          </div>
+          <button className="secondary-button" id="cache-clear-btn" type="button" disabled={cacheBusy || cacheTotal === 0} onClick={clearCache}>지우기</button>
+        </div>
+        <p className="versions" id="cache-note" hidden={!cacheNote}>{cacheNote}</p>
       </div>
       <div className="card">
         <h2>다른 런처에서 가져오기</h2>

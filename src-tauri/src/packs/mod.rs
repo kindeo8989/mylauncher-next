@@ -93,7 +93,7 @@ pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {
     url::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
 }
 
-fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>, String> {
+pub(crate) fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>, String> {
     let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
     let Ok(entry) = zip.by_name(name) else { return Ok(None) };

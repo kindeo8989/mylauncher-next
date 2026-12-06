@@ -134,6 +134,11 @@ fn url_for_sha1(resp: &Value, want: &str) -> Option<String> {
 
 // modrinth.index.json → 받을 것 목록
 pub fn parse_index(index: &Value) -> Result<Plan, String> {
+    parse_index_for(index, false)
+}
+
+// server=true면 서버에서 못 쓰는 파일(env.server=unsupported)을 빼고 서버용 설정 폴더(server-overrides)를 쓴다
+pub fn parse_index_for(index: &Value, server: bool) -> Result<Plan, String> {
     if index["formatVersion"] != 1 || index["game"] != "minecraft" {
         return Err("지원하지 않는 모드팩 형식이에요.".into());
     }
@@ -152,8 +157,8 @@ pub fn parse_index(index: &Value) -> Result<Plan, String> {
     }
     let mut files = vec![];
     for f in list {
-        if f["env"]["client"] == "unsupported" {
-            continue; // 서버 전용 파일
+        if f["env"][if server { "server" } else { "client" }] == "unsupported" {
+            continue; // 이쪽에서 쓰지 않는 파일
         }
         let rel = f["path"].as_str().unwrap_or("").replace('\\', "/");
         if safe_rel(&rel).is_none() {
@@ -170,7 +175,7 @@ pub fn parse_index(index: &Value) -> Result<Plan, String> {
         loader,
         loader_version: lv,
         files,
-        overrides: vec!["overrides/".into(), "client-overrides/".into()],
+        overrides: vec!["overrides/".into(), if server { "server-overrides/" } else { "client-overrides/" }.into()],
         ..Default::default()
     })
 }

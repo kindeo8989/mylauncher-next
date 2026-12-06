@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 const MAX_WORLDS: usize = 300;
-const MAX_WALK_ENTRIES: usize = 200_000; // 세계 크기를 셀 때 훑는 파일 수 상한
-const MAX_BACKUP_BYTES: u64 = 8 * system::GB;
+pub(crate) const MAX_WALK_ENTRIES: usize = 200_000; // 세계 크기를 셀 때 훑는 파일 수 상한
+pub(crate) const MAX_BACKUP_BYTES: u64 = 8 * system::GB;
 const MAX_ICON_BYTES: u64 = 128 * 1024;
-const BACKUP_PREFIX: &str = "world-"; // 모드팩 업데이트 백업(saves-…)과 겹치지 않는 이름
+pub(crate) const BACKUP_PREFIX: &str = "world-"; // 모드팩 업데이트 백업(saves-…)과 겹치지 않는 이름
 
 fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
@@ -84,13 +84,13 @@ pub fn inst_shots_open_folder(app: AppHandle, id: String) -> String {
 }
 
 // ---- 세계 ----
-fn is_real_dir(p: &Path) -> bool {
+pub(crate) fn is_real_dir(p: &Path) -> bool {
     std::fs::symlink_metadata(p).map(|m| m.file_type().is_dir()).unwrap_or(false)
     // 바로가기(심볼릭 링크)는 따라가지 않는다
 }
 
 // 폴더 안 파일 크기의 합 (바로가기는 따라가지 않고, 너무 많으면 거기까지만 센다)
-fn dir_size(dir: &Path) -> u64 {
+pub(crate) fn dir_size(dir: &Path) -> u64 {
     let (mut total, mut seen) = (0u64, 0usize);
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -111,11 +111,11 @@ fn dir_size(dir: &Path) -> u64 {
     total
 }
 
-fn mtime_ms(p: &Path) -> i64 {
+pub(crate) fn mtime_ms(p: &Path) -> i64 {
     std::fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn world_icon(dir: &Path) -> Value {
+pub(crate) fn world_icon(dir: &Path) -> Value {
     let p = dir.join("icon.png");
     match std::fs::metadata(&p) {
         Ok(m) if m.is_file() && m.len() <= MAX_ICON_BYTES => {
@@ -189,7 +189,7 @@ pub async fn inst_world_delete(id: String, name: String) -> Value {
 }
 
 // 폴더 통째로 복사 (바로가기는 건너뛴다). budget은 남은 복사 허용 바이트.
-fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), String> {
+pub(crate) fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
     for e in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
         let (src, dst) = (e.path(), to.join(e.file_name()));

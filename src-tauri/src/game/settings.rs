@@ -17,7 +17,8 @@ const MAX_JVM_ARGS_LENGTH: usize = 1000;
 
 pub fn defaults() -> Value {
     json!({
-        "closeOnLaunch": false, "closeToTray": false, "hideToTray": false,
+        "closeOnLaunch": false, "closeToTray": false, "hideToTray": false, "minimizeOnLaunch": false,
+        "preLaunchCmd": "", "postExitCmd": "", "wrapperCmd": "", "envVars": "", "backupKeep": DEFAULT_BACKUP_KEEP,
         "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true, "syncGameLanguage": true,
         "optMusic": 0, "optVolume": 100, "optTutorialOff": true, "optAutoJumpOff": true, "optSkipMpWarning": true, "optNarratorOff": true,
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
@@ -27,6 +28,10 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     })
 }
+
+// 월드 백업을 몇 개 남기는지 (0이면 지우지 않고 모두 남긴다). 화면의 목록(RunPanel)과 같다.
+pub const BACKUP_KEEP_CHOICES: [i64; 5] = [2, 3, 5, 10, 0];
+pub const DEFAULT_BACKUP_KEEP: i64 = 2;
 
 // 런처 업데이트를 켜 두는 동안 확인하는 간격(분). 화면의 목록(SettingsPage)과 같다.
 pub const UPDATE_CHECK_CHOICES: [i64; 4] = [15, 30, 60, 180];
@@ -61,6 +66,14 @@ pub fn normalize_proxy(v: &Value) -> Option<String> {
 pub const DEFAULT_DOWNLOAD_PARALLEL: i64 = 20;
 pub const MIN_DOWNLOAD_PARALLEL: i64 = 0; // 0이면 제한 없음 (받을 파일을 전부 한꺼번에)
 pub const MAX_DOWNLOAD_PARALLEL: i64 = 64;
+
+// 월드 백업을 남길 개수 (0이면 모두 남긴다)
+pub fn backup_keep() -> usize {
+    match load()["backupKeep"].as_i64().unwrap_or(DEFAULT_BACKUP_KEEP) {
+        0 => usize::MAX,
+        n => n as usize,
+    }
+}
 
 pub fn download_parallel() -> usize {
     load()["downloadParallel"].as_i64().unwrap_or(DEFAULT_DOWNLOAD_PARALLEL) as usize
@@ -276,6 +289,13 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "closeOnLaunch": t("closeOnLaunch"),
         "closeToTray": t("closeToTray"),
         "hideToTray": t("hideToTray") && !t("closeOnLaunch"),
+        "minimizeOnLaunch": t("minimizeOnLaunch") && !t("closeOnLaunch") && !t("hideToTray"), // 닫기·트레이로 숨기기·최소화는 하나만
+        // 게임 시작 전·후 명령, Java 앞에 붙일 명령, 환경 변수 (직접 적은 값만. 검사는 game/hooks.rs)
+        "preLaunchCmd": super::hooks::clean_command(&g("preLaunchCmd")),
+        "postExitCmd": super::hooks::clean_command(&g("postExitCmd")),
+        "wrapperCmd": super::hooks::clean_wrapper(&g("wrapperCmd")),
+        "envVars": super::hooks::clean_env(&g("envVars")),
+        "backupKeep": g("backupKeep").as_i64().filter(|n| BACKUP_KEEP_CHOICES.contains(n)).unwrap_or(DEFAULT_BACKUP_KEEP),
         "width": clamp_int(&g("width"), 320, 7680, 854),
         "height": clamp_int(&g("height"), 240, 4320, 480),
         "fullScreen": t("fullScreen"),
@@ -314,9 +334,17 @@ pub fn apply_changes(current: &Value, changes: &Value, total: i64) -> Value {
         for (k, v) in c {
             merged.insert(k.clone(), v.clone());
         }
-        // "런처 닫기"와 "트레이로 숨기기"는 같이 켤 수 없다: 방금 켠 쪽이 이긴다.
-        if c.get("hideToTray") == Some(&Value::Bool(true)) && c.get("closeOnLaunch") != Some(&Value::Bool(true)) {
+        // "런처 닫기"·"트레이로 숨기기"·"최소화"는 같이 켤 수 없다: 방금 켠 쪽이 이긴다.
+        let on = |k: &str| c.get(k) == Some(&Value::Bool(true));
+        if on("hideToTray") && !on("closeOnLaunch") {
             merged.insert("closeOnLaunch".into(), Value::Bool(false));
+        }
+        if on("minimizeOnLaunch") {
+            for other in ["closeOnLaunch", "hideToTray"] {
+                if !on(other) {
+                    merged.insert(other.into(), Value::Bool(false));
+                }
+            }
         }
     }
     merged.insert("javaPath".into(), current["javaPath"].clone());
@@ -424,6 +452,37 @@ mod tests {
         assert_eq!(next["closeOnLaunch"], false);
         assert_eq!(next["hideToTray"], true);
         assert_eq!(next["javaPath"], Value::Null);
+    }
+
+    #[test]
+    fn launcher_after_launch_is_one_of_three() {
+        let cur = normalize(&json!({ "hideToTray": true }), 16384);
+        // 최소화를 켜면 트레이로 숨기기·닫기는 꺼진다
+        let next = apply_changes(&cur, &json!({ "minimizeOnLaunch": true }), 16384);
+        assert_eq!((next["minimizeOnLaunch"].clone(), next["hideToTray"].clone(), next["closeOnLaunch"].clone()), (json!(true), json!(false), json!(false)));
+        // 반대로 닫기를 켜면 최소화가 꺼진다
+        let back = apply_changes(&next, &json!({ "closeOnLaunch": true }), 16384);
+        assert_eq!((back["closeOnLaunch"].clone(), back["minimizeOnLaunch"].clone()), (json!(true), json!(false)));
+        // 파일을 직접 고쳐서 여럿을 켜 둬도 하나만 남는다 (닫기 > 트레이로 숨기기 > 최소화)
+        let n = normalize(&json!({ "closeOnLaunch": true, "hideToTray": true, "minimizeOnLaunch": true }), 16384);
+        assert_eq!((n["closeOnLaunch"].clone(), n["hideToTray"].clone(), n["minimizeOnLaunch"].clone()), (json!(true), json!(false), json!(false)));
+        assert_eq!(normalize(&json!({}), 16384)["minimizeOnLaunch"], false);
+    }
+
+    #[test]
+    fn command_settings_are_cleaned() {
+        let n = normalize(&json!({}), 16384);
+        assert_eq!((n["preLaunchCmd"].clone(), n["postExitCmd"].clone(), n["wrapperCmd"].clone(), n["envVars"].clone()), (json!(""), json!(""), json!(""), json!("")));
+        let s = apply_changes(&defaults(), &json!({ "preLaunchCmd": "  echo a ", "postExitCmd": "a\nb", "wrapperCmd": "\"x", "envVars": "A=1\nbad\n_JAVA_OPTIONS=-x" }), 16384);
+        assert_eq!((s["preLaunchCmd"].clone(), s["postExitCmd"].clone(), s["wrapperCmd"].clone(), s["envVars"].clone()), (json!("echo a"), json!(""), json!(""), json!("A=1")));
+    }
+
+    #[test]
+    fn backup_keep_choices() {
+        let get = |v: Value| normalize(&json!({ "backupKeep": v }), 16384)["backupKeep"].clone();
+        assert_eq!(normalize(&json!({}), 16384)["backupKeep"], 2); // 기본: 예전과 같다
+        assert_eq!((get(json!(5)), get(json!(0)), get(json!(10))), (json!(5), json!(0), json!(10)));
+        assert_eq!((get(json!(4)), get(json!(-1)), get(json!("3")), get(json!(null))), (json!(2), json!(2), json!(2), json!(2)));
     }
 
     #[test]

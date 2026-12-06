@@ -4,7 +4,6 @@
 use super::list::{list_local_mods, local_mod_name, rename_local_mod};
 use super::meta::{cached_mod_meta, load_mod_meta};
 use crate::core::{paths, system};
-use crate::game::instance;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
@@ -19,15 +18,15 @@ fn fail(e: impl Into<String>) -> Value {
 
 // 인스턴스의 mods 폴더. 서버 모드로 관리하는 인스턴스는 (None)으로 알린다.
 fn mods_dir_of(id: &str) -> Result<Option<PathBuf>, String> {
-    let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
-    Ok(inst.managed.is_none().then(|| instance::dir_of(&inst.id).join("mods")))
+    let inst = crate::game::server::content::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    Ok(inst.managed.is_none().then(|| crate::game::server::content::dir_of(&inst.id).join("mods")))
 }
 
 // 바꾸는 명령용: 서버 인스턴스·게임 실행 중이면 막는다.
 fn editable_dir(id: &str) -> Result<PathBuf, String> {
     let dir = mods_dir_of(id)?.ok_or("서버 모드는 여기서 바꿀 수 없어요. 서버 목록이 정해요.")?;
-    if crate::game::is_running() {
-        return Err("게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into());
+    if let Some(why) = crate::game::server::content::blocked(id) {
+        return Err(why);
     }
     Ok(dir)
 }
@@ -227,7 +226,7 @@ pub async fn inst_mods_check(id: String, files: Vec<String>) -> Value {
     if let Err(e) = editable_dir(&id) {
         return fail(e);
     }
-    let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let Some(inst) = crate::game::server::content::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     let warnings = tauri::async_runtime::spawn_blocking(move || {
         files
             .into_iter()
@@ -272,7 +271,7 @@ pub async fn inst_mods_pick(app: AppHandle, id: String) -> Value {
 pub fn inst_mods_open_folder(app: AppHandle, id: String) -> String {
     let dir = match mods_dir_of(&id) {
         Ok(Some(d)) => d,
-        Ok(None) => instance::dir_of(&id).join("mods"),
+        Ok(None) => crate::game::server::content::dir_of(&id).join("mods"),
         Err(e) => return e,
     };
     let _ = std::fs::create_dir_all(&dir);

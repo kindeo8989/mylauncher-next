@@ -205,9 +205,20 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
 }
 
 // 게임 프로세스를 띄운다. detached면 런처가 닫혀도 게임이 살아 있게 떨어진 프로세스로 시작한다.
-pub fn spawn(java: &Path, game: &Path, args: &[String], detached: bool) -> Result<tokio::process::Child, String> {
-    let mut cmd = tokio::process::Command::new(java);
+// wrapper: Java 앞에 붙일 명령 (비어 있으면 Java를 바로 실행), env: 게임에 더 줄 환경 변수
+pub fn spawn(java: &Path, game: &Path, args: &[String], detached: bool, wrapper: &[String], env: &[(String, String)]) -> Result<tokio::process::Child, String> {
+    let mut cmd = match wrapper.split_first() {
+        Some((prog, rest)) => {
+            let mut c = tokio::process::Command::new(prog);
+            c.args(rest).arg(java);
+            c
+        }
+        None => tokio::process::Command::new(java),
+    };
     cmd.args(args).current_dir(game).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).stdin(std::process::Stdio::null());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
     if detached {
         cmd.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     } else {

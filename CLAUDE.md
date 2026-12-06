@@ -75,6 +75,11 @@
   - `packs/`: 모드팩. `mod.rs`(설치 흐름·경로 검사·검색 필터 검사 `Filters`), `modrinth.rs`, `curseforge.rs`
   - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용: `list.rs`·`sync.rs` 등) + 인스턴스 화면의 칸·찾기 화면용 (`instance_mods.rs`, `instance_packs.rs`, `modrinth_find.rs`, `curseforge_find.rs`)
   - `game/instance_files.rs`: 인스턴스의 월드(백업·지우기)·스크린샷 탭
+  - `game/hooks.rs` + 화면 `pages/settings/HooksCard.tsx`: 직접 적는 실행 설정 4칸(`preLaunchCmd`·`postExitCmd`·`wrapperCmd`·`envVars`, 인스턴스 `Overrides`에도 있음).
+    **직접 적은 값만 실행한다**: 모드팩·공유 코드·다른 런처 가져오기는 이 칸을 채우지 않는다(`import_local`은 maxRam만). 값 검사는 `settings::normalize`.
+    시작 전 명령은 30초 제한이고 실패해도 게임은 켠다("알림: …" 토스트), 끝난 뒤 명령은 5분 제한(런처를 닫는 모드에서는 안 돌림). 환경 변수는 JAVA_TOOL_OPTIONS 등 JVM 인자 차단 목록을 우회하는 이름을 막는다.
+  - 게임을 켠 뒤 런처 동작은 `closeOnLaunch` > `hideToTray` > `minimizeOnLaunch` 중 하나만(normalize가 우선순위로 정리, 화면은 드롭다운 하나). 월드 백업 보관 개수 `backupKeep`(2·3·5·10·0=모두).
+  - 캐시·임시 파일 `game/usage.rs`의 `cache_info`·`cache_clear_all`(mod-meta·mod-online·받다 만 `.part`만, 휴지통으로)
   - `home/`: 소식·패치노트·서버 상태
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
 - `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`

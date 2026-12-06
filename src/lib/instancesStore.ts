@@ -42,6 +42,7 @@ const subscribe = (fn: () => void) => {
     listeners.delete(fn);
   };
 };
+export const getInstances = () => state;
 export const hasServer = () => state.list.some((i) => i.managed);
 export const useInstances = () => useSyncExternalStore(subscribe, () => state);
 

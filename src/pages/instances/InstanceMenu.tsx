@@ -10,6 +10,7 @@ import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore'
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import ExportDialog from './ExportDialog';
+import ServerFromDialog from './ServerFromDialog';
 import type { AskUser } from './InstanceTabs';
 import type { Instance } from './types';
 
@@ -26,6 +27,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const [open, setOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [serving, setServing] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -79,6 +81,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
       : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
     ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider) ? [{ label: '공유 코드 복사', sub: '친구가 이 코드로 같은 모드팩을 설치해요', icon: '', run: copyCode }] : []),
+    { label: '서버 만들기', sub: '같은 버전·모드로 내 PC에 서버를 만들어요', icon: G.folder, run: () => setServing(true) },
     { label: '지우기', icon: '', run: onRemove, danger: true },
   ];
 
@@ -127,6 +130,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
           document.body,
         )}
       <ExportDialog inst={inst} open={exporting} onClose={() => setExporting(false)} />
+      <ServerFromDialog inst={inst} open={serving} onClose={() => setServing(false)} />
     </>
   );
 }

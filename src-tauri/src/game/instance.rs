@@ -51,9 +51,20 @@ pub struct Overrides {
     // 자동 접속은 서버가 켜져 있을 때만 (없으면 전체 설정을 따른다)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_connect_only_online: Option<bool>,
+    // 게임 시작 전·후 명령, Java 앞에 붙일 명령, 환경 변수 (빈 글자면 "이 인스턴스는 쓰지 않음"). 직접 적은 값만 (game/hooks.rs)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pre_launch_cmd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub post_exit_cmd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wrapper_cmd: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub env_vars: Option<String>,
 }
 
-const OVERRIDE_KEYS: [&str; 9] = ["maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline"];
+const OVERRIDE_KEYS: [&str; 13] = [
+    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars",
+];
 
 // 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.
 pub fn clean_server_address(v: &str) -> Option<String> {
@@ -546,6 +557,25 @@ mod tests {
         }
         // 저장한 모양에는 정한 항목만 남는다
         assert_eq!(serde_json::to_value(&m).unwrap(), json!({ "maxRam": 2048 }));
+    }
+
+    #[test]
+    fn command_overrides() {
+        let mut g = crate::game::settings::defaults();
+        g["preLaunchCmd"] = "echo global".into();
+        g["envVars"] = "A=1".into();
+        // 안 적으면 전체 설정을 따른다
+        let none = effective_settings(&g, &Overrides::default());
+        assert_eq!((none["preLaunchCmd"].clone(), none["envVars"].clone()), (json!("echo global"), json!("A=1")));
+        // 적으면 이 인스턴스만 바뀐다. 빈 글자는 "이 인스턴스는 쓰지 않음"
+        let o = clean_overrides(&json!({ "preLaunchCmd": " echo mine ", "postExitCmd": "a\nb", "wrapperCmd": "\"x", "envVars": "" }));
+        assert_eq!((o.pre_launch_cmd.as_deref(), o.post_exit_cmd.as_deref(), o.wrapper_cmd.as_deref(), o.env_vars.as_deref()), (Some("echo mine"), Some(""), Some(""), Some("")));
+        let e = effective_settings(&g, &o);
+        assert_eq!((e["preLaunchCmd"].clone(), e["envVars"].clone()), (json!("echo mine"), json!("")));
+        // 파일에 직접 적힌 이상한 값도 실행 직전 effective_settings에서 다시 걸러진다
+        let raw = Overrides { pre_launch_cmd: Some("a\nb".into()), env_vars: Some("JAVA_TOOL_OPTIONS=-javaagent:x".into()), ..Default::default() };
+        let e = effective_settings(&g, &raw);
+        assert_eq!((e["preLaunchCmd"].clone(), e["envVars"].clone()), (json!(""), json!("")));
     }
 
     #[test]

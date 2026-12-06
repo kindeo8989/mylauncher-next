@@ -293,6 +293,29 @@
   font-weight: 600;
 }
 
+/* 직접 실행하는 명령 (실행 탭): 제목 + 설명 + 입력 칸이 한 덩어리 */
+.hook-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: 16px;
+}
+
+.hook-field .sub-title {
+  font-size: 14px;
+}
+
+.hook-field .text-input {
+  flex: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.hook-field textarea.text-input {
+  resize: vertical;
+  min-height: 72px;
+}
+
 /* 창 크기 칩 */
 .size-chips {
   display: flex;

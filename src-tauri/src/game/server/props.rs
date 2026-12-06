@@ -1,0 +1,280 @@
+// server.properties 읽고 고치기. 주석과 줄 순서는 그대로 두고, 바꾼 줄만 고친다 (Java Properties 규칙).
+// 포트 맞추기와 서버의 "설정" 칸이 같이 쓴다.
+
+// 한 줄이 "키=값" 줄이면 (키, 값 시작 위치의 값)을 돌려준다. 주석·빈 줄은 None.
+fn split_line(line: &str) -> Option<(String, String)> {
+    let t = line.trim_start_matches([' ', '\t', '\u{c}']);
+    if t.is_empty() || t.starts_with('#') || t.starts_with('!') {
+        return None;
+    }
+    let mut key = String::new();
+    let mut chars = t.char_indices();
+    let mut sep: Option<(usize, char)> = None;
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some((_, n)) = chars.next() {
+                    key.push(match n {
+                        't' => '\t',
+                        'n' => '\n',
+                        'r' => '\r',
+                        other => other,
+                    });
+                }
+            }
+            '=' | ':' | ' ' | '\t' | '\u{c}' => {
+                sep = Some((i + c.len_utf8(), c));
+                break;
+            }
+            _ => key.push(c),
+        }
+    }
+    let ws = [' ', '\t', '\u{c}'];
+    // 키와 값 사이: 공백 몇 개, = 또는 : 하나, 또 공백
+    let rest = match sep {
+        None => "",
+        Some((at, c)) => {
+            let r = t[at..].trim_start_matches(ws);
+            if ws.contains(&c) {
+                r.strip_prefix(['=', ':']).map(|x| x.trim_start_matches(ws)).unwrap_or(r)
+            } else {
+                r
+            }
+        }
+    };
+    Some((key, unescape(rest)))
+}
+
+fn unescape(v: &str) -> String {
+    let mut out = String::new();
+    let mut it = v.chars();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            match it.next() {
+                Some('t') => out.push('\t'),
+                Some('n') => out.push('\n'),
+                Some('r') => out.push('\r'),
+                Some('u') => {
+                    let hex: String = it.by_ref().take(4).collect();
+                    if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
+                        out.push(ch);
+                    }
+                }
+                Some(o) => out.push(o),
+                None => {}
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+// 값을 쓸 때: 줄바꿈은 없애고, 백슬래시와 앞쪽 공백만 막는다
+fn escape_value(v: &str) -> String {
+    let clean: String = v.chars().filter(|c| *c != '\n' && *c != '\r').collect();
+    let mut out = String::new();
+    for (i, c) in clean.chars().enumerate() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            ' ' if i == 0 => out.push_str("\\ "),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn get(text: &str, key: &str) -> Option<String> {
+    text.lines().filter_map(split_line).filter(|(k, _)| k == key).map(|(_, v)| v).next_back()
+}
+
+// 키가 있으면 그 줄만 바꾸고(같은 키가 여럿이면 마지막 줄), 없으면 맨 끝에 덧붙인다.
+pub fn set(text: &str, key: &str, value: &str) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let new_line = format!("{}={}", escape_key(key), escape_value(value));
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    if let Some(i) = lines.iter().rposition(|l| split_line(l).is_some_and(|(k, _)| k == key)) {
+        lines[i] = new_line;
+    } else {
+        lines.push(new_line);
+    }
+    let mut out = lines.join(nl);
+    out.push_str(nl);
+    out
+}
+
+fn escape_key(k: &str) -> String {
+    k.chars().flat_map(|c| if matches!(c, ' ' | '=' | ':' | '#' | '!' | '\\') { vec!['\\', c] } else { vec![c] }).collect()
+}
+
+// 모든 (키, 값). 같은 키가 여럿이면 마지막 값, 순서는 처음 나온 차례.
+pub fn all(text: &str) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = vec![];
+    for (k, v) in text.lines().filter_map(split_line) {
+        match out.iter_mut().find(|(ek, _)| *ek == k) {
+            Some(e) => e.1 = v,
+            None => out.push((k, v)),
+        }
+    }
+    out
+}
+
+// ---- 화면이 보내는 값 검사 ----
+
+const BOOLS: [&str; 17] = [
+    "force-gamemode", "hardcore", "pvp", "allow-flight", "generate-structures", "online-mode", "white-list", "enforce-whitelist", "enable-command-block", "spawn-monsters",
+    "spawn-animals", "spawn-npcs", "allow-nether", "enable-status", "hide-online-players", "broadcast-console-to-ops", "require-resource-pack",
+];
+// (키, 가장 작은 값, 가장 큰 값)
+const INTS: [(&str, i64, i64); 8] = [
+    ("spawn-protection", 0, 1000), ("view-distance", 2, 32), ("simulation-distance", 2, 32), ("max-players", 1, 100000), ("max-world-size", 1, 29999984),
+    ("player-idle-timeout", 0, 100000), ("op-permission-level", 1, 4), ("entity-broadcast-range-percentage", 10, 500),
+];
+const DIFFICULTY: [&str; 4] = ["peaceful", "easy", "normal", "hard"];
+const GAMEMODE: [&str; 4] = ["survival", "creative", "adventure", "spectator"];
+
+pub fn valid_key(k: &str) -> bool {
+    !k.is_empty() && k.len() <= 64 && k.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.' || c == '_')
+}
+
+// 바꿀 수 있는 키·값인지. server-port는 서버 설정의 포트로만 바꾼다.
+pub fn check_change(key: &str, value: &str) -> Result<(), String> {
+    if !valid_key(key) {
+        return Err(format!("설정 이름이 올바르지 않아요: {key}"));
+    }
+    if key == "server-port" {
+        return Err("포트는 서버 설정에서 바꿔 주세요.".into());
+    }
+    if value.chars().count() > 500 || value.contains(['\n', '\r']) {
+        return Err(format!("{key} 값이 너무 길거나 줄바꿈이 있어요."));
+    }
+    if BOOLS.contains(&key) && value != "true" && value != "false" {
+        return Err(format!("{key}은(는) 켜기/끄기 값이어야 해요."));
+    }
+    if let Some((_, lo, hi)) = INTS.iter().find(|(k, _, _)| *k == key) {
+        let n: i64 = value.parse().map_err(|_| format!("{key}은(는) 숫자여야 해요."))?;
+        if n < *lo || n > *hi {
+            return Err(format!("{key}은(는) {lo}~{hi} 사이여야 해요."));
+        }
+    }
+    if key == "difficulty" && !DIFFICULTY.contains(&value) {
+        return Err("난이도 값이 올바르지 않아요.".into());
+    }
+    if key == "gamemode" && !GAMEMODE.contains(&value) {
+        return Err("게임 모드 값이 올바르지 않아요.".into());
+    }
+    Ok(())
+}
+
+// 여러 값을 한 번에 적용한다 (하나라도 틀리면 아무것도 바꾸지 않는다)
+pub fn apply(text: &str, changes: &[(String, String)]) -> Result<String, String> {
+    for (k, v) in changes {
+        check_change(k, v)?;
+    }
+    Ok(changes.iter().fold(text.to_string(), |t, (k, v)| set(&t, k, v)))
+}
+
+// ---- 화면이 부르는 명령 ----
+
+fn fail(e: impl Into<String>) -> serde_json::Value {
+    serde_json::json!({ "ok": false, "error": e.into() })
+}
+
+fn file_of(id: &str) -> Result<std::path::PathBuf, String> {
+    super::model::read(id).ok_or("서버를 찾지 못했어요.")?;
+    Ok(super::model::dir_of(id).join("server.properties"))
+}
+
+// 설정 파일의 모든 값. 서버를 한 번도 켜 본 적이 없으면 파일이 없어서 exists=false (화면이 기본값을 보인다).
+#[tauri::command]
+pub fn server_props_get(id: String) -> serde_json::Value {
+    let file = match file_of(&id) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).ok();
+    let values: serde_json::Map<String, serde_json::Value> = text.as_deref().map(|t| all(t).into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect()).unwrap_or_default();
+    serde_json::json!({ "ok": true, "exists": text.is_some(), "values": values, "running": super::run::state_of(&id).is_some() })
+}
+
+// 바꾼 값만 받는다: { "difficulty": "hard", "pvp": "false" }. 켜져 있으면 저장은 하되 다시 켜야 적용된다.
+#[tauri::command]
+pub fn server_props_set(id: String, changes: serde_json::Map<String, serde_json::Value>) -> serde_json::Value {
+    let file = match file_of(&id) {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    if changes.is_empty() || changes.len() > 100 {
+        return fail("바꿀 설정이 없거나 너무 많아요.");
+    }
+    let mut list = vec![];
+    for (k, v) in &changes {
+        let Some(s) = v.as_str() else { return fail(format!("{k} 값은 글자여야 해요.")) };
+        list.push((k.clone(), s.to_string()));
+    }
+    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+    let new_text = match apply(&text, &list) {
+        Ok(t) => t,
+        Err(e) => return fail(e),
+    };
+    if let Err(e) = crate::core::jsonfile::write_atomic(&file, new_text.as_bytes()) {
+        return fail(e);
+    }
+    serde_json::json!({ "ok": true, "needsRestart": super::run::state_of(&id).is_some() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_values() {
+        let t = "#Minecraft server properties\n#Sat Dec 05\nserver-port=25565\nmotd=A Minecraft Server\nlevel-name = my world\nspaced   value\ncolon:yes\n! note\n";
+        assert_eq!(get(t, "server-port").as_deref(), Some("25565"));
+        assert_eq!(get(t, "motd").as_deref(), Some("A Minecraft Server"));
+        assert_eq!(get(t, "level-name").as_deref(), Some("my world"));
+        assert_eq!(get(t, "spaced").as_deref(), Some("value"));
+        assert_eq!(get(t, "colon").as_deref(), Some("yes"));
+        assert_eq!(get(t, "note"), None);
+        assert_eq!(get(t, "#Minecraft"), None);
+        assert_eq!(get(r"a=x\:y\\zA", "a").as_deref(), Some("x:y\\zA"));
+    }
+
+    #[test]
+    fn set_keeps_comments_and_order() {
+        let t = "#header\nserver-port=25565\nmotd=hi\n";
+        let out = set(t, "server-port", "25570");
+        assert_eq!(out, "#header\nserver-port=25570\nmotd=hi\n");
+        // 없는 키는 끝에 덧붙인다
+        assert_eq!(set(t, "pvp", "false"), "#header\nserver-port=25565\nmotd=hi\npvp=false\n");
+        // 줄바꿈 모양(윈도우)을 지킨다
+        assert_eq!(set("a=1\r\nb=2\r\n", "b", "3"), "a=1\r\nb=3\r\n");
+        // 빈 파일에도 쓸 수 있다
+        assert_eq!(set("", "server-port", "25565"), "server-port=25565\n");
+    }
+
+    #[test]
+    fn set_escapes_values() {
+        assert_eq!(set("", "motd", "a\\b\nc"), "motd=a\\\\bc\n");
+        assert_eq!(get(&set("", "motd", " lead\\x"), "motd").as_deref(), Some(" lead\\x"));
+    }
+
+    #[test]
+    fn all_values_and_checks() {
+        let t = "#c\na=1\nb=2\na=3\n";
+        assert_eq!(all(t), vec![("a".to_string(), "3".to_string()), ("b".to_string(), "2".to_string())]);
+        assert!(check_change("difficulty", "hard").is_ok());
+        assert!(check_change("difficulty", "extreme").is_err());
+        assert!(check_change("pvp", "yes").is_err());
+        assert!(check_change("max-players", "0").is_err());
+        assert!(check_change("max-players", "20").is_ok());
+        assert!(check_change("view-distance", "abc").is_err());
+        assert!(check_change("server-port", "25566").is_err()); // 포트는 서버 설정에서만
+        assert!(check_change("Bad Key", "x").is_err());
+        assert!(check_change("motd", "a\nb").is_err());
+        assert!(check_change("motd", "내 서버").is_ok());
+        // 하나라도 틀리면 아무것도 바꾸지 않는다
+        assert!(apply("pvp=true\n", &[("pvp".into(), "false".into()), ("difficulty".into(), "x".into())]).is_err());
+        assert_eq!(apply("pvp=true\n", &[("pvp".into(), "false".into())]).unwrap(), "pvp=false\n");
+    }
+}

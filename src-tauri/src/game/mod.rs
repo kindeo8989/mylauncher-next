@@ -3,6 +3,7 @@ pub mod autoconnect;
 pub mod backup;
 pub mod control;
 pub mod download;
+pub mod hooks;
 pub mod install;
 pub mod instance;
 pub mod instance_export;
@@ -15,6 +16,7 @@ pub mod library;
 pub mod move_library;
 pub mod report;
 pub mod screenshots;
+pub mod server;
 pub mod settings;
 pub mod settings_cmd;
 pub mod usage;
@@ -227,7 +229,7 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
             move |t: &str| logbus::log(&app, t)
         };
         match start(&app, &mode, world, &control, &log).await {
-            Ok(Some(child)) => watch_game(app.clone(), child.0, child.1, child.2),
+            Ok(Some(child)) => watch_game(app.clone(), child.0, child.1, child.2, child.3),
             Ok(None) => set_state(&app, false),
             Err(e) => {
                 with_state(|s| s.control = None);
@@ -294,7 +296,7 @@ pub async fn install_game(
 }
 
 // 게임 시작: 로그인 확인 → 본체 받기 → Java 확인 → 모드 로더 설치 → (기본 인스턴스면) 모드 맞추기 → 실행.
-async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime)>, String> {
+async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime, Option<PostExit>)>, String> {
     let mut inst = instance::active();
     let s = instance::effective_settings(&settings::load(), &inst.settings); // 인스턴스만의 설정이 있으면 그것이 먼저
     let managed = inst.managed.as_deref() == Some(instance::MANAGED_RPG);
@@ -361,7 +363,12 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     instance::mark_played(&inst.id);
     // 화면에서 온 월드 이름은 믿지 않는다: 안전한 이름이고 이 인스턴스의 saves에 있을 때만
     let world = world.filter(|w| backup::is_safe_world_name(w) && game.join("saves").join(w).join("level.dat").is_file());
-    let want_addr = if world.is_some() {
+    // 내 서버 화면의 [접속하기]가 걸어 둔 주소가 있으면 그것이 먼저 (한 번만)
+    let join = autoconnect::take_join();
+    let world = if join.is_some() { None } else { world };
+    let want_addr = if join.is_some() {
+        join
+    } else if world.is_some() {
         None
     } else if managed {
         (s["autoConnect"] == true).then(|| format!("{}:{}", server.0, server.1))
@@ -397,12 +404,30 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         quick_play_singleplayer: world,
     };
     let args = launch::build_args(&input)?;
+    // 시작 전 명령 (직접 적은 것만). 실패하거나 30초가 넘어도 게임은 그대로 켠다.
+    let hooks = hooks::from_settings(&s);
+    let mut ctx_env = hooks::context_env(&inst.name, &game, &inst.mc_version);
+    if !hooks.pre.is_empty() {
+        log("시작 전 명령을 실행해요.");
+        match system::blocking(|| hooks::run_command(&hooks.pre, &game, &ctx_env, hooks::PRE_TIMEOUT)) {
+            Ok(()) => log("시작 전 명령을 마쳤어요."),
+            Err(e) => log(&format!("알림: 시작 전 명령이 잘 끝나지 않았어요 ({e}). 게임은 그대로 켜요.")),
+        }
+        control.check()?;
+    }
     // 여기부터는 취소할 수 없다 (게임 프로세스를 만드는 중이다).
     control.mark_launched();
     with_state(|st| st.control = None);
     let started = SystemTime::now();
     let close_on_launch = s["closeOnLaunch"] == true;
-    let child = launch::spawn(&choice.java, &game, &args, close_on_launch)?;
+    if !hooks.wrapper.is_empty() {
+        log(&format!("Java 앞에 붙일 명령을 써요: {}", hooks.wrapper[0]));
+    }
+    if !hooks.env.is_empty() {
+        log(&format!("환경 변수 {}개를 게임에 줘요.", hooks.env.len()));
+    }
+    let child = launch::spawn(&choice.java, &game, &args, close_on_launch, &hooks.wrapper, &hooks.env)
+        .map_err(|e| if hooks.wrapper.is_empty() { e } else { format!("{e} (Java 앞에 붙일 명령을 확인해 주세요)") })?;
     log(&format!("게임 프로세스 시작 (PID {}) · 메모리 {min_mem}~{max_mem}MB", child.id().unwrap_or(0)));
     if close_on_launch {
         // 런처가 닫혀도 게임이 계속 실행되게 떨어진 프로세스로 띄웠다. 런처를 끈다.
@@ -417,12 +442,45 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     // 게임이 켜졌다: 설정에서 켠 경우 런처를 트레이로 숨긴다 (게임이 끝나면 다시 띄운다)
     if s["hideToTray"] == true {
         app.state::<crate::core::tray::TrayHider>().game_started(app);
+    } else if s["minimizeOnLaunch"] == true {
+        // 런처 창을 작업 표시줄로 내린다 (게임이 끝나면 on_exit가 다시 올린다)
+        for w in app.webview_windows().into_values() {
+            if w.minimize().is_ok() {
+                MINIMIZED_BY_GAME.store(true, Ordering::SeqCst);
+            }
+        }
     }
-    Ok(Some((child, account.access_token, started)))
+    // 끝난 뒤 명령은 게임이 꺼질 때 (런처가 이미 닫혔다면 실행되지 않는다)
+    ctx_env.push(("MYLAUNCHER_EXIT_CODE".into(), String::new()));
+    let post = (!hooks.post.is_empty()).then(|| PostExit { cmd: hooks.post.clone(), dir: game.clone(), env: ctx_env });
+    Ok(Some((child, account.access_token, started, post)))
+}
+
+// 게임이 끝난 뒤에 실행할 명령과 그 재료
+struct PostExit {
+    cmd: String,
+    dir: PathBuf,
+    env: Vec<(String, String)>,
+}
+
+// "게임을 켠 뒤 런처 최소화"로 창을 내려 뒀다 (게임이 끝나면 다시 올린다)
+static MINIMIZED_BY_GAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+// 게임이 끝난 뒤 명령을 뒤에서 실행한다 (제한 5분). 실패해도 기록만 한다.
+fn run_post_exit(app: &AppHandle, post: PostExit, code: Option<i32>) {
+    let mut env = post.env;
+    if let Some(e) = env.iter_mut().find(|(k, _)| k == "MYLAUNCHER_EXIT_CODE") {
+        e.1 = code.map(|c| c.to_string()).unwrap_or_default();
+    }
+    let app = app.clone();
+    std::thread::spawn(move || match hooks::run_command(&post.cmd, &post.dir, &env, hooks::POST_TIMEOUT) {
+        Ok(()) => logbus::log(&app, "끝난 뒤 명령을 마쳤어요.".to_string()),
+        Err(e) => logbus::log(&app, format!("알림: 끝난 뒤 명령이 잘 끝나지 않았어요 ({e}).")),
+    });
 }
 
 // 게임 프로세스를 지켜본다: 게임이 내보내는 글자를 로그로 보여 주고(토큰은 가림), 끝나면 비정상 종료인지 본다.
-fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, started: SystemTime) {
+fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, started: SystemTime, post: Option<PostExit>) {
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     let pump = |app: AppHandle, token: String, stream: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| async move {
@@ -456,12 +514,21 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
         let _ = t2.await;
         logbus::log(&app, format!("게임이 꺼졌어요. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
         set_state(&app, false);
+        if let Some(post) = post {
+            run_post_exit(&app, post, code);
+        }
         on_exit(&app, code, started);
     });
 }
 
 fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
     app.state::<crate::core::tray::TrayHider>().game_ended(app); // 숨겨 둔 창을 다시 띄운다 (튕김 안내 창도 보이게)
+    if MINIMIZED_BY_GAME.swap(false, Ordering::SeqCst) {
+        for w in app.webview_windows().into_values() {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }
     let id = last_instance().id;
     instance::add_play_time(&id, started.elapsed().map(|d| d.as_secs()).unwrap_or(0));
     let game = instance::dir_of(&id);

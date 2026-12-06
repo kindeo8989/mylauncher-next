@@ -116,6 +116,95 @@ pub async fn library_clean_logs(_app: AppHandle) -> Value {
     }
 }
 
+// ---- 캐시·임시 파일 ----
+// 지워도 다시 만들어지는 것만 센다: 모드 정보 기억(mod-meta·mod-online)과 받다 만 파일(*.part).
+// 게임 본체·월드·모드 파일은 건드리지 않는다.
+const CACHE_FOLDERS: [&str; 2] = ["mod-meta", "mod-online"];
+
+fn is_part_file(name: &str) -> bool {
+    name.to_lowercase().ends_with(".part")
+}
+
+// 받다 만 파일을 찾는다: 공용 폴더(meta)는 안쪽까지, 인스턴스는 받은 파일이 놓이는 폴더 몇 곳만. 링크는 따라가지 않는다.
+fn find_parts(meta: &Path, instances: &[std::path::PathBuf]) -> Vec<(std::path::PathBuf, u64)> {
+    let mut out = vec![];
+    let mut stack: Vec<std::path::PathBuf> = vec![meta.to_path_buf()];
+    for i in instances {
+        for sub in ["mods", "mods-disabled", "resourcepacks", "shaderpacks"] {
+            stack.push(i.join(sub));
+        }
+    }
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_symlink() {
+                continue;
+            }
+            if ft.is_dir() {
+                if d.starts_with(meta) {
+                    stack.push(e.path()); // 인스턴스 쪽은 안쪽 폴더로 더 내려가지 않는다
+                }
+            } else if ft.is_file() && is_part_file(&e.file_name().to_string_lossy()) {
+                out.push((e.path(), e.metadata().map(|m| m.len()).unwrap_or(0)));
+            }
+        }
+    }
+    out
+}
+
+// (모드 정보 기억 바이트, 받다 만 파일 바이트, 받다 만 파일 수)
+pub fn cache_usage(user_data: &Path, meta: &Path, instances: &[std::path::PathBuf]) -> (u64, u64, usize) {
+    let cache = CACHE_FOLDERS.iter().map(|n| dir_size(&user_data.join(n))).sum();
+    let parts = find_parts(meta, instances);
+    (cache, parts.iter().map(|p| p.1).sum(), parts.len())
+}
+
+// 모두 휴지통으로 보낸다. (지운 바이트, 지운 개수)
+pub fn cache_clear(user_data: &Path, meta: &Path, instances: &[std::path::PathBuf]) -> (u64, usize) {
+    let (mut freed, mut count) = (0u64, 0usize);
+    for n in CACHE_FOLDERS {
+        let dir = user_data.join(n);
+        let bytes = dir_size(&dir);
+        if dir.is_dir() && crate::core::system::move_to_trash(&dir).is_ok() {
+            freed += bytes;
+            count += 1;
+        }
+    }
+    for (p, len) in find_parts(meta, instances) {
+        if crate::core::system::move_to_trash(&p).is_ok() {
+            freed += len;
+            count += 1;
+        }
+    }
+    (freed, count)
+}
+
+fn instance_dirs() -> Vec<std::path::PathBuf> {
+    crate::game::instance::list().into_iter().map(|i| crate::game::instance::dir_of(&i.id)).collect()
+}
+
+#[tauri::command]
+pub async fn cache_info() -> Value {
+    let (ud, meta, inst) = (crate::core::paths::user_data(), library::meta_dir(), instance_dirs());
+    match tauri::async_runtime::spawn_blocking(move || cache_usage(&ud, &meta, &inst)).await {
+        Ok((cache, parts, part_count)) => json!({ "ok": true, "cacheBytes": cache, "partBytes": parts, "partCount": part_count }),
+        Err(_) => json!({ "ok": false, "error": "크기를 계산하지 못했어요." }),
+    }
+}
+
+#[tauri::command]
+pub async fn cache_clear_all() -> Value {
+    if crate::game::is_running() {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 지울 수 없어요." });
+    }
+    let (ud, meta, inst) = (crate::core::paths::user_data(), library::meta_dir(), instance_dirs());
+    match tauri::async_runtime::spawn_blocking(move || cache_clear(&ud, &meta, &inst)).await {
+        Ok((freed, count)) => json!({ "ok": true, "freed": freed, "count": count }),
+        Err(_) => json!({ "ok": false, "error": "지우지 못했어요." }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -123,6 +212,24 @@ mod tests {
     fn write(p: &Path, n: usize) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, vec![b'x'; n]).unwrap();
+    }
+
+    #[test]
+    fn cache_usage_counts_only_cache_and_part_files() {
+        let root = std::env::temp_dir().join(format!("ml-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (ud, meta, inst) = (root.join("ud"), root.join("lib/meta"), root.join("lib/instances/a"));
+        write(&ud.join("mod-meta/a.json"), 10);
+        write(&ud.join("mod-online/a.json"), 5);
+        write(&ud.join("launcher-settings.json"), 99); // 설정은 세지 않는다
+        write(&meta.join("libraries/x/y.jar.part"), 100);
+        write(&meta.join("libraries/x/y.jar"), 1000);
+        write(&inst.join("mods/m.jar.PART"), 7);
+        write(&inst.join("mods/m.jar"), 500);
+        write(&inst.join("saves/W/deep.part"), 3); // 월드 안은 보지 않는다
+        let (cache, parts, n) = cache_usage(&ud, &meta, &[inst.clone()]);
+        assert_eq!((cache, parts, n), (15, 107, 2));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

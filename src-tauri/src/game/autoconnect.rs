@@ -2,10 +2,28 @@
 // 켜기 직전에 서버 상태를 확인한다 (최대 3초). 꺼져 있거나 확인하지 못하면 주소를 넣지 않는다.
 use serde_json::Value;
 use std::future::Future;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const CHECK_LIMIT: Duration = Duration::from_secs(3);
 pub const OFFLINE_NOTE: &str = "알림: 서버가 꺼져 있어 메인 화면으로 시작해요";
+
+// 내 서버 화면의 [접속하기]: 다음 게임 시작에 한 번만 이 주소로 바로 들어간다. 90초 안에 게임이 켜지지 않으면 버린다.
+static JOIN_ONCE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+const JOIN_LIFETIME: Duration = Duration::from_secs(90);
+
+pub fn arm_join(addr: &str) {
+    *JOIN_ONCE.lock().unwrap() = Some((addr.to_string(), Instant::now()));
+}
+
+pub fn disarm_join() {
+    *JOIN_ONCE.lock().unwrap() = None;
+}
+
+// 게임을 켤 때 부른다. 있으면 한 번만 돌려주고 비운다.
+pub fn take_join() -> Option<String> {
+    JOIN_ONCE.lock().unwrap().take().filter(|(_, t)| t.elapsed() < JOIN_LIFETIME).map(|(a, _)| a)
+}
 
 // "주소" 또는 "주소:포트" → (주소, 포트). 포트가 없으면 25565.
 pub fn split_address(addr: &str) -> Option<(String, u16)> {
@@ -77,5 +95,22 @@ mod tests {
         assert_eq!(split_address("a.com"), Some(("a.com".into(), 25565)));
         assert_eq!(split_address(":1"), None);
         assert_eq!(split_address("a.com:x"), None);
+    }
+}
+
+#[cfg(test)]
+mod join_tests {
+    use super::*;
+
+    #[test]
+    fn join_is_used_once() {
+        disarm_join();
+        assert_eq!(take_join(), None);
+        arm_join("localhost:25565");
+        assert_eq!(take_join().as_deref(), Some("localhost:25565"));
+        assert_eq!(take_join(), None); // 한 번만
+        arm_join("localhost:1");
+        disarm_join();
+        assert_eq!(take_join(), None);
     }
 }

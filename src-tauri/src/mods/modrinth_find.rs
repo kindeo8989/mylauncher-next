@@ -5,7 +5,7 @@ use super::instance_mods::view_async;
 use super::list::local_mod_name;
 use crate::core::http;
 use crate::game::download::{self, DlFile};
-use crate::game::instance::{self, Instance};
+use crate::game::instance::Instance;
 use crate::packs::{https_host_in, is_sha1, MAX_API_BYTES};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -116,14 +116,14 @@ pub(super) fn curseforge_only(kind: Kind, provider: &str) -> Option<Value> {
 // 데이터 팩을 넣을 폴더: 이 인스턴스의 saves 안에 실제로 있는 월드의 datapacks 폴더 (화면에서 온 월드 이름은 목록에 있는 것만 믿는다)
 pub(super) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, String> {
     let world = world.filter(|w| !w.is_empty()).ok_or("데이터 팩을 넣을 월드를 골라 주세요.")?;
-    let saves = instance::dir_of(id).join("saves");
+    let saves = crate::game::server::content::dir_of(id).join("saves");
     let p = crate::game::instance_files::world_path(&saves, world).map_err(|_| "그 월드를 찾지 못했어요.".to_string())?;
     Ok(p.join("datapacks"))
 }
 
 // 인스턴스와 로더 이름들, 받을 폴더. 안 되는 인스턴스는 이유를 오류로. 로더 이름은 모드만 쓴다 (팩은 빈 목록).
 pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
-    let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    let inst = crate::game::server::content::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
     // 서버 인스턴스는 모드를 서버 목록이 정한다. 리소스 팩·셰이더 팩은 내가 넣을 수 있다.
     if inst.managed.is_some() && kind == Kind::Mod {
         return Err("서버 인스턴스의 모드는 서버 목록이 정해요. 여기서 받을 수 없어요.".into());
@@ -132,14 +132,14 @@ pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str
         return Err("바닐라 인스턴스에는 모드를 넣을 수 없어요. 버전 탭에서 모드 로더를 먼저 고르세요.".into());
     }
     let loaders = kind.version_loaders(&inst.loader);
-    let dir = instance::dir_of(&inst.id).join(kind.dir_name());
+    let dir = crate::game::server::content::dir_of(&inst.id).join(kind.dir_name());
     Ok((inst, loaders, dir))
 }
 
 pub(super) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
     let t = target(id, kind)?;
-    if crate::game::is_running() {
-        return Err("게임이 켜져 있거나 받는 중에는 받을 수 없어요.".into());
+    if let Some(why) = crate::game::server::content::blocked(id) {
+        return Err(why);
     }
     Ok(t)
 }
@@ -196,7 +196,7 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    search_run(kind, &query, offset, &sort, &inst.mc_version, &loaders, &categories).await
+    search_run(kind, &query, offset, &sort, &inst.mc_version, &loaders, &categories, crate::game::server::content::server_id(&id).is_some()).await
 }
 
 // 인스턴스 없이 필터 값(마인크래프트 버전·모드 로더)으로 찾는다 (찾기 화면). 빈 값은 그 조건을 쓰지 않는다. 로더는 모드만 쓴다.
@@ -215,12 +215,13 @@ pub async fn find_search(provider: String, kind: String, query: String, offset: 
         return super::curseforge_find::search_run(kind, &query, offset, &f.sort, &f.mc, &f.loader, &f.categories).await;
     }
     let loaders = if kind == Kind::Mod { loaders_of(&f.loader).unwrap_or_default() } else { vec![] };
-    search_run(kind, &query, offset.min(10_000), &f.sort, &f.mc, &loaders, &f.categories).await
+    search_run(kind, &query, offset.min(10_000), &f.sort, &f.mc, &loaders, &f.categories, false).await
 }
 
 // Modrinth 찾기 조건(facets) 만들기. 마인크래프트 버전이 맞는 것만. 모드는 로더도 맞고 내 PC(클라이언트)에서 쓰는 것만. 고른 분류는 하나씩 모두 맞아야 한다.
 // mc가 비면 버전을 거르지 않고, loaders가 비면 로더를 거르지 않는다.
-fn search_facets(kind: Kind, mc: &str, loaders: &[&str], categories: &[String]) -> String {
+// server가 true면 내 PC(클라이언트)용이 아니라 서버에서 쓰는 모드만 (서버에서 쓸 수 없다고 적힌 모드는 뺀다)
+fn search_facets(kind: Kind, mc: &str, loaders: &[&str], categories: &[String], server: bool) -> String {
     let mut groups = vec![json!([format!("project_type:{}", kind.project_type())])];
     if !mc.is_empty() {
         groups.push(json!([format!("versions:{mc}")]));
@@ -229,20 +230,21 @@ fn search_facets(kind: Kind, mc: &str, loaders: &[&str], categories: &[String]) 
         if !loaders.is_empty() {
             groups.push(json!(loaders.iter().map(|l| format!("categories:{l}")).collect::<Vec<_>>()));
         }
-        groups.push(json!(["client_side:required", "client_side:optional"]));
+        groups.push(if server { json!(["server_side:required", "server_side:optional"]) } else { json!(["client_side:required", "client_side:optional"]) });
     }
     groups.extend(categories.iter().map(|c| json!([format!("categories:{c}")])));
     Value::Array(groups).to_string()
 }
 
-async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loaders: &[&str], categories: &[String]) -> Value {
+#[allow(clippy::too_many_arguments)]
+async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loaders: &[&str], categories: &[String], server: bool) -> Value {
     if categories.len() > 8 || !categories.iter().all(|c| safe_category(c)) {
         return fail("분류 이름이 올바르지 않아요.");
     }
     if !sort.is_empty() && !SORTS.contains(&sort) {
         return fail("정렬 방법이 올바르지 않아요.");
     }
-    let facets = search_facets(kind, mc, loaders, categories);
+    let facets = search_facets(kind, mc, loaders, categories, server);
     let index = if !sort.is_empty() {
         sort
     } else if query.trim().is_empty() {
@@ -648,13 +650,15 @@ mod tests {
     fn search_facets_for_instance_and_find_screen() {
         let cats = vec!["adventure".to_string()];
         // 인스턴스 쪽(버전·로더가 다 있음)
-        let f = search_facets(Kind::Mod, "1.20.1", &["forge"], &cats);
+        let f = search_facets(Kind::Mod, "1.20.1", &["forge"], &cats, false);
         assert_eq!(f, r#"[["project_type:mod"],["versions:1.20.1"],["categories:forge"],["client_side:required","client_side:optional"],["categories:adventure"]]"#);
         // 찾기 화면: 버전·로더를 안 고르면 그 조건이 없다
-        let f = search_facets(Kind::Mod, "", &[], &[]);
+        let s = search_facets(Kind::Mod, "1.20.1", &["fabric"], &[], true);
+        assert!(s.contains("server_side:required") && !s.contains("client_side"));
+        let f = search_facets(Kind::Mod, "", &[], &[], false);
         assert_eq!(f, r#"[["project_type:mod"],["client_side:required","client_side:optional"]]"#);
         // 리소스 팩·셰이더 팩은 로더·클라이언트 조건을 붙이지 않는다
-        let f = search_facets(Kind::Shader, "1.20.1", &["forge"], &[]);
+        let f = search_facets(Kind::Shader, "1.20.1", &["forge"], &[], false);
         assert_eq!(f, r#"[["project_type:shader"],["versions:1.20.1"]]"#);
     }
 
@@ -665,7 +669,7 @@ mod tests {
         assert_eq!(Kind::Data.version_loaders("forge"), vec!["datapack"]);
         assert_eq!(Kind::Mod.version_loaders("quilt"), vec!["quilt", "fabric"]);
         assert!(Kind::Shader.version_loaders("forge").is_empty());
-        let facets = search_facets(Kind::Data, "1.20.1", &[], &[]);
+        let facets = search_facets(Kind::Data, "1.20.1", &[], &[], false);
         assert_eq!(facets, r#"[["project_type:datapack"],["versions:1.20.1"]]"#);
         // 월드를 안 골랐거나, 목록에 없는 이름·경로 탈출은 거부
         assert!(datapack_dir("no-such-instance", None).is_err());
