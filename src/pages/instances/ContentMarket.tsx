@@ -9,13 +9,14 @@ import { josa } from '../../lib/josa';
 import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
 import PackDetail, { type DetailTab } from '../find/PackDetail';
+import VersionPickDialog, { type PickQuery, type PickSite } from '../find/VersionPickDialog';
 import { ProviderIcon } from '../../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../find/list';
 import { sortFrom, sortOk } from '../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
 import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type MarketKind } from './content';
 import { installContent } from './contentInstall';
-import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance } from './types';
+import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModVersion } from './types';
 import { useFileDrop } from './useFileDrop';
 
 type Source = 'all' | CatProvider;
@@ -35,6 +36,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const [categories, setCategories] = useState<Record<CatProvider, { id: string; name: string }[]>>({ modrinth: [], curseforge: [] });
   const [cats, setCats] = useState(NO_CATS);
   const [chosen, setChosen] = useState<Found | null>(null);
+  const [picker, setPicker] = useState<Found | null>(null); // 두 사이트에 같이 있는 것의 버전 고르기 창
   const [startTab, setStartTab] = useState<DetailTab>('intro');
   const [names, setNames] = useState<Set<string>>(new Set()); // 이미 들어 있는 것의 이름
   const [got, setGot] = useState<Set<string>>(new Set()); // 이 화면에서 받은 것
@@ -96,22 +98,24 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
     };
   }, [id, kind, listed, readNames]);
   const has = (h: Found) => got.has(keyOf(h)) || names.has(nameKey(h.title));
+  // 버전 고르기 창: 두 곳에서 이 인스턴스에 맞는 버전만
+  const pickLoad = (s: PickSite, q: PickQuery) => invoke<{ ok: boolean; error?: string; versions?: ModVersion[]; total?: number }>('inst_find_versions', { provider: s.provider, id, kind, projectId: s.id, page: q.page });
 
-  // 받기: 누른 차례대로 하나씩. versionId가 없으면 이 인스턴스에 맞는 가장 새 정식 버전
-  const run = async (h: Found, versionId?: string) => {
+  // 받기: 누른 차례대로 하나씩. versionId가 없으면 이 인스턴스에 맞는 가장 새 정식 버전. site가 있으면 그곳(버전 고르기 창에서 고른 곳)에서
+  const run = async (h: Found, versionId?: string, site?: PickSite) => {
     const key = keyOf(h);
-    const r = await installContent({ provider: h.provider, id, kind, projectId: h.id, title: h.title, versionId });
+    const r = await installContent({ provider: site?.provider ?? h.provider, id, kind, projectId: site?.id ?? h.id, title: h.title, versionId });
     if (r.ok) {
       setGot((s) => new Set(s).add(key));
       setFailed(null);
     } else setFailed({ title: h.title, text: r.error, openUrl: r.openUrl });
     setWaiting((l) => l.filter((x) => x !== key));
   };
-  const install = (h: Found, versionId?: string) => {
+  const install = (h: Found, versionId?: string, site?: PickSite) => {
     const key = keyOf(h);
     if (waiting.includes(key)) return Promise.resolve();
     setWaiting((l) => [...l, key]);
-    const job = chain.current.then(() => run(h, versionId));
+    const job = chain.current.then(() => run(h, versionId, site));
     chain.current = job;
     return job;
   };
@@ -176,6 +180,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
           content={{ id, kind, name: inst.name, mc: inst.mcVersion, fit, have: has(chosen), state: stateOf(chosen), install: (v) => install(chosen, v), problem, page }}
         />
       )}
+      {picker && <VersionPickDialog<ModVersion> key={keyOf(picker)} hit={picker} verb="받기" load={pickLoad} onPick={(s, v) => install(picker, v.id, s)} onClose={() => setPicker(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page={page} hidden={!active || Boolean(chosen)} ref={root}>
         {side && (
           <aside className="fs" aria-label="받을 것 고르기">
@@ -242,10 +247,10 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
             top={problem}
             onOpen={(h) => choose(h)}
             onVersions={(h) => choose(h, 'versions')}
-            onGet={(h) => install(h)}
+            onGet={(h) => (h.alt ? setPicker(h) : install(h))}
             get={(h) => {
               const state = stateOf(h);
-              return { label: state || (has(h) ? '이미 있어요' : '받기'), title: `${fit}에 맞는 가장 새 정식 버전을 받아요${kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}`, disabled: state !== '', busy: state !== '', done: !state && has(h) };
+              return { label: state || (has(h) ? '이미 있어요' : '받기'), title: `${fit}에 맞는 ${h.alt ? '버전을 Modrinth·CurseForge 중에서 골라' : '가장 새 정식 버전을'} 받아요${kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}`, disabled: state !== '', busy: state !== '', done: !state && has(h) };
             }}
             info={(h) => (h.updated ? `${ago(h.updated)} 업데이트` : '')}
             noneTitle={`맞는 ${josa(w.noun, '이/가')} 없어요`}

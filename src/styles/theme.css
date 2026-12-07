@@ -62,6 +62,11 @@
   --ok: #8cc26f; /* 잎 초록 */
   --danger: #ff6b5e;
   --warn: #e9c46a;
+  /* 버전 종류 배지 바탕 (정식·베타·알파): 서로 다른 색 계열이라 한눈에 갈린다. 글자는 흰색 (4.5:1 이상) */
+  --type-release: #2f7d36;
+  --type-beta: #2f6fc4;
+  --type-alpha: #c03a30;
+  --type-text: #ffffff;
   --notice-photo: #ff5a50; /* 사진 위의 알림 점 (두 테마 모두) */
   --notice: #ff4d42; /* 알림 점(새 소식·업데이트)에만 쓴다. 고른 것·버튼의 주황과 구별되게 */
 

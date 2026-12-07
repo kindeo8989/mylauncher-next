@@ -2575,6 +2575,10 @@ ul.nw-body {
   align-items: center;
   gap: 8px;
 }
+/* 두 사이트의 받은 수가 두 줄일 때 줄 사이 */
+.fr-info > span + span {
+  margin-top: 4px;
+}
 .fr-info .icon {
   width: auto;
   color: var(--text-muted);
@@ -2639,8 +2643,23 @@ ul.nw-body {
 .fs-title .prov {
   margin-left: 4px;
 }
-.fd-foot .prov {
-  margin-left: 8px;
+/* 카드의 받은 수: 사이트마다 (숫자 + 아이콘), 두 곳에 있으면 나란히 */
+.fd-dl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+}
+.fd-dl > span {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fd-foot .fd-dl small {
+  flex: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .fr-acts,
@@ -3028,6 +3047,82 @@ ul.nw-body {
 .pd-fit {
   margin: 0 0 8px;
 }
+/* 쪽 넘기기 ‹ 1 2 3 … 14 ›: 표 위 고르기 칸 줄의 오른쪽 끝 (버전 칸·버전 고르기 창) */
+.pager {
+  margin: 0 0 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.pager button {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.pager button:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.pager button.on {
+  background: var(--nav-active);
+  color: var(--text-title);
+}
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pager .icon {
+  width: auto;
+  font-size: 12px;
+}
+.pager > span {
+  min-width: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+/* 버전 칸: 표 위의 고르기 칸 (마인크래프트 버전·모드 로더·종류). 쪽을 넘기면 여기로 올라온다 (위에 붙은 칸 줄 아래로) */
+.pd-filters {
+  scroll-margin-top: 64px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pd-filters .dd.dd-field {
+  width: 200px;
+}
+/* 버전 표 제목: 누르면 정렬 (인스턴스 모드 표와 같은 모양) */
+.pd-table th button {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+.pd-table th button:hover,
+.pd-table th[aria-sort] button {
+  background: none;
+  color: var(--text-title);
+}
+/* 화살표 자리는 정렬하지 않는 칸에도 비워 둔다 (정렬을 바꿀 때 칸 폭이 바뀌어 줄이 좌우로 움직이지 않게) */
+.pd-table th .icon {
+  width: 12px;
+  flex: none;
+  font-size: 12px;
+}
 .pd-have {
   height: 48px;
   padding: 0 24px;
@@ -3038,20 +3133,24 @@ ul.nw-body {
   border-radius: var(--radius-card);
   background: var(--photo-fade-mid);
 }
-.pd-type::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  margin-right: 8px;
+/* 종류 배지: 정식 초록 · 베타 파랑 · 알파 빨강 바탕 + 흰 글자 (theme.css --type-*). 버전 칸·버전 고르기 창 */
+.pd-type {
+  min-width: 40px;
+  padding: 2px 8px;
   display: inline-block;
-  border-radius: 4px;
-  background: var(--ok);
+  border-radius: var(--radius-control);
+  background: var(--type-release);
+  color: var(--type-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
 }
-.pd-type.beta::before {
-  background: var(--warn);
+.pd-type.beta {
+  background: var(--type-beta);
 }
-.pd-type.alpha::before {
-  background: var(--danger);
+.pd-type.alpha {
+  background: var(--type-alpha);
 }
 .pd-table .pd-act {
   text-align: right;
@@ -4338,6 +4437,86 @@ ul.nw-body {
 .td-row small {
   font-size: 12px;
   color: var(--text-muted);
+}
+/* 버전 고르기 창 (두 사이트에 같이 있는 것): 위에 받을 곳·고르기 칸, 아래 버전 표 (누를 곳은 줄 끝 버튼 하나) */
+.vp-dialog {
+  width: min(760px, 92vw);
+}
+.vp-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.vp-bar .dd.dd-field {
+  width: auto;
+  min-width: 160px;
+}
+.fs-kinds.vp-from {
+  margin: 0;
+}
+.vp-from button {
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.vp-from small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.vp-scroll {
+  max-height: min(480px, 56vh);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.vp-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--card-bg);
+}
+.vp-table td:first-child strong,
+.vp-table td:first-child small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vp-table td:first-child strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.vp-table td:first-child small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.vp-rec {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--nav-active);
+  color: var(--text-title);
+  font-size: 12px;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.vp-where {
+  white-space: nowrap;
+}
+.vp-where > span {
+  width: 16px;
+  margin-right: 8px;
+  display: inline-flex;
+  vertical-align: middle;
+}
+.vp-off td:not(.pd-act) {
+  opacity: 0.5;
+}
+.vp-only {
+  color: var(--text-muted);
+  font-size: 12px;
 }
 .td-empty {
   display: flex;

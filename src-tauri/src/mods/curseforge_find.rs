@@ -6,7 +6,7 @@ use super::instance_mods::view_async;
 use super::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
-use crate::packs::curseforge::{hash_of, request, API, DOWNLOAD_HOSTS};
+use crate::packs::curseforge::{hash_of, logo_url, request, API, DOWNLOAD_HOSTS};
 use crate::packs::https_host_in;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -143,7 +143,7 @@ pub(super) async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str,
                 .flatten()
                 .filter_map(|h| {
                     let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
-                    Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": h["logo"]["thumbnailUrl"], "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "tags": tags, "updated": h["dateModified"] }))
+                    Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "tags": tags, "updated": h["dateModified"] }))
                 })
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["pagination"]["totalCount"] })
@@ -188,14 +188,14 @@ fn release_type(f: &Value) -> &'static str {
     }
 }
 
-// 이 인스턴스에 맞는 파일 목록 (최신 순)
-async fn compatible_files(project_id: &str, inst: &Instance, kind: Kind) -> Result<Vec<Value>, String> {
-    files_for(project_id, &inst.mc_version, &inst.loader, kind, |f| file_compatible(f, inst, kind)).await
+// 이 인스턴스에 맞는 파일 목록 (최신 순). page쪽(50개씩)과 사이트가 알려 준 전체 수
+async fn compatible_files(project_id: &str, inst: &Instance, kind: Kind, page: u32) -> Result<(Vec<Value>, u64), String> {
+    files_for(project_id, &inst.mc_version, &inst.loader, kind, page, |f| file_compatible(f, inst, kind)).await
 }
 
-// 마인크래프트 버전·로더로 거른 파일 목록 (최신 순). 빈 값은 거르지 않는다.
-async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, keep: impl Fn(&Value) -> bool) -> Result<Vec<Value>, String> {
-    let mut url = format!("{API}/mods/{project_id}/files?pageSize=50");
+// 마인크래프트 버전·로더로 거른 파일 목록 (최신 순). 빈 값은 거르지 않는다. page쪽(50개씩)과 사이트가 알려 준 전체 수
+async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, page: u32, keep: impl Fn(&Value) -> bool) -> Result<(Vec<Value>, u64), String> {
+    let mut url = format!("{API}/mods/{project_id}/files?pageSize={}&index={}", crate::packs::VERSION_PAGE, crate::packs::page_index(page));
     if !mc.is_empty() {
         url.push_str(&format!("&gameVersion={mc}"));
     }
@@ -205,12 +205,13 @@ async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, keep: i
         }
     }
     let v = request(&url, None).await?;
+    let total = v["pagination"]["totalCount"].as_u64().unwrap_or(0);
     let mut list: Vec<Value> = v["data"].as_array().cloned().unwrap_or_default().into_iter().filter(|f| keep(f)).collect();
     list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
-    Ok(list)
+    Ok((list, total))
 }
 
-pub(super) async fn versions(id: &str, kind: Kind, project_id: &str) -> Value {
+pub(super) async fn versions(id: &str, kind: Kind, project_id: &str, page: u32) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -221,33 +222,33 @@ pub(super) async fn versions(id: &str, kind: Kind, project_id: &str) -> Value {
     if !safe_num(project_id) {
         return fail("정보가 올바르지 않아요.");
     }
-    versions_out(compatible_files(project_id, &inst, kind).await)
+    versions_out(compatible_files(project_id, &inst, kind, page).await)
 }
 
 // 인스턴스 없이 버전 목록 (찾기 화면)
-pub(super) async fn versions_run(kind: Kind, project_id: &str, mc: &str, loader: &str) -> Value {
+pub(super) async fn versions_run(kind: Kind, project_id: &str, mc: &str, loader: &str, page: u32) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
     if !safe_num(project_id) {
         return fail("정보가 올바르지 않아요.");
     }
-    versions_out(files_for(project_id, mc, loader, kind, |f| file_matches(f, mc, loader, kind)).await)
+    versions_out(files_for(project_id, mc, loader, kind, page, |f| file_matches(f, mc, loader, kind)).await)
 }
 
-fn versions_out(files: Result<Vec<Value>, String>) -> Value {
+fn versions_out(files: Result<(Vec<Value>, u64), String>) -> Value {
     match files {
         Err(e) => fail(e),
-        Ok(list) => {
+        Ok((list, total)) => {
             let rows: Vec<Value> = list
                 .iter()
                 .take(50)
                 .filter_map(|f| {
                     let mc: Vec<&str> = f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
-                    Some(json!({ "id": f["id"].as_u64()?.to_string(), "name": f["displayName"], "number": f["displayName"], "type": release_type(f), "date": f["fileDate"], "mc": mc, "loaders": file_loaders(f).into_iter().filter(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())).collect::<Vec<_>>(), "downloads": f["downloadCount"] }))
+                    Some(json!({ "id": f["id"].as_u64()?.to_string(), "name": f["displayName"], "number": f["displayName"], "type": release_type(f), "date": f["fileDate"], "mc": mc, "loaders": file_loaders(f).into_iter().filter(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())).collect::<Vec<_>>(), "downloads": f["downloadCount"], "sha1": hash_of(f) }))
                 })
                 .collect();
-            json!({ "ok": true, "versions": rows })
+            json!({ "ok": true, "versions": rows, "total": total })
         }
     }
 }
@@ -430,7 +431,7 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
         let main = pid == project_id;
         let file = match fid {
             Some(f) => request(&format!("{API}/mods/{pid}/files/{f}"), None).await.ok().map(|v| v["data"].clone()),
-            None => compatible_files(&pid, &inst, kind).await.ok().and_then(|l| l.iter().find(|f| f["releaseType"] == 1).or(l.first()).cloned()),
+            None => compatible_files(&pid, &inst, kind, 0).await.ok().and_then(|(l, _)| l.iter().find(|f| f["releaseType"] == 1).or(l.first()).cloned()),
         };
         let Some(file) = file.filter(|f| f["modId"].as_u64().map(|m| m.to_string()).as_deref() == Some(pid.as_str())) else {
             if main {

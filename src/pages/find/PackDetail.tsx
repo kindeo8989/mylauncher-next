@@ -14,8 +14,9 @@ import { newsDate } from '../../lib/newsFeed';
 import RichText from '../../lib/richText';
 import { showToast } from '../../lib/toast';
 import { InstIcon } from '../instances/parts';
-import { count, loaderLabel, type PackVersion } from '../instances/types';
+import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, hitTags, hitVersionLine } from './labels';
+import { Pager } from './list';
 import { PROVIDER_NAME, type Found } from './useFindSearch';
 import TabIndicator from '../../components/TabIndicator';
 
@@ -52,6 +53,8 @@ interface Detail {
   created?: string | null;
   updated?: string | null;
   tags?: string[];
+  mc?: string[]; // 지원하는 마인크래프트 버전 (Modrinth game_versions, CurseForge 최신 파일 목록. FTB는 없다)
+  loaders?: string[];
 }
 interface Item {
   kind: string;
@@ -85,6 +88,21 @@ const KINDS: { id: string; label: string }[] = [
   { id: 'worlds', label: '월드' },
 ];
 const SHOW = 60; // 버전 표에 처음 보이는 수
+const PAGE = 50; // 버전 칸의 한 쪽 (Rust packs::VERSION_PAGE와 같다)
+type VersionPage = { ok: boolean; error?: string; versions?: PackVersion[]; total?: number };
+
+
+// 버전 칸의 정렬·거르기
+type VerSort = 'name' | 'date' | 'downloads' | 'type';
+const TYPE_RANK: Record<string, number> = { release: 0, beta: 1, alpha: 2 };
+const nums = (v: string) => v.split(/\D+/).filter(Boolean).map(Number);
+// 마인크래프트 버전: 새것부터 (26.3 > 1.21.11 > 1.21.1)
+const mcDesc = (a: string, b: string) => {
+  const x = nums(a);
+  const y = nums(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (y[i] ?? -1) - (x[i] ?? -1);
+  return b.localeCompare(a);
+};
 // 날짜 글자(ISO) 또는 초 단위 시각(FTB)
 const day = (when?: string | number | null) => (!when ? '' : newsDate((typeof when === 'number' ? new Date(when * 1000).toISOString() : when).slice(0, 10)));
 const versionName = (v: PackVersion) => (v.number || v.name).replace(/\.zip$/i, '');
@@ -232,6 +250,15 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   const [versions, setVersions] = useState<PackVersion[] | null>(null);
   const [version, setVersion] = useState(''); // 들어 있는 것·바뀐 점에서 보는 버전
   const [all, setAll] = useState(false);
+  const [vMc, setVMc] = useState(''); // 버전 칸에서 고른 마인크래프트 버전·로더·종류 ('' = 전체)
+  const [vLoader, setVLoader] = useState('');
+  const [vType, setVType] = useState('');
+  const [vSort, setVSort] = useState<{ key: VerSort; desc: boolean }>({ key: 'date', desc: true });
+  const [vPage, setVPage] = useState(0); // 버전 칸의 쪽 (0부터)
+  const [pageList, setPageList] = useState<PackVersion[] | null>(null); // 버전 칸에 보이는 한 쪽
+  const [vTotal, setVTotal] = useState<number | null>(null); // 거른 뒤 전체 수
+  const [mcAll, setMcAll] = useState<string[]>([]); // 마인크래프트 정식 버전 전체 (고르기 칸)
+  const verTop = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState('');
   const [big, setBig] = useState<number | null>(null);
   const viewer = useRef<HTMLDialogElement>(null);
@@ -286,10 +313,79 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
     scroller.current?.scrollTo({ top: 0 });
   }, [tab]);
 
+  // 버전 칸: 한 쪽(50개)씩 받는다. 마인크래프트 버전·로더는 사이트에서 거른다 (모든 쪽에 걸쳐 맞게). 종류·정렬은 그 쪽 안에서
+  const onVersions = tab === 'versions';
+  useEffect(() => {
+    if (!onVersions) return;
+    let stale = false;
+    setPageList(null);
+    const mc = vMc || findMc;
+    const loader = vLoader || findLoader;
+    (target
+      ? invoke<VersionPage>('inst_find_versions', { provider: hit.provider, projectId: hit.id, ...target, page: vPage })
+      : find
+        ? invoke<VersionPage>('find_versions', { provider: hit.provider, kind: find.kind, projectId: hit.id, mc, loader, page: vPage })
+        : invoke<VersionPage>('packs_versions', { provider: hit.provider, projectId: hit.id, mc, loader, page: vPage })
+    )
+      .catch((e): VersionPage => ({ ok: false, error: String(e) }))
+      .then((r) => {
+        if (stale) return;
+        setPageList(r.versions ?? []);
+        setVTotal(r.ok ? (r.total ?? r.versions?.length ?? 0) : null);
+        if (!r.ok) showToast(r.error ?? '버전 목록을 받지 못했어요.', true);
+      });
+    return () => {
+      stale = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onVersions, hit.provider, hit.id, target, findMc, findLoader, vMc, vLoader, vPage]);
+  useEffect(() => {
+    if (!onVersions || content || mcAll.length) return;
+    invoke<{ ok: boolean; versions?: McVersion[] }>('versions_minecraft')
+      .then((r) => r.ok && r.versions && setMcAll(r.versions.filter((v) => v.type === 'release').map((v) => v.id)))
+      .catch(() => {});
+  }, [onVersions, content, mcAll.length]);
+  const goPage = (n: number) => {
+    setVPage(n);
+    verTop.current?.scrollIntoView({ block: 'start' });
+  };
+
   const list = versions ?? [];
   const releases = list.filter((v) => v.type === 'release');
   const latest = releases[0] ?? list[0];
-  const rows = list; // 정식·베타·알파를 모두 보인다 (종류 칸의 점 색으로 구별)
+  const shown = pageList ?? [];
+  // 고르기 칸: 마인크래프트 버전은 정식 버전 전체(받지 못했으면 받은 목록에 있는 것), 로더는 모드·모드팩만, 종류는 이 쪽에 있는 것만.
+  // 인스턴스에 넣을 때는 그 인스턴스에 맞는 것만 오니 마인크래프트 버전·로더 칸이 없다
+  // 마인크래프트 버전·로더는 이 모드가 지원하는 것만 (상세에 없으면 정식 버전 전체·받은 목록에 있는 것)
+  const mcChoices = useMemo(() => (content ? [] : [...new Set([...(detail?.mc?.length ? detail.mc : mcAll.length ? mcAll : list.flatMap((v) => v.mc.filter(Boolean))), ...(vMc ? [vMc] : [])])].sort(mcDesc)), [content, detail, mcAll, list, vMc]);
+  const loaderChoices = content || (find && (find.kind !== 'mods' || isPluginLoader(find.loader))) ? [] : LOADERS.filter((l) => l.id !== 'vanilla' && (!detail?.loaders?.length || detail.loaders.includes(l.id) || l.id === vLoader)).map((l) => l.id as string);
+  const typeChoices = useMemo(() => [...new Set([...shown.map((v) => v.type), ...(vType ? [vType] : [])])].sort((a, b) => (TYPE_RANK[a] ?? 9) - (TYPE_RANK[b] ?? 9)), [shown, vType]);
+  // 정식·베타·알파를 모두 보인다 (종류 칸의 점 색으로 구별). 고른 것만 남기고 고른 순서로 (같으면 받은 순서 그대로)
+  const rows = useMemo(() => {
+    const by = (a: PackVersion, b: PackVersion) =>
+      vSort.key === 'name'
+        ? versionName(a).localeCompare(versionName(b), undefined, { numeric: true })
+        : vSort.key === 'downloads'
+          ? (a.downloads ?? 0) - (b.downloads ?? 0)
+          : vSort.key === 'type'
+            ? (TYPE_RANK[a.type] ?? 9) - (TYPE_RANK[b.type] ?? 9)
+            : (Date.parse(a.date) || 0) - (Date.parse(b.date) || 0);
+    return shown.filter((v) => !vType || v.type === vType).sort((a, b) => (vSort.desc ? by(b, a) : by(a, b)));
+  }, [shown, vType, vSort]);
+  const pages = vTotal ? Math.ceil(vTotal / PAGE) : 1;
+  // 들어 있는 것·바뀐 점: 처음 받은 목록 + 버전 칸에서 넘겨 본 쪽 (뒤쪽 버전의 [바뀐 점]도 열리게)
+  const known = useMemo(() => [...list, ...shown.filter((v) => !list.some((x) => x.id === v.id))], [list, shown]);
+  const pickMc = (v: string) => (setVMc(v), setVPage(0));
+  const pickLoader = (v: string) => (setVLoader(v), setVPage(0));
+  const picked = Boolean(vMc || vLoader || vType);
+  const verHead = (id: VerSort, label: string) => (
+    <th aria-sort={vSort.key === id ? (vSort.desc ? 'descending' : 'ascending') : undefined}>
+      <button type="button" onClick={() => setVSort((x) => (x.key === id ? { key: id, desc: !x.desc } : { key: id, desc: id === 'date' || id === 'downloads' }))}>
+        {label}
+        <Ico g={vSort.key !== id ? '' : vSort.desc ? G.chevDown : G.chevUp} />
+      </button>
+    </th>
+  );
   const gallery = detail?.gallery ?? [];
   const banner = detail?.banner ?? gallery[0]?.url ?? null;
   const tags = useMemo(() => (detail?.tags?.length ? detail.tags.map(categoryLabel) : hitTags(hit)), [detail, hit]);
@@ -397,7 +493,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
           <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
             {t.label}
             {t.id === 'shots' && gallery.length > 0 && ` ${gallery.length}`}
-            {t.id === 'versions' && list.length > 0 && ` ${list.length}`}
+            {t.id === 'versions' && (vTotal ?? list.length) > 0 && ` ${vTotal ?? list.length}`}
           </button>
         ))}
       </nav>
@@ -416,8 +512,8 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
             {detail ? detail.body.trim() ? <div className="m-load"><RichText text={detail.body} format={detail.format} /></div> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
           </div>
         )}
-        {tab === 'contents' && <Contents hit={hit} versions={list} version={version} setVersion={setVersion} />}
-        {tab === 'changes' && <Changes hit={hit} versions={list} version={version} setVersion={setVersion} />}
+        {tab === 'contents' && <Contents hit={hit} versions={known} version={version} setVersion={setVersion} />}
+        {tab === 'changes' && <Changes hit={hit} versions={known} version={version} setVersion={setVersion} />}
         {tab === 'shots' &&
           (gallery.length ? (
             <ul className="pd-shots">
@@ -443,21 +539,34 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
             {find && (find.mc || (find.kind === 'mods' && find.loader)) && (
               <p className="versions pd-fit">
                 {relax ? '모든 버전을 보여요. ' : `${[find.mc, find.kind === 'mods' && find.loader ? loaderLabel(find.loader) : ''].filter(Boolean).join(' · ')}에 맞는 버전만 보여요. `}
-                <button type="button" className="link-button" onClick={() => setRelax(!relax)}>
+                <button type="button" className="link-button" onClick={() => (setRelax(!relax), setVPage(0))}>
                   {relax ? '필터에 맞는 것만' : '모두 보기'}
                 </button>
               </p>
             )}
-            {versions === null ? (
+            {(shown.length > 0 || picked || pages > 1) && (
+              <div className="pd-filters" role="group" aria-label="버전 거르기" ref={verTop}>
+                {mcChoices.length > 1 && <Dropdown fit tall value={vMc} onChange={pickMc} ariaLabel="마인크래프트 버전" options={[{ value: '', label: findMc ? `필터대로 (${findMc})` : '모든 마인크래프트 버전' }, ...mcChoices.map((m) => ({ value: m, label: m }))]} />}
+                {loaderChoices.length > 1 && <Dropdown fit value={vLoader} onChange={pickLoader} ariaLabel="모드 로더" options={[{ value: '', label: findLoader ? `필터대로 (${loaderLabel(findLoader)})` : '모든 모드 로더' }, ...loaderChoices.map((l) => ({ value: l, label: loaderLabel(l) }))]} />}
+                {typeChoices.length > 1 && <Dropdown fit value={vType} onChange={setVType} ariaLabel="종류" options={[{ value: '', label: '모든 종류' }, ...typeChoices.map((t) => ({ value: t, label: TYPE_LABEL[t] ?? t }))]} />}
+                {picked && (
+                  <button type="button" className="link-button" onClick={() => (setVMc(''), setVLoader(''), setVType(''), setVPage(0))}>
+                    고른 것 지우기
+                  </button>
+                )}
+                <Pager page={vPage} pages={pages} onPage={goPage} />
+              </div>
+            )}
+            {pageList === null ? (
               <p className="versions pd-wait">불러오는 중…</p>
             ) : (
               <table className="pd-table">
                 <thead>
                   <tr>
-                    <th>이름</th>
-                    <th>올린 날</th>
-                    {rows.some((v) => v.downloads) && <th>받은 수</th>}
-                    <th>종류</th>
+                    {verHead('name', '이름')}
+                    {verHead('date', '올린 날')}
+                    {shown.some((v) => v.downloads) && verHead('downloads', '받은 수')}
+                    {verHead('type', '종류')}
                     <th aria-label="설치"></th>
                   </tr>
                 </thead>
@@ -477,7 +586,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                         </span>
                       </td>
                       <td>{day(v.date)}</td>
-                      {rows.some((x) => x.downloads) && <td>{v.downloads ? count(v.downloads) : ''}</td>}
+                      {shown.some((x) => x.downloads) && <td>{v.downloads ? count(v.downloads) : ''}</td>}
                       <td>
                         <span className={`pd-type ${v.type}`}>{TYPE_LABEL[v.type] ?? v.type}</span>
                       </td>
@@ -502,7 +611,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                 </tbody>
               </table>
             )}
-            {versions !== null && !rows.length && <p className="versions pd-wait">{content ? '이 인스턴스에 맞는 버전이 없어요.' : find && !relax && (find.mc || find.loader) ? '필터에 맞는 버전이 없어요. 모두 보기를 눌러 보세요.' : '받을 수 있는 버전이 없어요.'}</p>}
+            {pageList !== null && !rows.length && <p className="versions pd-wait">{picked ? '고른 조건에 맞는 버전이 없어요.' : content ? '이 인스턴스에 맞는 버전이 없어요.' : find && !relax && (find.mc || find.loader) ? '필터에 맞는 버전이 없어요. 모두 보기를 눌러 보세요.' : '받을 수 있는 버전이 없어요.'}</p>}
             {!all && rows.length > SHOW && (
               <button type="button" className="outline-button pd-all" onClick={() => setAll(true)}>
                 모두 보기 ({rows.length}개)

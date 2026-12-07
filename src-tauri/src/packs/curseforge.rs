@@ -137,7 +137,7 @@ pub async fn categories() -> Result<Vec<Value>, String> {
 }
 
 // 검색 결과의 최신 파일 목록(latestFilesIndexes)에서 마인크래프트 버전과 로더를 모은다 (목록에 "MC 1.20.1 · Forge"로 보여 주려고)
-fn hit_versions(h: &Value) -> (Vec<String>, Vec<String>) {
+pub(super) fn hit_versions(h: &Value) -> (Vec<String>, Vec<String>) {
     let mut mc: Vec<String> = vec![];
     let mut loaders: Vec<String> = vec![];
     for f in h["latestFilesIndexes"].as_array().into_iter().flatten() {
@@ -182,6 +182,29 @@ pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
     let mut list: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
     list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
     Ok(list.into_iter().map(file_view).collect())
+}
+
+// 마인크래프트 버전·로더로 거른 page쪽(50개씩) 파일과 사이트가 알려 준 전체 수. 빈 값은 거르지 않는다
+pub async fn versions_page(project_id: &str, mc: &str, loader: &str, page: u32) -> Result<(Vec<Value>, u64), String> {
+    let mut url = format!("{API}/mods/{project_id}/files?pageSize={}&index={}", super::VERSION_PAGE, super::page_index(page));
+    if !mc.is_empty() {
+        url.push_str(&format!("&gameVersion={mc}"));
+    }
+    let lt = match loader {
+        "forge" => Some(1),
+        "fabric" => Some(4),
+        "quilt" => Some(5),
+        "neoforge" => Some(6),
+        _ => None,
+    };
+    if let Some(t) = lt {
+        url.push_str(&format!("&modLoaderType={t}"));
+    }
+    let v = request(&url, None).await?;
+    let total = v["pagination"]["totalCount"].as_u64().unwrap_or(0);
+    let mut list: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
+    list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
+    Ok((list.into_iter().map(file_view).collect(), total))
 }
 
 // 최근 파일 12개의 변경 내역 (파일마다 따로 받는다. HTML로 온다)

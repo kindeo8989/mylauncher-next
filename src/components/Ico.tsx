@@ -29,6 +29,8 @@ export const G = {
   photo: '',
   file: '',
   chevUp: '\uE70E',
+  chevLeft: '\uE76B',
+  chevRight: '\uE76C',
   chevDown: '',
   filter: '',
 } as const;

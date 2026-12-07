@@ -10,7 +10,7 @@ import { showToast } from '../lib/toast';
 import { openServers } from '../lib/serverFlow';
 import { reloadServers } from '../lib/serverStore';
 import { Dropdown } from '../components/Dropdown';
-import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type PackVersion } from './instances/types';
+import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { josa } from '../lib/josa';
@@ -18,6 +18,7 @@ import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, ke
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 import TargetDialog from './find/TargetDialog';
+import VersionPickDialog, { type PickQuery, type PickSite } from './find/VersionPickDialog';
 import type { FindKind } from './instances/content';
 
 type Source = 'all' | Provider;
@@ -53,6 +54,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [startTab, setStartTab] = useState<DetailTab>('intro');
   const [starting, setStarting] = useState(''); // [설치]를 눌러 시작하는 중인 모드팩
   const [target, setTarget] = useState<{ hit: Found; version?: PackVersion } | null>(null); // 넣을 곳 고르기 창 (모드·팩·월드)
+  const [picker, setPicker] = useState<Found | null>(null); // 두 사이트에 같이 있는 것의 버전 고르기 창
   const layout = useFindLayout();
   const { grid, side } = layout;
 
@@ -191,6 +193,7 @@ export default function FindPage({ active }: { active: boolean }) {
 
   // 줄의 [설치]: 가장 새 정식 버전을 바로 설치한다 (버전을 고르려면 줄을 눌러 상세에서)
   const quickInstall = async (h: Found) => {
+    if (h.alt) return setPicker(h); // 두 사이트에 같이 있으면 버전과 받을 곳을 고르게 한다
     setStarting(keyOf(h));
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
@@ -237,11 +240,49 @@ export default function FindPage({ active }: { active: boolean }) {
 
   const filterCount = (mcFilter ? 1 : 0) + (plugins ? (loaderFilter ? 1 : 0) : loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
 
-  const getInto = (h: Found, version?: PackVersion) => setTarget({ hit: h, version });
+  const getInto = (h: Found, version?: PackVersion) => (h.alt && !version ? setPicker(h) : setTarget({ hit: h, version }));
+
+  // 버전 고르기 창 (두 사이트에 같이 있는 것): 창에서 고른 마인크래프트 버전·로더, 안 골랐으면 찾기 화면의 필터([모두 보기]면 거르지 않고). 한 쪽 50개씩
+  const pickNote = [mcFilter, plugins ? '' : modLoader && loaderLabel(modLoader)].filter(Boolean).join(' · ');
+  const pickLoad = (s: PickSite, q: PickQuery) => {
+    const mc = q.mc || (q.all ? '' : mcFilter);
+    const loader = plugins ? loaderValue : q.loader || (q.all ? '' : modLoader);
+    return packs
+      ? invoke<{ ok: boolean; error?: string; versions?: ModVersion[]; total?: number }>('packs_versions', { provider: s.provider, projectId: s.id, mc, loader, page: q.page })
+      : invoke<{ ok: boolean; error?: string; versions?: ModVersion[]; total?: number }>('find_versions', { provider: s.provider, kind: rustKind, projectId: s.id, mc, loader, page: q.page });
+  };
+  // 고른 곳의 것으로 바꿔서 (모드팩은 새 인스턴스로 설치, 나머지는 넣을 곳 고르기 창)
+  const pickDone = async (h: Found, s: PickSite, v: ModVersion) => {
+    const one: Found = { ...h, provider: s.provider, id: s.id, downloads: s.provider === h.provider ? h.downloads : (h.alt?.downloads ?? 0), alt: undefined };
+    if (!packs) return setTarget({ hit: one, version: { ...v, loaders: v.loaders ?? [] } });
+    setStarting(keyOf(h));
+    try {
+      const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: s.provider, projectId: s.id, versionId: v.id, title: h.title, icon: h.icon });
+      if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
+      packStarted(h.title, h.icon);
+      showToast(`${v.number || v.name} 버전을 설치해요.`);
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
 
   return (
     <>
       {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }} />}
+      {picker && (
+        <VersionPickDialog<ModVersion>
+          key={keyOf(picker)}
+          hit={picker}
+          verb={packs ? '설치' : '받기'}
+          note={pickNote ? `${pickNote}에 맞는 버전만 보여요.` : undefined}
+          filters={{ mc: mcFilter, loader: modLoader, loaders: packs || kind === 'mods' }}
+          load={pickLoad}
+          onPick={(s, v) => pickDone(picker, s, v)}
+          onClose={() => setPicker(null)}
+        />
+      )}
       {target && packs === false && <TargetDialog hit={target.hit} kind={rustKind as FindKind} plugin={plugins} version={target.version} onClose={() => setTarget(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen)}>
         {side && (
@@ -322,7 +363,7 @@ export default function FindPage({ active }: { active: boolean }) {
             onServer={packs ? quickServer : undefined}
             get={(h) =>
               packs
-                ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
+                ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: h.alt ? 'Modrinth·CurseForge 중에서 버전을 골라 새 인스턴스로 설치해요' : '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
                 : { label: '받기', title: plugins ? '넣을 플러그인 서버를 골라 받아요' : '넣을 인스턴스를 골라 받아요', disabled: false }
             }
             info={hitVersionLine}

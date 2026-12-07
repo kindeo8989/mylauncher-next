@@ -64,7 +64,10 @@ async fn curseforge_detail(id: &str) -> Result<Value, String> {
         .collect();
     let tags: Vec<&str> = p["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
     let page = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"]));
-    Ok(json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags }))
+    // 지원하는 마인크래프트 버전·로더: 최신 파일 목록(버전·로더·종류마다 하나)에서 모은다 (버전 칸의 고르기 칸에 있는 버전만 보이려고)
+    let (mc, loaders) = curseforge::hit_versions(&p);
+    let mc: Vec<String> = mc.into_iter().filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
+    Ok(json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags, "mc": mc, "loaders": loaders }))
 }
 
 async fn curse_text(url: &str) -> Result<String, String> {
@@ -346,7 +349,7 @@ async fn curse_items(wanted: &[(u64, u64)]) -> Result<Vec<Value>, String> {
             v["name"] = p["name"].clone();
             v["text"] = p["summary"].clone();
             v["author"] = p["authors"][0]["name"].clone();
-            v["icon"] = image(&p["logo"]["thumbnailUrl"]).into();
+            v["icon"] = image(&curseforge::logo_url(&p["logo"])).into();
             v["url"] = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"])).into();
             v
         })
@@ -438,6 +441,20 @@ mod tests {
         assert!(image(&json!("https://media.forgecdn.net/a.png")).is_some());
         assert!(image(&json!("https://evil.example/a.png")).is_none());
         assert!(image(&json!("http://media.forgecdn.net/a.png")).is_none());
+    }
+
+    // 실제 서버 확인: 상세에 지원하는 마인크래프트 버전이 온다 (버전 칸의 고르기 칸). cargo test live_detail_mc -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_detail_mc() {
+        for (p, id) in [("modrinth", "AANobbMI"), ("curseforge", "394468"), ("curseforge", "466901")] {
+            let d = packs_detail(p.into(), id.into()).await;
+            let mc: Vec<&str> = d["mc"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
+            println!("{p} {id}: ok={} mc {} {:?}… loaders {} {}", d["ok"], mc.len(), &mc[..mc.len().min(6)], d["loaders"], d["error"].as_str().unwrap_or(""));
+            if d["ok"] == true {
+                assert!(!mc.is_empty(), "{p} {id}");
+            }
+        }
     }
 
     // 실제 서버 확인 (인터넷 필요): cargo test live_pack_detail -- --ignored --nocapture

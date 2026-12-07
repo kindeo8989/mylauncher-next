@@ -619,6 +619,21 @@ fn safe_filter_word(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '+')
 }
 
+// 버전 목록의 한 쪽 크기 (찾기 화면의 버전 칸)
+pub(crate) const VERSION_PAGE: usize = 50;
+// page쪽의 첫 줄 번호 (너무 큰 쪽은 막는다)
+pub(crate) fn page_index(page: u32) -> usize {
+    page.min(10_000) as usize * VERSION_PAGE
+}
+
+// 한 번에 다 받는 목록(Modrinth·FTB)을 마인크래프트 버전·로더로 거르고 page쪽만. 빈 값은 거르지 않는다
+fn page_rows(list: Vec<Value>, mc: &str, loader: &str, page: u32) -> (Vec<Value>, u64) {
+    let has = |v: &Value, key: &str, want: &str| want.is_empty() || v[key].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| s.eq_ignore_ascii_case(want))));
+    let kept: Vec<Value> = list.into_iter().filter(|v| has(v, "mc", mc) && has(v, "loaders", loader)).collect();
+    let total = kept.len() as u64;
+    (kept.into_iter().skip(page_index(page)).take(VERSION_PAGE).collect(), total)
+}
+
 pub(crate) fn clean_filters(sort: &str, mc: &str, loader: &str, categories: &[String]) -> Result<Filters, String> {
     if !sort.is_empty() && !["relevance", "downloads", "follows", "newest", "updated", "popularity", "category", "gameversion", "name", "author"].contains(&sort) {
         return Err("정렬 방법이 올바르지 않아요.".into());
@@ -673,9 +688,26 @@ pub async fn packs_search(provider: String, query: String, offset: u32, sort: Op
 }
 
 #[tauri::command]
-pub async fn packs_versions(provider: String, project_id: String) -> Value {
+pub async fn packs_versions(provider: String, project_id: String, mc: Option<String>, loader: Option<String>, page: Option<u32>) -> Value {
     if !safe_api_id(&project_id) {
         return fail("모드팩을 다시 골라 주세요.");
+    }
+    // 쪽을 주면(상세의 버전 칸) 거른 뒤 그 쪽 50개와 전체 수. 안 주면 예전처럼 받은 목록 그대로 (빠른 설치·업데이트가 쓴다)
+    if let Some(page) = page {
+        let f = match clean_filters("", mc.as_deref().unwrap_or(""), loader.as_deref().unwrap_or(""), &[]) {
+            Ok(f) => f,
+            Err(e) => return fail(e),
+        };
+        let r = match provider.as_str() {
+            "curseforge" => curseforge::versions_page(&project_id, &f.mc, &f.loader, page).await,
+            "modrinth" => modrinth::versions(&project_id).await.map(|l| page_rows(l, &f.mc, &f.loader, page)),
+            "ftb" => ftb::versions(&project_id).await.map(|l| page_rows(l, &f.mc, &f.loader, page)),
+            _ => Err("모르는 곳이에요.".into()),
+        };
+        return match r {
+            Ok((v, total)) => json!({ "ok": true, "versions": v, "total": total }),
+            Err(e) => fail(e),
+        };
     }
     let r = match provider.as_str() {
         "modrinth" => modrinth::versions(&project_id).await,
@@ -801,6 +833,19 @@ pub fn packs_open_link(app: AppHandle, url: String) -> String {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn version_pages_filter_then_slice() {
+        let list: Vec<Value> = (0..120).map(|i| json!({ "id": i.to_string(), "mc": [if i % 2 == 0 { "1.20.1" } else { "26.3" }], "loaders": ["Fabric"] })).collect();
+        let (p0, total) = page_rows(list.clone(), "", "", 0);
+        assert_eq!((p0.len(), total), (50, 120));
+        let (p2, _) = page_rows(list.clone(), "", "", 2);
+        assert_eq!((p2.len(), p2[0]["id"].as_str()), (20, Some("100")));
+        let (p, total) = page_rows(list.clone(), "26.3", "fabric", 1); // 로더는 대소문자를 보지 않는다
+        assert_eq!((p.len(), total, p[0]["id"].as_str()), (10, 60, Some("101")));
+        assert!(page_rows(list, "", "forge", 0).0.is_empty());
+        assert_eq!(page_index(u32::MAX), 10_000 * VERSION_PAGE);
+    }
 
     #[test]
     fn search_filters_are_checked() {

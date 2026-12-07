@@ -154,7 +154,7 @@ async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
         for p in v["data"].as_array().into_iter().flatten() {
             let Some(id) = p["id"].as_u64() else { continue };
             let url = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"]));
-            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&p["logo"]["thumbnailUrl"]), "author": p["authors"][0]["name"], "url": url }));
+            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&curseforge::logo_url(&p["logo"])), "author": p["authors"][0]["name"], "url": url }));
         }
     }
     Some(mod_of.into_iter().filter_map(|(f, m)| Some((f, info.get(&m)?.clone()))).collect())

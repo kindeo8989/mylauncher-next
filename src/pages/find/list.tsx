@@ -10,6 +10,10 @@ import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type Find
 
 const MAX_TAGS = 3;
 
+// 받은 수를 사이트마다 (두 곳에 다 있으면 두 줄, 많은 쪽이 위)
+const sitesOf = (h: Found) => [{ provider: h.provider, downloads: h.downloads ?? 0 }, ...(h.alt ? [h.alt] : [])].sort((a, b) => b.downloads - a.downloads);
+const siteTitle = (h: Found) => sitesOf(h).map((s) => `${PROVIDER_NAME[s.provider]} ${count(s.downloads)}`).join(' · ');
+
 export const saved = (key: string, fallback: string) => {
   try {
     return localStorage.getItem(key) ?? fallback;
@@ -241,10 +245,14 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
                   <span className="fd-desc">{h.description}</span>
                 </button>
                 <div className="fd-foot">
-                  <small>
-                    {count(h.downloads ?? 0)}
-                  </small>
-                  <ProviderIcon provider={h.provider} size={16} />
+                  <span className="fd-dl" title={siteTitle(h)}>
+                    {sitesOf(h).map((s) => (
+                      <span key={s.provider}>
+                        <small>{count(s.downloads)}</small>
+                        <ProviderIcon provider={s.provider} size={16} />
+                      </span>
+                    ))}
+                  </span>
                   {g.done ? (
                     have
                   ) : (
@@ -271,15 +279,17 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
                     {tags.length > MAX_TAGS && <span title={tags.slice(MAX_TAGS).join(', ')}>+{tags.length - MAX_TAGS}</span>}
                   </span>
                 </span>
-                <span className="fr-info" title={info(h)}>
+                <span className="fr-info" title={[h.alt ? siteTitle(h) : '', info(h)].filter(Boolean).join('\n')}>
                   {g.done ? (
                     have
                   ) : (
-                    <span>
-                      <Ico g={G.down} />
-                      {count(h.downloads ?? 0)}
-                      <ProviderIcon provider={h.provider} size={18} />
-                    </span>
+                    sitesOf(h).map((s) => (
+                      <span key={s.provider}>
+                        <Ico g={G.down} />
+                        {count(s.downloads)}
+                        <ProviderIcon provider={s.provider} size={18} />
+                      </span>
+                    ))
                   )}
                 </span>
               </button>
@@ -344,4 +354,38 @@ export function usePageBack(on: boolean, page: string, onBack: (fromHistory: boo
     window.addEventListener('mylauncher:back', handle);
     return () => window.removeEventListener('mylauncher:back', handle);
   }, [on, page]);
+}
+
+// 쪽 넘기기 (버전 칸·버전 고르기 창): ‹ 1 2 3 4 … 14 › (처음·끝·지금 쪽 둘레만 보이고 나머지는 …)
+export function Pager({ page, pages, onPage }: { page: number; pages: number; onPage: (n: number) => void }) {
+  if (pages <= 1) return null;
+  const items: (number | 'gap')[] = [];
+  for (let n = 0; n < pages; n++) {
+    const near = Math.abs(n - page) <= 1 || (page <= 2 && n <= 3) || (page >= pages - 3 && n >= pages - 4);
+    if (n !== 0 && n !== pages - 1 && !near) continue;
+    const last = items[items.length - 1];
+    if (typeof last === 'number' && n - last > 1) items.push('gap');
+    items.push(n);
+  }
+  return (
+    <nav className="pager" aria-label="버전 쪽">
+      <button type="button" disabled={page === 0} aria-label="앞 쪽" onClick={() => onPage(page - 1)}>
+        <Ico g={G.chevLeft} />
+      </button>
+      {items.map((n, i) =>
+        n === 'gap' ? (
+          <span key={`gap${i}`} aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <button key={n} type="button" className={n === page ? 'on' : ''} aria-current={n === page ? 'page' : undefined} onClick={() => onPage(n)}>
+            {n + 1}
+          </button>
+        ),
+      )}
+      <button type="button" disabled={page >= pages - 1} aria-label="다음 쪽" onClick={() => onPage(page + 1)}>
+        <Ico g={G.chevRight} />
+      </button>
+    </nav>
+  );
 }

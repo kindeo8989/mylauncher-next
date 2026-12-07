@@ -3,13 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { inTauri } from '../../lib/tauri';
 import type { Hit } from '../instances/types';
+import { mergeHits, totalDownloads } from './merge';
 
 export type Provider = 'modrinth' | 'curseforge' | 'ftb';
 export type CatProvider = 'modrinth' | 'curseforge';
 export type Cats = Record<CatProvider, string[]>;
 export const PROVIDER_NAME: Record<Provider, string> = { modrinth: 'Modrinth', curseforge: 'CurseForge', ftb: 'FTB' };
 export const NO_CATS: Cats = { modrinth: [], curseforge: [] };
-export type Found = Hit & { provider: Provider };
+// alt: 두 사이트에 같이 있어서 하나로 합쳤을 때 다른 쪽 (find/merge.ts). 남는 쪽(provider)은 Modrinth
+export type Found = Hit & { provider: Provider; alt?: { provider: CatProvider; id: string; downloads: number } };
 export const keyOf = (h: Found) => `${h.provider}:${h.id}`;
 export interface SearchResult {
   ok: boolean;
@@ -72,16 +74,15 @@ export function useFindSearch(o: Options) {
     setLoading(false);
     page.current++;
     const lists = results.map((r, n) => (r.ok && r.hits ? r.hits.map((h): Found => ({ ...h, provider: from[n] })) : []));
-    // 많이 받은 순은 받은 수로, 나머지는 한 곳씩 번갈아 섞는다
-    const mixed: Found[] = [];
-    if (byDownloads) mixed.push(...lists.flat().sort((a, b) => (b.downloads ?? 0) - (a.downloads ?? 0)));
-    else for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i]) mixed.push(l[i]);
+    // 많이 받은 순은 받은 수(두 곳에 있으면 더한 값)로, 나머지는 한 곳씩 번갈아 섞는다. 두 곳에 같이 있는 것은 한 줄로 합친다
+    let mixed: Found[] = [];
+    if (byDownloads) mixed = mergeHits([], lists.flat()).sort((a, b) => totalDownloads(b) - totalDownloads(a));
+    else {
+      for (let i = 0; i < Math.max(...lists.map((l) => l.length)); i++) for (const l of lists) if (l[i]) mixed.push(l[i]);
+      mixed = mergeHits([], mixed);
+    }
     const failed = results.map((r, n) => (r.ok && r.hits ? '' : `${PROVIDER_NAME[from[n]]}: ${r.error ?? '찾지 못했어요.'}`)).filter(Boolean);
-    setHits((old) => {
-      const base = first ? [] : old;
-      const seen = new Set(base.map(keyOf));
-      return [...base, ...mixed.filter((h) => !seen.has(keyOf(h)))];
-    });
+    setHits((old) => mergeHits(first ? [] : old, mixed));
     setMore(from.filter((_, n) => lists[n].length > 0 && offset + lists[n].length < (results[n].total ?? 0)));
     if (first) {
       setTotal(results.reduce((sum, r) => sum + (r.total ?? 0), 0));

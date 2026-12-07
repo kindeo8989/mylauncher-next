@@ -155,6 +155,7 @@ export interface ModVersion {
   mc: string[];
   loaders?: string[];
   downloads?: number | null;
+  sha1?: string | null; // 주 파일의 지문 (두 사이트의 같은 버전을 짝지을 때. 모드팩 버전에는 없다)
 }
 
 // 관리 화면 "세계" 탭 (Rust game/instance_files.rs가 보낸다)

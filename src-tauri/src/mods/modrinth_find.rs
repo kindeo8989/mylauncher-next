@@ -162,8 +162,11 @@ pub(super) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static s
     Ok(t)
 }
 
+// sha1: 주 파일의 지문. 찾기 화면이 CurseForge의 같은 파일과 짝지을 때 쓴다 (없으면 null)
 fn version_row(x: &Value) -> Value {
-    json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "type": x["version_type"], "date": x["date_published"], "mc": x["game_versions"], "loaders": x["loaders"], "downloads": x["downloads"] })
+    let files = x["files"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let sha1 = files.iter().find(|f| f["primary"] == true).or(files.first()).and_then(|f| f["hashes"]["sha1"].as_str()).filter(|s| is_sha1(s)).map(str::to_lowercase);
+    json!({ "id": x["id"], "name": x["name"], "number": x["version_number"], "type": x["version_type"], "date": x["date_published"], "mc": x["game_versions"], "loaders": x["loaders"], "downloads": x["downloads"], "sha1": sha1 })
 }
 
 const SORTS: [&str; 5] = ["relevance", "downloads", "follows", "newest", "updated"];
@@ -311,9 +314,10 @@ async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Ve
     Ok(get(url.as_str()).await?.as_array().cloned().unwrap_or_default())
 }
 
-// 인스턴스 없이 버전 목록 (찾기 화면). mc·loader가 비면 그 조건은 거르지 않고 최근 50개.
+// 인스턴스 없이 버전 목록 (찾기 화면). mc·loader가 비면 그 조건은 거르지 않는다. page쪽 50개(없으면 첫 쪽)와 전체 수(total)
 #[tauri::command]
-pub async fn find_versions(provider: String, kind: String, project_id: String, mc: String, loader: String) -> Value {
+pub async fn find_versions(provider: String, kind: String, project_id: String, mc: String, loader: String, page: Option<u32>) -> Value {
+    let page = page.unwrap_or(0);
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
     if let Some(e) = curseforge_only(kind, &provider) {
         return e;
@@ -323,7 +327,7 @@ pub async fn find_versions(provider: String, kind: String, project_id: String, m
         Err(e) => return fail(e),
     };
     if provider == "curseforge" {
-        return super::curseforge_find::versions_run(kind, &project_id, &f.mc, &f.loader).await;
+        return super::curseforge_find::versions_run(kind, &project_id, &f.mc, &f.loader, page).await;
     }
     if !safe_mid(&project_id) {
         return fail("모드 정보가 올바르지 않아요.");
@@ -331,18 +335,25 @@ pub async fn find_versions(provider: String, kind: String, project_id: String, m
     let loaders = kind.version_loaders(&f.loader);
     match versions_for(&project_id, &f.mc, &loaders).await {
         Err(e) => fail(e),
-        Ok(list) => json!({ "ok": true, "versions": list.iter().take(50).map(version_row).collect::<Vec<_>>() }),
+        Ok(list) => page_out(&list, page),
     }
 }
 
+// Modrinth는 버전을 한 번에 다 준다: 그중 page쪽 50개와 전체 수
+fn page_out(list: &[Value], page: u32) -> Value {
+    let rows: Vec<Value> = list.iter().skip(crate::packs::page_index(page)).take(crate::packs::VERSION_PAGE).map(version_row).collect();
+    json!({ "ok": true, "versions": rows, "total": list.len() })
+}
+
 #[tauri::command]
-pub async fn inst_find_versions(provider: String, id: String, kind: String, project_id: String) -> Value {
+pub async fn inst_find_versions(provider: String, id: String, kind: String, project_id: String, page: Option<u32>) -> Value {
+    let page = page.unwrap_or(0);
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
     if let Some(e) = curseforge_only(kind, &provider) {
         return e;
     }
     if provider == "curseforge" {
-        return super::curseforge_find::versions(&id, kind, &project_id).await;
+        return super::curseforge_find::versions(&id, kind, &project_id, page).await;
     }
     let (inst, loaders, _) = match target(&id, kind) {
         Ok(t) => t,
@@ -353,7 +364,7 @@ pub async fn inst_find_versions(provider: String, id: String, kind: String, proj
     }
     match compatible_versions(&project_id, &inst, &loaders).await {
         Err(e) => fail(e),
-        Ok(list) => json!({ "ok": true, "versions": list.iter().take(50).map(version_row).collect::<Vec<_>>() }),
+        Ok(list) => page_out(&list, page),
     }
 }
 
@@ -769,10 +780,31 @@ mod tests {
             println!("{kind}: {} hits, keys {:?}", hits.len(), r.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()));
             assert!(!hits.is_empty(), "{kind}: 결과가 없어요");
             let id = hits[0]["id"].as_str().unwrap_or_default().to_string();
-            let v = find_versions("modrinth".into(), kind.into(), id.clone(), "1.20.1".into(), String::new()).await;
+            let v = find_versions("modrinth".into(), kind.into(), id.clone(), "1.20.1".into(), String::new(), None).await;
             println!("  {id}: versions ok={} n={}", v["ok"], v["versions"].as_array().map_or(0, |a| a.len()));
             assert_eq!(v["ok"], true, "{kind}: {v}");
         }
+        // CurseForge 아이콘: 작은 그림(thumbnailUrl)이 빈 모드도 큰 그림(url)으로 보인다 (Traveler's Lantern)
+        let r = find_search("curseforge".into(), "mods".into(), "Traveler's Lantern".into(), 0, "relevance".into(), String::new(), String::new(), vec![]).await;
+        if let Some(h) = r["hits"].as_array().and_then(|a| a.iter().find(|h| h["id"] == "1717907")) {
+            println!("traveler's lantern icon: {}", h["icon"]);
+            assert!(h["icon"].as_str().is_some_and(|u| u.starts_with("https://media.forgecdn.net/")), "{h}");
+        } else {
+            println!("traveler's lantern: 찾지 못함 {}", r["error"]);
+        }
+        // 쪽 넘기기: 두 번째 쪽은 첫 쪽과 다르고, 전체 수는 50보다 크다 (Sodium)
+        for provider in ["modrinth", "curseforge"] {
+            let id = if provider == "modrinth" { "AANobbMI" } else { "394468" };
+            let a = find_versions(provider.into(), "mods".into(), id.into(), String::new(), String::new(), Some(0)).await;
+            let b = find_versions(provider.into(), "mods".into(), id.into(), String::new(), String::new(), Some(1)).await;
+            println!("{provider} sodium: ok={} total={} page0={} page1={} {}", a["ok"], a["total"], a["versions"].as_array().map_or(0, |x| x.len()), b["versions"].as_array().map_or(0, |x| x.len()), a["error"].as_str().unwrap_or(""));
+            if a["ok"] == true {
+                assert!(a["total"].as_u64().unwrap_or(0) > 50, "{provider}: {a}");
+                assert_ne!(a["versions"][0]["id"], b["versions"][0]["id"]);
+            }
+        }
+        let p = crate::packs::packs_versions("curseforge".into(), "466901".into(), Some("1.20.1".into()), Some("fabric".into()), Some(1)).await;
+        println!("curseforge prominence page1: ok={} total={} n={} {}", p["ok"], p["total"], p["versions"].as_array().map_or(0, |x| x.len()), p["error"].as_str().unwrap_or(""));
         for kind in ["mods", "datapacks", "worlds"] {
             let r = find_search("curseforge".into(), kind.into(), String::new(), 0, "downloads".into(), "1.20.1".into(), String::new(), vec![]).await;
             println!("curseforge {kind}: ok={} hits={} {}", r["ok"], r["hits"].as_array().map_or(0, |a| a.len()), r["error"].as_str().unwrap_or(""));
