@@ -158,7 +158,7 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
       <Sec id="sv-friends" icon={''} title="친구가 들어오려면">
         <div className="sv-friends">
           <p>
-            같은 와이파이(같은 공유기)에 있는 친구는 <b>{address || '내부 주소를 찾는 중…'}</b>로 들어올 수 있어요.
+            내 IP 주소는 <b>{address || '찾는 중…'}</b>이에요. 같은 공유기에 있는 친구는 이 주소로 들어올 수 있어요.
           </p>
           {address && (
             <button type="button" className="outline-button" onClick={() => copy(address)}>

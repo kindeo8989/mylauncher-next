@@ -68,7 +68,7 @@ function ResourcePanel({ server }: { server: Server }) {
   );
 }
 
-// 접속 주소와 복사 버튼. 내 PC·와이파이 주소는 꺼져 있어도 보이고, 밖 주소는 열렸을 때만 보인다.
+// 접속 주소와 복사 버튼. 내 PC·내 IP 주소는 꺼져 있어도 보이고, 밖 주소는 열렸을 때만 보인다.
 function AddressPanel({ server }: { server: Server }) {
   const [ip, setIp] = useState('');
   useEffect(() => {
@@ -80,7 +80,7 @@ function AddressPanel({ server }: { server: Server }) {
   const outside = (on: boolean, s: OpenStatus | null) => (on && s?.state === 'open' ? s.address : null);
   const rows = [
     { label: '내 PC', address: `localhost:${server.port}` },
-    { label: '같은 와이파이 친구', address: ip && `${ip}:${server.port}` },
+    { label: '내 IP 주소', address: ip && `${ip}:${server.port}` },
     { label: '밖의 친구', address: outside(server.upnp, server.upnpStatus) },
     { label: '밖의 친구 (playit)', address: outside(server.playit, server.playitStatus) },
   ];
