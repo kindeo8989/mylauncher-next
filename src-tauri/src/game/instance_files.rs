@@ -138,7 +138,7 @@ pub fn list_worlds(saves: &Path) -> Vec<Value> {
         let played = if played > 0 { played } else { mtime_ms(&p) };
         out.push((played, json!({ "name": name, "size": dir_size(&p), "playedMs": played, "icon": world_icon(&p) })));
     }
-    out.sort_by(|a, b| b.0.cmp(&a.0));
+    out.sort_by_key(|x| std::cmp::Reverse(x.0));
     out.into_iter().take(MAX_WORLDS).map(|x| x.1).collect()
 }
 

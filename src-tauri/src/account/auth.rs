@@ -151,28 +151,9 @@ pub fn is_allowed_login_url(url_text: &str) -> bool {
     LOGIN_DOMAINS.iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 
-// 토큰처럼 긴 글자(40자 이상의 영문·숫자 덩어리)를 *** 로 가린다.
+// 토큰처럼 긴 글자(40자 이상의 영문·숫자 덩어리)를 *** 로 가린다. (구현은 crash_log와 같이 쓴다)
 pub fn mask_secrets(text: &str) -> String {
-    let mut out = String::new();
-    let mut run = String::new();
-    let flush = |run: &mut String, out: &mut String| {
-        if run.chars().count() >= 40 {
-            out.push_str("***");
-        } else {
-            out.push_str(run);
-        }
-        run.clear();
-    };
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() || "_-.+/=".contains(c) {
-            run.push(c);
-        } else {
-            flush(&mut run, &mut out);
-            out.push(c);
-        }
-    }
-    flush(&mut run, &mut out);
-    out
+    crate::core::crash_log::mask_with(text, "***")
 }
 
 #[derive(Debug, Clone)]

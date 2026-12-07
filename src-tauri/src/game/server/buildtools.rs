@@ -78,7 +78,7 @@ async fn ensure_tool(cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) ->
     let tool = parse_release(&release).ok_or("BuildTools 받을 정보가 올바르지 않아요.")?;
     let path = root().join("tools").join(format!("BuildTools-{}.jar", tool.tag));
     log(&format!("BuildTools {}를 받는 중...", tool.tag));
-    let _ = std::fs::remove_file(&path.with_extension("jar.part"));
+    let _ = std::fs::remove_file(path.with_extension("jar.part"));
     download::download_all(vec![DlFile { url: tool.url, path: path.clone(), sha1: None, size: tool.size }], super::install::STAGE_SERVER, false, cancel.clone(), &|t: &str| {
         if !t.starts_with(&format!("{}...", super::install::STAGE_SERVER)) {
             log(t)

@@ -493,9 +493,9 @@ pub async fn install_ready_at_startup(app: &AppHandle) -> bool {
 }
 
 // 켤 때: 방금 설치한 새 버전이 연속으로 화면을 띄우지 못했으면 이전 버전으로 되돌릴지 묻는다. 되돌리기를 시작했으면 true.
-pub async fn offer_rollback_at_startup(app: &AppHandle) -> bool {
+// 실패 횟수 세기(pending::startup_check)는 main.rs가 켜자마자 먼저 한다. 그래야 그 뒤 준비 단계에서 꺼져도 실패로 센다.
+pub async fn offer_rollback_at_startup(app: &AppHandle, p: pending::Pending) -> bool {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let pending::Startup::OfferRollback(p) = pending::startup_check(paths::app_version()) else { return false };
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .message(format!("새 버전({})이 정상적으로 켜지지 않았어요.\n\n이전 버전({})으로 되돌릴까요?\n'아니요'를 누르면 지금 버전으로 계속 켜요.", p.to, p.from))
@@ -509,11 +509,13 @@ pub async fn offer_rollback_at_startup(app: &AppHandle) -> bool {
         pending::mark_healthy(); // 다시 묻지 않는다
         return false;
     }
+    if !version_re().is_match(&p.from) {
+        pending::mark_healthy(); // 이상한 기록이면 묻지 않고 지운다 (파일 경로를 만들기 전에 막는다)
+        crate::core::crash_log::write(app, "update-rollback", "되돌릴 버전 모양이 올바르지 않아요.");
+        return false;
+    }
     let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{}.exe", p.from));
     let r: Result<(), String> = async {
-        if !version_re().is_match(&p.from) {
-            return Err("버전 모양이 올바르지 않아요.".into());
-        }
         let entry = manifest::load().await.ok().and_then(|m| m.versions.into_iter().find(|e| e.version == p.from));
         download_installer(&p.from, &file, entry.as_ref(), &|_| {}).await?;
         if let Some(problem) = verify_installer(&file, &p.from, entry.as_ref()).await {
@@ -582,12 +584,16 @@ pub fn start_background(app: AppHandle, checked_at_startup: bool) {
 //  2) 지난번에 뒤에서 받아 둔 새 버전이 있으면 바로 설치하고 다시 켠다 (받는 시간을 기다리지 않는다),
 //  3) 없으면 새 버전이 있는지 확인하고(최대 6초), 있으면 시작 창에서 받아(최대 2분) 바로 설치하고 다시 켠다. 오래 걸리거나 실패하면 그냥 켠다 (받기는 뒤에서 계속되고 다음에 켤 때 설치한다).
 // 설치를 시작했으면 true.
-pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow) -> bool {
+pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, rollback: Option<pending::Pending>) -> bool {
     let status = |text: String, percent: Option<u8>| {
         let _ = splash.emit_to(splash.label(), "splash:status", json!({ "text": text, "percent": percent }));
     };
     status("시작하는 중...".into(), None);
-    if offer_rollback_at_startup(app).await {
+    let rolled_back = match rollback {
+        Some(p) => offer_rollback_at_startup(app, p).await,
+        None => false,
+    };
+    if rolled_back {
         status("이전 버전으로 되돌리는 중... 끝나면 자동으로 다시 켜져요.".into(), None);
         return true;
     }
@@ -740,13 +746,14 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         }
         *g = true;
     }
+    if !version_re().is_match(&version) {
+        *VERSION_INSTALLING.lock().unwrap() = false;
+        return json!({ "ok": false, "error": "버전 모양이 올바르지 않아요." }); // 파일 경로를 만들기 전에 막는다
+    }
     let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{version}.exe"));
     let a = app.clone();
     let v = version.clone();
     let r: Result<(), String> = async {
-        if !version_re().is_match(&version) {
-            return Err("버전 모양이 올바르지 않아요.".into());
-        }
         let _ = std::fs::remove_file(&file);
         // 서명된 목록에 있는 버전이면 목록의 주소·지문·서명으로, 없으면(옛 버전 등) 릴리스 파일로 받는다.
         let entry = manifest::load().await.ok().and_then(|m| m.versions.into_iter().find(|e| e.version == version));

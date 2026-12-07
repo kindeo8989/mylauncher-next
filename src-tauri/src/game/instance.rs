@@ -155,7 +155,7 @@ pub fn read(id: &str) -> Option<Instance> {
     if !safe_id(id) {
         return None;
     }
-    let mut i: Instance = jsonfile::read_json(&dir_of(id).join(INFO_FILE)).ok()?;
+    let mut i: Instance = serde_json::from_value(jsonfile::read_json_protected(&dir_of(id).join(INFO_FILE))?).ok()?;
     i.id = id.to_string(); // 폴더 이름이 기준이다
     (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
 }
@@ -164,7 +164,7 @@ pub fn write(i: &Instance) -> Result<(), String> {
     if !safe_id(&i.id) {
         return Err("인스턴스 이름표(id)가 올바르지 않아요.".into());
     }
-    jsonfile::write_json(&dir_of(&i.id).join(INFO_FILE), i, true)
+    jsonfile::write_json_protected(&dir_of(&i.id).join(INFO_FILE), i, true)
 }
 
 pub fn list() -> Vec<Instance> {
@@ -524,6 +524,12 @@ pub fn instance_open_folder(app: AppHandle, id: String) -> String {
     system::open_path(&app, &dir_of(&id))
 }
 
+// 인스턴스 그림: 모드팩이 알려 준 https 주소, 또는 직접 고른 작은 그림(data 주소, 화면이 128px로 줄여 보낸다)
+fn valid_icon(u: &str) -> bool {
+    let data = ["png", "jpeg", "webp"].iter().any(|t| u.starts_with(&format!("data:image/{t};base64,")));
+    (u.starts_with("https://") && u.len() < 500) || (data && u.len() < 150_000 && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=:;,".contains(&b)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -603,10 +609,4 @@ mod tests {
         assert_eq!(clean_name("  a\tb  ").unwrap(), "ab");
         assert!(clean_name("   ").is_none());
     }
-}
-
-// 인스턴스 그림: 모드팩이 알려 준 https 주소, 또는 직접 고른 작은 그림(data 주소, 화면이 128px로 줄여 보낸다)
-fn valid_icon(u: &str) -> bool {
-    let data = ["png", "jpeg", "webp"].iter().any(|t| u.starts_with(&format!("data:image/{t};base64,")));
-    (u.starts_with("https://") && u.len() < 500) || (data && u.len() < 150_000 && u.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=:;,".contains(&b)))
 }

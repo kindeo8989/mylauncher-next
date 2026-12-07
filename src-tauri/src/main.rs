@@ -132,6 +132,16 @@ fn main() {
                 crash_log::write(&h2, "panic", &info.to_string());
                 default_hook(info);
             }));
+            // 업데이트 직후라면 "새 버전이 켜지다 실패한 횟수"를 가장 먼저 올려 둔다. 아래 준비 단계에서 꺼져도 실패로 세려고.
+            // (화면이 뜨면 main-ready에서 지운다. 자동 업데이트 확인을 꺼 둔 사람도 되돌리기를 물을 수 있게 설정과 상관없이 한다)
+            let rollback = if cfg!(debug_assertions) {
+                None
+            } else {
+                match update::pending::startup_check(core::paths::app_version()) {
+                    update::pending::Startup::OfferRollback(p) => Some(p),
+                    _ => None,
+                }
+            };
             // 처음 켤 때 설정 화면을 보일지 정한다. 게임 폴더·설정 파일이 생기기 전에 해야 처음 쓰는 사람을 알아본다.
             if let Some(e) = core::first_run::init() {
                 crash_log::write(&handle, "first-run", &e);
@@ -157,7 +167,7 @@ fn main() {
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_millis(400)).await; // 시작 창이 그려질 시간
-                    if update::run_startup_update(&h, &splash).await {
+                    if update::run_startup_update(&h, &splash, rollback).await {
                         return; // 설치 프로그램이 런처를 끄고 설치한 뒤 다시 켠다
                     }
                     if create_main_window(&h).is_ok() {
@@ -172,6 +182,23 @@ fn main() {
                     }
                     game::settings_cmd::apply_live(&h, &game::settings::load());
                     update::start_background(h, true);
+                    account::auth::start_warmup();
+                });
+            } else if let Some(p) = rollback {
+                // 자동 업데이트 확인은 꺼져 있지만 새 버전이 연속으로 켜지지 않았다: 먼저 되돌릴지 묻고, 아니면 평소처럼 켠다.
+                let h = handle.clone();
+                tauri::async_runtime::spawn(async move {
+                    if update::offer_rollback_at_startup(&h, p).await {
+                        return; // 설치 프로그램이 런처를 끄고 이전 버전을 설치한 뒤 다시 켠다
+                    }
+                    if let Err(e) = create_main_window(&h) {
+                        crash_log::write(&h, "main-window", &e.to_string());
+                        h.exit(1);
+                        return;
+                    }
+                    h.once("main-ready", |_| update::pending::mark_healthy());
+                    game::settings_cmd::apply_live(&h, &game::settings::load());
+                    update::start_background(h, false);
                     account::auth::start_warmup();
                 });
             } else {

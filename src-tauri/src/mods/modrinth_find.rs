@@ -220,6 +220,7 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
 // 인스턴스 없이 필터 값(마인크래프트 버전·모드 로더)으로 찾는다 (찾기 화면). 빈 값은 그 조건을 쓰지 않는다. 로더는 모드만 쓴다.
 // 모드팩은 packs_search가 맡으므로 여기서 받지 않는다.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // 화면에서 오는 찾기 조건이 하나씩 따로 온다
 pub async fn find_search(provider: String, kind: String, query: String, offset: u32, sort: String, mc: String, loader: String, categories: Vec<String>) -> Value {
     let Some(kind) = Kind::parse(&kind) else { return fail("알 수 없는 종류예요.") };
     if let Some(e) = curseforge_only(kind, &provider) {
@@ -700,7 +701,7 @@ mod tests {
         assert!(datapack_dir("no-such-instance", Some("../..")).is_err());
         let zip = json!({ "files": [{ "filename": "Pack.zip", "url": "https://cdn.modrinth.com/data/x/p.zip", "hashes": { "sha1": "b".repeat(40) } }] });
         assert_eq!(pick_file(&zip, std::path::Path::new("datapacks"), Kind::Data).unwrap().0, "Pack.zip");
-        assert!(file_name_ok(Kind::Data, "a.jar") == false);
+        assert!(!file_name_ok(Kind::Data, "a.jar"));
     }
 
     #[test]

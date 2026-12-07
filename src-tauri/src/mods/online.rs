@@ -27,13 +27,12 @@ pub fn curse_fingerprint(data: &[u8]) -> u32 {
     const M: u32 = 0x5bd1_e995;
     let bytes: Vec<u8> = data.iter().copied().filter(|b| !matches!(b, 9 | 10 | 13 | 32)).collect();
     let mut h = 1u32 ^ bytes.len() as u32;
-    let mut chunks = bytes.chunks_exact(4);
-    for c in &mut chunks {
-        let mut k = u32::from_le_bytes([c[0], c[1], c[2], c[3]]).wrapping_mul(M);
+    let (chunks, rest) = bytes.as_chunks::<4>();
+    for c in chunks {
+        let mut k = u32::from_le_bytes(*c).wrapping_mul(M);
         k = (k ^ (k >> 24)).wrapping_mul(M);
         h = h.wrapping_mul(M) ^ k;
     }
-    let rest = chunks.remainder();
     if !rest.is_empty() {
         for (i, b) in rest.iter().enumerate() {
             h ^= (*b as u32) << (8 * i);

@@ -52,7 +52,7 @@ fn safe_rel(rel: &str) -> bool {
 
 // 런처가 만든 정보 파일은 담지 않는다
 fn hidden(rel: &str, name: &str) -> bool {
-    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || (rel.is_empty() && name == "instance.json")
+    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || (rel.is_empty() && name.starts_with("instance.json")) // .bak·.broken 포함
 }
 
 fn inst_dir(id: &str) -> Result<PathBuf, String> {

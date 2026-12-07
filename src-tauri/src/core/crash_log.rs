@@ -7,11 +7,16 @@ const MAX_BYTES: u64 = 1024 * 1024;
 
 // 40자 넘게 이어진 영문·숫자·기호 덩어리(토큰 모양)를 가린다.
 pub fn mask_secrets(text: &str) -> String {
+    mask_with(text, "[가림]")
+}
+
+// 토큰 가리기 공통 구현 (account::auth는 "***", 기록 파일은 "[가림]"으로 가린다).
+pub fn mask_with(text: &str, mark: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut run = String::new();
     let flush = |run: &mut String, out: &mut String| {
         if run.chars().count() >= 40 {
-            out.push_str("[가림]");
+            out.push_str(mark);
         } else {
             out.push_str(run);
         }
@@ -31,6 +36,14 @@ pub fn mask_secrets(text: &str) -> String {
 
 pub fn write<R: Runtime>(app: &AppHandle<R>, kind: &str, detail: &str) {
     let _ = app;
+    write_plain(kind, detail);
+}
+
+// 창(AppHandle) 없이 쓰는 기록 (저장 파일을 되살릴 때처럼 창이 뜨기 전에도 쓴다).
+pub fn write_plain(kind: &str, detail: &str) {
+    if cfg!(test) {
+        return; // 시험 중에는 진짜 데이터 폴더에 쓰지 않는다
+    }
     let dir = crate::core::paths::user_data().join("logs");
     let _ = std::fs::create_dir_all(&dir);
     let file = dir.join("launcher.log");

@@ -69,7 +69,8 @@ fn token_matches(tok: &str, mc: &str) -> Option<bool> {
     if tok == "*" || tok.eq_ignore_ascii_case("x") {
         return Some(true);
     }
-    let ops: [(&str, fn(Ordering) -> bool); 5] =
+    type Op = (&'static str, fn(Ordering) -> bool);
+    let ops: [Op; 5] =
         [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
     for (op, f) in ops {
         if let Some(v) = tok.strip_prefix(op) {

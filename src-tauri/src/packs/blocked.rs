@@ -170,7 +170,7 @@ mod tests {
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("same.jar"), b"aaa").unwrap();
         std::fs::write(src.join("other.jar"), b"bbb").unwrap();
-        let index: LocalIndex = HashMap::from([("mods".to_string(), index_dirs(&[src.clone()]))]);
+        let index: LocalIndex = HashMap::from([("mods".to_string(), index_dirs(std::slice::from_ref(&src)))]);
         let sha = hex::encode(sha1::Sha1::digest(b"aaa"));
         let want = |name: &str, sha: &str| DlFile { url: String::new(), path: d.join("out").join(name), sha1: Some(sha.to_string()), size: Some(3) };
         let token = CancellationToken::new();

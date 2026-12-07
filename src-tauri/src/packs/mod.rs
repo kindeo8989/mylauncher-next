@@ -66,6 +66,14 @@ pub fn is_sha1(s: &str) -> bool {
     s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+// 윈도우의 옛 짧은 이름(8.3, 예: INSTAN~1.JSO) 모양인가.
+// 이런 이름은 실제로는 다른 파일(instance.json)을 가리킬 수 있어서, 위의 "런처 파일 보호"를 우회할 수 있다.
+fn looks_short_name(part: &str) -> bool {
+    let (stem, ext) = part.split_once('.').unwrap_or((part, ""));
+    let Some((head, num)) = stem.rsplit_once('~') else { return false };
+    !head.is_empty() && stem.len() <= 8 && !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) && ext.len() <= 3 && !ext.contains('.')
+}
+
 // 인스턴스 폴더 안의 안전한 상대 경로인지 검사해서 경로로 바꾼다.
 pub fn safe_rel(p: &str) -> Option<PathBuf> {
     if p.is_empty() || p.len() > 300 || p.contains(':') || p.starts_with('/') || p.starts_with('\\') {
@@ -76,14 +84,14 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
         let bad_char = part.chars().any(|c| c.is_control() || "<>\"|?*".contains(c));
         let stem = part.split('.').next().unwrap_or("").to_uppercase();
         let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
-        if part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') {
+        if part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') || looks_short_name(part) {
             return None;
         }
         out.push(part);
     }
-    // 런처가 쓰는 파일은 모드팩이 덮어쓰지 못한다
+    // 런처가 쓰는 파일(instance.json·server.json과 그 .bak 등)은 모드팩이 덮어쓰지 못한다
     let first = p.split(['/', '\\']).next()?.to_lowercase();
-    if first == "instance.json" || first.starts_with(".mylauncher") {
+    if first.starts_with("instance.json") || first.starts_with("server.json") || first.starts_with(".mylauncher") {
         return None;
     }
     Some(out)
@@ -125,8 +133,15 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
             if let Some(dir) = target.parent() {
                 std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             }
+            let declared = entry.size();
             let mut out = std::fs::File::create(&target).map_err(|e| format!("{rest}: {e}"))?;
-            std::io::copy(&mut std::io::Read::take(&mut entry, MAX_OVERRIDE_BYTES), &mut out).map_err(|e| format!("{rest}: {e}"))?;
+            // zip에 적힌 크기보다 1바이트라도 더 나오면 거짓 크기(압축 폭탄)로 보고 멈춘다
+            let written = std::io::copy(&mut std::io::Read::take(&mut entry, declared.saturating_add(1)), &mut out).map_err(|e| format!("{rest}: {e}"))?;
+            if written > declared {
+                drop(out);
+                let _ = std::fs::remove_file(&target);
+                return Err(format!("모드팩 파일이 이상해요. ({rest}: 적힌 크기보다 커요)"));
+            }
             count += 1;
         }
     }
@@ -791,6 +806,13 @@ mod tests {
             assert!(safe_rel(bad).is_none(), "{bad}");
         }
         assert!(safe_rel("mods/console.jar").is_some() && safe_rel("mods/company.jar").is_some());
+        // 짧은 이름(8.3)·서버 정보 파일·저장본도 막는다
+        for bad in ["INSTAN~1.JSO", "mods/PROGRA~1/a.jar", "SERVER~2.JSO", "server.json", "instance.json.bak", "Instance.JSON.broken"] {
+            assert!(safe_rel(bad).is_none(), "{bad}");
+        }
+        for ok in ["mods/name~v1.jar", "mods/Mod~1.0.2.jar", "config/a~b.toml", "mods/~1"] {
+            assert!(safe_rel(ok).is_some(), "{ok}");
+        }
         assert!(https_host_in("https://cdn.modrinth.com/data/a.jar", &["cdn.modrinth.com"]));
         assert!(!https_host_in("http://cdn.modrinth.com/a", &["cdn.modrinth.com"]) && !https_host_in("https://cdn.modrinth.com.evil.io/a", &["cdn.modrinth.com"]));
         assert!(!https_host_in("https://user@cdn.modrinth.com/a", &["cdn.modrinth.com"]) && !https_host_in("https://cdn.modrinth.com:444/a", &["cdn.modrinth.com"]));

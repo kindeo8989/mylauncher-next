@@ -227,7 +227,7 @@ mod tests {
         write(&inst.join("mods/m.jar.PART"), 7);
         write(&inst.join("mods/m.jar"), 500);
         write(&inst.join("saves/W/deep.part"), 3); // 월드 안은 보지 않는다
-        let (cache, parts, n) = cache_usage(&ud, &meta, &[inst.clone()]);
+        let (cache, parts, n) = cache_usage(&ud, &meta, std::slice::from_ref(&inst));
         assert_eq!((cache, parts, n), (15, 107, 2));
         let _ = std::fs::remove_dir_all(&root);
     }

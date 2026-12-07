@@ -46,7 +46,7 @@ pub fn installed() -> Option<Installed> {
 
 /// 기본 설치 폴더: %LOCALAPPDATA%\MyLauncher-Web (Tauri NSIS currentUser 기본값과 같다)
 pub fn default_dir() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir());
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
     base.join("MyLauncher-Web")
 }
 

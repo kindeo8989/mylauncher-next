@@ -1,7 +1,10 @@
 // 설정·기록 파일을 읽고 쓰는 공통 도구 (기존 core/json-file.js).
-// 읽기: 맨 앞 BOM(메모장이 붙이는 보이지 않는 표시)을 뗀다. 쓰기: 임시 파일에 먼저 쓰고 이름을 바꿔 끼운다(쓰는 도중 꺼져도 원래 파일이 안 깨짐).
+// 읽기: 맨 앞 BOM(메모장이 붙이는 보이지 않는 표시)을 뗀다.
+// 쓰기: 임시 파일에 먼저 쓰고, 디스크에 확실히 기록(sync)한 뒤 이름을 바꿔 끼운다(쓰는 도중 꺼져도 원래 파일이 안 깨짐).
+// 중요한 파일(설정·인스턴스·서버 정보)은 *_protected를 쓴다: 바로 전 파일을 .bak로 남기고, 깨졌으면 .bak에서 되살린다.
 use serde::{de::DeserializeOwned, Serialize};
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 pub fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
@@ -16,14 +19,30 @@ pub fn read_json_value(file: &Path) -> Option<serde_json::Value> {
     read_json(file).ok()
 }
 
+fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
+    let mut s = file.as_os_str().to_owned();
+    s.push(suffix);
+    PathBuf::from(s)
+}
+
+pub fn backup_path(file: &Path) -> PathBuf {
+    with_suffix(file, ".bak")
+}
+
 pub fn write_atomic(file: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let mut temp = file.as_os_str().to_owned();
-    temp.push(".tmp");
-    let temp = std::path::PathBuf::from(temp);
-    std::fs::write(&temp, data).map_err(|e| e.to_string())?;
+    let temp = with_suffix(file, ".tmp");
+    let written = (|| -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&temp)?;
+        f.write_all(data)?;
+        f.sync_all() // 전원이 꺼져도 내용이 디스크에 남게 한다 (이게 없으면 이름만 바뀌고 내용은 빈 파일이 될 수 있다)
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&temp);
+        return Err(e.to_string());
+    }
     std::fs::rename(&temp, file).map_err(|e| e.to_string())
 }
 
@@ -32,18 +51,100 @@ pub fn write_json<T: Serialize>(file: &Path, value: &T, pretty: bool) -> Result<
     write_atomic(file, text.as_bytes())
 }
 
+// 중요한 JSON 파일 쓰기: 지금 파일이 멀쩡하면 .bak로 복사해 둔 뒤 새로 쓴다.
+// (지금 파일이 이미 깨졌으면 멀쩡한 .bak를 덮지 않는다)
+pub fn write_json_protected<T: Serialize>(file: &Path, value: &T, pretty: bool) -> Result<(), String> {
+    if read_json::<serde_json::Value>(file).is_ok() {
+        let _ = std::fs::copy(file, backup_path(file));
+    }
+    write_json(file, value, pretty)
+}
+
+// 중요한 JSON 파일 읽기 (JSON 문법이 깨졌는지만 본다. 모양 검사는 부르는 쪽이 한다).
+// - 파일이 없으면 Ok(None).
+// - 깨졌으면 .bak에서 되살린다(되살린 내용을 원래 자리에 다시 쓴다).
+// - .bak도 없거나 깨졌으면 깨진 파일을 "이름.broken"으로 옮겨 보관하고 Ok(None) (조용히 덮어써 잃지 않게).
+// 무슨 일이 있었는지는 logs\launcher.log에 남긴다.
+pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
+    let main_err = match std::fs::read_to_string(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) => e.to_string(),
+        Ok(text) => match serde_json::from_str::<serde_json::Value>(strip_bom(&text)) {
+            Ok(v) => return Some(v),
+            Err(e) => e.to_string(),
+        },
+    };
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let bak = backup_path(file);
+    if let Ok(text) = std::fs::read_to_string(&bak) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(strip_bom(&text)) {
+            let restored = std::fs::read(&bak).map_err(|e| e.to_string()).and_then(|bytes| write_atomic(file, &bytes));
+            crate::core::crash_log::write_plain("file-restore", &format!("{name}이(가) 깨져서({main_err}) 바로 전 저장본(.bak)으로 되살렸어요. {}", restored.err().unwrap_or_default()));
+            return Some(v);
+        }
+    }
+    let broken = with_suffix(file, ".broken");
+    let _ = std::fs::remove_file(&broken);
+    let moved = std::fs::rename(file, &broken);
+    crate::core::crash_log::write_plain(
+        "file-broken",
+        &format!("{name}이(가) 깨졌고({main_err}) 되살릴 저장본도 없어요. {}", if moved.is_ok() { "깨진 파일은 .broken으로 보관했어요." } else { "깨진 파일을 옮기지 못했어요." }),
+    );
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mlw-json-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir
+    }
+
     #[test]
     fn bom_and_atomic_write() {
-        let dir = std::env::temp_dir().join(format!("mlw-json-{}", std::process::id()));
+        let dir = temp_dir("bom");
         let f = dir.join("a").join("x.json");
         write_json(&f, &serde_json::json!({"k": 1}), true).unwrap();
+        assert!(!with_suffix(&f, ".tmp").exists());
         std::fs::write(&f, "\u{feff}{\"k\":2}").unwrap();
         let v: serde_json::Value = read_json(&f).unwrap();
         assert_eq!(v["k"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn protected_restores_from_backup() {
+        let dir = temp_dir("bak");
+        let f = dir.join("s.json");
+        assert!(read_json_protected(&f).is_none()); // 없는 파일
+        write_json_protected(&f, &serde_json::json!({"k": 1}), true).unwrap();
+        write_json_protected(&f, &serde_json::json!({"k": 2}), true).unwrap();
+        // .bak에는 바로 전 것(1)이 있다
+        assert_eq!(read_json::<serde_json::Value>(&backup_path(&f)).unwrap()["k"], 1);
+        // 파일이 깨지면 .bak에서 되살리고, 원래 자리도 고쳐 둔다
+        std::fs::write(&f, "{\"k\": ").unwrap();
+        let v = read_json_protected(&f).unwrap();
+        assert_eq!(v["k"], 1);
+        assert_eq!(read_json::<serde_json::Value>(&f).unwrap()["k"], 1);
+        // 깨진 파일 위에 저장해도 멀쩡한 .bak는 덮지 않는다
+        std::fs::write(&f, "garbage").unwrap();
+        write_json_protected(&f, &serde_json::json!({"k": 3}), true).unwrap();
+        assert_eq!(read_json::<serde_json::Value>(&backup_path(&f)).unwrap()["k"], 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn protected_keeps_broken_file_when_no_backup() {
+        let dir = temp_dir("broken");
+        let f = dir.join("s.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&f, "not json").unwrap();
+        assert!(read_json_protected(&f).is_none());
+        assert!(!f.exists());
+        assert_eq!(std::fs::read_to_string(with_suffix(&f, ".broken")).unwrap(), "not json");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

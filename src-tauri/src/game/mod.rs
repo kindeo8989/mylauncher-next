@@ -474,7 +474,7 @@ fn run_post_exit(app: &AppHandle, post: PostExit, code: Option<i32>) {
     }
     let app = app.clone();
     std::thread::spawn(move || match hooks::run_command(&post.cmd, &post.dir, &env, hooks::POST_TIMEOUT) {
-        Ok(()) => logbus::log(&app, "끝난 뒤 명령을 마쳤어요.".to_string()),
+        Ok(()) => logbus::log(&app, "끝난 뒤 명령을 마쳤어요."),
         Err(e) => logbus::log(&app, format!("알림: 끝난 뒤 명령이 잘 끝나지 않았어요 ({e}).")),
     });
 }

@@ -5,9 +5,9 @@
   "mainBinaryName": "MyLauncher-Setup",
   "identifier": "com.kindeo.mylauncherweb.setup",
   "build": {
-    "beforeDevCommand": "npx vite --config vite.config.ts",
+    "beforeDevCommand": "npx vite --config vite.config.mts",
     "devUrl": "http://localhost:1430",
-    "beforeBuildCommand": "npx vite build --config vite.config.ts",
+    "beforeBuildCommand": "npx vite build --config vite.config.mts",
     "frontendDist": "../dist"
   },
   "app": {

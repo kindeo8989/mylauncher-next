@@ -190,7 +190,7 @@ fn normalize_java_paths(v: &Value) -> Value {
     let mut out = Map::new();
     if let Some(o) = v.as_object() {
         for slot in JAVA_SLOTS {
-            if let Some(p) = o.get(&slot.to_string()).and_then(|p| normalize_java_path(p)) {
+            if let Some(p) = o.get(&slot.to_string()).and_then(normalize_java_path) {
                 out.insert(slot.to_string(), Value::String(p));
             }
         }
@@ -361,12 +361,12 @@ pub fn total_ram() -> i64 {
 }
 
 pub fn load() -> Value {
-    let raw = jsonfile::read_json_value(&settings_path()).unwrap_or(Value::Null);
+    let raw = jsonfile::read_json_protected(&settings_path()).unwrap_or(Value::Null); // 깨졌으면 .bak로 되살린다
     normalize(&raw, total_ram())
 }
 
 pub fn save(v: &Value) -> Result<(), String> {
-    jsonfile::write_json(&settings_path(), v, true)
+    jsonfile::write_json_protected(&settings_path(), v, true)
 }
 
 #[cfg(test)]

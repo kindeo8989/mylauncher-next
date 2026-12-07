@@ -23,6 +23,8 @@ const MAX_PARALLEL: usize = 6;
 const STAGING_DIR: &str = "mylauncher-staging";
 const JOURNAL_FILE: &str = "journal.json";
 const RETRY_DELAYS_MS: [u64; 2] = [1000, 3000];
+const LAST_MANIFEST_FILE: &str = "mylauncher-last-manifest.json";
+const OFFLINE_NOTICE: &str = "알림: 모드 목록을 확인하지 못해 지난번 모드로 켜요.";
 pub const MC: &str = crate::game::install::MC_VERSION;
 pub const FORGE: &str = crate::game::install::FORGE_VERSION;
 
@@ -255,6 +257,48 @@ pub async fn sync_for_start(_app: &AppHandle, game: &Path, log: &(dyn Fn(&str) +
     sync_mods(game, log, &opts, cancel).await.map(|_| ())
 }
 
+// 지난번에 끝까지 맞춘 모드가 지금도 그대로인가 (모드 목록을 받지 못했을 때만 본다).
+// 남겨 둔 목록이 멀쩡하고, 기록(버전·지문·모드 이름)과 맞고, 모드·팩 파일이 크기·지문까지 같고, 설정 파일이 있어야 true.
+fn last_sync_still_ok(hashes: &mut HashCache, game: &Path, opts: &SyncOptions) -> bool {
+    let Some(m) = crate::core::jsonfile::read_json_value(&game.join(LAST_MANIFEST_FILE)) else { return false };
+    if manifest::validate(&m).is_err() || m["minecraft"].as_str() != Some(MC) || m["loader"]["version"].as_str() != Some(FORGE) {
+        return false;
+    }
+    let data = state::state_data(game);
+    let version = m["version"].as_str().unwrap_or("");
+    if state::read_state_version(game).as_deref() != Some(version) || data.get("fingerprint").and_then(|v| v.as_str()) != Some(manifest::fingerprint(&m).as_str()) {
+        return false;
+    }
+    // 그사이 선택 모드를 켜거나 껐으면 지난번 모드와 달라서 쓸 수 없다
+    let required = manifest::select_wanted(&m, &opts.enabled_optional);
+    let wanted: HashSet<String> = required.iter().map(|r| r.name.to_lowercase()).collect();
+    let recorded: HashSet<String> = state::read_state(game).iter().map(|n| n.to_lowercase()).collect();
+    if wanted != recorded {
+        return false;
+    }
+    let packs = manifest::select_packs(&m, &opts.enabled_packs);
+    for kind in [Kind::ResourcePack, Kind::ShaderPack] {
+        let want: HashSet<String> = packs.iter().filter(|p| p.kind == kind).map(|p| p.name.to_lowercase()).collect();
+        let had: HashSet<String> = state::read_pack_state(game, kind).iter().map(|n| n.to_lowercase()).collect();
+        if want != had {
+            return false;
+        }
+    }
+    let mods_dir = game.join("mods");
+    let same = |hashes: &mut HashCache, base: &Path, item: &Item| {
+        let file = item.name.split('/').fold(base.to_path_buf(), |p, s| p.join(s));
+        std::fs::metadata(&file).is_ok_and(|meta| meta.len() == item.size) && hashes.sha256(&file).as_deref() == Some(item.sha256.as_str())
+    };
+    if !required.iter().all(|i| same(hashes, &mods_dir, i)) {
+        return false;
+    }
+    if !packs.iter().all(|i| same(hashes, &game.join(i.kind.pack_dir().unwrap_or("resourcepacks")), i)) {
+        return false;
+    }
+    let config_dir = game.join("config");
+    manifest::select_configs(&m).iter().all(|i| i.name.split('/').fold(config_dir.clone(), |p, s| p.join(s)).is_file())
+}
+
 pub async fn sync_mods(game: &Path, log: &(dyn Fn(&str) + Sync), opts: &SyncOptions, cancel: CancellationToken) -> Result<Value, String> {
     let mut hashes = HashCache::open(game, !opts.verify);
     let r = sync_with(&mut hashes, game, log, opts, cancel).await;
@@ -266,7 +310,21 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
     let mods_dir = game.join("mods");
     std::fs::create_dir_all(&mods_dir).map_err(|e| e.to_string())?;
     log("모드 목록을 가져오는 중...");
-    let m = manifest::fetch_manifest(opts.preview, &cancel).await?;
+    let m = match manifest::fetch_manifest(opts.preview, &cancel).await {
+        Ok(m) => m,
+        Err(e) => {
+            if cancel.is_cancelled() {
+                return Err(CANCELLED.into());
+            }
+            // GitHub에 닿지 못해도, 지난번에 끝까지 맞춘 모드가 그대로 있으면 그걸로 켠다 (무결성 검사 때는 안 한다).
+            if !opts.verify && crate::core::system::blocking(|| last_sync_still_ok(hashes, game, opts)) {
+                log(&format!("경고: {e}"));
+                log(OFFLINE_NOTICE);
+                return Ok(json!({ "downloaded": 0, "skipped": 0, "removed": 0, "unknown": [], "offline": true }));
+            }
+            return Err(e);
+        }
+    };
     let (mmc, mforge) = (m["minecraft"].as_str().unwrap_or(""), m["loader"]["version"].as_str().unwrap_or(""));
     if mmc != MC || mforge != FORGE {
         return Err(format!("런처 업데이트가 필요해요. (모드 목록: 마인크래프트 {mmc}, Forge {mforge} / 런처: {MC}, {FORGE})"));
@@ -495,6 +553,8 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
     for j in &jobs {
         hashes.remember(&j.file, &j.item.sha256);
     }
+    // 끝까지 맞춘 목록을 남겨 둔다: 다음에 GitHub에 닿지 못하면 이 목록으로 파일이 그대로인지 확인하고 켠다.
+    let _ = crate::core::jsonfile::write_json(&game.join(LAST_MANIFEST_FILE), &m, false);
 
     // 목록에도 없고 런처가 설치한 것도 아닌 jar는 건드리지 않고 알려만 준다.
     let mine: HashSet<String> = listed.iter().cloned().chain(previous.iter().map(|n| n.to_lowercase())).collect();
@@ -595,6 +655,41 @@ mod tests {
         assert_eq!(std::fs::read(&old).unwrap(), b"old");
         assert!(!d.join("mods").join("b.jar").exists());
         assert!(!staging.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn offline_start_uses_last_sync_only_when_files_match() {
+        let d = std::env::temp_dir().join(format!("mlw-offline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        let jar = b"jar-bytes";
+        let sha = |b: &[u8]| hex::encode(sha2::Sha256::digest(b));
+        let m = json!({ "schema": 1, "pack": "RPG", "version": "1.2.0", "minecraft": MC, "loader": { "type": "forge", "version": FORGE },
+            "files": [
+              { "path": "mods/rpgcore-1.0.jar", "url": "https://cdn.modrinth.com/data/x/y.jar", "sha256": sha(jar), "size": jar.len(), "optional": false },
+              { "path": "config/a.toml", "url": "https://raw.githubusercontent.com/a01035261742-collab/rpg-mod-core/abc/config/a.toml", "sha256": sha(b"c"), "size": 1, "optional": false }
+            ]});
+        let opts = SyncOptions { enabled_optional: vec![], enabled_packs: vec![], protected_configs: vec![], verify: false, preview: false, backup_worlds: false };
+        let check = || last_sync_still_ok(&mut HashCache::open(&d, false), &d, &opts);
+        assert!(!check()); // 남겨 둔 목록이 없다
+        std::fs::write(d.join("mods").join("rpgcore-1.0.jar"), jar).unwrap();
+        std::fs::write(d.join("config").join("a.toml"), b"c").unwrap();
+        crate::core::jsonfile::write_json(&d.join(LAST_MANIFEST_FILE), &m, false).unwrap();
+        let record = json!({ "files": ["rpgcore-1.0.jar"], "resourcepacks": [], "shaderpacks": [], "fingerprint": manifest::fingerprint(&m), "version": "1.2.0" });
+        crate::core::jsonfile::write_json(&d.join(state::STATE_FILE), &record, false).unwrap();
+        assert!(check());
+        // 모드 파일이 바뀌었으면 쓰지 않는다
+        std::fs::write(d.join("mods").join("rpgcore-1.0.jar"), b"jar-bytez").unwrap();
+        assert!(!check());
+        std::fs::write(d.join("mods").join("rpgcore-1.0.jar"), jar).unwrap();
+        assert!(check());
+        // 기록의 지문이 목록과 다르면(목록이 바뀌었으면) 쓰지 않는다
+        let mut other = record.clone();
+        other["fingerprint"] = "x".into();
+        crate::core::jsonfile::write_json(&d.join(state::STATE_FILE), &other, false).unwrap();
+        assert!(!check());
         let _ = std::fs::remove_dir_all(d);
     }
 

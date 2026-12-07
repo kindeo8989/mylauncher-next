@@ -92,7 +92,7 @@ pub fn read(id: &str) -> Option<ServerInfo> {
     if !safe_id(id) {
         return None;
     }
-    let mut s: ServerInfo = jsonfile::read_json(&dir_of(id).join(INFO_FILE)).ok()?;
+    let mut s: ServerInfo = serde_json::from_value(jsonfile::read_json_protected(&dir_of(id).join(INFO_FILE))?).ok()?;
     s.id = id.to_string(); // 폴더 이름이 기준이다
     if !loader_known(&s.loader) || !instance::safe_version(&s.mc_version) || (s.loader != "vanilla" && !instance::safe_version(&s.loader_version)) {
         return None;
@@ -111,7 +111,7 @@ pub fn write(s: &ServerInfo) -> Result<(), String> {
     if !safe_id(&s.id) {
         return Err("서버 이름표(id)가 올바르지 않아요.".into());
     }
-    jsonfile::write_json(&dir_of(&s.id).join(INFO_FILE), s, true)
+    jsonfile::write_json_protected(&dir_of(&s.id).join(INFO_FILE), s, true)
 }
 
 pub fn list() -> Vec<ServerInfo> {

@@ -203,6 +203,7 @@ fn modrinth_loader_version(mc: &str, lv: &str) -> String {
     lv.strip_prefix(&format!("{mc}-")).unwrap_or(lv).to_string()
 }
 
+#[allow(clippy::too_many_arguments)] // 프로필 한 개의 항목을 그대로 받는다
 fn modrinth_candidate(profiles: &Path, path: &str, name: &str, mc: &str, loader: &str, lv: &str, project: Option<String>, version: Option<String>, ram: Option<i64>) -> Candidate {
     let dir = profiles.join(path);
     let pack = match (project, version) {
@@ -506,6 +507,7 @@ fn collect(src: &Path, with_saves: bool) -> Vec<Entry> {
 }
 
 // 원본 게임 폴더의 내용을 dst로 복사한다. 원본에는 쓰지 않는다.
+#[cfg(test)] // 지금은 시험에서만 쓴다 (실제 불러오기는 copy_files로 고른 파일만 복사)
 pub fn copy_game(src: &Path, dst: &Path, with_saves: bool, cancelled: &(dyn Fn() -> bool + Sync), progress: &(dyn Fn(u64, u64) + Sync)) -> Result<CopyStats, String> {
     copy_files(&collect(src, with_saves), dst, cancelled, progress)
 }
@@ -758,7 +760,7 @@ fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<Ru
     let result = (|| -> Result<(), String> {
         let (app2, id2, name2) = (app.clone(), id.clone(), name.clone());
         let stats = copy_files(&entries, &dir, &|| control.cancelled(), &move |done, total| {
-            let p = if total == 0 { 100 } else { (done * 100 / total).min(100) as u8 };
+            let p = (done * 100).checked_div(total).map_or(100, |v| v.min(100) as u8);
             emit_state(&app2, &id2, &name2, Some(p), &format!("{} / {}", size_text(done), size_text(total)));
         })?;
         control.check()?;

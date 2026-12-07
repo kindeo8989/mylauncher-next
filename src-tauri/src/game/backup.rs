@@ -9,6 +9,7 @@ use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub const BACKUP_DIR: &str = "mylauncher-backups";
+#[cfg(test)] // 시험에서만 쓴다 (실제 개수는 설정에서 온다)
 pub const KEEP_BACKUPS: usize = 2;
 const KEEP_RESTORE_BACKUPS: usize = 3;
 const SPACE_MARGIN: u64 = system::GB / 2;
