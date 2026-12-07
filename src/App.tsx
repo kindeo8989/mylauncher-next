@@ -1,6 +1,6 @@
 // 런처 화면 전체: 위쪽 메뉴 줄 + 페이지들 + 창(dialog)들.
 // 화면 이동 규칙은 기존 런처(js/nav.js)와 같다: 뒤로/앞으로(Alt+←/→, 마우스 옆 버튼), F5 새로고침, 열린 창은 뒤로 가기로 먼저 닫는다.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppContext, type AppApi } from './app/AppContext';
 import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
 import { startPlay, refreshHome, setSetupShowing } from './lib/playFlow';
@@ -8,14 +8,14 @@ import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
 import { closeDialog, topDialog } from './lib/ui';
 import TopBar from './layout/TopBar';
-import HomePage from './pages/HomePage';
-import InstancesPage from './pages/InstancesPage';
-import ServersPage from './pages/ServersPage';
+import HomePageBody from './pages/HomePage';
+import InstancesPageBody from './pages/InstancesPage';
+import ServersPageBody from './pages/ServersPage';
 import { startServers } from './lib/serverStore';
-import FindPage from './pages/FindPage';
-import NewsPage from './pages/NewsPage';
-import LogPage from './pages/LogPage';
-import SettingsPage from './pages/SettingsPage';
+import FindPageBody from './pages/FindPage';
+import NewsPageBody from './pages/NewsPage';
+import LogPageBody from './pages/LogPage';
+import SettingsPageBody from './pages/SettingsPage';
 import { startNews } from './lib/newsStore';
 import { getPlayActions, getPlayView, startUpdateWatch } from './lib/playStore';
 import { startInstances, useInstances } from './lib/instancesStore';
@@ -36,6 +36,15 @@ import ShareCodeDialog from './dialogs/ShareCodeDialog';
 import Toast from './components/Toast';
 import QuickFind from './components/QuickFind';
 import SetupWizard, { loadSetupMode, type SetupMode } from './pages/SetupWizard';
+
+// 큰 화면들은 화면을 바꿀 때 active가 바뀐 두 화면만 다시 그린다 (나머지 다섯은 그대로 둔다. 느린 PC에서 메뉴 반응이 빨라진다)
+const HomePage = memo(HomePageBody);
+const InstancesPage = memo(InstancesPageBody);
+const ServersPage = memo(ServersPageBody);
+const FindPage = memo(FindPageBody);
+const NewsPage = memo(NewsPageBody);
+const LogPage = memo(LogPageBody);
+const SettingsPage = memo(SettingsPageBody);
 
 export default function App() {
   const [history, setHistory] = useState<PageHistory>({ list: ['home'], index: 0 });
@@ -200,7 +209,8 @@ export default function App() {
     };
   }, [goBack, goForward, refreshCurrentPage, showPage]);
 
-  const api = useMemo<AppApi>(() => ({ page, showPage, goBack, registerRefresh }), [page, showPage, goBack, registerRefresh]);
+  // page는 넣지 않는다: 넣으면 화면을 바꿀 때마다 이 값을 쓰는 모든 화면이 다시 그려진다 (지금 화면은 TopBar·각 화면의 active로 안다)
+  const api = useMemo<AppApi>(() => ({ showPage, goBack, registerRefresh }), [showPage, goBack, registerRefresh]);
 
   return (
     <AppContext.Provider value={api}>

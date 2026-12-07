@@ -45,6 +45,13 @@ function toItems(kind: ContentKind, r: { mods?: InstMod[]; packs?: InstPack[]; w
   return (r.packs ?? []).map((p) => ({ key: p.name, name: p.name.replace(/\.zip$/i, ''), sub: p.server ? '서버가 받은 팩' : p.folder ? '폴더' : '.zip 파일', author: '', version: '', when: 0, size: p.folder ? 0 : p.size, icon: p.icon ?? null, enabled: null, locked: p.server ? '서버가 받은 팩이라 여기서 지울 수 없어요' : '', raw: p }));
 }
 
+// 켜기·끄기는 파일 이름 끝의 .disabled만 바꾼다. 같은 파일로 보고 인터넷 정보를 다시 묻지 않는다
+// (스위치를 여러 번 눌러도 모드 정보 찾기가 매번 다시 돌지 않게)
+const sameFile = (key: string) => key.replace(/\.disabled$/i, '');
+function onlineOf<T>(online: Record<string, T>, key: string): T | undefined {
+  return online[key] ?? online[sameFile(key)] ?? online[sameFile(key) + '.disabled'];
+}
+
 export default function ContentView({ inst, kind, busy, askUser, onMarket }: { inst: Instance; kind: ContentKind; busy: boolean; askUser: AskUser; onMarket: (query: string) => void }) {
   const id = inst.id;
   const w = wordOf(inst, kind);
@@ -130,7 +137,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   // 모드 파일 안에 그림이나 이름이 없으면 인터넷에서 찾은 것으로 채운다 (목록을 먼저 보이고, 찾는 대로 바꾼다)
   // 리소스 팩·셰이더 팩도 같다 (zip 파일만. 팩 안에 pack.png가 있으면 그것을 먼저 쓴다)
   useEffect(() => setOnline({}), [id, kind]);
-  const files = kind === 'mods' || kind === 'resourcepacks' || kind === 'shaderpacks' ? (local ?? []).filter((it) => kind === 'mods' || !(it.raw as InstPack).folder).map((it) => it.key).join('|') : '';
+  const files = kind === 'mods' || kind === 'resourcepacks' || kind === 'shaderpacks' ? (local ?? []).filter((it) => kind === 'mods' || !(it.raw as InstPack).folder).map((it) => sameFile(it.key)).join('|') : '';
   useEffect(() => {
     if (!inTauri || !files) return;
     let stale = false;
@@ -146,7 +153,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       kind === 'worlds'
         ? local
         : (local?.map((it) => {
-            const o = online[it.key];
+            const o = onlineOf(online, it.key);
             if (!o) return it;
             if (kind !== 'mods') return { ...it, icon: it.icon ?? o.icon };
             const m = it.raw as InstMod;
@@ -302,7 +309,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   );
   const row = (it: Item, n: number) => {
     const open = selKey === it.key;
-    const o = online[it.key];
+    const o = onlineOf(online, it.key);
     const text = isMods ? (it.raw as InstMod).description || o?.text : '';
     return (
       <Fragment key={it.key}>

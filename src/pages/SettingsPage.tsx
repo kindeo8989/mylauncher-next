@@ -219,8 +219,9 @@ export default function SettingsPage({ active }: { active: boolean }) {
   const version = data?.info.launcherVersion ?? '';
 
   // 모드팩 이름: 서버 인스턴스는 서버 목록에서 (60초 동안은 기억된 목록), 아니면 인스턴스에 적어 둔 모드팩 정보
+  // (화면이 보일 때만 읽는다: 켤 때 숨은 설정 화면이 서버 모드 목록을 한 번 더 읽지 않게)
   useEffect(() => {
-    if (!data) return;
+    if (!data || !active) return;
     if (!managed) {
       const p = data.info.pack;
       setPack(p ? `${p.title ?? ''} ${p.version ?? ''}`.trim() : '없음 (직접 만든 인스턴스)');
@@ -234,7 +235,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
     return () => {
       alive = false;
     };
-  }, [data, managed, loadSeq]);
+  }, [data, managed, loadSeq, active]);
 
   // ---- 목차: 누르면 내려가고, 내리면 지금 묶음이 켜진다 (화면 위 35% 기준) ----
   const body = useRef<HTMLDivElement>(null);

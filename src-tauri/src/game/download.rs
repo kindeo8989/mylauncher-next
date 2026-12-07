@@ -187,7 +187,9 @@ pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, can
 }
 
 async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: Option<Keyed>, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    let todo: Vec<DlFile> = crate::core::system::blocking(|| files.into_iter().filter(|f| !is_valid(f, full_check)).collect());
+    // 이미 있는 파일 확인(무결성 검사면 지문까지)은 파일이 수천 개라 여러 일꾼이 나눠서 한다
+    let ok = crate::core::system::blocking(|| crate::core::system::par_map(&files, |f| is_valid(f, full_check)));
+    let todo: Vec<DlFile> = files.into_iter().zip(ok).filter(|(_, ok)| !ok).map(|(f, _)| f).collect();
     // (아래 진행률 계산이 todo를 넘겨주기 전에 전체 크기를 먼저 구한다)
     if todo.is_empty() {
         return Ok(());

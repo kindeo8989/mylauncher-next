@@ -88,8 +88,13 @@ pub async fn server_from_instance_plan(id: String) -> Value {
 }
 
 // 서버를 만들고 고른 모드를 복사한 뒤 서버 파일을 받기 시작한다.
+// 모드가 크면 복사가 몇 초 걸린다. 창을 맡은 일꾼(메인 스레드)에서 하면 그동안 창이 멈추므로 따로 돌린다.
 #[tauri::command]
-pub fn server_from_instance(app: tauri::AppHandle, id: String, name: String, skip: Vec<String>) -> Value {
+pub async fn server_from_instance(app: tauri::AppHandle, id: String, name: String, skip: Vec<String>) -> Value {
+    tauri::async_runtime::spawn_blocking(move || create_from(app, id, name, skip)).await.unwrap_or_else(|e| fail(e.to_string()))
+}
+
+fn create_from(app: tauri::AppHandle, id: String, name: String, skip: Vec<String>) -> Value {
     let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     let taken: Vec<u16> = model::list().iter().map(|s| s.port).collect();
     let s = match model::create(&name, &inst.mc_version, &inst.loader, &inst.loader_version, model::next_free_port(&taken)) {

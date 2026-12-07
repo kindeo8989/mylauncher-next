@@ -42,6 +42,8 @@ function levels(lines: string[]): Level[] {
   });
 }
 
+const listenNothing = () => () => {};
+
 export function LogsTab({ inst, active, start }: { inst: Instance; active: boolean; start: string }) {
   const id = inst.id;
   const [files, setFiles] = useState<LogFile[] | null>(null);
@@ -50,7 +52,8 @@ export function LogsTab({ inst, active, start }: { inst: Instance; active: boole
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [show, setShow] = useState<Show>('all');
-  const launcherLines = useSyncExternalStore(subscribeLog, getLogLines);
+  // 숨어 있을 때는 런처 로그 새 줄을 듣지 않는다 (게임이 켜지는 동안 숨은 칸이 계속 다시 그리지 않게)
+  const launcherLines = useSyncExternalStore(active ? subscribeLog : listenNothing, getLogLines);
   const running = Boolean(useSyncExternalStore(subscribePlay, getPlayView)?.running);
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true); // 맨 아래를 보고 있을 때만 새 줄을 따라간다

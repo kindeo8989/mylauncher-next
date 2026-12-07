@@ -105,7 +105,15 @@ export const launcher = {
   installLauncherVersion: (version: unknown) => invoke('updater_install_version', { version: str(version) }),
   onVersionProgress: (callback: (v: any) => void) => subscribe('updater:version-progress', callback),
   copyText: (text: unknown) => invoke('clipboard_copy', { text: typeof text === 'string' ? text : '' }),
-  onLog: (callback: (v: string) => void) => subscribe('game:log', callback),
+  // 로그 줄: 하나씩(game:log) 또는 게임 로그처럼 묶어서(game:log-lines, Rust logbus::log_many) 온다. 받는 쪽은 늘 한 줄씩 받는다.
+  onLog: (callback: (v: string) => void) => {
+    const one = subscribe<string>('game:log', callback);
+    const many = subscribe<string[]>('game:log-lines', (lines) => lines.forEach((l) => callback(l)));
+    return () => {
+      one();
+      many();
+    };
+  },
   onGameCrashed: (callback: (v: any) => void) => subscribe('game:crashed', callback),
   openCrashReport: () => invoke('problem_open_crash'),
   copyCrashReport: () => invoke('problem_copy_crash'),

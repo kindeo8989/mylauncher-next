@@ -32,3 +32,19 @@ pub fn log(app: &AppHandle, text: impl AsRef<str>) {
     app.state::<LogMemory>().add(text);
     let _ = app.emit("game:log", text);
 }
+
+// 여러 줄을 한 번에 (게임이 내보내는 로그). 화면은 game:log-lines를 받아 한 줄씩 game:log처럼 처리한다.
+pub fn log_many(app: &AppHandle, lines: Vec<String>) {
+    if lines.is_empty() {
+        return;
+    }
+    #[cfg(debug_assertions)]
+    for l in &lines {
+        println!("{l}");
+    }
+    let mem = app.state::<LogMemory>();
+    for l in &lines {
+        mem.add(l);
+    }
+    let _ = app.emit("game:log-lines", lines);
+}

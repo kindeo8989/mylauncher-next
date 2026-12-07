@@ -170,7 +170,7 @@ fn main() {
                 let splash = open_splash(&handle)?;
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(400)).await; // 시작 창이 그려질 시간
+                    // (예전에는 시작 창이 그려지길 0.4초 기다렸다. 확인은 인터넷을 기다리는 일이라 바로 시작해도 시작 창은 그대로 뜬다)
                     if update::run_startup_update(&h, &splash, rollback).await {
                         return; // 설치 프로그램이 런처를 끄고 설치한 뒤 다시 켠다
                     }

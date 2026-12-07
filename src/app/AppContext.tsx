@@ -1,9 +1,8 @@
-// 화면 전체가 같이 쓰는 것: 지금 보는 페이지, 페이지 이동, 페이지별 "새로고침" 등록.
+// 화면 전체가 같이 쓰는 것: 페이지 이동, 페이지별 "새로고침" 등록. (지금 보는 페이지는 넣지 않는다: 바뀔 때마다 모든 화면이 다시 그려지므로)
 import { createContext, useContext } from 'react';
 import type { PageName } from './pages';
 
 export interface AppApi {
-  page: PageName;
   showPage: (name: PageName) => void;
   goBack: () => void;
   // 제목 줄 새로고침(F5)을 눌렀을 때 그 페이지가 할 일. 페이지 컴포넌트가 등록한다.

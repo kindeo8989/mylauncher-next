@@ -630,7 +630,7 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, 
         } else if download_since.is_none() && now.duration_since(begun) > Duration::from_secs(6) {
             break; // 확인이 6초 안에 안 끝났다
         }
-        tokio::time::sleep(Duration::from_millis(200)).await;
+        tokio::time::sleep(Duration::from_millis(50)).await; // 확인이 끝나면 곧바로 메인 창을 띄우려고 자주 본다 (가벼운 상태 읽기)
     }
     if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") {
         status("새 버전을 설치하는 중... 끝나면 자동으로 다시 켜져요.".into(), Some(100));

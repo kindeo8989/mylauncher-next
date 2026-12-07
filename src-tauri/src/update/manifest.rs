@@ -134,8 +134,9 @@ pub(super) async fn get_bytes(url: &str, max: usize) -> Result<Vec<u8>, String> 
 }
 
 async fn fetch_one(manifest_url: &str, sig_url: &str) -> Result<Manifest, String> {
-    let body = get_bytes(manifest_url, MAX_MANIFEST_BYTES).await?;
-    let sig = String::from_utf8(get_bytes(sig_url, 1024).await?).map_err(|_| "업데이트 목록 서명을 읽지 못했어요.".to_string())?;
+    // 목록과 서명은 서로 기다릴 필요가 없어서 동시에 받는다 (켤 때 업데이트 확인이 빨라진다)
+    let (body, sig) = tokio::try_join!(get_bytes(manifest_url, MAX_MANIFEST_BYTES), get_bytes(sig_url, 1024))?;
+    let sig = String::from_utf8(sig).map_err(|_| "업데이트 목록 서명을 읽지 못했어요.".to_string())?;
     if !verify_manifest_signature(&body, &sig, &UPDATE_PUBLIC_KEYS) {
         return Err("업데이트 목록의 서명이 맞지 않아요.".into());
     }
@@ -147,8 +148,11 @@ pub async fn load() -> Result<Manifest, String> {
     let stored = read_seq();
     let mut best: Option<Manifest> = None;
     let mut last_err = "업데이트 목록을 받지 못했어요.".to_string();
-    for (m, s) in sources() {
-        match fetch_one(&m, &s).await {
+    // 받을 곳(GitHub·Supabase)에 동시에 묻는다. 결과는 예전처럼 앞에서부터 차례로 살핀다.
+    let srcs = sources();
+    let results = futures_util::future::join_all(srcs.iter().map(|(m, s)| fetch_one(m, s))).await;
+    for r in results {
+        match r {
             Ok(man) if !seq_ok(stored, man.seq) => last_err = "업데이트 목록이 오래된 것이라 받지 않았어요. (서명 번호)".into(),
             Ok(man) => {
                 if best.as_ref().is_none_or(|b| man.seq > b.seq) {

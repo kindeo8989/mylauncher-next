@@ -28,8 +28,12 @@ function ReportButton() {
   );
 }
 
+// 로그 화면이 숨어 있을 때는 새 줄을 듣지 않는다 (게임이 켜지는 동안 숨은 화면이 500줄을 계속 다시 그려 CPU를 쓰지 않게).
+// 다시 보이면 React가 다시 듣기 시작하면서 최신 줄을 읽는다.
+const listenNothing = () => () => {};
+
 export default function LogPage({ active }: { active: boolean }) {
-  const lines = useSyncExternalStore(subscribeLog, getLogLines);
+  const lines = useSyncExternalStore(active ? subscribeLog : listenNothing, getLogLines);
   const box = useRef<HTMLPreElement>(null);
   const atBottom = useRef(true); // 맨 아래(최근 줄)를 보고 있는지. 조금(한두 줄) 떨어져 있어도 맨 아래로 본다.
   const [copyLabel, setCopyLabel] = useState('복사');

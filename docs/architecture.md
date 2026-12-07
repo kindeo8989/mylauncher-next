@@ -146,10 +146,18 @@
   끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).
 - 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고).
 
+## 성능 (2026-12 측정·개선, 측정 도구는 시험용 복사본 + CDP)
+- Tauri의 `async`가 아닌 명령은 창을 맡은 메인 스레드에서 돈다. 그동안 창 끌기·다른 명령이 모두 멈추므로, 파일을 많이 다루는 명령은 `async` + `spawn_blocking`으로 만든다(예: `server_from_instance`의 모드 복사).
+- 게임 로그: 게임이 내보내는 줄은 `game/mod.rs` `watch_game`이 0.1초(또는 200줄)씩 모아 `logbus::log_many` → 이벤트 `game:log-lines`(문자열 배열)로 보낸다. 나머지 로그는 그대로 `game:log` 한 줄씩. 화면은 `bridge/launcher.ts` `onLog`가 둘 다 받아 한 줄씩 넘긴다.
+- 숨은 화면은 로그 새 줄을 듣지 않는다(`LogPage`·`LogsTab`의 `useSyncExternalStore(active ? subscribeLog : listenNothing, …)`).
+- 큰 화면들은 `App.tsx`에서 `memo`로 감싸고, `AppContext`에는 지금 페이지(page)를 넣지 않는다: 화면을 바꿀 때 active가 바뀐 두 화면만 다시 그린다. 지금 페이지가 필요하면 props(active)로 받는다.
+- 이미 있는 파일 확인(`download.rs` `download_with`, 무결성 검사의 sha1 포함)은 `par_map`으로 나눠 한다.
+- 모드 칸의 인터넷 정보(`inst_mods_online`)는 켜기·끄기(`.disabled`)만 바뀌면 다시 묻지 않는다(`ContentView`의 `sameFile`·`onlineOf`).
+
 ## 업데이트 (런처)
 - 서명 확인(Ed25519)·서명된 목록·예비 서버·서명 머리말(`MyLauncher-Web update/manifest/config`)·열쇠는 1.x와 같다.
 - 릴리스 저장소 `kindeo8989/mylauncher-releases`, Supabase 경로 `releases/`, 설치 파일 이름 `MyLauncher-Web-Tauri-Setup.exe` (1.x와 같다).
-- 켤 때 업데이트: 시작 창에서 확인(최대 6초)하고, 새 버전이 있으면 진행률을 보여 주며 받아(최대 2분) 바로 설치한 뒤 다시 켠다. 오래 걸리거나 실패하면 그냥 켜고, 받기는 뒤에서 계속한다(`update-ready.json`). 받아 둔 것은 다음에 켤 때 지문·서명을 다시 확인한 뒤 바로 설치한다.
+- 켤 때 업데이트: 시작 창에서 확인(최대 6초, 기다리지 않고 바로 시작하며 GitHub·Supabase의 목록·서명을 모두 동시에 받는다)하고, 새 버전이 있으면 진행률을 보여 주며 받아(최대 2분) 바로 설치한 뒤 다시 켠다. 오래 걸리거나 실패하면 그냥 켜고, 받기는 뒤에서 계속한다(`update-ready.json`). 받아 둔 것은 다음에 켤 때 지문·서명을 다시 확인한 뒤 바로 설치한다.
 - 되돌리기: 새 버전이 두 번 연속 화면을 띄우지 못하면 다음에 켤 때 이전 버전으로 되돌릴지 묻는다 (`update-pending.json`). 되돌린 버전은 자동 업데이트에서 건너뛴다 (`update-blocked.json`).
   실패 횟수는 `main.rs` setup 맨 앞(panic 훅 다음)에서 `pending::startup_check`로 올린다. "켤 때 자동 확인"이 꺼져 있어도 묻는다(시작 창 없이 묻고, 아니면 평소처럼 켠다).
 - 모드팩 업데이트는 런처 업데이트와 별개로 인스턴스 화면에서 인스턴스마다 확인한다.

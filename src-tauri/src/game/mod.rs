@@ -29,7 +29,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::io::AsyncBufReadExt;
 
@@ -487,18 +487,34 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
         let Some(s) = stream else { return };
         let mut reader = tokio::io::BufReader::new(s);
         let mut buf = vec![];
+        // 게임은 켜지는 동안 로그를 1초에 수백 줄씩 낸다. 한 줄마다 화면에 보내면 런처가 CPU를 많이 써서,
+        // 0.1초 동안(또는 200줄까지) 모았다가 한 번에 보낸다. 줄이 끊기면 0.1초 뒤에 남은 것을 보낸다.
+        const FLUSH_AFTER: Duration = Duration::from_millis(100);
+        const FLUSH_LINES: usize = 200;
+        let mut batch: Vec<String> = vec![];
+        let mut first_at = std::time::Instant::now();
         loop {
-            buf.clear();
-            match reader.read_until(b'\n', &mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {
+            let wait = if batch.is_empty() { Duration::from_secs(3600) } else { FLUSH_AFTER.saturating_sub(first_at.elapsed()) };
+            // read_until은 도중에 멈춰도 읽은 바이트를 buf에 남겨 두므로, 시간이 다 되어 멈춰도 줄이 잘리지 않는다
+            match tokio::time::timeout(wait, reader.read_until(b'\n', &mut buf)).await {
+                Err(_) => logbus::log_many(&app, std::mem::take(&mut batch)),
+                Ok(Ok(0)) | Ok(Err(_)) => break,
+                Ok(Ok(_)) => {
                     let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
+                    buf.clear();
                     if !line.is_empty() {
-                        logbus::log(&app, format!("[게임] {}", launch::hide_token(&line, &token)));
+                        if batch.is_empty() {
+                            first_at = std::time::Instant::now();
+                        }
+                        batch.push(format!("[게임] {}", launch::hide_token(&line, &token)));
+                    }
+                    if batch.len() >= FLUSH_LINES || (!batch.is_empty() && first_at.elapsed() >= FLUSH_AFTER) {
+                        logbus::log_many(&app, std::mem::take(&mut batch));
                     }
                 }
             }
         }
+        logbus::log_many(&app, batch);
     };
     let t1 = tauri::async_runtime::spawn(pump(app.clone(), token.clone(), stdout.map(|s| Box::new(s) as _)));
     let t2 = tauri::async_runtime::spawn(pump(app.clone(), token, stderr.map(|s| Box::new(s) as _)));
