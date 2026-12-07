@@ -41,6 +41,3 @@ export function afterFade(dialog: HTMLDialogElement | null, done: () => void) {
     Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(() => done());
   });
 }
-
-// 잠깐 기다리기
-export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

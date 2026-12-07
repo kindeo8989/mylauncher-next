@@ -1,6 +1,5 @@
 // 런처 설정을 모아 두는 곳. 설정 화면(React)과 옛 화면 코드(src/lib/playFlow.ts 등)가 같이 쓴다.
 // 저장은 saveSettings 한 곳으로만 한다: 메인 프로세스가 값을 검사해 돌려주면 그 값으로 화면을 다시 채운다.
-import { publishSettingsMeta, type SettingsMeta as ReactMeta } from './launcherInfo';
 import { showToast } from './toast';
 
 export interface Settings {
@@ -103,7 +102,6 @@ export const getSettingsNow = () => current ?? meta?.settings ?? null;
 // 설정 화면 정보(메모리 범위, 기본 JVM 인자, 인스턴스 정보 …)를 새로 받았다
 export function setSettingsData(data: SettingsData) {
   meta = data;
-  publishSettingsMeta(data as ReactMeta);
   emit();
 }
 

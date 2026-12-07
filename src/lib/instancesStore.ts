@@ -63,7 +63,6 @@ const LOADER_ART = ['forge', 'neoforge', 'fabric', 'quilt'];
 export function plainArtOf(i: Instance) {
   return LOADER_ART.includes(i.loader) ? `images/loaders/${i.loader}.png` : `data:image/svg+xml;utf8,${encodeURIComponent(GRASS)}`;
 }
-export const artOf = (i: Instance) => i.icon ?? photoOf(i);
 
 // "오늘" "어제" "3일 전" "2달 전"
 export function ago(when: string | number | null | undefined) {

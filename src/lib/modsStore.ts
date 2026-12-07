@@ -86,14 +86,6 @@ export function commitModResult(result: ModListResult) {
   set({ result, checkedAt: Date.now(), version: state.version + 1 });
 }
 
-// 파일 이름이 바뀌면 아이콘·이름 정보도 새 이름 쪽으로 옮겨 둔다 (모드를 켜고 끌 때 .disabled가 붙고 떨어진다)
-export function renameModMeta(oldFile: string, newFile: string) {
-  if (!newFile || newFile === oldFile || !state.meta[oldFile]) return;
-  const meta = { ...state.meta, [newFile]: state.meta[oldFile] };
-  delete meta[oldFile];
-  set({ meta });
-}
-
 // 두 모드 정보 묶음이 같은지 (바뀐 것이 없으면 다시 그리지 않으려고 비교한다)
 function modMetaEqual(a: Record<string, ModMeta>, b: Record<string, ModMeta>) {
   const keys = Object.keys(a);

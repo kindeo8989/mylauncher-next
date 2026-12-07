@@ -1,8 +1,7 @@
 // 모드 화면이 같이 쓰는 상수와 작은 부품들
 import { Switch as ToggleSwitch } from '../../components/Switch';
-import { formatSize } from '../../lib/format';
 
-import type { LocalModItem, LocalModRow, ModListResult, ModMeta, ModRow } from '../../lib/modTypes';
+import type { LocalModItem, LocalModRow, ModMeta, ModRow } from '../../lib/modTypes';
 
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
 export const MOD_STATUS: Record<string, [string, string]> = {
@@ -46,29 +45,6 @@ export function StatusEl({ mod }: { mod: Pick<ModRow, 'status'> }) {
   return <span className={`chip ${kind}`}>{label}</span>;
 }
 
-// 모드 아이콘 칸: jar에서 읽은 로고가 있으면 그 그림, 없으면 주어진 글꼴 아이콘(자작은 별, 나머지는 상자). className은 'own' 같은 색 종류.
-export function ModIconBox({ mod, className, glyph }: { mod: Pick<ModRow, 'icon'>; className: string; glyph: string }) {
-  return (
-    <div className={`mod-icon ${className}${mod.icon ? ' has-img' : ''}`.trim()}>
-      {mod.icon ? <img src={mod.icon} alt="" decoding="async" /> : <Icon glyph={glyph} />}
-    </div>
-  );
-}
-
-// 목록 줄의 모드 이름: 길어서 "…"로 잘려도 마우스를 올리면 전체 이름이 보이게
-export function NameEl({ text }: { text: string }) {
-  return (
-    <div className="mod-name" title={text}>
-      {text}
-    </div>
-  );
-}
-
-// 줄 오른쪽의 파일 크기 (작은 회색 글자)
-export function SizeEl({ mod }: { mod: Pick<ModRow, 'size'> }) {
-  return <span className="mod-size">{mod.size ? formatSize(mod.size) : ''}</span>;
-}
-
 // 켜고 끄는 스위치 줄
 export function RowSwitch({ checked, label, disabled, onChange }: { checked: boolean; label: string; disabled?: boolean; onChange: (value: boolean) => void }) {
   return <ToggleSwitch label={label} checked={checked} disabled={disabled} onChange={onChange} />;
@@ -87,9 +63,6 @@ export function relativeTime(at: number) {
   if (minutes < 60) return `${minutes}분 전`;
   return `${Math.floor(minutes / 60)}시간 전`;
 }
-
-// 서버 모드로 관리하지 않는 인스턴스인가 (모드를 폴더에서 직접 관리한다)
-export const isLocalList = (result: ModListResult | null) => Boolean(result && result.ok && result.unmanaged);
 
 // 폴더의 모드 하나를 목록·상세 칸이 쓰는 모양으로 만든다 (jar 안에서 읽은 이름·설명·제작자·아이콘을 합친다).
 export function localMod(item: LocalModItem, meta: Record<string, ModMeta>): LocalModRow {

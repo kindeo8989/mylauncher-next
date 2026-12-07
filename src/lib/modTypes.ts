@@ -106,8 +106,6 @@ export interface ModMeta {
 // 서버 목록에 없는 폴더의 모드를 화면이 쓰는 모양으로 만든 것 (서버 모드 줄에서 받는 상태·선택 여부·할 일은 없다)
 export type LocalModRow = Omit<ModRow, 'status' | 'optional' | 'own' | 'pending'> & { status?: undefined; optional?: undefined; own?: undefined; pending?: undefined; enabled: boolean; local: true };
 
-// 모드를 켜고 끄거나 지우거나 옮긴 뒤 돌아오는 결과: 새 목록에 어떤 파일 이름으로 바뀌었는지(changed)나 옮기기 오류(moveError)가 덧붙는다.
-export type ModActionResult = (ModListOk & { changed?: string; moveError?: string }) | ModListFailed;
 
 // 셰이더팩 목록 결과 (mods/shaders.rs의 list_result). 서버 모드로 관리하지 않는 인스턴스는 설치된 셰이더 모드(engine)를 보여 준다.
 export interface ShaderPack {
