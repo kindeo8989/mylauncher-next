@@ -3155,6 +3155,35 @@ ul.nw-body {
 .pd-table .pd-act {
   text-align: right;
 }
+/* 버전 표의 종류·올린 날·받은 수 칸: 제목과 내용을 가운데로 */
+.pd-table .pd-mid {
+  text-align: center;
+}
+/* 제목 오른쪽의 정렬 화살표 자리(간격 8 + 화살표 12)만큼 왼쪽도 비워 글자가 배지와 같은 가운데에 오게 */
+.pd-table th.pd-mid button {
+  padding-left: 20px;
+}
+/* 버전 줄의 [바뀐 점] 아이콘 버튼 */
+.pd-act .pd-log {
+  width: 36px;
+  height: 36px;
+  margin-right: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+.pd-act .pd-log:hover {
+  background: var(--nav-hover);
+  color: var(--text-title);
+}
+.pd-act .pd-log .icon {
+  width: auto;
+}
 .pd-act .link-button {
   min-height: 36px;
   padding: 0 12px;
@@ -3195,6 +3224,31 @@ ul.nw-body {
 .pd-log > .rt,
 .pd-log > .versions {
   padding: 16px 20px;
+}
+/* 버전 줄에서 띄우는 바뀐 점 창: 제목·닫기는 그대로 두고 글만 넘긴다 */
+.pd-log-dialog {
+  width: min(760px, 92vw);
+}
+.pd-log-dialog .notice-dialog-body {
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+.pd-log-dialog h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.pd-log-dialog header .versions {
+  margin: 4px 0 0;
+}
+.pd-log-text {
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.pd-log-text > .versions {
+  margin: 0;
 }
 .pd-shots {
   margin: 0;

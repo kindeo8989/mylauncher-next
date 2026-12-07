@@ -10,7 +10,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { ProviderIcon } from '../../components/ProviderIcon';
 import { newsDate } from '../../lib/newsFeed';
-import { closeDialog } from '../../lib/ui';
+import { afterFade, closeDialog } from '../../lib/ui';
 import { invoke } from '../../lib/tauri';
 import { LOADERS, loaderLabel, type McVersion } from '../instances/types';
 import { TYPE_LABEL } from './labels';
@@ -141,7 +141,7 @@ export default function VersionPickDialog<V extends SiteVersion>({ hit, verb, no
   };
 
   return (
-    <dialog ref={dialog} className="notice-dialog inst-dialog vp-dialog" aria-labelledby="vp-title" onClose={onClose}>
+    <dialog ref={dialog} className="notice-dialog inst-dialog vp-dialog" aria-labelledby="vp-title" onClose={() => afterFade(dialog.current, onClose)}>
       <div className="notice-dialog-body">
         <h2 id="vp-title">
           '{hit.title}' {verb}

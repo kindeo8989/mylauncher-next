@@ -32,5 +32,15 @@ export async function closeDialog(dialog: HTMLDialogElement) {
   dialog.close();
 }
 
+// 닫힌 창의 사라지는 움직임이 끝난 뒤에 할 일 (창을 React에서 바로 빼면 흐려지기 전에 확 사라진다)
+export function afterFade(dialog: HTMLDialogElement | null, done: () => void) {
+  if (!dialog) return done();
+  // 닫힘 직후 다음 그림에서 움직임이 시작되므로 한 번 기다렸다가 모은다 (::backdrop 포함)
+  requestAnimationFrame(() => {
+    const running = dialog.getAnimations({ subtree: true });
+    Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(() => done());
+  });
+}
+
 // 잠깐 기다리기
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

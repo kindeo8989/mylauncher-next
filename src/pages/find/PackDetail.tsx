@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import BackButton from '../../components/BackButton';
 import { Dropdown } from '../../components/Dropdown';
-import { G, Ico, ServerIco } from '../../components/Ico';
+import { ChangelogIco, G, Ico, ServerIco } from '../../components/Ico';
 import { packStarted } from '../../lib/playFlow';
 import { openServers } from '../../lib/serverFlow';
 import { reloadServers } from '../../lib/serverStore';
@@ -13,6 +13,7 @@ import { josa } from '../../lib/josa';
 import { newsDate } from '../../lib/newsFeed';
 import RichText from '../../lib/richText';
 import { showToast } from '../../lib/toast';
+import { afterFade, closeDialog } from '../../lib/ui';
 import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, hitTags, hitVersionLine } from './labels';
@@ -233,6 +234,42 @@ function Changes({ hit, versions, version, setVersion }: { hit: Found; versions:
   );
 }
 
+// 버전 줄의 [바뀐 점]: 칸을 옮기지 않고 그 버전의 바뀐 점을 창으로 띄운다
+function LogDialog({ hit, version, onClose }: { hit: Found; version: PackVersion; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [log, setLog] = useState<Log | null>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    let stale = false;
+    invoke<Log>('packs_changelog', { provider: hit.provider, projectId: hit.id, versionId: version.id })
+      .catch((e): Log => ({ ok: false, error: String(e) }))
+      .then((r) => !stale && setLog(r));
+    return () => {
+      stale = true;
+    };
+  }, [hit.provider, hit.id, version.id]);
+  return (
+    <dialog ref={dialog} className="notice-dialog pd-log-dialog" aria-labelledby="pd-log-title" onClose={() => afterFade(dialog.current, onClose)}>
+      <div className="notice-dialog-body">
+        <header>
+          <h2 id="pd-log-title">{versionName(version)} 바뀐 점</h2>
+          <p className="versions">{[day(version.date), TYPE_LABEL[version.type] ?? version.type, version.mc.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}</p>
+        </header>
+        <div className="pd-log-text">
+          {!log ? <p className="versions">불러오는 중…</p> : !log.ok ? <p className="versions bad">{log.error}</p> : log.text?.trim() ? <RichText text={log.text} format={log.format ?? 'md'} /> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
+        </div>
+        <div className="logout-foot">
+          <button className="secondary-button" type="button" onClick={() => closeDialog(dialog.current!)}>
+            닫기
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 // 찾기 화면에서 모드·리소스 팩·셰이더 팩을 볼 때 (인스턴스를 아직 안 정함): 찾기 화면의 필터에 맞는 버전을 보이고, [받기]는 넣을 곳 고르기 창(pick)을 연다
 export interface FindTarget {
   kind: string;
@@ -309,18 +346,48 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hit.provider, hit.id, target, findMc, findLoader]);
+  // 버전 줄에서 들어 있는 것으로 갔으면 뒤로(← · Alt+← · Esc)는 찾기 목록 대신 버전 칸 그 자리로 돌아온다
+  const [logOf, setLogOf] = useState<PackVersion | null>(null); // 바뀐 점 창으로 보는 버전
+  const backTo = useRef<number | null>(null); // 돌아갈 버전 칸의 스크롤 위치
+  const restoreTop = useRef<number | null>(null);
+  const fromVersions = (id: string, to: DetailTab) => {
+    backTo.current = scroller.current?.scrollTop ?? 0;
+    setVersion(id);
+    setTab(to);
+  };
+  const pageName = content ? (content.page ?? 'instances') : 'find';
   useEffect(() => {
-    scroller.current?.scrollTo({ top: 0 });
+    if (!active) return;
+    const handle = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== pageName || backTo.current === null) return;
+      e.preventDefault();
+      e.stopImmediatePropagation(); // 목록으로 나가는 처리(FindPage 등)까지 가지 않게
+      restoreTop.current = backTo.current;
+      backTo.current = null;
+      setTab('versions');
+    };
+    window.addEventListener('mylauncher:back', handle, { capture: true });
+    return () => window.removeEventListener('mylauncher:back', handle, { capture: true });
+  }, [active, pageName]);
+  useEffect(() => {
+    const top = tab === 'versions' ? restoreTop.current : null;
+    restoreTop.current = null;
+    scroller.current?.scrollTo({ top: top ?? 0 });
   }, [tab]);
 
   // 버전 칸: 한 쪽(50개)씩 받는다. 마인크래프트 버전·로더는 사이트에서 거른다 (모든 쪽에 걸쳐 맞게). 종류·정렬은 그 쪽 안에서
   const onVersions = tab === 'versions';
+  const loadedKey = useRef(''); // 이미 받아 둔 쪽이면 칸을 오갈 때 다시 받지 않는다
   useEffect(() => {
     if (!onVersions) return;
-    let stale = false;
-    setPageList(null);
     const mc = vMc || findMc;
     const loader = vLoader || findLoader;
+    const key = JSON.stringify([hit.provider, hit.id, target, mc, loader, vPage]);
+    if (key === loadedKey.current) return;
+    loadedKey.current = key;
+    let stale = false;
+    let done = false;
+    setPageList(null);
     (target
       ? invoke<VersionPage>('inst_find_versions', { provider: hit.provider, projectId: hit.id, ...target, page: vPage })
       : find
@@ -330,12 +397,14 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
       .catch((e): VersionPage => ({ ok: false, error: String(e) }))
       .then((r) => {
         if (stale) return;
+        done = true;
         setPageList(r.versions ?? []);
         setVTotal(r.ok ? (r.total ?? r.versions?.length ?? 0) : null);
         if (!r.ok) showToast(r.error ?? '버전 목록을 받지 못했어요.', true);
       });
     return () => {
       stale = true;
+      if (!done) loadedKey.current = '';
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onVersions, hit.provider, hit.id, target, findMc, findLoader, vMc, vLoader, vPage]);
@@ -378,8 +447,8 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   const pickMc = (v: string) => (setVMc(v), setVPage(0));
   const pickLoader = (v: string) => (setVLoader(v), setVPage(0));
   const picked = Boolean(vMc || vLoader || vType);
-  const verHead = (id: VerSort, label: string) => (
-    <th aria-sort={vSort.key === id ? (vSort.desc ? 'descending' : 'ascending') : undefined}>
+  const verHead = (id: VerSort, label: string, className?: string) => (
+    <th className={className} aria-sort={vSort.key === id ? (vSort.desc ? 'descending' : 'ascending') : undefined}>
       <button type="button" onClick={() => setVSort((x) => (x.key === id ? { key: id, desc: !x.desc } : { key: id, desc: id === 'date' || id === 'downloads' }))}>
         {label}
         <Ico g={vSort.key !== id ? '' : vSort.desc ? G.chevDown : G.chevUp} />
@@ -443,7 +512,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content || find ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
 
   return (
-    <section className="page pd" data-page={content ? (content.page ?? 'instances') : 'find'} hidden={!active} ref={scroller}>
+    <section className="page pd" data-page={pageName} hidden={!active} ref={scroller}>
       <header className="pd-head" ref={head}>
         {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />
@@ -490,7 +559,10 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
         <TabIndicator />
         {headGone && <BackButton className="back-sq pd-tab-back" />}
         {TABS.filter((t) => !(content || find) || t.id !== 'contents').map((t) => (
-          <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => setTab(t.id)}>
+          <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => {
+              backTo.current = null;
+              setTab(t.id);
+            }}>
             {t.label}
             {t.id === 'shots' && gallery.length > 0 && ` ${gallery.length}`}
             {t.id === 'versions' && (vTotal ?? list.length) > 0 && ` ${vTotal ?? list.length}`}
@@ -564,9 +636,9 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                 <thead>
                   <tr>
                     {verHead('name', '이름')}
-                    {verHead('date', '올린 날')}
-                    {shown.some((v) => v.downloads) && verHead('downloads', '받은 수')}
-                    {verHead('type', '종류')}
+                    {verHead('type', '종류', 'pd-mid')}
+                    {verHead('date', '올린 날', 'pd-mid')}
+                    {shown.some((v) => v.downloads) && verHead('downloads', '받은 수', 'pd-mid')}
                     <th aria-label="설치"></th>
                   </tr>
                 </thead>
@@ -585,22 +657,31 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                           {mcOf(v).length > 3 && <span title={mcOf(v).slice(3).join(', ')}>+{mcOf(v).length - 3}</span>}
                         </span>
                       </td>
-                      <td>{day(v.date)}</td>
-                      {shown.some((x) => x.downloads) && <td>{v.downloads ? count(v.downloads) : ''}</td>}
-                      <td>
+                      <td className="pd-mid">
                         <span className={`pd-type ${v.type}`}>{TYPE_LABEL[v.type] ?? v.type}</span>
                       </td>
+                      <td className="pd-mid">{day(v.date)}</td>
+                      {shown.some((x) => x.downloads) && <td className="pd-mid">{v.downloads ? count(v.downloads) : ''}</td>}
                       <td className="pd-act">
-                        <button
-                          type="button"
-                          className="link-button"
-                          onClick={() => {
-                            setVersion(v.id);
-                            setTab(content || find ? 'changes' : 'contents');
-                          }}
-                        >
-                          {content || find ? '바뀐 점' : '들어 있는 것'}
-                        </button>
+                        {content || find ? (
+                          <button
+                            type="button"
+                            className="pd-log"
+                            title="바뀐 점"
+                            aria-label={`${versionName(v)} 바뀐 점`}
+                            onClick={() => setLogOf(v)}
+                          >
+                            <ChangelogIco />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="link-button"
+                            onClick={() => fromVersions(v.id, 'contents')}
+                          >
+                            들어 있는 것
+                          </button>
+                        )}
                         <button type="button" className="outline-button" disabled={starting !== '' || Boolean(content?.state)} onClick={() => install(v)}>
                           <Ico g={G.down} />
                           {starting === v.id ? (content ? content.state || '받는 중…' : '시작하는 중…') : word}
@@ -620,6 +701,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
           </>
         )}
       </div>
+      {logOf && <LogDialog key={logOf.id} hit={hit} version={logOf} onClose={() => setLogOf((cur) => (cur === logOf ? null : cur))} />}
       <dialog
         ref={viewer}
         className="pd-viewer"

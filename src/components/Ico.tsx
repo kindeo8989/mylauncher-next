@@ -45,3 +45,15 @@ export const ServerIco = () => (
     </svg>
   </span>
 );
+
+// 바뀐 점 아이콘 (글꼴에 마땅한 것이 없어서 직접 그린다). 귀퉁이가 접힌 종이 + 위의 굵은 줄 + 글줄들
+export const ChangelogIco = () => (
+  <span className="icon" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 1.75h6.5L14 5.25v11H4z" />
+      <path d="M10.5 1.75v3.5H14" />
+      <path d="M6.5 8h5" strokeWidth="2.5" />
+      <path d="M6.5 11h5M6.5 13.5h3.5" />
+    </svg>
+  </span>
+);

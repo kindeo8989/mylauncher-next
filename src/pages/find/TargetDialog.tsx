@@ -9,7 +9,7 @@ import { useServers } from '../../lib/serverStore';
 import { serverAsInstance } from '../servers/asInstance';
 import { josa } from '../../lib/josa';
 import { invoke } from '../../lib/tauri';
-import { closeDialog } from '../../lib/ui';
+import { afterFade, closeDialog } from '../../lib/ui';
 import { findNoun, marketOk, versionFits, worldFit, worldMcOf, type FindKind } from '../instances/content';
 import { startContentTask } from '../../lib/contentTasks';
 import { InstIcon } from '../instances/parts';
@@ -145,7 +145,7 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
   };
 
   return (
-    <dialog ref={dialog} className="notice-dialog inst-dialog" aria-labelledby="target-title" onClose={onClose}>
+    <dialog ref={dialog} className="notice-dialog inst-dialog" aria-labelledby="target-title" onClose={() => afterFade(dialog.current, onClose)}>
       <div className="notice-dialog-body">
         <h2 id="target-title">{josa(`'${hit.title}'`, '을/를')} 어느 {plugin ? '서버' : '인스턴스'}에 넣을까요?</h2>
         {version && <p className="versions">{version.number || version.name} 버전을 받아요.</p>}
