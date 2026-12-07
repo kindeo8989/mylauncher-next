@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useApp } from '../app/AppContext';
 import HeroSlides from '../components/HeroSlides';
+import HomeBackdrop from '../components/HomeBackdrop';
 import PhotoFade from '../components/PhotoFade';
 import { usePresence } from '../lib/usePresence';
 import UpdatePill from '../components/UpdatePill';
@@ -13,11 +14,13 @@ import { invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/playStore';
 import { getPackTask, subscribePackTask } from '../lib/packTaskStore';
 import { getServer, subscribeServer } from '../lib/statusStores';
-import { getSettingsData, subscribeSettings } from '../lib/settingsStore';
+import { getSettingsData, getSettingsNow, subscribeSettings } from '../lib/settingsStore';
 import { loadModList } from '../lib/modsStore';
 import { holdPlay, openInstanceManage, openLogs, playInstance, selectInstance } from '../lib/playFlow';
 import { ago, playTime, reloadInstances, useInstances } from '../lib/instancesStore';
 import { usePhoto } from '../lib/photos';
+import { pickBackground } from '../lib/background';
+import { useBackgrounds } from '../lib/backgroundStore';
 import InstArt from '../components/InstArt';
 import EmptyHome from './EmptyHome';
 import { kindLabel, openNews, relevant, useNewsFeed, type NewsItem } from '../lib/newsFeed';
@@ -129,6 +132,10 @@ export default function HomePage({ active }: { active: boolean }) {
   if (inst && !inst.managed && photo) lastPhoto.current = photo;
   const shown = inst?.managed ? lastPhoto.current : photo;
   const hasServer = list.some((i) => i.managed);
+  // 직접 고른 배경이 있으면 위에 얹는다 (인스턴스 것 > 전체 설정 것 > 지금 방식)
+  const backgrounds = useBackgrounds();
+  const settings = useSyncExternalStore(subscribeSettings, getSettingsNow);
+  const custom = pickBackground(backgrounds, inst?.background, settings?.homeBg);
   const worlds = useWorlds(inst && !preview ? inst : null, active);
 
   const choose = useCallback(
@@ -234,13 +241,14 @@ export default function HomePage({ active }: { active: boolean }) {
       <div className="hm-bg" aria-hidden="true">
         {/* 두 겹을 계속 켜 두고 서로 흐려지게 바꾼다 (통째로 갈아 끼우면 어두운 바탕이 번쩍인다) */}
         {hasServer && (
-          <div className={`hm-layer${inst.managed ? ' on' : ''}`}>
+          <div className={`hm-layer${!custom && inst.managed ? ' on' : ''}`}>
             <HeroSlides />
           </div>
         )}
-        <div className={`hm-layer${inst.managed ? '' : ' on'}`}>
+        <div className={`hm-layer${custom || inst.managed ? '' : ' on'}`}>
           <PhotoFade src={shown} />
         </div>
+        <HomeBackdrop item={custom} active={active} />
       </div>
       <div className="hm-shade" aria-hidden="true"></div>
 

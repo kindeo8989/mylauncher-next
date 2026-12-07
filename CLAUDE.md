@@ -15,7 +15,7 @@
 - 데이터 `%APPDATA%\MyLauncher-Web`, 게임 `%LOCALAPPDATA%\MyLauncher-Web`. 시험할 때는 `MYLAUNCHER_USER_DATA=임시폴더`로 실제 데이터를 건드리지 않는다.
 
 ## 폴더 모양 (게임 쪽)
-- `<게임 폴더>/meta`(공용 versions·libraries·assets), `instances/<id>`(instance.json + mods…), `runtime`(런처 전용 Java).
+- `<게임 폴더>/meta`(공용 versions·libraries·assets), `instances/<id>`(instance.json + mods…), `runtime`(런처 전용 Java), `backgrounds`(홈 배경).
 - `library::game_dir()`은 지금 고른 인스턴스 폴더. **인스턴스가 하나도 없을 수 있다**(`active_id()` 빈 글자, `game_dir()`은 `instances/.none`) — 고른 것을 쓰는 코드를 더할 때 살핀다.
 - RPG 서버 인스턴스 `rpg-server`는 있어도 없어도 된다. 서버 Forge 버전이 바뀌면 `game/install.rs`의 MC_VERSION·FORGE_VERSION·sha1·크기를 같이 바꾼다.
 
@@ -35,6 +35,7 @@
 - Java 칸 목록 JAVA_SLOTS: `settings.rs` ↔ `pages/settings/GameSection.tsx`
 - 모드 목록 모양: `lib/modTypes.ts` ↔ `mods/list.rs`·`shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
 - 사진·링크 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS / `packs_open_link` ↔ LINK_HOSTS
+- 홈 배경: `home/background.rs`의 mlbg 주소 ↔ `tauri.conf.json` csp·devCsp / 설정 값 `homeBg*`: `settings.rs` ↔ `lib/settingsStore.ts`
 
 ## 화면 규칙 (요약)
 - 색은 `theme.css` 변수에서만. 글자 굵기 600 이하, 간격 4px 눈금(2px 허용), 글자 크기 12·13·14·16·20·24·32·34만. 유리 효과는 홈 사진 위에만.

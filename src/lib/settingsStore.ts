@@ -45,6 +45,15 @@ export interface Settings {
   connectTimeoutSec: number; // 5~60, 기본 10
   stallTimeoutSec: number; // 10~120, 기본 30
   downloadLimitMB: number; // 0~1000 MB/s, 0이면 제한 없음
+  // 홈 배경 (Rust game/settings.rs와 같다. 파일은 home/background.rs)
+  homeBg: string; // 배경 id, 빈 글자면 기본
+  homeBgDim: number; // 어둡게 0~60%
+  homeBgFit: 'cover' | 'contain';
+  homeBgMotion: boolean; // false면 멈춘 그림만
+  homeBgSound: boolean;
+  homeBgVolume: number; // 0~100
+  homeBgAway: 'pause' | 'mute' | 'play'; // 다른 프로그램을 쓸 때
+  homeBgBattery: boolean; // 배터리로 쓸 때 멈추기
   [key: string]: unknown;
 }
 
@@ -88,6 +97,8 @@ export function subscribeSettings(fn: () => void) {
 }
 export const getSettingsData = () => meta;
 export const getSettings = () => current;
+// 켠 직후(설정 화면을 아직 열지 않았을 때)에는 current가 비어 있고 meta에만 있다. 홈 배경처럼 처음부터 필요한 곳이 쓴다
+export const getSettingsNow = () => current ?? meta?.settings ?? null;
 
 // 설정 화면 정보(메모리 범위, 기본 JVM 인자, 인스턴스 정보 …)를 새로 받았다
 export function setSettingsData(data: SettingsData) {

@@ -400,7 +400,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
             <AccountSection />
             <GameSection settings={settings} data={data} inst={inst} folderMissing={Boolean(library?.missing)} backupRoot={backupRoot} loadSeq={loadSeq} loadFailed={loadFailed} />
             <BehaveSection settings={settings} />
-            <LookSection loadSeq={loadSeq} />
+            <LookSection loadSeq={loadSeq} settings={settings} active={active} />
             <StorageSection data={data} library={library} inst={inst} visible={storageSeen || searching} />
             <UpdateSection settings={settings} version={version} />
             <NetSection settings={settings} />

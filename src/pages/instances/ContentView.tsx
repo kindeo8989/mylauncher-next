@@ -180,7 +180,9 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
 
   // 파일을 창에 끌어다 놓으면 넣는다 (월드 말고)
-  const onDrop = useCallback((files: string[]) => void addFiles(files), [addFiles]);
+  // 다른 화면으로 가도 이 칸은 남아 있으므로, 안 보일 때 놓은 파일(설정의 홈 배경 등)은 받지 않는다
+  const box = useRef<HTMLDivElement>(null);
+  const onDrop = useCallback((files: string[]) => void (box.current?.offsetParent && addFiles(files)), [addFiles]);
   const dragging = useFileDrop(kind !== 'worlds' && !(kind === 'mods' && !marketOk), onDrop);
 
   const checkUpdates = async () => {
@@ -465,7 +467,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     );
 
   return (
-    <div className={`cv${dragging ? ' dragging' : ''}`}>
+    <div ref={box} className={`cv${dragging ? ' dragging' : ''}`}>
       <div className="cv-tool">
         <label className="search-box">
           <span className="icon" aria-hidden="true">

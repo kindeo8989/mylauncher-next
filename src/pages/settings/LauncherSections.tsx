@@ -3,9 +3,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { getUpdateState, installBlockedReason, subscribePlay } from '../../lib/playStore';
-import { saveSettings, type Settings } from '../../lib/settingsStore';
+import { getSettings, getSettingsData, saveSettings, type Settings } from '../../lib/settingsStore';
 import { getNet, runNetCheck, subscribeNet } from '../../lib/statusStores';
 import { showToast } from '../../lib/toast';
+import BackgroundCard, { BG_KEYS } from './BackgroundCard';
 import { PALETTES, THEMES } from './LookPanel';
 import { Fold, I, NumField, ResetButton, Row, Sec, Seg, TextField, onOff, resetKeys, sameAsDefault, saveNumber } from './sheet';
 import { VersionInstallList } from './VersionInstallCard';
@@ -50,7 +51,7 @@ const THEME_ICON: Record<string, string> = { light: '', dark: '', system: 
 const readLook = () => ({ theme: window.launcherTheme.get(), palette: window.launcherPalette.get(), reduced: window.launcherMotion.getReduced() });
 
 // loadSeq: 화면을 열 때마다 다시 읽는다 (처음 설정 화면 등 다른 곳에서 바꿨을 수 있다)
-export function LookSection({ loadSeq }: { loadSeq: number }) {
+export function LookSection({ loadSeq, settings, active }: { loadSeq: number; settings: Settings | null; active: boolean }) {
   const [look, setLook] = useState(readLook);
   useEffect(() => setLook(readLook()), [loadSeq]);
   const apply = (next: typeof look) => {
@@ -65,9 +66,27 @@ export function LookSection({ loadSeq }: { loadSeq: number }) {
     apply({ ...look, ...patch });
     showToast(label, false, { label: '되돌리기', run: () => (apply(before), showToast('되돌렸어요')) });
   };
-  const same = () => look.theme === LOOK_DEFAULT.theme && look.palette === LOOK_DEFAULT.palette && look.reduced === LOOK_DEFAULT.reduced;
+  const same = () => look.theme === LOOK_DEFAULT.theme && look.palette === LOOK_DEFAULT.palette && look.reduced === LOOK_DEFAULT.reduced && sameAsDefault(BG_KEYS);
+  // [기본값으로]: 모양(public/theme.js)과 홈 배경(설정 파일)을 같이 돌리고, 되돌리기도 같이 한다. 배경 파일은 지우지 않는다
+  const resetAll = async () => {
+    const before = look;
+    const d = getSettingsData()?.defaults;
+    const s = getSettings();
+    const changed = d && s ? BG_KEYS.filter((k) => k in d && d[k] !== s[k]) : [];
+    const bgBefore = Object.fromEntries(changed.map((k) => [k, s![k]]));
+    apply(LOOK_DEFAULT);
+    if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, d![k]])));
+    showToast('모양을 기본값으로 돌렸어요', false, {
+      label: '되돌리기',
+      run: () => {
+        apply(before);
+        if (changed.length) void saveSettings(bgBefore);
+        showToast('되돌렸어요');
+      },
+    });
+  };
   return (
-    <Sec id="s-look" title="모양" desc="런처의 밝기와 포인트 색이에요" reset={<ResetButton name="모양" isDefault={same} onReset={() => change(LOOK_DEFAULT, '모양을 기본값으로 돌렸어요')} />}>
+    <Sec id="s-look" title="모양" desc="런처의 밝기·포인트 색·홈 배경이에요" reset={<ResetButton name="모양" isDefault={same} onReset={resetAll} />}>
       <div className="sp-card">
         <Row k="다크 다크모드 라이트 테마 어둡게 밝게" title="밝기">
           <Seg
@@ -105,6 +124,7 @@ export function LookSection({ loadSeq }: { loadSeq: number }) {
           <Switch id="set-reduce-motion" label="움직임 줄이기" checked={look.reduced} onChange={(v) => change({ reduced: v }, `움직임 줄이기: ${onOff(v)}`)} />
         </Row>
       </div>
+      <BackgroundCard settings={settings} active={active} />
     </Sec>
   );
 }

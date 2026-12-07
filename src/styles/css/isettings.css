@@ -153,6 +153,21 @@
   line-height: 40px;
   overflow-wrap: anywhere;
 }
+/* 정보 표 안의 작은 목록: 옆 버튼과 비슷한 높이 */
+.is-v .dd.is-pick {
+  width: 320px;
+  max-width: 100%;
+  min-width: 0;
+  margin: 2px 0;
+  line-height: 20px;
+}
+.is-v .dd.is-pick .dd-button {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 400;
+}
 .is-v-name {
   font-size: 16px;
   font-weight: 600;

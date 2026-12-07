@@ -337,7 +337,8 @@ html.setup-open .top.on-photo .win-controls {
 .hm-bg,
 .hm-shade,
 .hm-layer,
-.hm-layer > img {
+.hm-layer > img,
+.hm-layer > video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -369,6 +370,20 @@ html.setup-open .top.on-photo .win-controls {
     opacity: 0.4;
     filter: blur(8px);
   }
+}
+/* 직접 고른 배경 (components/HomeBackdrop.tsx) */
+.hm-custom.contain {
+  background: var(--bg-dim);
+}
+.hm-custom.contain > img,
+.hm-custom.contain > video {
+  object-fit: contain;
+}
+.hm-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-dim);
+  pointer-events: none;
 }
 .hm-bg .hero {
   position: absolute;

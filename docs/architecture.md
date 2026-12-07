@@ -80,7 +80,7 @@
     시작 전 명령은 30초 제한이고 실패해도 게임은 켠다("알림: …" 토스트), 끝난 뒤 명령은 5분 제한(런처를 닫는 모드에서는 안 돌림). 환경 변수는 JAVA_TOOL_OPTIONS 등 JVM 인자 차단 목록을 우회하는 이름을 막는다.
   - 게임을 켠 뒤 런처 동작은 `closeOnLaunch` > `hideToTray` > `minimizeOnLaunch` 중 하나만(normalize가 우선순위로 정리, 화면은 드롭다운 하나). 월드 백업 보관 개수 `backupKeep`(2·3·5·10·0=모두).
   - 캐시·임시 파일 `game/usage.rs`의 `cache_info`·`cache_clear_all`(mod-meta·mod-online·받다 만 `.part`만, 휴지통으로)
-  - `home/`: 소식·패치노트·서버 상태
+  - `home/`: 소식·패치노트·서버 상태, 홈 배경(`background.rs`), Wallpaper Engine 가져오기(`wallpaper_engine.rs`)
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
   - 저장 파일 `core/jsonfile.rs`: 쓰기는 임시 파일 → 디스크 기록(sync) → 이름 바꾸기. 중요한 파일(전체 설정·`instance.json`·`server.json`)은 `write_json_protected`/`read_json_protected`: 바로 전 것을 `.bak`로 두고, 깨졌으면 `.bak`로 되살리고, 둘 다 안 되면 `.broken`으로 보관한 뒤 `logsauncher.log`에 남긴다(`crash_log::write_plain`). 모드팩 파일은 이 이름들(`packs::safe_rel`)과 8.3 짧은 이름 모양을 덮어쓰지 못한다.
   - 서버 모드 동기화가 GitHub 목록을 받지 못하면, 지난번에 끝까지 맞춘 목록(`<인스턴스>/mylauncher-last-manifest.json`)과 기록·파일(크기·sha256)이 모두 맞을 때만 그대로 켜고 "알림: 모드 목록을 확인하지 못해 지난번 모드로 켜요."를 띄운다(`mods/sync.rs` `last_sync_still_ok`, 무결성 검사 때는 안 함).
@@ -97,6 +97,17 @@
 - **직접 넣은 모드 불일치 경고**: `mods/compat.rs`(`inst_mods_check` → 화면이 "그래도 넣기"를 묻고 `inst_mods_add_paths`). 막지 않는다.
 - **서버 기준으로 되돌리기**: `mods/restore.rs`(`mods_restore_server(dry_run)`), 화면 `dialogs/RestoreDialog`(서버 모드 화면 버튼·튕김 창 버튼). config 폴더는 건드리지 않는다.
 - **모드팩 공유 코드**: `packs/share.rs`(`ML1-`+base32), 인스턴스 ⋯ 메뉴 "공유 코드 복사", 새 인스턴스 창 "공유 코드" → `dialogs/ShareCodeDialog`.
+
+## 홈 배경 (docs/home-background-plan.md의 1·2단계)
+- 파일: `<게임 폴더>/backgrounds/`에 `<id>.<확장자>`, `<id>.poster.jpg`(동영상·gif의 첫 장면), `backgrounds.json`. 사진 30MB·동영상 2GB까지, 확장자와 첫 바이트를 확인한다. 게임 폴더 옮기기·제거 프로그램이 이 폴더도 다룬다.
+- 보여 주는 통로: 사용자 정의 프로토콜 `mlbg`(`http://mlbg.localhost/…`). 정해진 이름 모양만, Range(206)로 4MB씩. `tauri.conf.json`의 csp·devCsp(`img-src`·`media-src`)와 같이 고친다.
+- 고르는 순서: 인스턴스(`instance.json`의 `background`) > 전체 설정(`homeBg`) > 기본 (`lib/background.ts`). 설정 값 `homeBg*`는 `settings.rs` ↔ `lib/settingsStore.ts`. 목록에 없는 id는 화면이 건너뛰고, 지우면(휴지통) Rust가 설정·인스턴스에서 비운다.
+- 화면: `components/HomeBackdrop.tsx`(홈), `pages/settings/BackgroundCard.tsx`(전체 설정 › 모양), 인스턴스 설정의 정보 묶음, `dialogs/WallpaperImportDialog.tsx`. 멈춘 그림은 화면이 캔버스로 떠서 `bg_set_poster`로 보낸다.
+- 동영상·소리는 홈이 안 보이거나 게임 중이면 멈춘다. 최소화·트레이 숨김은 WebView2의 `document.hidden`이 바뀌지 않아서 창에 직접 1초마다(그리고 초점이 바뀔 때) 묻는다.
+- 성능 설정: `homeBgAway`(다른 프로그램을 쓸 때 pause·mute·play), `homeBgBattery`(배터리면 멈춘 그림, `navigator.getBattery`). 게임 중에는 video를 화면에서 빼고 src를 놓아 메모리를 비운다. QHD보다 큰 동영상은 "큰 영상" 표시(`isHeavy`, 크기는 `bg_set_poster`가 함께 저장).
+- Wallpaper Engine: Steam 레지스트리·`libraryfolders.vdf`로 찾고 동영상형만 복사한다. 원본은 읽기만, 링크는 따라가지 않고, 화면은 찾은 목록의 번호만 보낸다.
+- 배경은 내보내기·공유 코드·문제 보고에 넣지 않는다.
+- 개발용 빌드 시험: `MYLAUNCHER_TEST_BG_FILES=경로;경로`(파일 고르기 대신), `MYLAUNCHER_TEST_WE_DIR=폴더`(Steam 대신).
 
 ## 인스턴스 화면의 칸들
 - 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.

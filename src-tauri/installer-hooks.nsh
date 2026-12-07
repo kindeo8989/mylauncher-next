@@ -120,6 +120,7 @@ Var MlTmp
     RMDir /r "$0\meta"
     RMDir /r "$0\game" ; 2.0 이전 모양의 게임 폴더 (옮기지 못하고 남았을 때)
     RMDir /r "$0\runtime"
+    RMDir /r "$0\backgrounds" ; 홈 배경 (런처가 복사해 둔 사진·동영상)
     RMDir "$0" ; 비어 있을 때만 지워진다
     DeleteRegKey HKCU "Software\MyLauncher-Web"
   mlSkipGame:

@@ -11,7 +11,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 
-const FOLDERS: [&str; 3] = ["runtime", "meta", "instances"];
+const FOLDERS: [&str; 4] = ["runtime", "meta", "instances", crate::home::background::FOLDER];
 const SPACE_MARGIN: u64 = system::GB / 2;
 
 fn drive_of(p: &Path) -> String {
@@ -248,6 +248,8 @@ fn busy_error(app: &AppHandle) -> Option<&'static str> {
         Some("월드를 복원하는 중이라 옮길 수 없어요. 끝난 뒤 다시 해 주세요.")
     } else if app.state::<Flags>().library_moving.load(Ordering::SeqCst) {
         Some("이미 옮기는 중이에요.")
+    } else if crate::home::background::copying() {
+        Some("홈 배경을 가져오는 중이라 옮길 수 없어요. 끝난 뒤 다시 해 주세요.")
     } else {
         None
     }
@@ -414,6 +416,19 @@ pub fn ask_close_while_moving(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backgrounds_move_with_the_library() {
+        let d = std::env::temp_dir().join(format!("mlw-move-bg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (from, to) = (d.join("from"), d.join("to"));
+        std::fs::create_dir_all(from.join("backgrounds")).unwrap();
+        std::fs::write(from.join("backgrounds").join("bg-a.mp4"), b"x").unwrap();
+        assert_eq!(library_bytes(&from).unwrap(), 1);
+        move_library(&from, &to, &|_| Ok(()), &|_, _| {}, &CancellationToken::new(), true).unwrap();
+        assert!(to.join("backgrounds").join("bg-a.mp4").is_file() && !from.join("backgrounds").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     fn tmp(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("mlw-mv-{n}-{}", std::process::id()));

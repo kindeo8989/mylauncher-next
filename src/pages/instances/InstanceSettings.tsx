@@ -5,7 +5,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { invoke } from '../../lib/tauri';
 import { gbNumber } from '../../lib/format';
 import { josa } from '../../lib/josa';
-import { useInstances } from '../../lib/instancesStore';
+import { reloadInstances, useInstances } from '../../lib/instancesStore';
+import { useBackgrounds } from '../../lib/backgroundStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
 import { getSettings, getSettingsData } from '../../lib/settingsStore';
 import { showToast } from '../../lib/toast';
@@ -75,6 +76,16 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   const canChangeVersion = !fixed && inst.loader !== 'vanilla';
 
   const view = useSyncExternalStore(subscribePlay, getPlayView);
+  // 이 인스턴스만의 홈 배경 (게임 설정이 아니라 인스턴스 정보에 저장한다)
+  const backgrounds = useBackgrounds();
+  const saved = useInstances().list.find((i) => i.id === inst.id)?.background;
+  const ownBg = backgrounds.some((b) => b.id === saved) ? saved! : '';
+  const saveBg = async (id: string) => {
+    const r = await invoke<{ ok: boolean; error?: string }>('instance_set_background', { id: inst.id, background: id || null }).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) return showToast(r.error ?? '저장하지 못했어요.', true);
+    await reloadInstances();
+    showToast(id ? '이 인스턴스의 홈 배경을 바꿨어요.' : '전체 설정의 홈 배경을 따라요.');
+  };
   const selected = useInstances().active === inst.id;
   const wrap = useRef<HTMLDivElement>(null);
 
@@ -299,6 +310,22 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 <span className="is-a"></span>
               </>
             )}
+
+            <span className="is-k">홈 배경{ownBg && <OwnDot />}</span>
+            <span className="is-v">
+              {backgrounds.length ? (
+                <Dropdown value={ownBg} ariaLabel="홈 배경" className="is-pick" field={false} fit options={[{ value: '', label: '전체 설정 따르기' }, ...backgrounds.map((b) => ({ value: b.id, label: b.name }))]} onChange={saveBg} />
+              ) : (
+                <span className="versions">전체 설정 › 모양에서 배경을 더하면 고를 수 있어요</span>
+              )}
+            </span>
+            <span className="is-a">
+              {ownBg && (
+                <button type="button" className="outline-button" onClick={() => saveBg('')}>
+                  되돌리기
+                </button>
+              )}
+            </span>
 
             <span className="is-k">폴더</span>
             <span className="is-v versions">모드·월드·설정 파일이 들어 있는 곳</span>

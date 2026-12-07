@@ -13,7 +13,7 @@ chrono = "0.4.45"
 ed25519-dalek = "2"
 futures-util = "0.3.34"
 hex = "0.4.3"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 rand = "0.8"
 regex = "1.13.1"
 rusqlite = { version = "0.32", features = ["bundled"] } # Modrinth 앱의 app.db를 읽기 전용으로 읽는다 (다른 런처에서 가져오기)
@@ -31,7 +31,7 @@ tauri-plugin-single-instance = "2"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "sync", "time", "process", "io-util", "fs"] }
 tokio-util = "0.7.20"
 url = "2.5.8"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_ProcessStatus"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Registry"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1" # 압축된 예전 게임 로그(.log.gz) 읽기 (zip이 이미 쓰는 것)
 

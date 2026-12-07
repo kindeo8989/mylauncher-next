@@ -123,6 +123,10 @@ fn main() {
         .manage(TrayHider::default())
         .manage(logbus::LogMemory::default())
         .manage(update::Updater::default())
+        // 홈 배경 파일을 화면에 보여 주는 통로 (http://mlbg.localhost/…). backgrounds 폴더의 정해진 이름만 내보낸다
+        .register_asynchronous_uri_scheme_protocol("mlbg", |_ctx, request, responder| {
+            tauri::async_runtime::spawn_blocking(move || responder.respond(home::background::handle_request(request)));
+        })
         .setup(|app| {
             let handle = app.handle().clone();
             // 예상 못 한 오류(panic)는 기록만 하고 런처는 끄지 않는다: 모드나 게임 파일을 받는 도중에 꺼지면 더 곤란해서다.
@@ -384,6 +388,18 @@ fn main() {
             home::minecraft::mc_news,
             home::minecraft::mc_patch_body,
             home::minecraft::mc_open_link,
+            // 홈 배경
+            home::background::bg_list,
+            home::background::bg_add_pick,
+            home::background::bg_add_paths,
+            home::background::bg_set_poster,
+            home::background::bg_rename,
+            home::background::bg_remove,
+            home::background::instance_set_background,
+            home::wallpaper_engine::bg_we_scan,
+            home::wallpaper_engine::bg_we_pick_folder,
+            home::wallpaper_engine::bg_we_preview,
+            home::wallpaper_engine::bg_we_import,
             // 5단계: 관리
             game::screenshots::screenshots_list,
             game::screenshots::screenshots_thumb,

@@ -129,6 +129,10 @@ pub struct Instance {
     pub origin: Option<String>,
     // 모드팩을 처음 시작할 때 메모리를 정하는 창을 이미 띄웠다 (한 번만 묻는다)
     pub ram_asked: bool,
+    // 이 인스턴스만의 홈 배경 id (없으면 전체 설정을 따른다). 게임 설정이 아니라서 Overrides 밖에 둔다.
+    // 이 PC에만 있는 그림이라 내보내기·공유 코드에 담지 않는다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
 }
 
 static ACTIVE: Mutex<Option<String>> = Mutex::new(None);

@@ -52,6 +52,8 @@ export interface Instance {
   manualCount: number;
   // 다른 런처에서 가져온 인스턴스의 원본 폴더 (아니면 없음)
   origin?: string;
+  // 이 인스턴스만의 홈 배경 id (없으면 전체 설정을 따른다)
+  background?: string;
   // 가져온 모드팩인데 모드팩이 넣은 파일 목록을 모른다 (모드팩 업데이트 때 예전 파일을 못 지울 수 있다)
   packUntracked?: boolean;
 }

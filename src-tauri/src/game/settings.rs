@@ -16,7 +16,7 @@ const LEGACY_JVM_ARGS: &str = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxG
 const MAX_JVM_ARGS_LENGTH: usize = 1000;
 
 pub fn defaults() -> Value {
-    json!({
+    let mut d = json!({
         "closeOnLaunch": false, "closeToTray": false, "hideToTray": false, "minimizeOnLaunch": false,
         "preLaunchCmd": "", "postExitCmd": "", "wrapperCmd": "", "envVars": "", "backupKeep": DEFAULT_BACKUP_KEEP,
         "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true, "syncGameLanguage": true,
@@ -26,6 +26,32 @@ pub fn defaults() -> Value {
         "javaPath": null, "javaPaths": {}, "jvmArgs": DEFAULT_JVM_ARGS, "previewChannel": false,
         "autoCheckUpdate": true, "updateCheckMinutes": DEFAULT_UPDATE_CHECK_MINUTES, "lastSeenVersion": null, "downloadParallel": DEFAULT_DOWNLOAD_PARALLEL,
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
+    });
+    merge(&mut d, normalize_home_bg(&Map::new()));
+    d
+}
+
+// json! 하나에 항목이 너무 많으면 컴파일러 한계를 넘어서, 홈 배경 값은 따로 만들어 합친다
+fn merge(into: &mut Value, more: Value) {
+    if let (Some(a), Value::Object(b)) = (into.as_object_mut(), more) {
+        a.extend(b);
+    }
+}
+
+// 배경 id는 모양만 본다. 목록에 없는 id는 화면이 기본 배경으로 보이고, 지울 때는 home/background.rs가 비운다
+// (게임 폴더가 잠깐 없을 때 고른 값이 지워지지 않게 여기서 파일을 확인하지 않는다)
+fn normalize_home_bg(s: &Map<String, Value>) -> Value {
+    let g = |k: &str| s.get(k).cloned().unwrap_or(Value::Null);
+    json!({
+        "homeBg": s.get("homeBg").and_then(|v| v.as_str()).filter(|v| crate::home::background::safe_id(v)).unwrap_or(""),
+        "homeBgDim": clamp_int(&g("homeBgDim"), 0, MAX_BG_DIM, DEFAULT_BG_DIM),
+        "homeBgFit": if g("homeBgFit") == "contain" { "contain" } else { "cover" },
+        "homeBgMotion": s.get("homeBgMotion") != Some(&Value::Bool(false)),
+        "homeBgSound": s.get("homeBgSound") == Some(&Value::Bool(true)),
+        "homeBgVolume": clamp_int(&g("homeBgVolume"), 0, 100, DEFAULT_BG_VOLUME),
+        // 다른 프로그램을 쓸 때: 일시정지(기본) / 소리만 끄기 / 계속
+        "homeBgAway": match g("homeBgAway").as_str() { Some("mute") => "mute", Some("play") => "play", _ => "pause" },
+        "homeBgBattery": s.get("homeBgBattery") != Some(&Value::Bool(false)), // 배터리로 쓸 때 멈추기
     })
 }
 
@@ -41,6 +67,11 @@ pub const DEFAULT_UPDATE_CHECK_MINUTES: i64 = 30;
 pub const DEFAULT_CONNECT_TIMEOUT: i64 = 10; // 서버에 연결하는 데 기다리는 시간(초)
 pub const DEFAULT_STALL_TIMEOUT: i64 = 30; // 받는 중 데이터가 안 오면 멈췄다고 보는 시간(초)
 pub const MAX_DOWNLOAD_LIMIT_MB: i64 = 1000; // 0이면 제한 없음
+
+// 홈 배경 (설정 > 모양). 파일은 home/background.rs가 맡는다
+pub const DEFAULT_BG_DIM: i64 = 20; // 배경을 어둡게 하는 정도(%)
+pub const MAX_BG_DIM: i64 = 60;
+pub const DEFAULT_BG_VOLUME: i64 = 30;
 
 // 프록시 주소를 "http://주소:포트" 모양으로 맞춘다. 맞지 않으면 None.
 // http·https 프록시만 받고, 아이디·비밀번호는 설정 파일에 그대로 남기 싫어서 받지 않는다.
@@ -285,7 +316,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
     };
     let ver_re = crate::re!(r"^[0-9A-Za-z.+-]{1,40}$");
     let last_seen = s.get("lastSeenVersion").and_then(|v| v.as_str()).filter(|v| ver_re.is_match(v)).map(String::from);
-    json!({
+    let mut out = json!({
         "closeOnLaunch": t("closeOnLaunch"),
         "closeToTray": t("closeToTray"),
         "hideToTray": t("hideToTray") && !t("closeOnLaunch"),
@@ -324,7 +355,9 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "connectTimeoutSec": clamp_int(&g("connectTimeoutSec"), 5, 60, DEFAULT_CONNECT_TIMEOUT),
         "stallTimeoutSec": clamp_int(&g("stallTimeoutSec"), 10, 120, DEFAULT_STALL_TIMEOUT),
         "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
-    })
+    });
+    merge(&mut out, normalize_home_bg(s));
+    out
 }
 
 // 화면에서 보낸 바뀐 항목을 합친다. Java 경로는 화면이 보내도 무시한다 ("Java 고르기"로만 바꾼다).
@@ -475,6 +508,20 @@ mod tests {
         assert_eq!((n["preLaunchCmd"].clone(), n["postExitCmd"].clone(), n["wrapperCmd"].clone(), n["envVars"].clone()), (json!(""), json!(""), json!(""), json!("")));
         let s = apply_changes(&defaults(), &json!({ "preLaunchCmd": "  echo a ", "postExitCmd": "a\nb", "wrapperCmd": "\"x", "envVars": "A=1\nbad\n_JAVA_OPTIONS=-x" }), 16384);
         assert_eq!((s["preLaunchCmd"].clone(), s["postExitCmd"].clone(), s["wrapperCmd"].clone(), s["envVars"].clone()), (json!("echo a"), json!(""), json!(""), json!("A=1")));
+    }
+
+    #[test]
+    fn home_background_values() {
+        let d = normalize(&json!({}), 16384);
+        assert_eq!((d["homeBg"].clone(), d["homeBgDim"].clone(), d["homeBgFit"].clone(), d["homeBgMotion"].clone(), d["homeBgSound"].clone(), d["homeBgVolume"].clone()), (json!(""), json!(20), json!("cover"), json!(true), json!(false), json!(30)));
+        let s = apply_changes(&defaults(), &json!({ "homeBg": "../secret", "homeBgDim": 99, "homeBgFit": "stretch", "homeBgVolume": -1 }), 16384);
+        assert_eq!((s["homeBg"].clone(), s["homeBgDim"].clone(), s["homeBgFit"].clone(), s["homeBgVolume"].clone()), (json!(""), json!(60), json!("cover"), json!(0)));
+        let s = apply_changes(&defaults(), &json!({ "homeBg": "bg-0123", "homeBgFit": "contain", "homeBgSound": true, "homeBgMotion": false }), 16384);
+        assert_eq!((s["homeBg"].clone(), s["homeBgFit"].clone(), s["homeBgSound"].clone(), s["homeBgMotion"].clone()), (json!("bg-0123"), json!("contain"), json!(true), json!(false)));
+        assert_eq!((d["homeBgAway"].clone(), d["homeBgBattery"].clone()), (json!("pause"), json!(true)));
+        let s = apply_changes(&defaults(), &json!({ "homeBgAway": "mute", "homeBgBattery": false }), 16384);
+        assert_eq!((s["homeBgAway"].clone(), s["homeBgBattery"].clone()), (json!("mute"), json!(false)));
+        assert_eq!(apply_changes(&defaults(), &json!({ "homeBgAway": "nope" }), 16384)["homeBgAway"], json!("pause"));
     }
 
     #[test]
