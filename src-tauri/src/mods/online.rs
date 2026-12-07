@@ -71,14 +71,14 @@ fn scan(dir: &Path, accept: fn(&str) -> bool) -> Vec<(String, u64, u64)> {
 }
 
 fn hash(dir: &Path, wanted: Vec<(String, u64, u64)>) -> Vec<Jar> {
-    wanted
-        .into_iter()
-        .filter(|w| w.1 <= MAX_HASH_BYTES)
-        .filter_map(|(file, size, mtime)| {
-            let sha1 = download::sha1_file(&dir.join(&file))?;
-            Some(Jar { file, size, mtime, sha1, print: 0 })
-        })
-        .collect()
+    let wanted: Vec<_> = wanted.into_iter().filter(|w| w.1 <= MAX_HASH_BYTES).collect();
+    crate::core::system::par_map(&wanted, |(file, size, mtime)| {
+        let sha1 = download::sha1_file_cached(&dir.join(file))?;
+        Some(Jar { file: file.clone(), size: *size, mtime: *mtime, sha1, print: 0 })
+    })
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 // CurseForge 지문을 여러 개 같이 낸다 (파일을 통째로 읽어야 해서 모드가 많으면 오래 걸린다)

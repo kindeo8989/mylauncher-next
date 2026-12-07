@@ -43,6 +43,8 @@ struct State {
     game: u8,
     w_mods: u64,
     w_game: u64,
+    stage: &'static str,
+    left: &'static str,
 }
 
 // 두 갈래의 진행률을 합친다. 모드는 받을 바이트 수, 게임은 어림값(w_game)으로 무게를 둔다. 퍼센트는 줄어들지 않는다.
@@ -50,12 +52,16 @@ pub struct Mux(Mutex<State>);
 
 impl Mux {
     pub fn new(mods_bytes: u64, game_bytes: u64) -> Self {
-        Mux(Mutex::new(State { mods: 0, game: 0, w_mods: mods_bytes.max(1), w_game: game_bytes.max(1) }))
+        Self::labeled(COMBINED_STAGE, "모드팩", mods_bytes, game_bytes)
+    }
+    // stage는 합친 줄의 단계 이름, left는 게임 아닌 쪽의 이름
+    pub fn labeled(stage: &'static str, left: &'static str, mods_bytes: u64, game_bytes: u64) -> Self {
+        Mux(Mutex::new(State { mods: 0, game: 0, w_mods: mods_bytes.max(1), w_game: game_bytes.max(1), stage, left }))
     }
     fn line(s: &State) -> String {
         let total = s.w_mods as u128 + s.w_game as u128;
         let p = ((s.mods as u128 * s.w_mods as u128 + s.game as u128 * s.w_game as u128) / total) as u8;
-        format!("{COMBINED_STAGE}... {p}% · 모드팩 {}% · 게임 {}%", s.mods, s.game)
+        format!("{}... {p}% · {} {}% · 게임 {}%", s.stage, s.left, s.mods, s.game)
     }
     pub fn mods(&self, p: u8) -> String {
         let mut s = self.0.lock().unwrap();

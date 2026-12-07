@@ -109,16 +109,23 @@ pub(crate) fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>
 }
 
 // 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
+// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
 pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
-    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    let open = || -> Result<zip::ZipArchive<std::fs::File>, String> {
+        let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+        zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
+    };
+    let mut zip = open()?;
     if zip.len() > MAX_OVERRIDE_ENTRIES {
         return Err("모드팩 파일 안에 파일이 너무 많아요.".into());
     }
-    let (mut count, mut total) = (0usize, 0u64);
+    // 풀 목록: 같은 곳에 놓이는 파일은 뒤의 것만 남긴다 (윈도우는 대소문자를 가리지 않는다)
+    let mut jobs: std::collections::HashMap<String, (usize, String, PathBuf)> = Default::default();
+    let mut count = 0usize; // 푼 파일 수 (덮어쓴 것도 센다)
+    let mut total = 0u64;
     for prefix in prefixes {
         for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
+            let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
             let name = entry.name().replace('\\', "/");
             let Some(rest) = name.strip_prefix(prefix.as_str()) else { continue };
             if entry.is_dir() || rest.is_empty() {
@@ -130,21 +137,35 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
                 return Err("모드팩에 든 파일이 너무 커요.".into());
             }
             let target = dest.join(rel);
-            if let Some(dir) = target.parent() {
-                std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-            }
+            count += 1;
+            jobs.insert(target.to_string_lossy().to_lowercase(), (i, rest.to_string(), target));
+        }
+    }
+    let mut jobs: Vec<_> = jobs.into_values().collect();
+    jobs.sort_by_key(|j| j.0);
+    let dirs: HashSet<&Path> = jobs.iter().filter_map(|j| j.2.parent()).collect();
+    for dir in dirs {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // 압축 파일은 일꾼마다 따로 연다
+    let parts: Vec<_> = jobs.chunks(jobs.len().div_ceil(8).max(1)).collect();
+    let results = crate::core::system::par_map(&parts, |part| -> Result<(), String> {
+        let mut zip = open()?;
+        for (i, rest, target) in part.iter() {
+            let mut entry = zip.by_index(*i).map_err(|e| e.to_string())?;
             let declared = entry.size();
-            let mut out = std::fs::File::create(&target).map_err(|e| format!("{rest}: {e}"))?;
+            let mut out = std::fs::File::create(target).map_err(|e| format!("{rest}: {e}"))?;
             // zip에 적힌 크기보다 1바이트라도 더 나오면 거짓 크기(압축 폭탄)로 보고 멈춘다
             let written = std::io::copy(&mut std::io::Read::take(&mut entry, declared.saturating_add(1)), &mut out).map_err(|e| format!("{rest}: {e}"))?;
             if written > declared {
                 drop(out);
-                let _ = std::fs::remove_file(&target);
+                let _ = std::fs::remove_file(target);
                 return Err(format!("모드팩 파일이 이상해요. ({rest}: 적힌 크기보다 커요)"));
             }
-            count += 1;
         }
-    }
+        Ok(())
+    });
+    results.into_iter().collect::<Result<(), String>>()?;
     Ok(count)
 }
 
@@ -354,6 +375,14 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         let old = read_tracked(&dir);
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
+        // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
+        let t = std::time::Instant::now();
+        let (d, token) = (dir.clone(), control.token());
+        let (files, reused) = tauri::async_runtime::spawn_blocking(move || blocked::reuse_local(files, &d, &token)).await.map_err(|e| e.to_string())?;
+        control.check()?;
+        if reused > 0 {
+            log(&format!("PC에 있던 파일 {reused}개는 받지 않고 가져왔어요. ({:.1}초)", t.elapsed().as_secs_f32()));
+        }
         let t = std::time::Instant::now();
         if plan.curseforge {
             download::download_curseforge(files, STAGE, control.token(), mods_log).await?;

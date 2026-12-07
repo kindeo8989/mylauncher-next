@@ -33,6 +33,21 @@ pub fn sha1_file(path: &Path) -> Option<String> {
     Some(hex::encode(h.finalize()))
 }
 
+// 지문을 기억해 두고 크기와 고친 시각이 그대로면 다시 계산하지 않는다 (런처가 켜져 있는 동안만).
+// 목록·업데이트 확인용이다. 받은 파일의 확인에는 쓰지 않는다.
+pub fn sha1_file_cached(path: &Path) -> Option<String> {
+    type Seen = std::collections::HashMap<PathBuf, (u64, std::time::SystemTime, String)>;
+    static SEEN: std::sync::LazyLock<std::sync::Mutex<Seen>> = std::sync::LazyLock::new(Default::default);
+    let m = std::fs::metadata(path).ok()?;
+    let (len, time) = (m.len(), m.modified().ok()?);
+    if let Some((_, _, sha1)) = SEEN.lock().unwrap().get(path).filter(|s| s.0 == len && s.1 == time) {
+        return Some(sha1.clone());
+    }
+    let sha1 = sha1_file(path)?;
+    SEEN.lock().unwrap().insert(path.to_path_buf(), (len, time, sha1.clone()));
+    Some(sha1)
+}
+
 // 이미 받은 파일인지: 크기가 맞고, full_check면 지문까지 맞는지.
 pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
     let Ok(meta) = std::fs::metadata(&f.path) else { return false };

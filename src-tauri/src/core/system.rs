@@ -13,6 +13,30 @@ pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
     }
 }
 
+// 목록의 항목을 여러 일꾼이 나눠서 처리한다 (파일 지문·크기 재기처럼 파일이 많은 일). 결과 순서는 목록 순서 그대로.
+pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 8).min(items.len());
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..workers)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut out = vec![];
+                    loop {
+                        let i = next.fetch_add(1, Relaxed);
+                        let Some(item) = items.get(i) else { return out };
+                        out.push((i, f(item)));
+                    }
+                })
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().expect("일꾼이 멈췄어요")).collect()
+    });
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
+}
+
 pub fn total_ram_mb() -> u64 {
     use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     let mut s: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
@@ -155,6 +179,13 @@ fn trash_with(path: &Path, extra: u32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn par_map_keeps_order() {
+        let items: Vec<u32> = (0..500).collect();
+        assert_eq!(par_map(&items, |n| n * 2), items.iter().map(|n| n * 2).collect::<Vec<_>>());
+        assert!(par_map(&Vec::<u32>::new(), |n| *n).is_empty());
+    }
 
     #[tokio::test]
     async fn blocking_runs_on_single_thread_runtime() {

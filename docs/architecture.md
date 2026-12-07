@@ -133,6 +133,8 @@
 - Modrinth(열쇠 필요 없음), CurseForge(API 열쇠 필요), FTB(열쇠 필요 없음, `packs/ftb.rs`), 파일 불러오기(.mrpack, CurseForge zip, 프리즘 런처·MultiMC가 내보낸 zip).
   인스턴스 화면에 .mrpack/.zip을 끌어다 놓아도 같은 방식으로 설치한다 (`packs_import_path`, 창이 열려 있을 때는 그쪽이 받는다).
 - ATLauncher·Technic·FTB Legacy·FTB 앱 가져오기는 아직 없다.
+- 속도: 모드팩을 설치할 때 아직 없는 모드·리소스 팩·셰이더 팩 중 PC에 똑같은 파일(크기·sha1)이 있으면 받지 않고 복사한다(`blocked::reuse_local`, 이 런처·CurseForge·Modrinth 앱·프리즘). 설정 파일은 여러 개를 동시에 푼다.
+  다른 런처에서 가져올 때는 복사하면서 게임·Java·모드 로더도 같이 받는다(게임만 실패하면 인스턴스는 남긴다). 파일 여러 개 동시 처리는 `core::system::par_map`.
 - 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 지문이 맞는 파일을 찾아 복사한다.
 - 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.
 - 모드 정보(`mods/meta.rs`)는 Forge·NeoForge·Fabric·Quilt·옛 Forge(mcmod.info) jar를 읽고, 여러 개를 같이 읽으며, 목록은 기억해 둔 것으로 먼저 보인다(`inst_mods_list`의 quick). 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).

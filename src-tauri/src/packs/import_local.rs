@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
-const STAGE: &str = "파일 복사 중";
+const TOGETHER_STAGE: &str = "가져오면서 게임 받는 중";
 const SPACE_MARGIN: u64 = system::GB / 2;
 const MAX_JSON: u64 = 64 * 1024 * 1024;
 const SCAN_ENTRY_CAP: usize = 60_000; // 크기를 어림잡을 때 세는 파일 수 (이 이상이면 멈추고 어림값)
@@ -194,7 +194,7 @@ pub fn read_prism(dir: &Path) -> Result<Candidate, String> {
 }
 
 // Modrinth 앱이 만드는 폴더 이름(app.db가 있는 곳). 새 이름과 옛 이름.
-fn modrinth_roots(appdata: &Path) -> Vec<PathBuf> {
+pub(super) fn modrinth_roots(appdata: &Path) -> Vec<PathBuf> {
     ["ModrinthApp", "com.modrinth.theseus"].iter().map(|n| appdata.join(n)).filter(|p| p.is_dir()).collect()
 }
 
@@ -349,7 +349,7 @@ fn scan_modrinth_root(root: &Path, out: &mut Scan) {
 }
 
 // 프리즘이 인스턴스를 두는 폴더: 설정(prismlauncher.cfg)의 InstanceDir, 없으면 기본 위치
-fn prism_instance_dirs(appdata: &Path) -> Vec<PathBuf> {
+pub(super) fn prism_instance_dirs(appdata: &Path) -> Vec<PathBuf> {
     let root = appdata.join("PrismLauncher");
     let mut v = vec![];
     if let Ok(cfg) = std::fs::read_to_string(root.join("prismlauncher.cfg")) {
@@ -442,7 +442,8 @@ fn walk(root: &Path, with_saves: bool, cap: usize, mut each: impl FnMut(&Path, &
             if rel.as_os_str().is_empty() && skipped_top(&name, with_saves) {
                 continue;
             }
-            let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+            // 윈도우는 폴더를 읽을 때 크기·속성을 같이 줘서 파일을 다시 열지 않는다 (링크는 따라가지 않는다)
+            let Ok(m) = e.metadata() else { continue };
             if is_reparse(&m) {
                 continue;
             }
@@ -565,14 +566,20 @@ fn copy_files(list: &[Entry], dst: &Path, cancelled: &(dyn Fn() -> bool + Sync),
 // ---- 화면에 보낼 모양 ----
 
 fn view(c: &Candidate, already: bool) -> Value {
-    let (saves, (bytes, truncated)) = std::thread::scope(|s| {
-        let h = s.spawn(|| measure_saves(&c.game_dir).0);
-        (h.join().unwrap_or(0), measure(&c.game_dir, false, SCAN_ENTRY_CAP))
-    });
+    // 가져올 수 없는 것(이미 가져옴·이유 있음)은 화면에 크기가 안 나오니 재지 않는다
+    let ok = c.why.is_empty() && !already;
+    let (saves, (bytes, truncated)) = if ok {
+        std::thread::scope(|s| {
+            let h = s.spawn(|| measure_saves(&c.game_dir).0);
+            (h.join().unwrap_or(0), measure(&c.game_dir, false, SCAN_ENTRY_CAP))
+        })
+    } else {
+        (0, (0, false))
+    };
     json!({
         "key": c.key, "source": c.source, "name": c.name, "mc": c.mc, "loader": c.loader, "loaderVersion": c.loader_version,
         "modCount": count_mods(&c.game_dir), "bytes": bytes, "saveBytes": saves, "approx": truncated,
-        "pack": c.pack.as_ref().map(|p| p.title.clone()), "already": already, "ok": c.why.is_empty() && !already, "why": c.why,
+        "pack": c.pack.as_ref().map(|p| p.title.clone()), "already": already, "ok": ok, "why": c.why,
     })
 }
 
@@ -584,7 +591,7 @@ fn measure_saves(game: &Path) -> (u64, bool) {
     while let Some(d) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
-            let Ok(m) = std::fs::symlink_metadata(e.path()) else { continue };
+            let Ok(m) = e.metadata() else { continue };
             if is_reparse(&m) {
                 continue;
             }
@@ -697,7 +704,7 @@ fn size_text(b: u64) -> String {
 }
 
 fn emit_state(app: &AppHandle, id: &str, name: &str, percent: Option<u8>, detail: &str) {
-    let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": STAGE, "percent": percent, "detail": detail }));
+    let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": TOGETHER_STAGE, "percent": percent, "detail": detail }));
 }
 
 // 모드팩 로고 주소 (Modrinth·CurseForge). 화면이 그림을 그릴 수 있는 서버(CSP에 있는 곳)의 https 주소만. 못 찾으면 None.
@@ -739,15 +746,16 @@ pub async fn import_fix_icons() -> Value {
     json!({ "ok": true, "fixed": fixed })
 }
 
-// 한 개 가져오기. 만들던 인스턴스 폴더는 실패·취소하면 지운다.
-fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<RunControl>) -> Result<instance::Instance, String> {
+// 한 개 가져오기: 파일을 복사하면서 게임(본체·Java·모드 로더)도 같이 받는다. 만들던 인스턴스 폴더는 복사가 실패·취소되면 지운다.
+// 게임만 못 받았으면 인스턴스는 남기고 안내 글을 돌려준다 (처음 실행할 때 이어서 받는다).
+async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<RunControl>) -> Result<(instance::Instance, Option<String>), String> {
     if !c.why.is_empty() {
         return Err(c.why.clone());
     }
     if !c.game_dir.is_dir() {
         return Err("원본 폴더를 찾지 못했어요. 폴더가 옮겨졌거나 지워졌을 수 있어요.".into());
     }
-    let entries = collect(&c.game_dir, with_saves);
+    let entries = system::blocking(|| collect(&c.game_dir, with_saves));
     let bytes: u64 = entries.iter().map(|e| e.2).sum();
     system::ensure_free_space(&crate::game::library::instances_dir(), bytes + SPACE_MARGIN)?;
     let mut inst = instance::create(&c.name, &c.mc, &c.loader, &c.loader_version, c.pack.clone(), None)?;
@@ -755,32 +763,76 @@ fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &Arc<Ru
     let name = inst.name.clone();
     let id = inst.id.clone();
     logbus::log(app, format!("'{name}' 복사를 시작해요. (원본: {})", c.origin));
-    logbus::log(app, format!("단계: {STAGE}"));
+    logbus::log(app, format!("단계: {TOGETHER_STAGE}"));
     emit_state(app, &id, &name, Some(0), "");
-    let result = (|| -> Result<(), String> {
-        let (app2, id2, name2) = (app.clone(), id.clone(), name.clone());
-        let stats = copy_files(&entries, &dir, &|| control.cancelled(), &move |done, total| {
-            let p = (done * 100).checked_div(total).map_or(100, |v| v.min(100) as u8);
-            emit_state(&app2, &id2, &name2, Some(p), &format!("{} / {}", size_text(done), size_text(total)));
-        })?;
-        control.check()?;
-        inst.origin = Some(c.origin.clone());
-        if let Some(ram) = c.max_ram {
-            inst.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..inst.settings.clone() };
+    // 복사는 받기보다 훨씬 빨라서 합친 진행률에서는 가볍게 센다
+    let mux = Arc::new(super::together::Mux::labeled(TOGETHER_STAGE, "복사", bytes / 8, super::GAME_WEIGHT));
+    let show = {
+        let (app, id, name) = (app.clone(), id.clone(), name.clone());
+        move |line: &str| {
+            if let Some((_, p)) = super::together::parse_percent(line) {
+                emit_state(&app, &id, &name, Some(p), line.split_once(" · ").map_or("", |s| s.1));
+            }
         }
-        // 모드팩 로고 (못 받아도 가져오기는 계속한다)
-        if let Some(p) = &c.pack {
-            inst.icon = tauri::async_runtime::block_on(pack_icon(&p.provider, &p.project_id));
+    };
+    let copy_fut = async {
+        let (dir, control, mux, show) = (dir.clone(), control.clone(), mux.clone(), show.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            copy_files(&entries, &dir, &|| control.cancelled(), &|done, total| {
+                show(&mux.mods((done * 100).checked_div(total).map_or(100, |v| v.min(100) as u8)));
+            })
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    };
+    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), None);
+    let mut game_inst = inst.clone(); // 게임 받기는 사본으로 하고, 끝난 뒤 로더 정보만 가져온다
+    let game_log = |t: &str| match super::together::parse_percent(t).and_then(|(stage, p)| mux.game(&stage, p)) {
+        Some(line) => show(&line),
+        None => logbus::log(app, format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
+    };
+    let game_fut = async {
+        let r = crate::game::install_game(&mut game_inst, false, &java, control, &game_log).await.map(|_| ());
+        if r.is_ok() {
+            show(&mux.game_done());
         }
-        instance::write(&inst)?;
-        if let Some(list) = &c.tracked {
-            jsonfile::write_json(&dir.join(super::TRACK_FILE), &json!({ "files": list }), false)?;
+        r
+    };
+    let result = match super::together::run_together(copy_fut, game_fut).await {
+        Ok((stats, game)) => async {
+            inst.origin = Some(c.origin.clone());
+            if let Some(ram) = c.max_ram {
+                inst.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..inst.settings.clone() };
+            }
+            // 모드팩 로고 (못 받아도 가져오기는 계속한다)
+            if let Some(p) = &c.pack {
+                inst.icon = pack_icon(&p.provider, &p.project_id).await;
+            }
+            if game.is_ok() {
+                inst.version_id = game_inst.version_id.clone();
+            }
+            instance::write(&inst)?;
+            if let Some(list) = &c.tracked {
+                jsonfile::write_json(&dir.join(super::TRACK_FILE), &json!({ "files": list }), false)?;
+            }
+            logbus::log(app, format!("가져오기 완료: {name} (파일 {}개, {})", stats.files, size_text(stats.bytes)));
+            let note = game.err().map(|e| {
+                if control.cancelled() {
+                    "게임 받기를 취소했어요. 파일은 가져왔고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+                } else {
+                    format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+                }
+            });
+            if let Some(n) = &note {
+                logbus::log(app, format!("경고: {n}"));
+            }
+            Ok(note)
         }
-        logbus::log(app, format!("가져오기 완료: {name} (파일 {}개, {})", stats.files, size_text(stats.bytes)));
-        Ok(())
-    })();
+        .await,
+        Err(e) => Err(e),
+    };
     match result {
-        Ok(()) => Ok(inst),
+        Ok(note) => Ok((inst, note)),
         Err(e) => {
             let _ = std::fs::remove_dir_all(&dir); // 방금 만든 복사본이라 휴지통이 아니라 바로 지운다
             Err(e)
@@ -811,41 +863,32 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
     let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": null, "name": first, "text": "준비하는 중", "percent": null, "detail": "" }));
     let app2 = app.clone();
     let task = tauri::async_runtime::spawn(async move {
-        let app3 = app.clone();
-        let ctl = control.clone();
-        let outcome = tauri::async_runtime::spawn_blocking(move || {
-            let (mut made, mut errors): (Vec<instance::Instance>, Vec<String>) = (vec![], vec![]);
-            for c in &picked {
-                if ctl.cancelled() {
-                    break;
+        let (mut made, mut errors): (Vec<instance::Instance>, Vec<String>) = (vec![], vec![]);
+        for c in &picked {
+            if control.cancelled() {
+                break;
+            }
+            match import_one(&app, c, with_saves, &control).await {
+                Ok((i, note)) => {
+                    errors.extend(note.map(|n| format!("{}: {n}", i.name)));
+                    made.push(i);
                 }
-                match import_one(&app3, c, with_saves, &ctl) {
-                    Ok(i) => made.push(i),
-                    Err(e) => {
-                        if !ctl.cancelled() {
-                            logbus::log(&app3, format!("가져오기 실패: {} - {e}", c.name));
-                            errors.push(format!("{}: {e}", c.name));
-                        }
+                Err(e) => {
+                    if !control.cancelled() {
+                        logbus::log(&app, format!("가져오기 실패: {} - {e}", c.name));
+                        errors.push(format!("{}: 가져오지 못했어요. {e}", c.name));
                     }
                 }
             }
-            (made, errors)
-        })
-        .await;
+        }
         crate::game::end_task(&app);
-        match outcome {
-            Ok((made, errors)) if !made.is_empty() => {
-                let name = if made.len() == 1 { made[0].name.clone() } else { format!("인스턴스 {}개", made.len()) };
-                let note = (!errors.is_empty()).then(|| format!("일부는 가져오지 못했어요. {}", errors.join(" / ")));
-                let _ = app.emit("packs:state", json!({ "state": "done", "result": { "instanceId": made[0].id, "name": name, "manual": [], "gameNote": note } }));
-            }
-            Ok((_, errors)) => {
-                let msg = if control.cancelled() { "가져오기를 취소했어요.".to_string() } else { errors.first().cloned().unwrap_or_else(|| "가져오지 못했어요.".into()) };
-                let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
-            }
-            Err(_) => {
-                let _ = app.emit("packs:state", json!({ "state": "error", "error": "가져오기가 예상치 못하게 멈췄어요." }));
-            }
+        if made.is_empty() {
+            let msg = if control.cancelled() { "가져오기를 취소했어요.".to_string() } else { errors.first().cloned().unwrap_or_else(|| "가져오지 못했어요.".into()) };
+            let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
+        } else {
+            let name = if made.len() == 1 { made[0].name.clone() } else { format!("인스턴스 {}개", made.len()) };
+            let note = (!errors.is_empty()).then(|| errors.join(" / "));
+            let _ = app.emit("packs:state", json!({ "state": "done", "result": { "instanceId": made[0].id, "name": name, "manual": [], "gameNote": note } }));
         }
     });
     tauri::async_runtime::spawn(async move {

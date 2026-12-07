@@ -123,7 +123,7 @@ export default function ImportLocal({ initial, onStarted, onSkip, skipLabel = '�
         <input type="checkbox" checked={saves} disabled={busy} onChange={(e) => setSaves(e.target.checked)} />
         <span>월드(세이브)도 가져오기</span>
       </label>
-      <p className="versions imp-note">복사해서 가져와요. 원래 런처의 파일은 그대로 둬요. {chosen.length > 0 && `${chosen.length}개 · 약 ${formatBytes(bytes)}를 복사해요.`}</p>
+      <p className="versions imp-note">복사해서 가져오고 게임 파일도 같이 받아요. 원래 런처의 파일은 그대로 둬요. {chosen.length > 0 && `${chosen.length}개 · 약 ${formatBytes(bytes)}를 복사해요.`}</p>
       {message && (
         <p className="versions imp-error" role="alert">
           {message}

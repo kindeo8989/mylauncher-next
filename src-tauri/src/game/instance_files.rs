@@ -100,7 +100,8 @@ pub(crate) fn dir_size(dir: &Path) -> u64 {
             if seen > MAX_WALK_ENTRIES {
                 return total;
             }
-            let Ok(m) = e.path().symlink_metadata() else { continue };
+            // 폴더를 읽을 때 같이 받은 크기·속성을 쓴다 (파일을 다시 열지 않는다. 링크는 따라가지 않는다)
+            let Ok(m) = e.metadata() else { continue };
             if m.file_type().is_dir() {
                 stack.push(e.path());
             } else if m.is_file() {

@@ -405,12 +405,15 @@ fn compatible(v: &Value, inst: &Instance, loaders: &[&str]) -> bool {
 async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
     tauri::async_runtime::spawn_blocking(move || {
         let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
-        rd.flatten()
+        let jars: Vec<_> = rd
+            .flatten()
             .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
             .filter(|e| local_mod_name(&e.file_name().to_string_lossy()).is_some())
             .take(MAX_HASHED_JARS)
-            .filter_map(|e| Some((e.file_name().to_string_lossy().to_string(), download::sha1_file(&e.path())?)))
-            .collect()
+            .map(|e| e.path())
+            .collect();
+        // 여러 개를 동시에 계산하고, 안 바뀐 파일은 기억해 둔 값을 쓴다
+        crate::core::system::par_map(&jars, |p| Some((p.file_name()?.to_string_lossy().to_string(), download::sha1_file_cached(p)?))).into_iter().flatten().collect()
     })
     .await
     .unwrap_or_default()

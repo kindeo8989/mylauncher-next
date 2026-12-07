@@ -26,34 +26,65 @@ pub fn dir_size(dir: &Path) -> u64 {
     total
 }
 
-// 게임 폴더를 항목별로 센다. 항목: (키, 이름, 폴더들). 어느 항목에도 안 든 것은 "게임 본체·라이브러리"로 묶는다.
-pub fn usage_of(game: &Path, runtime: &Path, meta: &Path) -> Value {
-    let groups: [(&str, &str, Vec<std::path::PathBuf>); 6] = [
-        ("saves", "월드 세이브", vec![game.join("saves")]),
-        ("mods", "모드·셰이더·리소스팩", vec![game.join("mods"), game.join("mods-disabled"), game.join("shaderpacks"), game.join("resourcepacks")]),
-        ("backups", "월드 백업", vec![game.join(crate::game::backup::BACKUP_DIR)]),
-        ("screenshots", "스크린샷", vec![game.join("screenshots")]),
-        ("logs", "로그·충돌 보고서", vec![game.join("logs"), game.join("crash-reports")]),
-        ("java", "런처 전용 Java", vec![runtime.to_path_buf()]),
+// 게임 폴더 맨 위 항목별 크기. 폴더 안은 여기서 한 번만 훑는다 (여러 폴더를 동시에).
+struct Tops {
+    total: u64,
+    by_name: std::collections::HashMap<String, u64>, // 이름(소문자) → 바이트
+}
+
+fn measure_tops(game: &Path) -> Tops {
+    let entries: Vec<_> = std::fs::read_dir(game).map(|rd| rd.flatten().collect()).unwrap_or_default();
+    let sizes = crate::core::system::par_map(&entries, |e| {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        let Ok(ft) = e.file_type() else { return (name, 0, false) };
+        if ft.is_symlink() {
+            // 링크는 합계에 넣지 않는다. 항목 폴더(saves 등)를 연결해 둔 경우 그 항목에는 크기를 보여 준다.
+            (name, dir_size(&e.path()), false)
+        } else if ft.is_dir() {
+            (name, dir_size(&e.path()), true)
+        } else {
+            (name, e.metadata().map(|m| m.len()).unwrap_or(0), true)
+        }
+    });
+    let total = sizes.iter().filter(|s| s.2).map(|s| s.1).sum();
+    Tops { total, by_name: sizes.into_iter().map(|s| (s.0, s.1)).collect() }
+}
+
+// 게임 폴더를 항목별로 센다. 항목: (키, 이름, 폴더 이름들). 어느 항목에도 안 든 것은 "게임 본체·라이브러리"로 묶는다.
+fn usage_items(game: &Tops, java: u64, shared: u64) -> Vec<Value> {
+    let groups: [(&str, &str, &[&str]); 5] = [
+        ("saves", "월드 세이브", &["saves"]),
+        ("mods", "모드·셰이더·리소스팩", &["mods", "mods-disabled", "shaderpacks", "resourcepacks"]),
+        ("backups", "월드 백업", &[crate::game::backup::BACKUP_DIR]),
+        ("screenshots", "스크린샷", &["screenshots"]),
+        ("logs", "로그·충돌 보고서", &["logs", "crash-reports"]),
     ];
     let mut items = vec![];
-    let (mut in_game, mut java) = (0u64, 0u64);
+    let mut in_game = 0u64;
     for (key, label, dirs) in groups {
-        let bytes: u64 = dirs.iter().map(|d| dir_size(d)).sum();
-        // 런처 전용 Java(runtime)는 게임 폴더 밖(옆 폴더)에 있어서 게임 폴더 합계와 따로 센다.
-        if key == "java" {
-            java = bytes;
-        } else {
-            in_game += bytes;
-        }
+        let bytes: u64 = dirs.iter().filter_map(|d| game.by_name.get(&d.to_lowercase())).sum();
+        in_game += bytes;
         items.push(json!({ "key": key, "label": label, "bytes": bytes }));
     }
+    // 런처 전용 Java(runtime)는 게임 폴더 밖(옆 폴더)에 있어서 게임 폴더 합계와 따로 센다.
+    items.push(json!({ "key": "java", "label": "런처 전용 Java", "bytes": java }));
     // 게임 폴더 전체에서 위 항목을 뺀 나머지 (게임 본체, Forge, 라이브러리, 에셋 등)
     // (게임 본체·라이브러리·에셋은 모든 인스턴스가 같이 쓰는 공용 폴더 meta에 있다)
-    let game_total = dir_size(game);
-    let shared = dir_size(meta);
-    items.push(json!({ "key": "game", "label": "게임 본체·라이브러리", "bytes": game_total.saturating_sub(in_game) + shared }));
-    json!({ "total": game_total + shared + java, "items": items })
+    items.push(json!({ "key": "game", "label": "게임 본체·라이브러리", "bytes": game.total.saturating_sub(in_game) + shared }));
+    items
+}
+
+// items는 고른 인스턴스 것, total은 모든 인스턴스 + 공용 게임 파일 + 런처 전용 Java. 같은 폴더를 두 번 훑지 않는다.
+pub fn usage_of(game: &Path, runtime: &Path, meta: &Path, all: &[(String, String, std::path::PathBuf)]) -> Value {
+    let tops = measure_tops(game);
+    let (java, meta_bytes) = (dir_size(runtime), dir_size(meta));
+    let per = crate::core::system::par_map(all, |(id, name, dir)| {
+        let bytes = if dir == game { tops.total } else { dir_size(dir) };
+        json!({ "id": id, "name": name, "bytes": bytes })
+    });
+    let shared = meta_bytes + java;
+    let total = per.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>() + shared;
+    json!({ "total": total, "items": usage_items(&tops, java, meta_bytes), "instances": per, "shared": shared })
 }
 
 #[tauri::command]
@@ -63,13 +94,7 @@ pub async fn library_usage() -> Value {
     let all: Vec<(String, String, std::path::PathBuf)> = crate::game::instance::list().into_iter().map(|i| (i.id.clone(), i.name.clone(), crate::game::instance::dir_of(&i.id))).collect();
     let active = crate::game::instance::active().name;
     match tauri::async_runtime::spawn_blocking(move || {
-        let mut v = usage_of(&game, &runtime, &meta);
-        // 전체 = 모든 인스턴스 + 공용 게임 파일 + 런처 전용 Java (usage_of의 항목은 고른 인스턴스 것)
-        let per: Vec<Value> = all.iter().map(|(id, name, dir)| json!({ "id": id, "name": name, "bytes": dir_size(dir) })).collect();
-        let shared = dir_size(&meta) + dir_size(&runtime);
-        v["total"] = (per.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>() + shared).into();
-        v["instances"] = per.into();
-        v["shared"] = shared.into();
+        let mut v = usage_of(&game, &runtime, &meta, &all);
         v["activeName"] = active.into();
         v
     })
@@ -245,7 +270,8 @@ mod tests {
         write(&game.join("hs_err_pid12.log"), 5);
         write(&game.join("libraries/l.jar"), 400);
         write(&runtime.join("jre/bin/java.exe"), 1000);
-        let u = usage_of(&game, &runtime, &root.join("meta"));
+        let one = [("a".to_string(), "a".to_string(), game.clone())];
+        let u = usage_of(&game, &runtime, &root.join("meta"), &one);
         let get = |k: &str| u["items"].as_array().unwrap().iter().find(|i| i["key"] == k).unwrap()["bytes"].as_u64().unwrap();
         assert_eq!((get("saves"), get("mods"), get("backups"), get("logs"), get("java"), get("game")), (100, 200, 50, 30, 1000, 400 + 5));
         assert_eq!(u["total"].as_u64().unwrap(), 100 + 200 + 50 + 30 + 5 + 400 + 1000);

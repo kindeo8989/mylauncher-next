@@ -38,15 +38,51 @@ fn build_url(f: &Value) -> Option<String> {
     Some(u.into())
 }
 
-// 찾아볼 폴더: 다른 인스턴스들과 CurseForge 앱의 인스턴스들의 같은 종류 폴더
+// 찾아볼 폴더: 이 런처의 인스턴스들과 CurseForge 앱·Modrinth 앱·프리즘 런처 인스턴스들의 같은 종류 폴더
 fn local_dirs(folder: &str) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = instance::list().iter().map(|i| instance::dir_of(&i.id).join(folder)).collect();
+    let children = |dir: PathBuf| std::fs::read_dir(dir).map(|rd| rd.flatten().map(|e| e.path()).collect::<Vec<_>>()).unwrap_or_default();
     if let Some(home) = std::env::var_os("USERPROFILE") {
-        if let Ok(rd) = std::fs::read_dir(PathBuf::from(home).join("curseforge").join("minecraft").join("Instances")) {
-            out.extend(rd.flatten().map(|e| e.path().join(folder)));
+        out.extend(children(PathBuf::from(home).join("curseforge").join("minecraft").join("Instances")).into_iter().map(|d| d.join(folder)));
+    }
+    if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {
+        for root in super::import_local::modrinth_roots(&appdata) {
+            out.extend(children(root.join("profiles")).into_iter().map(|d| d.join(folder)));
+        }
+        for dir in super::import_local::prism_instance_dirs(&appdata) {
+            out.extend(children(dir).into_iter().flat_map(|d| [d.join(".minecraft").join(folder), d.join("minecraft").join(folder)]));
         }
     }
     out
+}
+
+// 새로 받을 파일 중 내 PC에 똑같은 것(크기·지문)이 있으면 받지 않고 복사한다. 원본은 읽기만 한다.
+// 모드·리소스 팩·셰이더 팩 폴더 바로 아래의, 아직 없는 파일만. 돌려주는 값: (그래도 받아야 하는 파일, 복사한 개수)
+pub fn reuse_local(files: Vec<DlFile>, dir: &Path, cancel: &CancellationToken) -> (Vec<DlFile>, usize) {
+    const FOLDERS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
+    let folder_of = |f: &DlFile| {
+        let parent = f.path.strip_prefix(dir).ok()?.parent()?.to_str()?;
+        FOLDERS.into_iter().find(|n| *n == parent)
+    };
+    let wanted: std::collections::HashSet<&str> = files.iter().filter(|f| !f.path.exists()).filter_map(folder_of).collect();
+    if wanted.is_empty() {
+        return (files, 0);
+    }
+    let index = build_index(&wanted.into_iter().map(String::from).collect::<Vec<_>>());
+    reuse_from(files, &index, folder_of, cancel)
+}
+
+fn reuse_from(files: Vec<DlFile>, index: &LocalIndex, folder_of: impl Fn(&DlFile) -> Option<&'static str> + Sync, cancel: &CancellationToken) -> (Vec<DlFile>, usize) {
+    let copied = crate::core::system::par_map(&files, |f| {
+        let (Some(folder), Some(sha1), Some(size)) = (folder_of(f), f.sha1.as_deref(), f.size) else { return false };
+        if f.path.exists() {
+            return false;
+        }
+        let candidates = index.get(folder).and_then(|by_size| by_size.get(&size));
+        candidates.into_iter().flatten().any(|src| !cancel.is_cancelled() && copy_checked(src, &f.path, sha1))
+    });
+    let count = copied.iter().filter(|c| **c).count();
+    (files.into_iter().zip(copied).filter(|(_, c)| !c).map(|(f, _)| f).collect(), count)
 }
 
 // 폴더 종류(mods 등) → (파일 크기 → 그 크기의 파일들). 막힌 파일마다 폴더를 다시 훑지 않도록 설치 한 번에 한 번만 만든다.
@@ -182,6 +218,30 @@ mod tests {
         // 다른 폴더 종류의 목록에는 없다
         assert!(get(&want("z.jar", &sha), "shaderpacks", &token, &index).await.is_err());
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn reuse_copies_only_exact_missing_files() {
+        let d = std::env::temp_dir().join(format!("mln-reuse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (src, dest) = (d.join("src"), d.join("dest"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(dest.join("mods")).unwrap();
+        std::fs::write(src.join("other-name.jar"), b"aaa").unwrap();
+        std::fs::write(dest.join("mods/have.jar"), b"old").unwrap();
+        let sha = hex::encode(sha1::Sha1::digest(b"aaa"));
+        let f = |rel: &str, sha1: &str| DlFile { url: String::new(), path: dest.join(rel), sha1: Some(sha1.into()), size: Some(3) };
+        let index: LocalIndex = [("mods".to_string(), index_dirs(std::slice::from_ref(&src)))].into();
+        let files = vec![f("mods/new.jar", &sha), f("mods/wrong.jar", &"0".repeat(40)), f("mods/have.jar", &sha), f("config/c.jar", &sha)];
+        let folder = |f: &DlFile| (f.path.parent() == Some(dest.join("mods").as_path())).then_some("mods");
+        let (rest, count) = reuse_from(files, &index, folder, &CancellationToken::new());
+        assert_eq!(count, 1);
+        assert_eq!(std::fs::read(dest.join("mods/new.jar")).unwrap(), b"aaa");
+        let left: Vec<_> = rest.iter().map(|f| f.path.file_name().unwrap().to_str().unwrap()).collect();
+        assert_eq!(left, ["wrong.jar", "have.jar", "c.jar"]);
+        assert_eq!(std::fs::read(dest.join("mods/have.jar")).unwrap(), b"old"); // 있는 파일은 덮어쓰지 않는다
+        assert!(!dest.join("mods/wrong.jar").exists() && src.join("other-name.jar").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
