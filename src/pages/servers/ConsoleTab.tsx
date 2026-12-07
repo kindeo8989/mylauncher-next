@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
-import type { Reply, Server } from './types';
+import type { OpenStatus, Reply, Server } from './types';
 
 const MAX_LINES = 3000; // 화면에 쥐고 있는 줄 수 (Rust는 5000줄)
 const FIREWALL_TIP = 'svFirewallTip';
@@ -65,6 +65,40 @@ function ResourcePanel({ server }: { server: Server }) {
       <dt>켜진 시간</dt>
       <dd>{m?.uptimeSecs != null ? uptimeText(m.uptimeSecs) : '…'}</dd>
     </dl>
+  );
+}
+
+// 접속 주소와 복사 버튼. 내 PC·와이파이 주소는 꺼져 있어도 보이고, 밖 주소는 열렸을 때만 보인다.
+function AddressPanel({ server }: { server: Server }) {
+  const [ip, setIp] = useState('');
+  useEffect(() => {
+    invoke<{ ok: boolean; ip?: string }>('server_local_ip').then(
+      (r) => r.ok && r.ip && setIp(r.ip),
+      () => {},
+    );
+  }, []);
+  const outside = (on: boolean, s: OpenStatus | null) => (on && s?.state === 'open' ? s.address : null);
+  const rows = [
+    { label: '내 PC', address: `localhost:${server.port}` },
+    { label: '같은 와이파이 친구', address: ip && `${ip}:${server.port}` },
+    { label: '밖의 친구', address: outside(server.upnp, server.upnpStatus) },
+    { label: '밖의 친구 (playit)', address: outside(server.playit, server.playitStatus) },
+  ];
+  const copy = async (text: string) => showToast((await window.launcher.copyText(text)) ? '주소를 복사했어요.' : '복사하지 못했어요.', false);
+  return (
+    <ul className="sv-addr">
+      {rows.map(({ label, address }) =>
+        address ? (
+          <li key={label}>
+            <span className="versions">{label}</span>
+            <code>{address}</code>
+            <button type="button" className="link-button" aria-label={`${label} 주소 복사`} onClick={() => void copy(address)}>
+              복사
+            </button>
+          </li>
+        ) : null,
+      )}
+    </ul>
   );
 }
 
@@ -206,16 +240,10 @@ export default function ConsoleTab({ server }: { server: Server }) {
         </div>
       </div>
       <aside className="sv-side" aria-label="서버 상태">
-        <h3>자원</h3>
+        <h3>서버 주소</h3>
+        <AddressPanel server={server} />
+        <h3 className="sv-side-gap">자원</h3>
         <ResourcePanel server={server} />
-        {server.state === 'running' && (
-          <p className="versions sv-local">
-            내 PC에서는 <code>localhost:{server.port}</code>로 들어가요.{' '}
-            <button type="button" className="link-button" onClick={async () => showToast((await window.launcher.copyText(`localhost:${server.port}`)) ? '주소를 복사했어요.' : '복사하지 못했어요.', false)}>
-              복사
-            </button>
-          </p>
-        )}
         <h3 className="sv-side-gap">접속자 {server.players.length}명</h3>
         {server.state === 'running' ? (
           server.players.length ? (

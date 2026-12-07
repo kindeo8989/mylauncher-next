@@ -237,11 +237,19 @@
 .sv-side h3.sv-side-gap {
   margin-top: 24px;
 }
-.sv-local {
-  margin: 12px 0 0;
+.sv-side .sv-addr li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: center;
 }
-.sv-local code {
+.sv-addr span {
+  grid-column: 1 / -1;
+}
+.sv-addr code {
   font-family: Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 .sv-res {
   display: grid;
