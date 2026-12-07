@@ -350,6 +350,7 @@ html.setup-open .top.on-photo .win-controls {
 }
 /* 배경 두 겹(RPG 슬라이드·일반 사진): 켜진 쪽만 보이고, 바뀔 때 서로 흐려진다 */
 .hm-layer {
+  isolation: isolate; /* 슬라이드 사진의 z-index가 이 겹 밖으로 나가 글자·버튼을 덮지 않게 */
   opacity: 0;
   visibility: hidden;
   transition:
