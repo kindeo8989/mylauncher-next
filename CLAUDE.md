@@ -6,152 +6,43 @@
 - 실제로 실행·시험하지 않은 기능은 완료라고 말하지 않는다. 확인한 것과 못 한 것을 나눠 보고한다.
 - 허락 전에는 Git 커밋이나 버전 변경을 하지 않는다.
 - 서명 비밀 열쇠(`*.pem` 등), CurseForge API 열쇠, 실제 계정 정보는 읽거나 저장하지 않는다.
+- **자세한 구조·기능 설명은 `docs/architecture.md`에 있다.** 화면·Rust 모듈을 고치기 전에 그 파일에서 관련 부분을 찾아(Grep) 읽는다. 구조를 바꾸면 그 파일도 같이 고친다.
 
-## 목표
-기존 런처 `../MyLauncher - rust`(MyLauncher-Web 1.1.x, 1.20.1 + Forge 고정)를 바탕으로, 프리즘 런처·CurseForge 앱처럼
-**여러 마인크래프트 버전·모드 로더·모드팩**을 쓸 수 있는 런처를 만든다.
-- 기존 폴더들(`../MyLauncher - *`)은 읽기만 한다. 수정하지 않는다.
-- **기존 런처(MyLauncher-Web 1.x)의 다음 버전(2.x)**이다. 같은 이름(`MyLauncher-Web`, 바로가기 `MyLauncher`)·식별자(`com.kindeo.mylauncherweb.tauri`)·
-  실행 파일 이름(`mylauncher-tauri`, tauri.conf의 mainBinaryName)·데이터 폴더·릴리스 저장소·서명을 쓴다. 1.x가 업데이트로 받아 같은 자리에 덮어 설치한다.
-  이 이름·식별자·폴더·서명 머리말을 바꾸면 기존 사용자의 업데이트가 끊긴다. 바꾸지 않는다.
-- 데이터 `%APPDATA%\MyLauncher-Web`, 게임 `%LOCALAPPDATA%\MyLauncher-Web`(기록 파일 library-location.json). 계정·설정 파일은 1.x와 같은 모양이라 그대로 이어 쓴다.
-- 1.x의 게임 폴더(`<게임 폴더>/game`)는 2.x를 처음 켤 때 `game/layout_upgrade.rs`가 새 모양으로 옮긴다
-  (versions·libraries·assets → meta, 나머지 → instances/rpg-server). 같은 이름이 이미 있으면 덮어쓰지 않고 남긴다.
-- 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`(또는 `--user-data-dir=`)로 실제 데이터를 건드리지 않는다. 이때 게임 폴더도 그 안의 `library`가 된다.
+## 목표·바꾸면 안 되는 것
+- 기존 런처 `../MyLauncher - rust`(1.x, 1.20.1 + Forge 고정)의 다음 버전. 여러 마인크래프트 버전·모드 로더·모드팩을 쓰는 런처.
+- 기존 폴더들(`../MyLauncher - *`)은 읽기만 한다.
+- 이름 `MyLauncher-Web`(바로가기 `MyLauncher`), 식별자 `com.kindeo.mylauncherweb.tauri`, 실행 파일 `mylauncher-tauri`(mainBinaryName), 데이터 폴더, 릴리스 저장소, 서명 머리말을 **바꾸지 않는다**(1.x 사용자 업데이트가 끊긴다).
+- 데이터 `%APPDATA%\MyLauncher-Web`, 게임 `%LOCALAPPDATA%\MyLauncher-Web`. 시험할 때는 `MYLAUNCHER_USER_DATA=임시폴더`로 실제 데이터를 건드리지 않는다.
 
 ## 폴더 모양 (게임 쪽)
-```
-<게임 폴더>/meta       게임 본체(versions)·라이브러리(libraries)·에셋(assets). 모든 인스턴스가 같이 쓴다.
-<게임 폴더>/instances  인스턴스마다 폴더 하나: instance.json + mods, config, saves, screenshots …
-<게임 폴더>/runtime    런처 전용 Java. 필요한 종류(java-runtime-gamma 등)마다 폴더 하나.
-```
-- **인스턴스** = 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더. `game/instance.rs`.
-- `library::game_dir()`은 **지금 고른 인스턴스**의 폴더다. 그래서 모드·셰이더·스크린샷·백업·용량 같은 기존 기능은 고른 인스턴스에 대해 동작한다.
-- **RPG 서버 인스턴스** `rpg-server`(1.20.1 + Forge 47.4.26)는 서버 모드 목록(rpg-mod-core의 manifest.json)으로 자동 관리된다. **있어도 되고 없어도 된다**: 새로 설치한 사람에게는 만들지 않고(빈 홈의 추천 카드·새 인스턴스 창에서 `instance_add_server`), 1.x에서 옮겨 온 폴더가 있거나 업데이트한 사람(first-run `look`)에게는 만든다. 지우면 휴지통으로 가고 다시 저절로 생기지 않는다 (`instance.rs`의 `should_create_server`).
-- **인스턴스가 하나도 없을 수 있다.** 그때 `active_id()`는 빈 글자, `active()`는 빈 바닐라 인스턴스, `game_dir()`은 `instances/.none`이다. 게임 시작은 거부하고 홈은 `EmptyHome`을 보인다. 고른 것을 쓰는 코드를 더할 때 이 경우를 살핀다.
-  서버 Forge 버전이 바뀌면 `game/install.rs`의 MC_VERSION·FORGE_VERSION·지문(sha1)·크기를 같이 바꾼다 (켤 때 RPG 서버 인스턴스가 따라간다).
-- 서버 모드 동기화는 기본 인스턴스에서만 동작한다. 권장 메모리 안내는 기본 인스턴스(서버 목록)와 FTB 모드팩 인스턴스(`recommended_ram`)에서 동작한다.
-- 충돌 안내·문제 보고는 **마지막으로 게임을 시작한 인스턴스** 기준이다(`game/mod.rs`의 `last_instance`).
+- `<게임 폴더>/meta`(공용 versions·libraries·assets), `instances/<id>`(instance.json + mods…), `runtime`(런처 전용 Java).
+- `library::game_dir()`은 지금 고른 인스턴스 폴더. **인스턴스가 하나도 없을 수 있다**(`active_id()` 빈 글자, `game_dir()`은 `instances/.none`) — 고른 것을 쓰는 코드를 더할 때 살핀다.
+- RPG 서버 인스턴스 `rpg-server`는 있어도 없어도 된다. 서버 Forge 버전이 바뀌면 `game/install.rs`의 MC_VERSION·FORGE_VERSION·sha1·크기를 같이 바꾼다.
 
-## 구조
-- `src/` React + TypeScript (2026-12 화면 다시 짜기: 목업 `docs/mockup/fusion.html`, 다른 런처 조사 `docs/launchers-plan.md`)
-  - **위쪽 메뉴 줄** `layout/TopBar.tsx`(제목 줄을 겸한다, 높이 44): 홈 · 인스턴스 · 찾기 · 소식(안 읽음 점) … 빠른 찾기(`components/QuickFind`, Ctrl+K) · **↓ 받기와 업데이트**(`components/TasksButton`: 받는 중 + 받을 수 있는 업데이트, 인스턴스 새 버전은 `lib/updateStore.ts`, 확인하지 못한 것은 `failed`에 담아 "모두 최신"이라고 하지 않는다) · **⋯ 더 보기**(`components/MoreMenu`: 새로고침·문제 보고. 로그는 인스턴스의 로그 칸이고, 예전 로그 화면은 빠른 찾기로만 연다. "로그 보기"는 `playFlow.openLogs`) · 전체 설정 · 계정 얼굴(`AccountCard`) · 창 버튼(`layout/WindowControls`). 홈에서는 사진 위에 얹힌다(`.on-photo`). 펼치는 작은 창은 `lib/useDrop.ts`.
-  - 화면 이름(`app/pages.ts`): home · instances · find · news · log · settings. 왼쪽 줄은 없다.
-  - **홈 = 사진 무대** `pages/HomePage.tsx`: 고른 인스턴스의 사진(RPG는 `HeroSlides`, 나머지는 최근 스크린샷 → 기본 사진: `lib/photos.ts`), 이름(한 줄)·상태 줄(`StatusLine`)·[관리](인스턴스 화면)·플레이(`components/PlayButton` big), 아래 선반(RPG 맨 앞, 나머지는 최근 순, ←→로 고르기), 오른쪽 위 접는 소식 판.
-    플레이 글자: 로그인 전 "Microsoft로 로그인" → "받고 플레이"(처음) / "업데이트 후 플레이"(서버 모드) / "플레이". 받을 게 있어도 누르면 받고 바로 켠다. 받기만은 ⌃ 메뉴. 모드팩 새 버전은 저절로 올리지 않는다.
-    홈의 소식 판·소식 점은 RPG 서버가 없는 사람에게 RPG 소식을 보이지 않는다(`newsFeed.relevant`).
-    선반에서 고르면 화면은 바로 바꾸고(preview) 실제 고르기(`playFlow.selectInstance`)는 멈춘 뒤 한 번. 그동안 `holdPlay`로 플레이를 막는다.
-  - **인스턴스 화면** `pages/InstancesPage.tsx`(머리의 ⋯ 메뉴 `instances/InstanceMenu`: 이름 바꾸기·폴더 열기·내보내기(`instances/ExportDialog`: 형식 인스턴스 zip(프리즘)·CurseForge·Modrinth, 이름·버전, 담을 파일 트리, 저장 위치. Rust `game/instance_export.rs`: 모드는 파일 지문으로 Modrinth(sha1)·CurseForge(murmur2)에서 찾아 주소·번호로 적고 못 찾은 것은 overrides에 담는다. 개발용 `MYLAUNCHER_TEST_EXPORT_DIR=폴더`면 저장 창 없이 그 폴더에 저장)·다시 설치(모드팩이면 같은 버전 다시 받기, 아니면 게임 파일 고치기)·지우기): 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이·설치 진행), 오른쪽 `pages/instances/InstancePane.tsx`(사진 머리 + 칸 줄). 칸: 개요(`Overview`: 버전·모드 로더·로더 버전·모드 수 카드 + 모드팩 카드 [홈페이지 열기]·[보기](모드팩 상세, 윤곽선 버튼) + 할 일·월드·스크린샷) · 모드 · 리소스 팩 · 셰이더 팩 · 월드 · 스크린샷 · 로그 · 버전(모드팩이면 모드팩 버전 고르기 `PackVersionTab`, 마인크래프트 버전·로더는 모드팩이 정하므로 못 바꿈. 직접 만든 것은 `VersionTab`으로 마인크래프트 버전·로더 고르기. 서버 인스턴스는 칸 없음) · 변경내역(모드팩만, `PackChangesTab`) · 설정. 칸 목록은 `tabsFor`.
-    칸 열기: `playFlow.openInstanceManage(id, tab)` → `mylauncher:inst-tab`(`{ id, tab }`, tab은 `mods`·`mods:market`·`settings:pack`처럼). 게임 중이라 고르지 못해도 볼 수는 있다(플레이만 막힘).
-    새 인스턴스 창 `CreateDialog`, 파일 불러오기·끌어다 놓기, 직접 받을 파일, 모드팩 업데이트도 이 화면. `playFlow.openNewInstance(kind)` → `mylauncher:new-instance`.
-  - 인스턴스 목록 `lib/instancesStore.ts`(`useInstances`, 사진·"어제"·플레이 시간 글자). 목록이 바뀌면 `mylauncher:instances`, 고른 것이 바뀌면 `mylauncher:instance`.
-  - 최근 월드로 바로 들어가기 `lib/worlds.ts` → `playInstance(id, world)` → Rust `game_start`의 `world`(quickPlaySingleplayer, 마인크래프트 1.20+, 이름은 Rust가 다시 검사). 플레이 시간은 게임이 끝날 때 `instance::add_play_time`.
-  - **소식** `pages/NewsPage.tsx` + `lib/newsFeed.ts`: RPG 공지(`lib/newsStore.ts`)·RPG 패치노트(`patchnotes_get` kind `server`)·런처·모드팩(kind `pack` + 인스턴스 id)을 날짜순으로. 공지 종류(Supabase category)가 `런처`면 런처 소식으로 나뉜다. 읽음 표시는 localStorage `newsRead`. 열기는 `openNews({ id | kind })`.
-  - **콘텐츠 틀** `pages/instances/ContentView.tsx`: 모드·리소스 팩·셰이더 팩·월드의 설치된 목록이 같은 모양. 위에 검색칸·보기·아이콘 버튼·[받기], 아래는 폭을 다 쓰는 표(제목을 누르면 정렬, 줄을 누르면 그 아래에 자세히, 줄 끝에 켜기·휴지통). 모드는 줄 앞 체크칸으로 여러 개를 골라 켜기·끄기·휴지통(`inst_mods_set_enabled_many`·`inst_mods_delete_many`). 표는 80줄씩 이어서 그린다. 켜진 스위치는 중립색(주황은 플레이와 고른 것에만). 모드 파일 안에 그림·이름이 없으면 인터넷에서 찾은 것으로 채운다(Rust `mods/online.rs`: 파일 지문으로 Modrinth·CurseForge에 묻고 `mod-online/<id>.json`에 기억).
-  - **인스턴스의 받기** `pages/instances/ContentMarket.tsx`(칸 이름 `mods:market`처럼): 모드·리소스 팩·셰이더 팩을 찾아 그 인스턴스에 넣는다. 인스턴스 화면 자리를 통째로 쓰고, 왼쪽(인스턴스 이름·종류·받을 곳·분류) + 오른쪽 목록, 누르면 상세(`find/PackDetail`에 `content`를 준 것, 그 인스턴스에 맞는 버전만). 여러 개를 누르면 차례로 하나씩 받는다. 종류·이름 비교는 `instances/content.ts`.
-    `playFlow.openFind({ kind, id })`는 모드·팩이면 이 화면을 연다(모드팩만 찾기 화면). RPG 서버의 모드는 `pages/ModsPage.tsx`(같은 표 + 서버 상태 줄, 묶음마다 제목 줄, 목록 정보 `lib/modsStore.ts`), RPG 서버의 셰이더 팩(설치됨)은 `pages/mods/shaders.tsx`.
-    스크린샷 칸은 `ShotsTab`. 로그 칸은 `LogsTab`(그 인스턴스의 logs·crash-reports + 런처 기록, Rust `game/instance_logs.rs`: 목록에 있는 파일만, 끝 512KB만, 비밀 글자는 문제 보고와 같이 가림). 칸 목록은 `InstanceTabs.tsx`(`InstanceTabBody`, `TABS`, `VersionTab`).
-  - **인스턴스 설정** `pages/instances/InstanceSettings.tsx`: 왼쪽 메뉴 없이 한 장으로 이어서 보인다(정보[이름·버전·모드팩·폴더, 버전 [바꾸기]는 `VersionTab`을 그 자리에 펼침] · 서버(RPG만, `ServerPanel`) · 메모리·Java(JVM 인자는 접기) · 게임 창 · 서버 자동 접속(서버 인스턴스 아님) · 관리) + 오른쪽 목차(넓은 창에서만). 상자 없이 제목+선, 부품은 `settingsParts.tsx`(`Sec`·`Row`), 모양은 `styles/css/isettings.css`. 저장 버튼 없이 바꾸면 바로 저장하고 안내는 `showToast`. 이 인스턴스만 바꾼 줄에는 주황 점 + [되돌리기], 맨 위에 요약 줄 + [모두 전체 설정으로](`OWN_KEYS`). 칸 이름(`settings:memory`)은 그 묶음으로 내려간다(`START_SECTION`). 목업 `docs/mockup/instance-settings.html`.
-  - **찾기(종류 고르기)**: 찾기 칸 안 왼쪽의 종류 드롭다운(모드팩·모드·셰이더 팩·리소스 팩, localStorage `findKind`, `FindBar`의 `kindPicker`)으로 바꿔 찾는다. 모드로더 필터는 모드팩·모드에만, FTB는 모드팩에만. 분류는 종류+받을 곳마다 따로 기억.
-    모드팩은 아래 그대로(`packs_search`). 모드·셰이더 팩·리소스 팩은 Rust `find_search`·`find_versions`(`mods/modrinth_find.rs`, 인스턴스 없이 필터 값으로 거름, 짝 `curseforge_find.rs`). 상세는 `PackDetail`의 `find` prop(들어 있는 것 칸 없음, 필터에 맞는 버전만 + [모두 보기]).
-    [받기]는 `find/TargetDialog`(넣을 인스턴스 고르기: 서버·바닐라 모드·맞는 파일 없는 인스턴스는 흐리게, 맞는 순)를 열고, 받기는 인스턴스 받기와 같은 `instances/contentInstall.ts`. `playFlow.openFind({ kind })`는 id가 없고 고른 인스턴스도 없을 때만 이 화면을 그 종류로 연다. 월드는 Rust `Kind::World`(CurseForge 17, CurseForge만): `mods/world_zip.rs`가 임시 폴더에 풀어 검사(경로 탈출·링크·크기·level.dat)한 뒤 saves로 옮기고 같은 이름은 `이름 (2)`, 버전 규칙(`world_version_ok`: 인스턴스가 더 옛 버전이면 거부, 더 새 버전이면 화면이 확인, 모르면 경고)은 `content.ts`의 `worldFit`과 같다. 월드 칸에서 받는 중 줄을 본다. 데이터 팩은 Rust `Kind::Data`(project_type datapack·CurseForge 6945, 로더는 `datapack` 파일만)이고 넣는 곳이 월드라 `inst_find_install`의 `world`(필수, `datapack_dir`가 saves 안에 실제 있는 월드만 허용 → `saves/<월드>/datapacks`)와 창의 월드 고르기(인스턴스 줄 아래 펼침). 받는 중 줄은 인스턴스의 월드 칸에 보인다.
-  - **모드팩 찾기** `pages/FindPage.tsx`: 왼쪽 필터(받을 곳·버전·로더·분류, 접을 수 있음) + 오른쪽 찾기 줄과 목록(줄/카드, 아래로 내리면 이어서 받음). 받을 곳 "모두"는 Modrinth+CurseForge를 같이 찾아 섞는다(열쇠가 없으면 Modrinth만, 한쪽 분류만 고르면 그쪽만). 줄에 올리면 [설치](필터에 맞는 가장 새 정식 버전, 모드 로더가 여럿이면 버전 칸을 열어 고르게 한다)와 [버전 고르기], 누르면 상세. 결과마다 `provider`가 붙는다. 설치를 시작하면(파일 불러오기·끌어다 놓기도) `playFlow.packStarted`가 인스턴스 화면으로 옮겨 설치하는 모습(`instances/InstallPane`: 진행 막대 + 이번 설치의 기록)을 보이고, 끝날 때까지 보고 있으면 그 인스턴스를 고른다. 글자·분류 이름은 `pages/find/labels.ts`, 목록·필터 부품 `pages/find/list.tsx`, 찾기(섞기·이어 받기) `pages/find/useFindSearch.ts`(둘 다 받기 화면과 같이 쓴다). 보기·필터 펼침은 localStorage(`findView`·`findFilters`). 뒤로를 화면이 먼저 쓰려면 `usePageBack`(`mylauncher:back`을 막는다). 뒤로 버튼은 위쪽 줄이 아니라 화면 안에 내용과 같은 줄로 하나만 둔다(`components/BackButton`: 상세의 사진 왼쪽 위, 내려가면 칸 줄 맨 앞 · 받기 화면의 인스턴스 이름 앞 · 로그와 전체 설정의 제목 앞).
-  - **모드팩 상세** `pages/find/PackDetail.tsx`: 사진 머리 + 칸(소개·들어 있는 것·바뀐 점·스크린샷·버전). Rust는 `packs/detail.rs`(`packs_detail`·`packs_changelog`·`packs_contents`). 들어 있는 것은 모드팩을 통째로 받지 않고 zip의 목록과 설명 파일만 나눠 받아(Range) 읽는다. 소개·바뀐 점은 만든 사람이 쓴 HTML·마크다운이라 `lib/richText.tsx`가 허용한 태그만 React로 다시 그린다(HTML을 그대로 넣지 않는다, 마크다운은 `lib/markdown.ts`). 사진 서버 목록은 `tauri.conf.json`의 img-src(csp·devCsp)와 richText의 IMAGE_HOSTS, 링크를 여는 곳은 `packs_open_link`와 LINK_HOSTS를 같이 고친다.
-  - 키보드: Alt+←/→ · 마우스 옆 버튼 · F5 · Ctrl+K · Ctrl+Enter(플레이) · Esc(작은 창 닫기 → 상세·받기·읽기에서 돌아가기(`mylauncher:back`) → 홈). 켜진 위쪽 메뉴를 다시 눌러도 `mylauncher:back`. 창을 여는 메뉴 항목은 먼저 메뉴 버튼에 초점을 돌려 닫은 뒤 돌아오게 하고, 상세는 `useReturnFocus`. 이름 뒤 조사는 `lib/josa.ts`. 켜면 초점은 플레이.
-  - 잠깐 안내 `lib/toast.ts`의 `showToast`(`components/Toast`), 아이콘 글자 `components/Ico.tsx`.
-  - 처음 켤 때 설정 화면: `pages/SetupWizard.tsx`(모양은 `styles/css/setup.css`). 외관 → 게임 폴더 → 계정. 처음 쓰는 사람은 세 단계, 예전 버전에서 업데이트한 사람은 외관만.
-    무엇을 보일지는 Rust `core/first_run.rs`가 켤 때(게임 폴더·설정 파일이 생기기 전에) 정해 데이터 폴더의 `first-run.json`에 적는다. 설정 화면이 떠 있는 동안 "바뀐 점" 팝업은 미뤘다가 끝난 뒤 띄운다.
-  - `pages/LogPage.tsx`·`SettingsPage.tsx`(전체 설정: 왼쪽 목차·찾기(Ctrl+F) + 한 장 9묶음. 묶음은 `pages/settings/*Section.tsx`, 부품·찾기용 data-k·[기본값으로](Rust `defaults`)는 `settings/sheet.tsx`, 모양 `styles/css/settings-page.css`, 목업 `docs/mockup/settings.html`. 바꾸면 바로 저장하고 `saveSettings(changes, { label })`이 아래 안내에 [되돌리기]·Ctrl+Z를 붙인다(`showToast`의 action). 다른 화면에서는 `showSettingsTab(이름)`으로 그 묶음에 내려간다). 로그 줄 `lib/logStore.ts`, 설정 값 `lib/settingsStore.ts`, 모드 목록 결과 모양 `lib/modTypes.ts`(Rust `mods/list.rs`·`shaders.rs`와 같이 고친다), 공지 `lib/newsStore.ts`, 서버 상태·연결 진단 `lib/statusStores.ts`, 계정·스킨 `lib/accountStore.ts`(얼굴 그림 `components/FaceBox`), 플레이 버튼에 보일 모양·런처 업데이트 상태 `lib/playStore.ts`(무엇을 보일지는 `lib/playFlow.ts`), "내 버전" `lib/launcherInfo.ts`. 설정의 "버전 골라서 설치"는 `settings/VersionInstallCard.tsx`.
-  - 게임 시작 안내 창(`BackupDialog`·`MemoryDialog`·`WhatsnewDialog`·`CrashDialog`)은 `dialogs/`에서 React가 그리고, 언제 띄울지는 `lib/playFlow.ts`가 `lib/playDialogs.ts`로 요청한다. 로그 화면의 "문제 보고"는 `lib/problemReport.ts`.
-  - `components/`: 여러 화면이 같이 쓰는 부품 (`RamSlider`, `Dropdown`, `HomePills`(연결 상태 알약), `HeroSlides`, `UpdatePill`, 위의 `PlayButton`·`TasksButton`·`MoreMenu`·`AccountCard`·`FaceBox`·`QuickFind`·`Toast`).
-  - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`, `menuKeys.ts`, `usePresence.ts`.
-  - `bridge/launcher.ts`: `window.launcher` 창구. 인스턴스가 바뀌면 `lib/playFlow.ts`의 `instanceChanged()`가 홈의 버전·플레이 버튼·모드 목록을 맞춘다.
-  - `src/styles/theme.css`(색·글자 변수) + `src/styles/css/*.css`(불러오는 순서는 `main.tsx`, 새 틀은 맨 뒤 `shell.css`, 콘텐츠·설정 칸은 `ihome.css`). 움직임은 `motion.css`, `tauri.css`는 직접 그리는 창 버튼만. 색은 `theme.css`의 변수에서만 정한다. 알림 점은 빨강 `--notice`(사진 위는 `--notice-photo`)이고 소식·↓·(로그인 전) 계정에만 둔다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 홈의 사진 위에만 쓴다. 왼쪽 여백은 shell.css의 --side(목록의 칸)와 --edge(그 안의 글자·위쪽 줄의 이름·홈)로 맞춘다. 스크롤되는 큰 칸에는 `scrollbar-gutter: stable`을 주고 오른쪽 여백을 12px 줄인다(스크롤 막대가 생겨도 내용이 밀리지 않게).
-- `src-tauri/src/`
-  - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
-  - `account/` 로그인·스킨
-  - `game/`: `instance.rs`(인스턴스), `versions.rs`(고를 수 있는 버전 목록), `install.rs`(본체 + Forge·NeoForge·Fabric·Quilt 설치),
-    `java.rs`(버전에 맞는 Java), `launch.rs`(실행 명령, 옛 버전 minecraftArguments 포함), 설정·백업·스크린샷·문제 보고·용량
-  - `packs/`: 모드팩. `mod.rs`(설치 흐름·경로 검사·검색 필터 검사 `Filters`), `modrinth.rs`, `curseforge.rs`
-  - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용: `list.rs`·`sync.rs` 등) + 인스턴스 화면의 칸·찾기 화면용 (`instance_mods.rs`, `instance_packs.rs`, `modrinth_find.rs`, `curseforge_find.rs`)
-  - `game/instance_files.rs`: 인스턴스의 월드(백업·지우기)·스크린샷 탭
-  - `game/hooks.rs` + 화면 `pages/settings/HooksCard.tsx`: 직접 적는 실행 설정 4칸(`preLaunchCmd`·`postExitCmd`·`wrapperCmd`·`envVars`, 인스턴스 `Overrides`에도 있음).
-    **직접 적은 값만 실행한다**: 모드팩·공유 코드·다른 런처 가져오기는 이 칸을 채우지 않는다(`import_local`은 maxRam만). 값 검사는 `settings::normalize`.
-    시작 전 명령은 30초 제한이고 실패해도 게임은 켠다("알림: …" 토스트), 끝난 뒤 명령은 5분 제한(런처를 닫는 모드에서는 안 돌림). 환경 변수는 JAVA_TOOL_OPTIONS 등 JVM 인자 차단 목록을 우회하는 이름을 막는다.
-  - 게임을 켠 뒤 런처 동작은 `closeOnLaunch` > `hideToTray` > `minimizeOnLaunch` 중 하나만(normalize가 우선순위로 정리, 화면은 드롭다운 하나). 월드 백업 보관 개수 `backupKeep`(2·3·5·10·0=모두).
-  - 캐시·임시 파일 `game/usage.rs`의 `cache_info`·`cache_clear_all`(mod-meta·mod-online·받다 만 `.part`만, 휴지통으로)
-  - `home/`: 소식·패치노트·서버 상태
-  - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
-- `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
-- `installer/`: 처음 설치용 **설치 프로그램** `MyLauncher-Setup.exe`(따로 만든 작은 Tauri 앱, 창 640×420). 런처를 품지 않고, 서명된 목록(latest.json)에서
-  최신 **정식** 설치 파일을 받아 지문·서명을 확인한 뒤 `/S /D=폴더`로 조용히 실행한다. 업데이트용 설치 파일(`MyLauncher-Web-Tauri-Setup.exe`)·이름·서명은 그대로다.
-  화면 `installer/src`(Rust 부르기는 `api.ts`만), Rust `installer/src-tauri/src`(`net.rs` 받기·서명, `win.rs` 레지스트리·폴더). 명령: `npm run setup:dev`·`setup:build`·`setup:typecheck`, 시험은 `cd installer/src-tauri && cargo test`.
-  공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
+## 안전 규칙 (모든 기능 공통)
+- 인스턴스 명령은 id를 받아 그 폴더에서 동작. 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령을 거부한다.
+- 지우기는 모두 휴지통. 화면에서 온 파일·월드 이름은 믿지 않고 목록에 있는 것만 쓴다. 경로는 인스턴스 폴더 밖으로 못 나간다.
+- 받기는 https의 정해진 서버만, 지문(sha1) 확인. CurseForge 열쇠는 코드·Git·로그에 넣지 않는다.
+- 실행 설정 훅(`game/hooks.rs`)은 사용자가 직접 적은 값만 실행한다(모드팩·공유 코드·가져오기가 채우지 않음).
+- 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 실행 인자에서 빼지 않는다.
+- Rust가 보내는 JSON은 `any`로 두지 않고 받는 쪽 타입을 적는다.
 
-## 2026-12 추가 기능 (docs/next-plan.md의 A~F)
-- **다른 런처에서 가져오기**: Rust `packs/import_local.rs`(`import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "파일 복사 중"은 Rust와 `playFlow.ts` 두 곳.
-- **자동 접속은 서버가 켜져 있을 때만**: `game/autoconnect.rs`(켜기 직전 상태 확인 최대 3초). 설정 `autoConnectOnlyOnline`(기본 켜짐, 인스턴스 `Overrides`에도 있음). Rust 로그 줄 "알림: …"은 화면이 토스트로 보인다(`playFlow.readPlayLog`).
-- **모드팩 첫 시작 메모리 창**: `Instance.ram_asked`, `settings_cmd::settings_first_ram`·`instance_ram_answer`, 화면 `dialogs/FirstRamDialog`(`startGame`이 받기 전에 띄움). 어림 기준 `settings::ram_for_mods`는 Rust 한 곳.
-- **직접 넣은 모드 불일치 경고**: `mods/compat.rs`(`inst_mods_check` → 화면이 "그래도 넣기"를 묻고 `inst_mods_add_paths`). 막지 않는다.
-- **서버 기준으로 되돌리기**: `mods/restore.rs`(`mods_restore_server(dry_run)`), 화면 `dialogs/RestoreDialog`(서버 모드 화면 버튼·튕김 창 버튼). config 폴더는 건드리지 않는다.
-- **모드팩 공유 코드**: `packs/share.rs`(`ML1-`+base32), 인스턴스 ⋯ 메뉴 "공유 코드 복사", 새 인스턴스 창 "공유 코드" → `dialogs/ShareCodeDialog`.
+## 두 곳을 같이 고칠 것
+- 위쪽 줄 높이: `theme.css --titlebar-height` ↔ `main.rs TITLEBAR_HEIGHT` (44)
+- 진행 단계 이름: Rust ↔ `src/lib/playFlow.ts`
+- 버전 비교: `src/lib/version.ts` ↔ `core/version.rs` (시험도 둘 다)
+- 공개키·서명 머리말·허용 주소: `update/` ↔ `installer/src-tauri/src/net.rs`
+- Java 칸 목록 JAVA_SLOTS: `settings.rs` ↔ `pages/settings/GameSection.tsx`
+- 모드 목록 모양: `lib/modTypes.ts` ↔ `mods/list.rs`·`shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
+- 사진·링크 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS / `packs_open_link` ↔ LINK_HOSTS
 
-## 인스턴스 화면의 칸들
-- 모든 명령이 **인스턴스 id를 받아** 고른 인스턴스와 상관없이 그 인스턴스 폴더에서 동작한다.
-- 기본(서버) 인스턴스는 서버 목록이 버전·모드를 정하므로 버전 바꾸기·모드 받기·추가를 막는다 (설정의 버전 칸은 잠김, 모드 칸은 서버 모드 화면(골라 쓰는 모드 켜고 끄기·받기)이고 받기는 꺼져 있으며 Rust도 거부). 리소스·셰이더 팩은 내가 넣은 것만 넣고 지울 수 있다(서버가 받은 팩은 못 지움). 월드·스크린샷·설정은 쓸 수 있다.
-- 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령(버전 바꾸기, 모드/팩 켜기·지우기·추가·받기, 세계 지우기·백업)을 거부한다.
-- 지우기는 모두 휴지통 (인스턴스 통째 지우기도 `system::move_dir_to_trash_warn`: 휴지통보다 커서 영구 삭제될 때는 윈도우가 먼저 묻는다). 켜기/끄기는 파일 이름 끝 `.disabled`. 추가는 복사(같은 이름은 덮어쓰지 않음). 화면에서 온 파일·세계 이름은 믿지 않고 목록에 있는 것만 쓴다.
-- 버전 바꾸기(`instance_change_version`)는 `version_id`를 지워 다음 실행 때 새 버전을 받게 한다. 모드·월드 파일은 건드리지 않는다.
-- 찾아서 받기: Modrinth(열쇠 없음)·CurseForge(열쇠 필요, `curseforge_find.rs`). 인스턴스의 마인크래프트 버전·로더에 맞는 것만. 정렬 5가지(relevance·downloads·follows·newest·updated)와 분류 필터(Modrinth는 여러 개, CurseForge는 하나). 모드는 필수 의존 모드도 받는다(최대 25개). 지문(sha1)·정해진 서버(cdn.modrinth.com, forgecdn)만.
-  이미 들어 있는 모드는 Modrinth는 파일 지문 조회로, CurseForge는 파일 이름으로만 안다. 모드 업데이트 확인(`inst_mods_check_updates`)은 Modrinth 전용.
-- 모드팩 찾기도 같은 정렬·필터(마인크래프트 버전·로더·분류)를 쓴다 (`packs_search`의 `Filters`). FTB는 정렬·필터 없음.
-- 분류 이름·정렬값 한국어는 `pages/find/labels.ts`의 `CATEGORY_LABEL`·`SORTS`. Rust가 보내는 모양은 `pages/instances/types.ts`와 같이 고친다.
-
-## 모드 로더 설치 방식
-- Forge·NeoForge: 공식 설치 프로그램을 `--installClient`로 실행. 퍼센트는 설치 프로그램이 찍는 줄(Considering library·MainClass)을 세어서 낸다(`InstallSteps`). 지문(sha1)은 maven의 `.sha1` 파일 (서버용 버전은 코드에 고정).
-  아주 옛 방식의 Forge 설치 프로그램(1.12.2 초기 이하)은 아직 지원하지 않는다.
-- Fabric·Quilt: 공식 메타 서버의 버전 정보(profile json)를 저장하고 라이브러리를 받는다 (허용된 maven 서버만).
-- Java: 버전 정보의 `javaVersion.component`대로 Mojang 런처 전용 Java를 받는다. 직접 고른 Java는 그 버전에 맞을 때만 쓴다.
-  직접 고르는 Java는 **버전별 칸**(8·17·21·25, 설정 `javaPaths`)이다. 게임이 필요로 하는 버전 → 칸은 `settings::java_slot`(8 이하→8, 17 이하→17, 21 이하→21, 그 위→25).
-  쓰는 순서(`settings::JavaPrefs::for_need`): 인스턴스 설정의 Java → 그 버전의 칸 → 예전에 고른 Java(`javaPath`, 모든 버전용) → 런처 전용 Java. 칸은 고를 때 그 버전과 **같은 Java인지** 실행해서 확인한다. Java 칸은 화면의 일반 설정 저장(`apply_changes`)으로 바뀌지 않고 `settings_pick_java(slot)`·`settings_reset_java(slot)`로만 바뀐다. 칸 목록(JAVA_SLOTS)은 `settings.rs`와 `pages/settings/GameSection.tsx` 두 곳.
-  인스턴스 설정(`InstanceSettings`)은 바꾸면 바로 저장한다(JVM 인자·서버 주소는 칸을 벗어날 때). RPG 서버 인스턴스의 "켜면 바로 서버에 접속"·"모드팩 먼저 받아 보기"는 서버 칸에 있고 값은 전체 설정 파일(`autoConnect`·`previewChannel`)에 저장된다. `playAfterUpdate`는 이제 쓰지 않는다(파일에는 남는다).
-
-## 모드팩
-- Modrinth(열쇠 필요 없음), CurseForge(API 열쇠 필요), FTB(열쇠 필요 없음, `packs/ftb.rs`), 파일 불러오기(.mrpack, CurseForge zip, 프리즘 런처·MultiMC가 내보낸 zip).
-  인스턴스 화면에 .mrpack/.zip을 끌어다 놓아도 같은 방식으로 설치한다 (`packs_import_path`, 창이 열려 있을 때는 그쪽이 받는다).
-- ATLauncher·Technic·FTB Legacy·FTB 앱 가져오기는 아직 없다.
-- 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 지문이 맞는 파일을 찾아 복사한다.
-- 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.
-- 모드 정보(`mods/meta.rs`)는 Forge·NeoForge·Fabric·Quilt·옛 Forge(mcmod.info) jar를 읽고, 여러 개를 같이 읽으며, 목록은 기억해 둔 것으로 먼저 보인다(`inst_mods_list`의 quick). 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).
-- CurseForge 열쇠: 빌드할 때 환경 변수 `CURSEFORGE_API_KEY`, 또는 데이터 폴더의 `curseforge-api-key.txt`. 코드·Git·로그에 넣지 않는다.
-- 받는 주소는 https의 정해진 서버만, 파일 경로는 인스턴스 폴더 밖으로 못 나간다, 지문(sha1) 확인.
-- CurseForge에서 만든 사람이 외부 받기를 막은 파일(API에 받는 주소가 없음): Modrinth(지문) → GitHub → 내 PC의 같은 파일 → CDN 주소를 만들어 받기(`packs/blocked.rs`) → "직접 받을 파일" 순서.
-  지문(sha1)을 아는 파일만, 파일마다 한 번만 받아 보고, 못 받아도 나머지 설치는 계속한다. 막힌 파일에는 API 열쇠를 보내지 않고(열쇠는 API가 주소를 준 파일을 edge.forgecdn.net에서 받을 때만), 런처 이름(User-Agent)은 숨기거나 바꾸지 않는다.
-  끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).
-- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고).
-
-## 업데이트 (런처)
-- 서명 확인(Ed25519)·서명된 목록·예비 서버·서명 머리말(`MyLauncher-Web update/manifest/config`)·열쇠는 1.x와 같다.
-- 릴리스 저장소 `kindeo8989/mylauncher-releases`, Supabase 경로 `releases/`, 설치 파일 이름 `MyLauncher-Web-Tauri-Setup.exe` (1.x와 같다).
-- 켤 때 업데이트: 시작 창에서 확인(최대 6초)하고, 새 버전이 있으면 진행률을 보여 주며 받아(최대 2분) 바로 설치한 뒤 다시 켠다. 오래 걸리거나 실패하면 그냥 켜고, 받기는 뒤에서 계속한다(`update-ready.json`). 받아 둔 것은 다음에 켤 때 지문·서명을 다시 확인한 뒤 바로 설치한다.
-- 되돌리기: 새 버전이 두 번 연속 화면을 띄우지 못하면 다음에 켤 때 이전 버전으로 되돌릴지 묻는다 (`update-pending.json`). 되돌린 버전은 자동 업데이트에서 건너뛴다 (`update-blocked.json`).
-- 모드팩 업데이트는 런처 업데이트와 별개로 인스턴스 화면에서 인스턴스마다 확인한다.
+## 화면 규칙 (요약)
+- 색은 `theme.css` 변수에서만. 글자 굵기 600 이하, 간격 4px 눈금(2px 허용), 글자 크기 12·13·14·16·20·24·32·34만. 유리 효과는 홈 사진 위에만.
+- package.json에 `"type": "module"`을 넣지 않는다.
 
 ## 실행·시험·배포
-- 개발: `npm run tauri dev` (또는 `npx vite --port 1420` + `src-tauri\target\debug\mylauncher-next.exe`. 개발용 실행 파일 이름만 Cargo 이름을 따르고, 설치판은 `mylauncher-tauri.exe`)
-- 시험: `npm test` (화면 시험 → Rust 시험), 타입 검사 `npm run typecheck`
-- 실제 서버 확인 시험(평소엔 건너뜀): `cd src-tauri && cargo test live_ -- --ignored --nocapture` (버전 목록·Modrinth·CurseForge·업데이트 목록)
-- 개발용 빌드에서만: `MYLAUNCHER_TEST_OFFLINE=이름`이면 로그인한 것처럼 보이고 시험용 계정으로 게임 실행을 확인한다. `MYLAUNCHER_TEST_TEMP=1`이면 게임 폴더가 Temp에 있을 때의 안내(`TempFolderDialog`)를 본다.
-- 시험용 화면 조작: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`로 켜고 CDP로 붙는다.
-- 버전 이름 규칙: 시험판은 `2.1.0-beta.N`(채널 test), 정식은 숫자만 `2.1.0`(채널 stable). 같은 숫자로 시험판·정식을 따로 만들면 자동 업데이트가 건너뛰므로 `release.mjs`가 어긋나면 멈춘다. 시험판 파일을 그대로 정식으로 낼 때는 숫자만 쓰고 stable로 낸다. 실제 구별은 GitHub "시험판" 표시가 아니라 latest.json의 channel이다. 시험판은 Supabase에 설치 파일을 올리지 않는다.
-- 릴리스: `docs/release-notes/release-notes-<버전>.md`를 쓴 뒤 `npm run release -- <비밀키.pem> [stable|test]` → 파일 확인 → 같은 명령에 `--publish`.
-  (비밀키는 이 PC에서만 쓴다. GitHub Actions에는 넣지 않는다.)
-- 버전 올리기: `npm run version:set -- <새 버전>` (허락 전에는 바꾸지 않는다)
-
-## 주의
-- 위쪽 메뉴 줄 높이: `theme.css --titlebar-height`와 `main.rs TITLEBAR_HEIGHT`가 같아야 한다 (44).
-- 설치 프로그램 틀(`src-tauri/nsis/installer.nsi`)은 Tauri 기본 틀의 복사본이다. Tauri CLI를 올릴 때는 `docs/nsis-template.md` 절차로 다시 합친다. 바로가기 이름은 `MyLauncher`.
-- 게임 시작·받기 흐름과 인스턴스 바뀜 처리는 `src/lib/playFlow.ts`(TypeScript, 다른 코드와 같은 엄격한 설정). Rust가 JSON으로 보내는 값은 `any`로 두지 않고 받는 쪽에서 모양을 적는다 (`lib/modTypes.ts`, `lib/statusStores.ts`, `lib/newsStore.ts`; Rust가 보내는 모양과 같이 고친다). 켤 때 한 번 할 일은 `startPlay()`에 두고 App.tsx가 화면을 그린 뒤 부른다. 단, `public/theme.js`는 첫 화면 전에 적용해야 해서 일반 JS로 둔다. package.json에 `"type": "module"`을 넣지 않는다.
-- 진행률(플레이 버튼·받는 중 창)의 단계 이름("게임 파일 받는 중", "모드 로더 설치 중", "모드팩 받는 중" …)은 Rust와 `src/lib/playFlow.ts` 두 곳에 있다. 고칠 때 둘 다.
-- 버전 비교 규칙은 `src/lib/version.ts`와 `core/version.rs` 두 곳에 있다. 고칠 때 둘 다, 시험도 둘 다.
-- 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 보안 패치를 겸하므로 실행 인자에서 빼지 않는다.
+- 개발 `npm run tauri dev` · 시험 `npm test` · 타입 검사 `npm run typecheck`
+- 실제 서버 시험: `cd src-tauri && cargo test live_ -- --ignored --nocapture`
+- 설치 프로그램: `npm run setup:dev`·`setup:build`, 시험 `cd installer/src-tauri && cargo test`
+- 버전: 시험판 `2.1.0-beta.N`(test), 정식 `2.1.0`(stable). 버전 올리기 `npm run version:set -- <버전>`(허락 후).
+- 릴리스: `docs/release-notes/release-notes-<버전>.md` → `npm run release -- <비밀키.pem> [stable|test]` → 확인 → `--publish`. 비밀키는 이 PC에서만.
