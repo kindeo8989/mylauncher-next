@@ -8,7 +8,8 @@ import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { loaderLabel } from '../instances/types';
 import { Row, Sec } from '../instances/settingsParts';
-import type { Reply, Server, Summary } from './types';
+import { listen } from '@tauri-apps/api/event';
+import type { PlayitLink, Reply, Server, Summary } from './types';
 
 interface UpdateReply extends Reply {
   needsRestart?: boolean;
@@ -22,6 +23,7 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
   const [jvm, setJvm] = useState(server.jvmArgs);
   const [range, setRange] = useState<RamRange | null>(null);
   const [ip, setIp] = useState('');
+  const [link, setLink] = useState<PlayitLink | null>(null);
   const off = server.state !== 'stopped';
 
   useEffect(() => {
@@ -35,6 +37,13 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
   useEffect(() => {
     invoke<Summary>('server_running_summary').then((r) => setRange({ totalRam: r.totalRam, ramStep: r.ramStep, floor: r.ramFloor, ceiling: r.ramCeiling, recommendedRam: 4096 }), () => {});
     invoke<{ ok: boolean; ip?: string }>('server_local_ip').then((r) => r.ok && r.ip && setIp(r.ip), () => {});
+    invoke<PlayitLink>('server_playit_info').then(setLink, () => {});
+    const off = listen<PlayitLink>('server:playit-link', (e) => {
+      setLink(e.payload);
+      if (e.payload.error) showToast(e.payload.error, true);
+      else if (e.payload.linked && !e.payload.linking) showToast('playit에 연결했어요.');
+    });
+    return () => void off.then((f) => f());
   }, []);
 
   // 바꾼 항목만 보낸다. 실패하면 이유를 알리고 화면 값을 서버 값으로 되돌린다.
@@ -51,6 +60,9 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
   };
 
   const address = ip ? `${ip}:${server.port}` : '';
+  const upnp = server.upnpStatus;
+  const tunnel = server.playitStatus;
+  const copy = async (text: string) => showToast((await window.launcher.copyText(text)) ? '주소를 복사했어요.' : '복사하지 못했어요.', false);
 
   return (
     <div className="is-wrap sv-settings">
@@ -148,13 +160,95 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
           <p>
             같은 와이파이(같은 공유기)에 있는 친구는 <b>{address || '내부 주소를 찾는 중…'}</b>로 들어올 수 있어요.
           </p>
-          <p className="versions">밖에서 들어오려면 공유기에서 포트 {server.port}을(를) 이 PC로 열어 주는 설정(포트 포워딩)이 필요해요. 런처가 대신 열어 주지는 않아요.</p>
           {address && (
-            <button type="button" className="outline-button" onClick={async () => showToast((await window.launcher.copyText(address)) ? '주소를 복사했어요.' : '복사하지 못했어요.', false)}>
+            <button type="button" className="outline-button" onClick={() => copy(address)}>
               주소 복사
             </button>
           )}
         </div>
+        <Row title="공유기 포트 자동 열기 (UPnP)" desc={`서버를 켜면 공유기에 포트 ${server.port}을(를) 열어 달라고 요청하고, 끄면 닫아요. 공유기 설정에서 UPnP가 켜져 있어야 해요.`}>
+          <Switch label="공유기 포트 자동 열기" checked={server.upnp} onChange={(on) => save({ upnp: on }, on ? (server.state === 'stopped' ? '서버를 켜면 포트를 열어요.' : '포트를 여는 중이에요.') : '포트 자동 열기를 껐어요.')} />
+        </Row>
+        {server.upnp && (
+          <div className="sv-friends">
+            {upnp?.state === 'open' && upnp.address ? (
+              <>
+                <p>
+                  밖에 있는 친구는 <b>{upnp.address}</b>로 들어올 수 있어요.
+                </p>
+                <button type="button" className="outline-button" onClick={() => copy(upnp.address!)}>
+                  밖 주소 복사
+                </button>
+              </>
+            ) : (
+              <p className="versions">{server.state === 'stopped' ? '서버를 켜면 공유기 포트를 열어요.' : (upnp?.message ?? '공유기 포트를 여는 중…')}</p>
+            )}
+            <p className="versions">인터넷의 누구나 이 주소로 들어올 수 있어요. 아는 친구만 들어오게 하려면 플레이어 칸에서 화이트리스트를 켜 주세요.</p>
+          </div>
+        )}
+        {!server.upnp && <p className="versions sv-friends">공유기에서 직접 포트 {server.port}을(를) 이 PC로 열어 줘도(포트 포워딩) 밖에서 들어올 수 있어요.</p>}
+      </Sec>
+
+      <Sec id="sv-playit" icon={''} title="어디서나 접속 (playit)">
+        <div className="sv-friends">
+          <p className="versions">공유기 설정 없이도 밖의 친구가 들어올 수 있게 playit.gg의 무료 중계를 써요. 처음 한 번 playit 계정으로 승인해야 해요(프로그램 약 15MB를 받아요).</p>
+        </div>
+        {!link?.linked ? (
+          <Row title="playit 연결" desc={link?.linking ? '브라우저에서 playit에 로그인하고 [승인]을 눌러 주세요. 10분 동안 기다려요.' : (link?.error ?? '아직 연결하지 않았어요.')}>
+            {link?.linking ? (
+              <button type="button" className="outline-button" onClick={() => invoke('server_playit_link_cancel')}>
+                취소
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="outline-button"
+                disabled={link === null}
+                onClick={async () => {
+                  const r = await invoke<Reply>('server_playit_link');
+                  if (!r.ok && !r.canceled) showToast(r.error ?? '연결하지 못했어요.', true);
+                }}
+              >
+                playit 연결하기
+              </button>
+            )}
+          </Row>
+        ) : (
+          <>
+            <Row title="켤 때 playit으로 열기" desc="서버를 켜면 playit 주소를 만들어 밖의 친구가 들어올 수 있게 해요. 주소는 다음에도 같아요.">
+              <Switch label="playit으로 열기" checked={server.playit} onChange={(on) => save({ playit: on }, on ? (server.state === 'stopped' ? '서버를 켜면 playit으로 열어요.' : 'playit을 준비하는 중이에요.') : 'playit으로 열지 않아요.')} />
+            </Row>
+            {server.playit && (
+              <div className="sv-friends">
+                {tunnel?.state === 'open' && tunnel.address ? (
+                  <>
+                    <p>
+                      어디서든 친구는 <b>{tunnel.address}</b>로 들어올 수 있어요.
+                    </p>
+                    <button type="button" className="outline-button" onClick={() => copy(tunnel.address!)}>
+                      playit 주소 복사
+                    </button>
+                  </>
+                ) : (
+                  <p className="versions">{server.state === 'stopped' ? '서버를 켜면 playit 주소를 준비해요.' : (tunnel?.message ?? 'playit을 준비하는 중…')}</p>
+                )}
+                <p className="versions">인터넷의 누구나 이 주소로 들어올 수 있어요. 아는 친구만 들어오게 하려면 플레이어 칸에서 화이트리스트를 켜 주세요.</p>
+              </div>
+            )}
+            <Row title="playit 연결 끊기" desc="이 PC에 저장한 playit 열쇠를 지워요. playit 사이트의 에이전트·주소는 사이트에서 지울 수 있어요.">
+              <button
+                type="button"
+                className="link-button"
+                onClick={async () => {
+                  const r = await invoke<Reply>('server_playit_unlink');
+                  showToast(r.ok ? 'playit 연결을 끊었어요.' : (r.error ?? '끊지 못했어요.'), !r.ok);
+                }}
+              >
+                연결 끊기
+              </button>
+            </Row>
+          </>
+        )}
       </Sec>
 
       <Sec id="sv-manage" icon={''} title="관리">

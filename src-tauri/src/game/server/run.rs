@@ -98,7 +98,7 @@ fn push_log(app: &AppHandle, id: &str, line: &str) {
     let _ = app.emit("server:log", json!({ "id": id, "line": line }));
 }
 
-fn launcher_line(app: &AppHandle, id: &str, text: &str) {
+pub(super) fn launcher_line(app: &AppHandle, id: &str, text: &str) {
     push_log(app, id, &format!("[런처] {text}"));
 }
 
@@ -356,9 +356,19 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
         s.pid = child.id().unwrap_or(0);
     }
     let mut info = info;
+    // 준비하는 동안 설정에서 바꾼 포트 자동 열기는 그대로 둔다 (덮어쓰지 않게)
+    if let Some(now) = model::read(id) {
+        (info.upnp, info.playit) = (now.upnp, now.playit);
+    }
     info.last_started = Some(chrono::Utc::now().to_rfc3339());
     let _ = model::write(&info);
     launcher_line(app, id, &format!("서버를 켜는 중... (포트 {})", info.port));
+    if info.upnp {
+        super::upnp::open(app, id, info.port);
+    }
+    if info.playit {
+        super::playit::open(app, id, info.port);
+    }
     let (app2, id2) = (app.clone(), id.to_string());
     tauri::async_runtime::spawn(supervise(app2, id2, child, stdin, stdout, stderr, cmd_rx, token));
     Ok(())
@@ -425,6 +435,8 @@ async fn supervise(
         (m.get(&id).map(|s| s.state == State::Starting), m.get(&id).is_some_and(|s| s.state == State::Stopping))
     };
     RUNNING.lock().unwrap().remove(&id);
+    super::upnp::close(&app, &id).await;
+    super::playit::close(&app, &id).await;
     if let Some(mut info) = model::read(&id) {
         info.play_time = info.play_time.saturating_add(started.elapsed().as_secs());
         let _ = model::write(&info);
@@ -622,6 +634,8 @@ pub async fn stop_all(app: &AppHandle) {
     while running_count() > 0 && Instant::now() < until {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
+    super::upnp::close_all(app).await;
+    super::playit::close_all(app).await;
 }
 
 // 창을 닫으려 할 때 켜진 서버가 있으면 묻는다. 물었으면 true (이때는 닫기를 막는다). 동의하면 서버를 끈 뒤 런처를 끈다.

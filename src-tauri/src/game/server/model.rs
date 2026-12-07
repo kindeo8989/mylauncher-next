@@ -36,6 +36,8 @@ pub struct ServerInfo {
     pub jvm_args: String,  // 비면 전체 설정을 따른다
     pub java_path: String, // 비면 전체 설정·런처 전용 Java를 따른다
     pub auto_restart: bool,
+    pub upnp: bool, // 켤 때 공유기 포트 자동 열기 (upnp.rs). 사용자가 켠 서버만
+    pub playit: bool, // 켤 때 playit 터널로 열기 (playit.rs). 사용자가 켠 서버만
     pub eula_accepted: bool, // 사용자가 EULA 창에서 직접 동의했을 때만 true
     pub installed: bool,
     pub launch: Option<Launch>,
@@ -196,6 +198,12 @@ pub fn apply_changes(cur: &ServerInfo, changes: &Value, taken_ports: &[u16], tot
     if let Some(b) = changes.get("autoRestart").and_then(|v| v.as_bool()) {
         s.auto_restart = b;
     }
+    if let Some(b) = changes.get("upnp").and_then(|v| v.as_bool()) {
+        s.upnp = b;
+    }
+    if let Some(b) = changes.get("playit").and_then(|v| v.as_bool()) {
+        s.playit = b;
+    }
     Ok(s)
 }
 
@@ -246,8 +254,8 @@ mod tests {
     #[test]
     fn changes_are_checked() {
         let cur = ServerInfo { id: "a".into(), name: "A".into(), port: 25565, max_ram: 2048, min_ram: 1024, ..Default::default() };
-        let ok = apply_changes(&cur, &json!({ "name": " 새 이름 ", "port": 25570, "maxRam": 4096, "jvmArgs": "-XX:+UseG1GC -Xmx9G -Dfoo=bar", "autoRestart": true, "unknown": 1 }), &[25565], 16384).unwrap();
-        assert_eq!((ok.name.as_str(), ok.port, ok.max_ram, ok.auto_restart), ("새 이름", 25570, 4096, true));
+        let ok = apply_changes(&cur, &json!({ "name": " 새 이름 ", "port": 25570, "maxRam": 4096, "jvmArgs": "-XX:+UseG1GC -Xmx9G -Dfoo=bar", "autoRestart": true, "upnp": true, "playit": true, "unknown": 1 }), &[25565], 16384).unwrap();
+        assert_eq!((ok.name.as_str(), ok.port, ok.max_ram, ok.auto_restart, ok.upnp, ok.playit), ("새 이름", 25570, 4096, true, true, true));
         assert_eq!(ok.jvm_args, "-XX:+UseG1GC"); // -Xmx와 허용되지 않은 -D는 빠진다
         assert!(apply_changes(&cur, &json!({ "port": 80 }), &[], 16384).is_err());
         assert!(apply_changes(&cur, &json!({ "port": 25566 }), &[25566], 16384).is_err());

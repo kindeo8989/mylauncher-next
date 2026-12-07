@@ -15,6 +15,10 @@ export interface Server {
   jvmArgs: string;
   javaPath: string;
   autoRestart: boolean;
+  upnp: boolean; // 켤 때 공유기 포트 자동 열기
+  upnpStatus: OpenStatus | null; // 켜져 있는 동안의 결과 (upnp.rs의 Status)
+  playit: boolean; // 켤 때 playit 터널로 열기
+  playitStatus: OpenStatus | null; // (playit.rs, 모양은 upnp.rs의 Status)
   eulaAccepted: boolean;
   installed: boolean;
   created: string;
@@ -24,6 +28,20 @@ export interface Server {
   state: ServerState;
   players: string[];
   installing: boolean;
+}
+
+// 공유기 포트 자동 열기·playit 결과 (Rust game/server/upnp.rs의 Status와 같이 고친다)
+export interface OpenStatus {
+  state: 'opening' | 'open' | 'failed';
+  address: string | null; // 밖의 친구가 들어올 주소 (열렸을 때만)
+  message: string;
+}
+
+// playit 연결 상태 (playit.rs의 info·server:playit-link)
+export interface PlayitLink {
+  linked: boolean;
+  linking: boolean;
+  error?: string | null;
 }
 
 export interface Reply {

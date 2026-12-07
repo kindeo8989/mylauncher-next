@@ -12,10 +12,12 @@ pub mod loader;
 pub mod metrics;
 pub mod model;
 pub mod paper;
+pub mod playit;
 pub mod players;
 pub mod props;
 pub mod recover;
 pub mod run;
+pub mod upnp;
 pub mod worlds;
 
 use crate::core::system;
@@ -35,6 +37,8 @@ fn view(s: &ServerInfo) -> Value {
     v["state"] = state;
     v["players"] = json!(players);
     v["installing"] = run::is_installing(&s.id).into();
+    v["upnpStatus"] = json!(upnp::status_of(&s.id));
+    v["playitStatus"] = json!(playit::status_of(&s.id));
     v
 }
 
@@ -166,7 +170,7 @@ pub fn server_log(id: String) -> Value {
 
 // 서버 설정 칸: 이름·포트·메모리·Java·JVM 인자·자동 다시 켜기. 켜져 있을 때 바꾼 값은 다시 켜야 적용된다.
 #[tauri::command]
-pub fn server_update(id: String, changes: Value) -> Value {
+pub async fn server_update(app: AppHandle, id: String, changes: Value) -> Value {
     let Some(cur) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
     let others: Vec<u16> = model::list().iter().filter(|s| s.id != id).map(|s| s.port).collect();
     let next = match model::apply_changes(&cur, &changes, &others, crate::game::settings::total_ram()) {
@@ -174,15 +178,52 @@ pub fn server_update(id: String, changes: Value) -> Value {
         Err(e) => return fail(e),
     };
     // 켜져 있는 다른 서버와 같은 포트로는 못 바꾼다 (위 others가 이미 막는다). 켜진 채 포트를 바꾸면 다음에 켤 때 적용된다.
-    match model::write(&next) {
-        Ok(()) => json!({ "ok": true, "server": view(&next), "needsRestart": run::state_of(&id).is_some() }),
-        Err(e) => fail(e),
+    if let Err(e) = model::write(&next) {
+        return fail(e);
     }
+    // 포트 자동 열기는 켜져 있는 서버에 바로 적용한다 (아직 준비 중이면 실행할 때 launch가 연다)
+    if cur.upnp != next.upnp && run::process_of(&id).is_some() {
+        if next.upnp {
+            upnp::open(&app, &id, cur.port);
+        } else {
+            upnp::close(&app, &id).await;
+        }
+    }
+    if cur.playit != next.playit && run::process_of(&id).is_some() {
+        if next.playit {
+            playit::open(&app, &id, cur.port);
+        } else {
+            playit::close(&app, &id).await;
+        }
+    }
+    let only_live = changes.as_object().is_some_and(|o| o.keys().all(|k| k == "upnp" || k == "playit"));
+    json!({ "ok": true, "server": view(&next), "needsRestart": run::state_of(&id).is_some() && !only_live })
+}
+
+// 어디서나 접속(playit): 연결 상태 · 연결하기(브라우저 승인) · 취소 · 끊기
+#[tauri::command]
+pub fn server_playit_info() -> Value {
+    playit::info()
 }
 
 #[tauri::command]
-pub fn server_rename(id: String, name: String) -> Value {
-    server_update(id, json!({ "name": name }))
+pub async fn server_playit_link(app: AppHandle) -> Value {
+    playit::link(&app).await
+}
+
+#[tauri::command]
+pub fn server_playit_link_cancel(app: AppHandle) {
+    playit::cancel_link(&app)
+}
+
+#[tauri::command]
+pub async fn server_playit_unlink(app: AppHandle) -> Value {
+    playit::unlink(&app).await
+}
+
+#[tauri::command]
+pub async fn server_rename(app: AppHandle, id: String, name: String) -> Value {
+    server_update(app, id, json!({ "name": name })).await
 }
 
 // 서버 지우기: 꺼져 있을 때만, 폴더째 휴지통으로 (월드는 되살릴 수 없으니 영구 삭제하지 않는다).

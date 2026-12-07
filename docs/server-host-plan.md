@@ -7,7 +7,7 @@
 런처 안에서 **내 PC에 마인크래프트 서버를 만들고 켜고 끄고, 콘솔·설정·플레이어를 관리**한다. 친구는 같은 네트워크(또는 사용자가 직접 포트를 연 경우)로 접속한다.
 
 ## 하지 않는 것 (1차)
-- 포트 열기 자동화(UPnP)·터널(playit 등)·방화벽 규칙 자동 추가. → 안내 글만.
+- 방화벽 규칙 자동 추가 (Windows가 처음 켤 때 묻는 창에서 사용자가 허용). ~~포트 열기 자동화(UPnP)~~ → **추가함**(아래 "공유기 포트 자동 열기"). ~~터널(playit)~~ → **추가함**(아래 "어디서나 접속").
 - 서버를 런처 밖에서 계속 돌리기(서비스 등록). 런처를 닫으면 서버도 안전하게 끈다.
 - ~~플러그인 서버~~ → **추가함**. 1단계: Paper·Purpur·Folia (`game/server/paper.rs`, 로더 버전 = 빌드 번호, 플러그인은 `plugins` 폴더·Modrinth만). 2단계: Spigot·CraftBukkit은 `game/server/buildtools.rs`가 BuildTools(GitHub 릴리스, sha256 확인)를 돌려 PC에서 직접 만든다(처음 5~15분, 만든 jar는 `meta/.mylauncher/buildtools/built`에 캐시, loader_version = 마인크래프트 버전).
 - RCON·원격 관리.
@@ -170,7 +170,12 @@ GD의 "Accept Minecraft EULA" 창과 같은 모양. `eulaAccepted`가 false인 �
 2. **설정**: 찾기 칸 + 묶음별 줄(`settingsParts.tsx`의 `Sec`·`Row` 재사용, 바꾸면 바로 저장 + `showToast`). 
 3. **플레이어**: 작은 칸 4개 + 이름 입력 + [추가], 목록 줄 끝에 휴지통. "화이트리스트 켜기" 스위치를 위에 같이(white-list 키).
 4. **서버 설정**: 이름 · 포트 · 메모리 최대/최소 · Java · JVM 인자(접기) · 자동 다시 켜기 · 관리([다시 설치] = 서버 파일만 다시 받기, 월드 그대로 · [지우기]).
-   - "친구가 들어오려면" 안내 상자: 내 PC의 내부 IP(같은 와이파이 친구용, `내부IP:포트`) 복사 버튼, 밖에서 들어오려면 공유기 포트 포워딩이 필요하다는 짧은 글. 외부 IP 조회는 하지 않는다(외부 서비스 호출 X).
+   - "친구가 들어오려면" 안내 상자: 내 PC의 내부 IP(같은 와이파이 친구용, `내부IP:포트`) 복사 버튼.
+   - **공유기 포트 자동 열기(UPnP)** `game/server/upnp.rs`: 서버 설정 `upnp`(기본 꺼짐, 사용자가 켠 서버만). 서버 프로세스가 뜨면 공유기를 찾아(6초) TCP 포트를 이 PC로 연다(기간 1시간, 켜 있는 동안 20분마다 다시 열기, 기간을 받지 않는 공유기는 기간 없이). 외부 주소는 공유기에게만 묻는다(밖의 서비스 호출 X). 사설·CGNAT(100.64/10) 주소면 "밖에서 닿지 않음"으로 알린다. 서버가 꺼질 때·설정에서 끌 때·런처를 닫을 때(`stop_all`) 닫는다. 결과는 이벤트 `server:upnp {id,status}`와 `server_list`의 `upnpStatus`(`types.ts`의 `UpnpStatus`와 같이 고친다). 화면에 "누구나 들어올 수 있으니 화이트리스트" 안내. 실제 공유기 시험: `cargo test live_upnp -- --ignored --nocapture`(찾기만, 포트는 안 연다).
+   - **어디서나 접속(playit.gg 터널)** `game/server/playit.rs`: 서버 설정 `playit`(기본 꺼짐). playit 공식 프로그램 v2.1.0(BSD-2) `playitd`·`playit` CLI의 서명판 exe를 GitHub 릴리스에서 받아 sha256·크기 확인(값은 코드에 고정, 버전 올리면 같이 바꿈) → `meta/.mylauncher/playit/<버전>`. 설치·서비스 등록은 하지 않고 런처 전용으로 켠다(`--secret`, 통신 이름 `\.\pipe\mylauncher-playit`, 로그 `<데이터>/playit/playitd.log`).
+     연결: [playit 연결하기] → CLI `claim generate`(16진 10글자) → 런처가 만든 `https://playit.gg/claim/<코드>`를 브라우저로 → CLI `claim exchange --wait 600`의 마지막 열쇠 줄 → DPAPI로 잠가 `<데이터>/playit/secret.bin`(열쇠는 로그·화면·이벤트에 넣지 않음). 끊기는 이 파일만 바로 지운다(비밀이라 휴지통 X).
+     켜기: 서버 프로세스가 뜨면 playitd 하나를 켜고(여러 서버가 같이 씀), `api.playit.gg`(`Authorization: Agent-Key <열쇠>`)의 `/v1/agents/rundata`에서 이 포트(127.0.0.1)의 `minecraft-java` 터널을 찾고 없으면 `/tunnels/create`(이름 `MyLauncher <포트>`). `display_address`가 친구 주소(SRV 레코드로 포트가 붙는다). 이메일 미인증 계정은 막힌다. playit을 쓰는 서버가 모두 꺼지면 playitd도 끈다. 터널은 계정에 남겨 다음에도 같은 주소. 이벤트 `server:playit {id,status}`·`server:playit-link {linked,linking,error}`, `server_list`의 `playitStatus`.
+     실제 시험: `MYLAUNCHER_USER_DATA=임시폴더 PLAYIT_TEST_KEY=열쇠파일 cargo test live_playit -- --ignored --nocapture`.
 
 ### [접속하기] (우리 런처만의 장점)
 - 서버가 켜져 있을 때, 같은 버전·로더의 인스턴스를 골라(없으면 만들기 제안) `localhost:포트`로 자동 접속해 게임을 켠다. 기존 자동 접속(`game/autoconnect.rs`, 1.20+)과 `game_start`를 재사용. 1.20 미만이면 "멀티플레이에서 localhost로 들어가세요" 안내.

@@ -2,7 +2,7 @@
 // Rust가 보내는 server:state(상태·접속자)·server:install(받는 진행)·server:installed(받기 끝)를 들으며 목록을 맞춘다.
 import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
-import type { InstallLine, ListReply, Server, ServerState } from '../pages/servers/types';
+import type { InstallLine, ListReply, Server, ServerState, OpenStatus } from '../pages/servers/types';
 import { inTauri, invoke } from './tauri';
 
 interface State {
@@ -47,6 +47,8 @@ export function startServers() {
   if (!inTauri) return undefined;
   const subs = [
     listen<{ id: string; state: ServerState; players: string[] }>('server:state', (e) => patch(e.payload.id, (s) => ({ ...s, state: e.payload.state, players: e.payload.players }))),
+    listen<{ id: string; status: OpenStatus | null }>('server:upnp', (e) => patch(e.payload.id, (s) => ({ ...s, upnpStatus: e.payload.status }))),
+    listen<{ id: string; status: OpenStatus | null }>('server:playit', (e) => patch(e.payload.id, (s) => ({ ...s, playitStatus: e.payload.status }))),
     listen<{ id: string; line: string }>('server:install', (e) => {
       const { id, line } = e.payload;
       const { [id]: _gone, ...failed } = state.failed;
