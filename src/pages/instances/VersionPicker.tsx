@@ -106,7 +106,7 @@ const GrassBlock = () => (
 );
 
 // onlyLv: 마인크래프트 버전·모드 로더 종류는 고정(모드팩)이라 로더 버전만 고르게 한다
-// loaders: 고를 수 있는 모드 로더를 줄일 때 (서버 만들기는 지원하는 종류만)
+// loaders: 고를 수 있는 모드 로더를 줄일 때 (서버 만들기는 지원하는 종류만). 플러그인 서버는 여기에 적었을 때만 보인다(인스턴스에는 안 씀)
 export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; onlyLv?: boolean; loaders?: Loader[] }) {
   const uid = useId();
   const mcLabel = `${uid}-mc`;
@@ -146,11 +146,11 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
           ))}
         </div>
       </div>
-      {PLUGIN_LOADERS.some((l) => !loaders || loaders.includes(l.id)) && (
+      {PLUGIN_LOADERS.some((l) => loaders?.includes(l.id)) && (
         <div className="inst-field inst-span">
           <span>플러그인 서버 (모드 없이 접속)</span>
           <div className="loader-tiles" role="group" aria-label="플러그인 서버">
-            {PLUGIN_LOADERS.filter((l) => !loaders || loaders.includes(l.id)).map((l) => (
+            {PLUGIN_LOADERS.filter((l) => loaders?.includes(l.id)).map((l) => (
               <button key={l.id} type="button" className={l.id === p.loader ? 'on' : ''} aria-pressed={l.id === p.loader} onClick={() => p.setLoader(l.id)}>
                 <img className="loader-ico" src={`images/loaders/${LOADER_IMG[l.id]}`} alt="" draggable={false} />
                 {l.label}
