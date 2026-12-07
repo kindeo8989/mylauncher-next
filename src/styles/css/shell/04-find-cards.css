@@ -1,0 +1,116 @@
+/* 화면 틀(옛 shell.css)을 나눈 것 4/9: 모드팩 찾기 카드. 번호 순서대로 불러온다(main.tsx) — 순서가 바뀌면 모양이 바뀔 수 있다 */
+
+/* ===== 모드팩 찾기 ===== */
+.fd-grid {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(256px, 1fr));
+  gap: 16px;
+  list-style: none;
+}
+.fd-card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.fd-card:hover {
+  border-color: var(--field-border);
+}
+.fd-open {
+  flex: 1;
+  width: 100%;
+  padding: 0;
+  display: block;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.fd-open:focus-visible {
+  outline-offset: -2px;
+}
+.fd-art {
+  position: relative;
+  height: 128px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--secondary-bg);
+}
+.fd-art .fd-blur {
+  position: absolute;
+  inset: -32px;
+  width: calc(100% + 64px);
+  height: calc(100% + 64px);
+  object-fit: cover;
+  filter: blur(24px) brightness(0.7) saturate(1.2);
+}
+.fd-art .inst-icon {
+  position: relative;
+  width: 80px;
+  height: 80px;
+  border-radius: var(--radius-panel);
+}
+.fd-art .inst-letter {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+}
+.fd-open strong,
+.fd-desc {
+  margin: 0 12px;
+  display: block;
+}
+.fd-open strong {
+  margin-top: 12px;
+  overflow: hidden;
+  color: var(--text-title);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-desc {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-foot {
+  padding: 8px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fd-foot small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fd-foot .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.fd-card:hover .fd-foot .outline-button:not(:disabled) {
+  border-color: transparent;
+  background: var(--button-bg);
+  color: var(--button-text);
+}
+.page.market {
+  overflow-y: auto;
+}
+.page.market > * {
+  flex: none;
+}
+

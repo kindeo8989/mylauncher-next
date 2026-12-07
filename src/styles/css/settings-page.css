@@ -12,7 +12,7 @@
   --sheet-card: var(--card-bg);
   --sheet-line: color-mix(in srgb, var(--text-muted) 55%, var(--sheet-card));
 }
-/* 예전 설정 화면 규칙(shell.css·settings.css·layout.css의 .page[data-page='settings'])을 덮는다 */
+/* 예전 설정 화면 규칙(shell/*.css·settings.css·layout.css의 .page[data-page='settings'])을 덮는다 */
 .page.sp[data-page='settings'] {
   height: 100%;
   min-height: 0;

@@ -65,24 +65,10 @@ h1 {
   .page-head h1 {
     font-size: 24px;
   }
-
-  .page-sub {
-    margin-top: var(--space-1);
-    font-size: 14px;
-  }
 }
 .settings-tab.active:hover:not(:disabled) {
   background: var(--glass-active);
   color: var(--text);
-}
-.size-chip.active:hover:not(:disabled) {
-  background: var(--select-bg);
-}
-@keyframes rail-tip-in {
-  from {
-    opacity: 0;
-    transform: translate(-6px, -50%);
-  }
 }
 .quick-kbd {
   padding: 0 4px;

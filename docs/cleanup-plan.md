@@ -21,12 +21,21 @@
 
 그 밖에 약 60개는 **자기 파일 안에서만 쓰는데 export가 붙은 것** → `export`만 떼면 됨(동작 변화 없음). 급하지 않음.
 
-## 2단계 — 안 쓰는 CSS 지우기 (보통)
+## 2단계 — 안 쓰는 CSS 지우기 (보통) ✅ 2026-12-08 (약 790줄 지움)
+- 코드에서 안 쓰는 class 65개의 규칙과, 아무 데서도 안 부르는 움직임 정의(@keyframes) 9개를 지움. 이름을 이어 붙여 만드는 `prov-*`·`swatch-*`는 남김.
+- 빌드·화면 시험은 통과. **앱을 켜서 눈으로 본 것은 아직 아님.**
+
+(처음 계획:)
 - 후보 67개를 하나씩 코드에서 검색해 정말 안 쓰면 지움.
   예: `settings-layout`, `settings-tabs`, `settings-toast`, `java-slot*`, `advanced-*`, `size-chip*` — 예전 설정 화면 흔적으로 보임.
 - 지운 뒤 앱을 켜서 설정·인스턴스·찾기 화면을 눈으로 확인.
 
-## 3단계 — 큰 파일 나누기 (보통, 동작 변화 없음)
+## 3단계 — 큰 파일 나누기 (보통, 동작 변화 없음) ✅ 2026-12-08
+- `shell.css` → `styles/css/shell/01-frame.css` ~ `09-content.css` 9개. 원래 순서 그대로 이어 붙여서 빌드된 CSS가 전과 바이트까지 같음을 확인.
+- `packs/import_local.rs` → `packs/import_local/`(`mod.rs`·`read.rs`·`scan.rs`·`copy.rs`·`tests.rs`). Rust 시험 266개 통과(가져오기 시험 10개 포함).
+- `packs/mod.rs`(951줄)는 이번에 손대지 않음.
+
+(처음 계획:)
 - `shell.css`를 이미 있는 구역 제목대로 나눔: `topbar.css`, `home.css`, `news.css`, `find.css`, `empty.css` …
   (불러오는 순서는 지금과 똑같이 유지 — 순서가 바뀌면 모양이 바뀔 수 있음)
 - Rust `packs/import_local.rs`는 런처별(CurseForge·Modrinth·Prism…) 읽는 부분을 작은 파일로.
@@ -43,7 +52,11 @@
 - `docs/audit-2026-12.md`의 L5("안 쓰는 코드")는 이 계획으로 처리됨 표시.
 - 루트의 `app-icon-src.png`·`splash.html`·`remote-config/`는 **쓰는 중이라 그대로 둠**.
 
-## 5단계 — 작은 통일 (선택)
+## 5단계 — 작은 통일 (선택) ✅ 2026-12-08 (바꿀 것 없음)
+- `theme.test.cjs`는 옛 방식 파일 `public/theme.js`를 시험하려고 일부러 .cjs라 그대로 둠.
+- TODO·FIXME 메모는 없었음(걸린 것은 `todo`라는 변수 이름뿐).
+
+(처음 계획:)
 - 시험 파일 중 `tests/theme.test.cjs` 하나만 형식이 다름 → `.mts`로 맞출 수 있음.
 - 코드 안 TODO·FIXME 21개를 훑어 끝난 것은 지움.
 

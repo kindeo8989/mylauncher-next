@@ -1,0 +1,322 @@
+/* 화면 틀(옛 shell.css)을 나눈 것 1/9: 기본 값·위쪽 메뉴 줄·안내 한 줄. 번호 순서대로 불러온다(main.tsx) — 순서가 바뀌면 모양이 바뀔 수 있다 */
+
+/* ---- 화면 틀: 위쪽 메뉴 줄 · 홈(사진 무대) · 인스턴스(이름 목록 + 칸) · 모드팩 찾기 · 소식 ----
+   색은 theme.css 변수만. 글자 12·13·14·16·20·24·32·34, 굵기 600 이하, 간격 4px 눈금(2px 허용). 유리 효과(반투명 + 흐림)는 홈의 사진 위에만. */
+
+/* 왼쪽 여백: --side는 왼쪽 목록의 칸(검색칸·고른 줄)이 시작하는 곳, --edge는 그 안의 글자와 위쪽 줄의 이름이 시작하는 곳 */
+:root {
+  --side: 24px;
+  --edge: 32px;
+}
+@media (max-width: 1160px) {
+  .nw-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :root {
+    --side: 16px;
+    --edge: 24px;
+  }
+}
+.content {
+  scrollbar-gutter: auto;
+}
+.page[data-page='find'],
+.page[data-page='log'],
+.page[data-page='settings'] {
+  padding: 24px max(var(--edge), calc((100% - 1216px) / 2));
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* 안 읽음·새 것 점 */
+.un {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  display: inline-block;
+  border-radius: 4px;
+  background: var(--notice);
+}
+
+/* ===== 위쪽 메뉴 줄 (TopBar) ===== */
+.top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  height: var(--titlebar-height);
+  padding-left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--sidebar-bg);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+.top button,
+.top .drop {
+  -webkit-app-region: no-drag;
+}
+.top-name {
+  margin: 0 16px 0 0;
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+}
+.top-space {
+  flex: 1;
+  align-self: stretch;
+}
+.top-nav {
+  align-self: stretch;
+  display: flex;
+}
+.top-nav button {
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-block: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.top-nav button:hover {
+  color: var(--text);
+}
+.top-nav button.on {
+  color: var(--text-title);
+  border-bottom-color: var(--accent);
+}
+.top-nav button:focus-visible {
+  outline-offset: -4px;
+}
+.top-sq,
+.top-face {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--text-muted);
+}
+.top-sq .icon,
+.top-face .icon {
+  width: auto;
+  font-size: 16px;
+}
+.top-sq:hover:not(:disabled),
+.top-sq.on,
+.top-sq[aria-expanded='true'],
+.top-face:hover,
+.top-face[aria-expanded='true'] {
+  background: var(--nav-active);
+  color: var(--text);
+}
+.top-sq > .un,
+.top-face > .un {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.top-badge {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--radius-card);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+.top-tasks.busy .icon {
+  color: var(--accent-ink);
+  animation: tasks-bob 1.2s ease-in-out infinite;
+}
+/* 얼굴은 옆 아이콘들과 어울리게 작게 (8x8 그림이라 24px이면 3배로 딱 떨어진다). 누르는 칸은 옆 버튼과 같다 */
+.top-face canvas {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+.top-wrap {
+  position: relative;
+  flex: none;
+}
+.top .win-controls {
+  margin: 0 0 0 8px;
+}
+
+/* 홈에서는 메뉴가 사진 위에 얹힌다 */
+.top.on-photo {
+  background: none;
+  border-color: transparent;
+}
+.top.on-photo .top-name,
+.top.on-photo .top-nav button.on,
+.top.on-photo .top-nav button:hover,
+.top.on-photo .top-sq:hover:not(:disabled),
+.top.on-photo .top-sq[aria-expanded='true'] {
+  color: var(--photo-text);
+}
+.top.on-photo .top-nav button,
+.top.on-photo .top-sq,
+.top.on-photo .top-face {
+  color: var(--photo-text-muted);
+}
+.top.on-photo .top-sq:hover:not(:disabled),
+.top.on-photo .top-sq[aria-expanded='true'],
+.top.on-photo .top-face:hover,
+.top.on-photo .top-face[aria-expanded='true'] {
+  background: var(--photo-fade-mid);
+}
+.top.on-photo .win-controls {
+  --titlebar-text: var(--photo-text);
+}
+html.setup-open .top {
+  background: none;
+  border-color: transparent;
+}
+html.setup-open .top > :not(.win-controls) {
+  visibility: hidden;
+}
+html.setup-open .top.on-photo .win-controls {
+  --titlebar-text: var(--text);
+}
+
+/* 누르면 펼쳐지는 작은 창 (⋯ · 계정) */
+/* 열면 창 자체가 초점을 받는다(useDrop): 창 둘레에 초점 테두리는 그리지 않는다 (안의 버튼은 그대로 그린다) */
+.drop:focus {
+  outline: none;
+}
+.drop {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 120;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  color: var(--text);
+  box-shadow: 0 16px 40px var(--shadow);
+}
+.drop-menu {
+  width: 264px;
+  display: flex;
+  flex-direction: column;
+}
+.drop-menu button {
+  padding: 8px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.drop-menu button:hover,
+.drop-menu button:focus-visible {
+  background: var(--nav-hover);
+}
+.drop-menu button .icon {
+  font-size: 16px;
+  color: var(--text-muted);
+}
+.drop-menu kbd {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 12px;
+}
+.drop-menu .un {
+  margin-left: auto;
+}
+.tasks-drop {
+  width: 400px;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+.tasks-drop h2 {
+  margin: 0;
+  padding: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tasks-head {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+}
+.tasks-head .versions {
+  flex: 1;
+  margin: 0;
+}
+.tasks-head .link-button {
+  min-height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.top.on-photo .un,
+.np .un,
+.np-pill .un {
+  background: var(--notice-photo);
+}
+.account-drop {
+  width: 260px;
+}
+.account-drop .card.me-account {
+  position: static;
+  padding: 16px;
+  border: 0;
+}
+.account-drop .me-face {
+  width: 72px;
+  height: 72px;
+}
+
+/* ===== 안내 한 줄 ===== */
+.toast-box {
+  position: fixed;
+  left: 50%;
+  bottom: 32px;
+  z-index: 200;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.toast {
+  max-width: 640px;
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  background: var(--tooltip-bg);
+  color: var(--tooltip-text);
+  font-size: 13px;
+  box-shadow: 0 8px 24px var(--tooltip-shadow);
+}
+.toast.bad {
+  border: 1px solid var(--danger);
+}
+

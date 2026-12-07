@@ -1,0 +1,510 @@
+/* 화면 틀(옛 shell.css)을 나눈 것 3/9: 인스턴스 화면. 번호 순서대로 불러온다(main.tsx) — 순서가 바뀌면 모양이 바뀔 수 있다 */
+
+/* ===== 인스턴스: 왼쪽 이름 목록 + 오른쪽 칸 ===== */
+.page.ip {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 0;
+}
+.ip-list {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--sidebar-bg);
+}
+.ip-tools {
+  padding: 28px var(--side) 8px;
+  display: flex;
+  gap: 8px;
+}
+.ip-tools .search-box,
+.nw-tools .search-box {
+  height: 36px;
+  min-height: 0;
+  padding: 0 12px;
+  gap: 8px;
+  border-radius: var(--radius-control);
+  border-color: var(--field-border);
+  background: var(--log-bg);
+}
+.ip-tools .search-box input,
+.nw-tools .search-box input {
+  font-size: 14px;
+}
+.ip-add,
+.ip-sq {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-control);
+  background: var(--secondary-bg);
+  color: var(--text);
+}
+.ip-add:hover:not(:disabled) {
+  background: var(--hover-strong);
+}
+.ip-add .icon,
+.ip-sq .icon {
+  width: auto;
+  font-size: 16px;
+}
+.ip-sort {
+  padding: 0 var(--side) 4px;
+  display: flex;
+  gap: 4px;
+}
+.ip-sort button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.ip-sort button:hover {
+  color: var(--text);
+}
+.ip-sort button.on {
+  background: var(--nav-active);
+  color: var(--text);
+}
+.ip-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 calc(var(--side) - 10px) 16px var(--side); /* 오른쪽은 스크롤 막대 자리(10px)를 뺀다 */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.ip-scroll h3 {
+  margin: 0;
+  padding: 12px 8px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ip-row {
+  position: relative;
+  border-radius: var(--radius-card);
+}
+.ip-row:hover {
+  background: var(--nav-hover);
+}
+.ip-row.on {
+  background: var(--nav-active);
+}
+.ip-name {
+  width: 100%;
+  padding: 8px 52px 8px 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.ip-name img {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-card);
+  object-fit: cover;
+}
+.ip-name > span {
+  min-width: 0;
+}
+.ip-name strong,
+.ip-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ip-name strong {
+  font-weight: 400;
+}
+.ip-name small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ip-name em {
+  margin-right: 4px;
+  color: var(--accent-ink);
+  font-style: normal;
+}
+.ip-name em::after {
+  content: ' ·';
+  color: var(--text-muted);
+}
+.ip-row.on strong {
+  color: var(--accent-ink);
+}
+.ip-play {
+  position: absolute;
+  right: 8px;
+  top: 10px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--text-muted);
+  opacity: 0;
+}
+.ip-row:hover .ip-play,
+.ip-row.on .ip-play,
+.ip-play:focus-visible {
+  opacity: 1;
+}
+.ip-play:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.ip-play .icon {
+  width: auto;
+  font-size: 16px;
+}
+.ip-row .inst-progress {
+  padding: 0 8px 8px;
+}
+.ip-none,
+.nw-none {
+  padding: 24px 8px;
+}
+.ip-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ip-notes {
+  flex: none;
+  max-height: 45%;
+  padding: 12px 24px;
+  display: grid;
+  gap: 12px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+}
+.ip-note {
+  margin: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ip-notes .card {
+  max-width: none;
+}
+.ip-head {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+}
+.ip-head > .photo-fade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ip-head::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, var(--photo-fade-strong), var(--photo-fade-mid));
+}
+.ip-title {
+  position: relative;
+  z-index: 1;
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--photo-text);
+}
+.ip-icon {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-card);
+  object-fit: cover;
+}
+.ip-who {
+  flex: 1;
+  min-width: 0;
+}
+.ip-who h1 {
+  overflow: hidden;
+  color: var(--hero-title-text);
+  font-size: 24px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ip-who .hm-status {
+  margin: 0;
+  font-size: 13px;
+}
+.ip-head .ip-sq {
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+}
+.ip-head .ip-sq:hover {
+  background: var(--photo-fade-strong);
+}
+.ip-head .play2 > button {
+  height: 48px;
+}
+.ip-head .play2.busy > button,
+.ip-head .play2.playing > button {
+  background: var(--photo-fade-strong);
+  color: var(--photo-text);
+}
+.ip-head .play2.playing .play2-main {
+  color: var(--swatch-forest);
+}
+.ip-head .play2-bar {
+  background: color-mix(in srgb, var(--photo-text) 24%, transparent);
+}
+.ip-wait {
+  color: var(--photo-text-muted);
+  font-size: 13px;
+}
+.ip-tabs {
+  flex: none;
+  padding: 8px 12px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+}
+.ip-tabs button {
+  padding: 8px 12px;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.ip-tabs button:hover {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.ip-tabs button.on {
+  background: var(--nav-active);
+  color: var(--text-title);
+}
+.ip-body {
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.ip-body.fill {
+  padding: 16px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+/* 콘텐츠 칸의 찾기 칸도 옆 버튼과 같은 높이 */
+.ip-body .search-box {
+  height: 40px;
+  min-height: 0;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+}
+.ip-body .search-box input {
+  font-size: 14px;
+}
+
+/* 개요 */
+.ov {
+  max-width: 1120px;
+}
+.ov section + section {
+  margin-top: 32px;
+}
+.ov h2 {
+  margin: 0;
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+}
+.ov-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.ov-head .link-button {
+  min-height: 32px;
+  font-size: 13px;
+}
+.ov-line {
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+button.ov-line {
+  position: relative;
+  isolation: isolate;
+}
+button.ov-line:hover {
+  background: none;
+}
+button.ov-line::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 4px -12px;
+  border-radius: var(--radius-card);
+}
+button.ov-line:hover::before {
+  background: var(--nav-hover);
+}
+.ov-line > .icon {
+  width: 24px;
+  color: var(--text-muted);
+}
+.ov-line > img {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-card);
+}
+.ov-line > .icon.ov-go {
+  font-size: 12px;
+}
+.ov-text {
+  flex: 1;
+  min-width: 0;
+}
+.ov-text strong,
+.ov-text small {
+  display: block;
+}
+.ov-text strong {
+  font-weight: 400;
+}
+.ov-text small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ov-line .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 13px;
+}
+.ov-line .outline-button .icon {
+  width: auto;
+  font-size: 14px;
+}
+.ov-shots {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+}
+.ov-shot {
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+}
+.ov-shot:hover {
+  background: var(--card-bg);
+  outline: 2px solid var(--accent);
+}
+.ov-shot img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+/* 설정 > 모드팩 */
+.pack-logs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pack-logs section {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.pack-logs h3 {
+  margin: 0 0 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pack-logs h3 > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pack-logs small {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.pack-logs ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pack-logs li {
+  position: relative;
+  padding: 4px 0 4px 16px;
+  overflow-wrap: anywhere;
+}
+.pack-logs li::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.pack-logs li.head {
+  margin-top: 8px;
+  padding-left: 0;
+  font-weight: 600;
+}
+.pack-logs li.head::before {
+  display: none;
+}
+

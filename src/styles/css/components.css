@@ -198,12 +198,6 @@ button:focus-visible {
   font-weight: 600;
 }
 
-.card-line {
-  height: 1px;
-  margin: var(--space-3) 0;
-  background: var(--border);
-}
-
 /* 카드 안의 한 줄: 왼쪽 설명(또는 입력), 오른쪽 스위치·버튼 */
 .row {
   display: flex;
@@ -212,25 +206,11 @@ button:focus-visible {
   gap: var(--space-4);
 }
 
-.row-start {
-  justify-content: flex-start;
-}
-
 .row-text {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-}
-
-.row-label {
-  margin-top: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--font-small);
-}
-
-.row-label:first-child {
-  margin-top: 0;
 }
 
 .mono {
@@ -269,10 +249,6 @@ button:focus-visible {
 
 .text-input.narrow {
   flex: 0 0 130px;
-}
-
-.times {
-  color: var(--text-muted);
 }
 
 /* 못 쓰게 된 입력 칸·고르기 칸: 쓸 수 있는 칸과 똑같아 보이면 왜 안 되는지 모른다 (인스턴스 설정의 체크 안 한 묶음 등) */

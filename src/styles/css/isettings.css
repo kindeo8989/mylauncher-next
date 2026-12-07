@@ -22,21 +22,6 @@
   margin-bottom: 24px;
 }
 
-/* 맨 위 한 줄 요약: 따로 바꾼 것이 있을 때만 */
-.is-sum {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  margin-bottom: 32px;
-  border-radius: var(--radius-card);
-  background: var(--accent-soft);
-}
-.is-sum-text {
-  flex: 1;
-  min-width: 0;
-}
-
 .is-dot {
   display: inline-block;
   flex: none;
@@ -44,17 +29,6 @@
   height: 8px;
   border-radius: 4px;
   background: var(--accent);
-}
-.is-link {
-  flex: none;
-  padding: 4px 8px;
-  border-radius: 4px;
-  color: var(--accent-ink);
-  font-size: 13px;
-  white-space: nowrap;
-}
-.is-link:hover {
-  background: var(--accent-soft);
 }
 
 /* 묶음 */
@@ -175,12 +149,6 @@
 }
 .is-a {
   justify-content: flex-end;
-}
-.is-inline {
-  padding: 16px 0 0;
-}
-.is-inline > .versions {
-  margin-bottom: 12px;
 }
 
 /* 고급 설정: 이름 위, 칸 아래로 쌓는다 */
@@ -360,15 +328,10 @@
 }
 
 /* 공통 버튼 바탕(주황)을 쓰지 않는 작은 버튼들 */
-.is-link,
 .is-seg button,
 .is-toc button {
   background: none;
   text-align: left;
-}
-.is-link:hover,
-.is-link:focus-visible {
-  background: var(--accent-soft);
 }
 .is-seg button:hover {
   background: none;

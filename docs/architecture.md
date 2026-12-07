@@ -67,7 +67,7 @@
   - `components/`: 여러 화면이 같이 쓰는 부품 (`RamSlider`, `Dropdown`, `HomePills`(연결 상태 알약), `HeroSlides`, `UpdatePill`, 위의 `PlayButton`·`TasksButton`·`MoreMenu`·`AccountCard`·`FaceBox`·`QuickFind`·`Toast`).
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`, `menuKeys.ts`, `usePresence.ts`.
   - `bridge/launcher.ts`: `window.launcher` 창구. 인스턴스가 바뀌면 `lib/playFlow.ts`의 `instanceChanged()`가 홈의 버전·플레이 버튼·모드 목록을 맞춘다.
-  - `src/styles/theme.css`(색·글자 변수) + `src/styles/css/*.css`(불러오는 순서는 `main.tsx`, 새 틀은 맨 뒤 `shell.css`, 콘텐츠·설정 칸은 `ihome.css`). 움직임은 `motion.css`, `tauri.css`는 직접 그리는 창 버튼만. 색은 `theme.css`의 변수에서만 정한다. 알림 점은 빨강 `--notice`(사진 위는 `--notice-photo`)이고 소식·↓·(로그인 전) 계정에만 둔다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 홈의 사진 위에만 쓴다. 왼쪽 여백은 shell.css의 --side(목록의 칸)와 --edge(그 안의 글자·위쪽 줄의 이름·홈)로 맞춘다. 스크롤되는 큰 칸에는 `scrollbar-gutter: stable`을 주고 오른쪽 여백을 12px 줄인다(스크롤 막대가 생겨도 내용이 밀리지 않게).
+  - `src/styles/theme.css`(색·글자 변수) + `src/styles/css/*.css`(불러오는 순서는 `main.tsx`, 새 틀은 `shell/01~09-*.css`(옛 shell.css를 구역별로 나눈 것, 번호 순서대로 불러온다), 콘텐츠·설정 칸은 `ihome.css`). 움직임은 `motion.css`, `tauri.css`는 직접 그리는 창 버튼만. 색은 `theme.css`의 변수에서만 정한다. 알림 점은 빨강 `--notice`(사진 위는 `--notice-photo`)이고 소식·↓·(로그인 전) 계정에만 둔다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 홈의 사진 위에만 쓴다. 왼쪽 여백은 `shell/01-frame.css`의 --side(목록의 칸)와 --edge(그 안의 글자·위쪽 줄의 이름·홈)로 맞춘다. 스크롤되는 큰 칸에는 `scrollbar-gutter: stable`을 주고 오른쪽 여백을 12px 줄인다(스크롤 막대가 생겨도 내용이 밀리지 않게).
 - `src-tauri/src/`
   - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
   - `account/` 로그인·스킨
@@ -92,7 +92,7 @@
   공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
 
 ## 2026-12 추가 기능 (docs/archive/next-plan.md의 A~F)
-- **다른 런처에서 가져오기**: Rust `packs/import_local.rs`(`import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "파일 복사 중"은 Rust와 `playFlow.ts` 두 곳.
+- **다른 런처에서 가져오기**: Rust `packs/import_local/`(명령·가져오기 `mod.rs`, 런처별 읽기 `read.rs`, 찾기 `scan.rs`, 크기·복사 `copy.rs`; `import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "파일 복사 중"은 Rust와 `playFlow.ts` 두 곳.
 - **자동 접속은 서버가 켜져 있을 때만**: `game/autoconnect.rs`(켜기 직전 상태 확인 최대 3초). 설정 `autoConnectOnlyOnline`(기본 켜짐, 인스턴스 `Overrides`에도 있음). Rust 로그 줄 "알림: …"은 화면이 토스트로 보인다(`playFlow.readPlayLog`).
 - **모드팩 첫 시작 메모리 창**: `Instance.ram_asked`, `settings_cmd::settings_first_ram`·`instance_ram_answer`, 화면 `dialogs/FirstRamDialog`(`startGame`이 받기 전에 띄움). 어림 기준 `settings::ram_for_mods`는 Rust 한 곳.
 - **직접 넣은 모드 불일치 경고**: `mods/compat.rs`(`inst_mods_check` → 화면이 "그래도 넣기"를 묻고 `inst_mods_add_paths`). 막지 않는다.

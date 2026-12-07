@@ -44,12 +44,6 @@
 
 /* ---- 화면 위쪽 제목 줄 (모드·로그 화면) ---- */
 
-.page-sub {
-  margin: 8px 0 0;
-  color: var(--text-muted);
-  font-size: 16px;
-}
-
 /* 이 화면이 보는 인스턴스 (InstanceTag): 제목 바로 아래의 조용한 한 줄 */
 .instance-tag {
   margin: 4px 0 0;

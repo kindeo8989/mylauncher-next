@@ -1,0 +1,617 @@
+/* 화면 틀(옛 shell.css)을 나눈 것 2/9: 홈(사진 무대). 번호 순서대로 불러온다(main.tsx) — 순서가 바뀌면 모양이 바뀔 수 있다 */
+
+/* ===== 홈: 사진 무대 ===== */
+.page.hm {
+  --cw: clamp(124px, 10.4vw, 188px);
+  --shelf: calc(var(--cw) * 0.82 + 64px);
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  padding: 0;
+  display: block;
+  overflow: hidden;
+  color: var(--photo-text);
+}
+.hm-empty {
+  padding: 80px 32px 32px;
+  color: var(--text-muted);
+}
+.hm-bg,
+.hm-shade,
+.hm-layer,
+.hm-layer > img,
+.hm-layer > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.hm-bg {
+  background: var(--hero-sky-bottom);
+}
+/* 배경 두 겹(RPG 슬라이드·일반 사진): 켜진 쪽만 보이고, 바뀔 때 서로 흐려진다 */
+.hm-layer {
+  isolation: isolate; /* 슬라이드 사진의 z-index가 이 겹 밖으로 나가 글자·버튼을 덮지 않게 */
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--motion-normal) ease-in-out,
+    visibility 0s linear var(--motion-normal);
+}
+.hm-layer.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity var(--motion-normal) ease-in-out;
+}
+/* 처음 그려질 때만 또렷해지며 나타난다 (교차 흐림 .swap은 따로) */
+.hm-layer > .photo-fade.fresh {
+  animation: hm-in 0.5s var(--ease-enter);
+}
+@keyframes hm-in {
+  from {
+    opacity: 0.4;
+    filter: blur(8px);
+  }
+}
+/* 직접 고른 배경 (components/HomeBackdrop.tsx) */
+.hm-custom.contain {
+  background: var(--bg-dim);
+}
+.hm-custom.contain > img,
+.hm-custom.contain > video {
+  object-fit: contain;
+}
+.hm-dim {
+  position: absolute;
+  inset: 0;
+  background: var(--bg-dim);
+  pointer-events: none;
+}
+.hm-bg .hero {
+  position: absolute;
+}
+.hm-bg .hero::after {
+  content: none;
+}
+.hm-shade {
+  background: linear-gradient(0deg, var(--photo-fade-strong) 6%, var(--photo-fade-mid) 34%, transparent 66%), linear-gradient(180deg, var(--photo-fade-mid), transparent 120px);
+  pointer-events: none;
+}
+.hm-who {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: calc(var(--shelf) + 48px);
+  display: flex;
+  align-items: flex-end;
+  gap: 32px;
+}
+.hm-text {
+  flex: 1;
+  min-width: 0;
+}
+.hm-pills {
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hm-pills:not(:has(> :not([hidden]))) {
+  display: none;
+}
+.hm h1 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  color: var(--hero-title-text);
+  font-size: 34px;
+  line-height: 1.25;
+  text-shadow: var(--hero-text-shadow);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.hm-status {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  color: var(--photo-text-muted);
+}
+.hm-status > span + span::before {
+  content: '·';
+  margin-right: 8px;
+}
+.st-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--photo-text-muted);
+}
+.st-dot.on {
+  background: var(--swatch-forest);
+}
+.st-dot.off {
+  background: var(--notice-photo);
+}
+.hm-new {
+  margin-top: 8px;
+  min-height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  color: var(--hero-link);
+  font-weight: 400;
+}
+.hm-new:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.hm-new .icon {
+  width: auto;
+  font-size: 14px;
+}
+/* 위의 소식 판(.np)과 같은 폭: 관리는 왼쪽 끝, 나머지는 플레이가 채운다 */
+.hm-acts {
+  width: 320px;
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.hm-g {
+  height: 52px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: var(--photo-fade-mid);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--photo-text);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.hm-g:hover {
+  background: var(--photo-fade-strong);
+}
+.hm-g .icon {
+  width: auto;
+  font-size: 16px;
+}
+.hm-play {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.hm-play .play2 {
+  width: 100%;
+}
+.hm-play .play2.big > button {
+  height: 52px;
+}
+.hm-play .play2.big .play2-main {
+  min-width: 0;
+  padding: 0 12px !important;
+  flex: 1;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.hm-play .play2.big .icon {
+  font-size: 16px;
+}
+.hm-play .play2.big .play2-side {
+  width: 44px;
+}
+.hm-play .play2.big .play2-side .icon {
+  font-size: 12px;
+}
+.hm-play .play2.busy > button,
+.hm-play .play2.playing > button {
+  background: var(--photo-fade-strong);
+  color: var(--photo-text);
+}
+.hm-play .play2.playing .play2-main {
+  color: var(--swatch-forest);
+}
+.hm-play .play2-bar {
+  background: color-mix(in srgb, var(--photo-text) 24%, transparent);
+}
+.hm-line {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  color: var(--photo-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hm-line .link-button {
+  color: var(--hero-link);
+  font-size: 12px;
+}
+
+/* 선반 */
+.hm-shelf {
+  position: absolute;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 16px;
+  height: var(--shelf);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.hm-rail {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+.hm-scr {
+  height: 100%;
+  margin: 0 -4px;
+  padding: 4px;
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.it {
+  position: relative;
+  width: var(--cw);
+  flex: none;
+}
+.hm-shelf > .it {
+  margin-bottom: 4px;
+}
+.it.rpg {
+  margin-right: 12px;
+}
+.it > button:first-child {
+  width: 100%;
+  padding: 0;
+  display: block;
+  border-radius: var(--radius-panel);
+  background: none;
+  color: var(--photo-text-muted);
+  font-weight: 400;
+  text-align: left;
+}
+.it-im {
+  height: calc(var(--cw) * 0.66);
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: var(--photo-fade-mid);
+  opacity: 0.78;
+  transition:
+    height var(--motion-fast) var(--ease-enter),
+    opacity var(--motion-fast);
+}
+.it-im img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.it-im {
+  position: relative;
+}
+/* 로고·아이콘: 통째로 보이고, 빈 곳은 같은 그림을 흐리게 */
+.it-im img.art-bg {
+  position: absolute;
+  inset: 0;
+  transform: scale(1.4);
+  filter: blur(14px) brightness(0.6);
+}
+.it-im img.art-icon {
+  position: relative;
+  object-fit: contain;
+  padding: 6px;
+  box-sizing: border-box;
+}
+.it:hover .it-im {
+  opacity: 1;
+}
+.it-name {
+  margin-top: 8px;
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.it small {
+  font-size: 12px;
+  color: var(--photo-text-muted);
+}
+.it {
+  transition: width var(--motion-fast) var(--ease-enter);
+}
+.it.on {
+  width: calc(var(--cw) * 1.28);
+}
+.it.on > button:first-child {
+  color: var(--photo-text);
+}
+.it.on .it-im {
+  height: calc(var(--cw) * 0.82);
+  opacity: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: -1px;
+}
+.it-play {
+  position: absolute;
+  right: 8px;
+  bottom: 52px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 16px;
+  opacity: 0;
+  transition: opacity var(--motion-fast);
+}
+.it:hover .it-play,
+.it-play:focus-visible {
+  opacity: 1;
+}
+.it-play .icon {
+  width: auto;
+  font-size: 14px;
+}
+.it-all {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  color: var(--photo-text);
+  font-size: 12px;
+}
+.hm-arr {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(var(--cw) * 0.33 + 30px);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--photo-fade-strong);
+  color: var(--photo-text);
+}
+.hm-arr:hover {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.hm-arr.l {
+  left: -12px;
+}
+.hm-arr.r {
+  right: -12px;
+}
+.hm-arr .icon {
+  width: auto;
+  font-size: 14px;
+}
+
+/* 홈의 소식 판 */
+.np {
+  position: absolute;
+  top: calc(var(--titlebar-height) + 16px);
+  right: var(--edge);
+  z-index: 3;
+  width: 320px;
+  padding: 8px;
+  border-radius: var(--radius-panel);
+  background: var(--photo-fade-mid);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+.np header {
+  padding: 0 4px 8px 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.np h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--photo-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.np header button {
+  min-height: 32px;
+  padding: 0 8px;
+  background: none;
+  color: var(--photo-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.np header button:hover,
+.np-row:hover {
+  background: color-mix(in srgb, var(--photo-text) 14%, transparent);
+  color: var(--photo-text);
+}
+.np-big {
+  position: relative;
+  width: 100%;
+  height: 148px;
+  padding: 0;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: none;
+  color: var(--photo-text);
+  text-align: left;
+}
+.np-big img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.np-big::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--photo-fade-strong), transparent 75%);
+}
+.np-big > span {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.np-big strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.np-big small {
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 4px;
+  background: var(--photo-fade-mid);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.np-row {
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: 84px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  color: var(--photo-text);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+.np-row small {
+  color: var(--photo-text-muted);
+  font-size: 12px;
+}
+.np-row > span:not(.un) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.np-empty {
+  margin: 0;
+  padding: 8px;
+  color: var(--photo-text-muted);
+  font-size: 13px;
+}
+.np-pill {
+  position: absolute;
+  top: calc(var(--titlebar-height) + 16px);
+  right: var(--edge);
+  z-index: 3;
+  height: 36px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+  font-weight: 400;
+}
+.np-pill:hover {
+  background: var(--photo-fade-strong);
+}
+.np-pill .icon {
+  width: auto;
+  font-size: 16px;
+}
+@media (max-height: 700px) {
+  .np-big {
+    height: 72px;
+  }
+}
+@media (max-height: 640px) {
+  .np-big img,
+  .np-big::after {
+    display: none;
+  }
+  .np-big {
+    height: auto;
+    padding: 8px;
+    background: color-mix(in srgb, var(--photo-text) 14%, transparent);
+  }
+  .np-big > span {
+    position: static;
+  }
+  .np-big small {
+    padding: 0;
+    background: none;
+  }
+  .np-row {
+    margin-top: 0;
+    padding-block: 4px;
+  }
+}
+@media (max-width: 1080px) {
+  .hm-who {
+    gap: 16px;
+  }
+  .hm-g {
+    padding: 0 12px;
+  }
+}
+
+/* 플레이 메뉴: 최근 월드 */
+.play2-head {
+  margin: 0;
+  padding: 4px 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.play2-menu button img {
+  width: 32px;
+  height: 32px;
+  margin: -4px 0;
+  border-radius: var(--radius-control);
+}
+.play2-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play2-label small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+

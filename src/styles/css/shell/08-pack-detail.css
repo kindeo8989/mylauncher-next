@@ -1,0 +1,724 @@
+/* 화면 틀(옛 shell.css)을 나눈 것 8/9: 모드팩 상세. 번호 순서대로 불러온다(main.tsx) — 순서가 바뀌면 모양이 바뀔 수 있다 */
+
+/* ===== 모드팩 상세 ===== */
+.page.pd {
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  display: block;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  --pd-side: max(24px, calc((100% - 1120px) / 2)); /* 넓은 창에서는 내용을 가운데로 모은다 */
+}
+.pd-head {
+  position: relative;
+  min-height: 232px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+  background: var(--photo-fade-strong);
+}
+.pd-banner {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pd-banner.blur {
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  filter: blur(28px) saturate(1.2);
+}
+.pd-head::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, var(--photo-fade-strong) 8%, var(--photo-fade-mid) 48%, transparent);
+}
+.pd-out {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: var(--pd-side);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+}
+.pd-back {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  left: var(--pd-side);
+}
+.pd-head > .pd-back {
+  border-color: transparent;
+  background: var(--photo-fade-mid);
+  color: var(--photo-text);
+}
+.pd-tabs .pd-tab-back {
+  padding: 0;
+  align-self: center;
+}
+.pd-head > .pd-back:hover,
+.pd-out:hover {
+  background: var(--photo-fade-strong);
+}
+.pd-out .icon {
+  width: auto;
+  font-size: 16px;
+}
+.pd-title {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: 20px var(--pd-side);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--photo-text);
+}
+.pd-title .inst-icon {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  border-radius: var(--radius-card);
+}
+.pd-title .inst-letter {
+  display: grid;
+  place-items: center;
+  font-size: 32px;
+}
+.pd-who {
+  flex: 1;
+  min-width: 0;
+}
+.pd-who h1 {
+  overflow: hidden;
+  color: var(--hero-title-text);
+  font-size: 24px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-who p {
+  margin: 4px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  color: var(--photo-text-muted);
+  font-size: 13px;
+}
+.pd-who p > span + span::before {
+  content: '·';
+  margin-right: 8px;
+}
+.pd-get {
+  flex: none;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+}
+.pd-install,
+.pd-more {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.pd-install {
+  min-width: 136px;
+  padding: 0 24px;
+  flex: none;
+  border-radius: var(--radius-card);
+  font-size: 16px;
+}
+.pd-get > button {
+  border-radius: 0;
+}
+.pd-more {
+  width: 48px;
+  padding: 0;
+  border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
+}
+.pd-get > button:focus-visible {
+  outline-color: var(--on-accent);
+  outline-offset: -4px;
+}
+.pd-install .icon,
+.pd-more .icon {
+  width: auto;
+  font-size: 16px;
+}
+.pd-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 8px calc(var(--pd-side) - 12px);
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+.pd-tabs button,
+.pd-kinds button {
+  padding: 8px 12px;
+  background: none;
+  color: var(--text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+.pd-tabs button:hover,
+.pd-kinds button:hover {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.pd-tabs button.on,
+.pd-kinds button.on {
+  background: var(--nav-active);
+  color: var(--text-title);
+}
+.pd-body {
+  padding: 24px var(--pd-side);
+}
+.pd-wait {
+  padding: 32px 0;
+}
+.pd-sum {
+  margin: 0;
+  color: var(--text-title);
+  font-size: 16px;
+}
+.pd-intro .fr-tags {
+  margin: 12px 0 24px;
+  flex-wrap: wrap;
+}
+.pd .fr-tags > span {
+  background: var(--secondary-bg);
+}
+.pd-tools {
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.pd-kinds {
+  display: flex;
+  gap: 4px;
+}
+.pd-tools .search-box {
+  flex: 1 1 200px;
+  height: 36px;
+  min-height: 0;
+  padding: 0 12px;
+  border-color: var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--log-bg);
+}
+.pd-tools .search-box input {
+  font-size: 14px;
+}
+.pd-tools .dd {
+  width: 224px;
+}
+.pd-tools .versions {
+  margin: 0;
+}
+.pd-space {
+  flex: 1;
+}
+.pd-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+.pd-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+.pd-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.pd-table tbody tr {
+  content-visibility: auto;
+}
+.pd-table tr:hover td {
+  background: var(--nav-hover);
+}
+.pd-table td:first-child {
+  width: 100%;
+  max-width: 0;
+  white-space: normal;
+}
+.pd-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pd-item img,
+.pd-noicon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+.pd-noicon {
+  display: grid;
+  place-items: center;
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+}
+.pd-item > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.pd-item small,
+.pd-item strong,
+.pd-link {
+  max-width: 100%;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-item strong,
+.pd-link {
+  padding: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.pd-link:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pd-item small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.pd-table .pd-file {
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.pd-fit {
+  margin: 0 0 8px;
+}
+/* 쪽 넘기기 ‹ 1 2 3 … 14 ›: 표 위 고르기 칸 줄의 오른쪽 끝 (버전 칸·버전 고르기 창) */
+.pager {
+  margin: 0 0 0 auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+}
+.pager button {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.pager button:hover:not(:disabled) {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.pager button.on {
+  background: var(--nav-active);
+  color: var(--text-title);
+}
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pager .icon {
+  width: auto;
+  font-size: 12px;
+}
+.pager > span {
+  min-width: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+/* 버전 칸: 표 위의 고르기 칸 (마인크래프트 버전·모드 로더·종류). 쪽을 넘기면 여기로 올라온다 (위에 붙은 칸 줄 아래로) */
+.pd-filters {
+  scroll-margin-top: 64px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pd-filters .dd.dd-field {
+  width: 200px;
+}
+/* 버전 표 제목: 누르면 정렬 (인스턴스 모드 표와 같은 모양) */
+.pd-table th button {
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+.pd-table th button:hover,
+.pd-table th[aria-sort] button {
+  background: none;
+  color: var(--text-title);
+}
+/* 화살표 자리는 정렬하지 않는 칸에도 비워 둔다 (정렬을 바꿀 때 칸 폭이 바뀌어 줄이 좌우로 움직이지 않게) */
+.pd-table th .icon {
+  width: 12px;
+  flex: none;
+  font-size: 12px;
+}
+.pd-have {
+  height: 48px;
+  padding: 0 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: var(--photo-fade-mid);
+}
+/* 종류 배지: 정식 초록 · 베타 파랑 · 알파 빨강 바탕 + 흰 글자 (theme.css --type-*). 버전 칸·버전 고르기 창 */
+.pd-type {
+  min-width: 40px;
+  padding: 2px 8px;
+  display: inline-block;
+  border-radius: var(--radius-control);
+  background: var(--type-release);
+  color: var(--type-text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+.pd-type.beta {
+  background: var(--type-beta);
+}
+.pd-type.alpha {
+  background: var(--type-alpha);
+}
+.pd-table .pd-act {
+  text-align: right;
+}
+/* 버전 표의 종류·올린 날·받은 수 칸: 제목과 내용을 가운데로 */
+.pd-table .pd-mid {
+  text-align: center;
+}
+/* 제목 오른쪽의 정렬 화살표 자리(간격 8 + 화살표 12)만큼 왼쪽도 비워 글자가 배지와 같은 가운데에 오게 */
+.pd-table th.pd-mid button {
+  padding-left: 20px;
+}
+/* 버전 줄의 [바뀐 점] 아이콘 버튼 */
+.pd-act .pd-log {
+  width: 36px;
+  height: 36px;
+  margin-right: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+}
+.pd-act .pd-log:hover {
+  background: var(--nav-hover);
+  color: var(--text-title);
+}
+.pd-act .pd-log .icon {
+  width: auto;
+}
+.pd-act .link-button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.pd-act .outline-button {
+  height: 36px;
+  padding: 0 16px;
+  gap: 8px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+}
+.pd-act .icon {
+  width: auto;
+  font-size: 14px;
+}
+.pd-all {
+  margin-top: 16px;
+}
+.card.pd-log {
+  max-width: none;
+  padding: 0;
+  gap: 0;
+}
+.pd-log header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.pd-log h2 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.pd-log .versions {
+  margin: 0;
+}
+.pd-log > .rt,
+.pd-log > .versions {
+  padding: 16px 20px;
+}
+/* 버전 줄에서 띄우는 바뀐 점 창: 제목·닫기는 그대로 두고 글만 넘긴다 */
+.pd-log-dialog {
+  width: min(760px, 92vw);
+}
+.pd-log-dialog .notice-dialog-body {
+  max-height: calc(100vh - 48px);
+  overflow: hidden;
+}
+.pd-log-dialog h2 {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.pd-log-dialog header .versions {
+  margin: 4px 0 0;
+}
+.pd-log-text {
+  min-height: 0;
+  padding: 16px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.pd-log-text > .versions {
+  margin: 0;
+}
+.pd-shots {
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+  gap: 16px;
+  list-style: none;
+}
+.pd-shots button {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+}
+.pd-shots button:hover {
+  background: var(--card-bg);
+  outline: 2px solid var(--accent);
+}
+.pd-shots img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.pd-shots span {
+  margin-top: 4px;
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd-viewer {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--photo-text);
+}
+.pd-viewer[open] {
+  display: grid;
+  place-items: center;
+}
+.pd-viewer::backdrop {
+  background: var(--photo-fade-strong);
+}
+.pd-viewer > img {
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 128px);
+  border-radius: var(--radius-card);
+}
+.pd-vbar {
+  position: absolute;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pd-vbar button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--photo-text);
+}
+.pd-vbar button:hover {
+  background: var(--photo-fade-mid);
+}
+.pd-vbar .icon {
+  width: auto;
+  font-size: 16px;
+}
+
+/* 만든 사람이 쓴 글 (소개·바뀐 점) */
+.rt {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.pd-intro > .pd-sum,
+.pd .rt > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: 72ch;
+}
+.rt > :first-child {
+  margin-top: 0;
+}
+.rt h1,
+.rt h2,
+.rt h3,
+.rt h4,
+.rt h5,
+.rt h6 {
+  margin: 24px 0 8px;
+  color: var(--text-title);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.rt h1 {
+  font-size: 24px;
+}
+.rt h2 {
+  font-size: 20px;
+}
+.rt h3,
+.rt h4 {
+  font-size: 16px;
+}
+.rt h5,
+.rt h6 {
+  font-size: 14px;
+}
+.rt p {
+  margin: 0 0 12px;
+}
+.rt ul,
+.rt ol {
+  margin: 0 0 12px;
+  padding-left: 24px;
+}
+.rt img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-control);
+  vertical-align: middle;
+}
+.rt hr {
+  margin: 24px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.rt a {
+  color: var(--accent-ink);
+}
+.rt-link {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.rt code,
+.rt pre {
+  border-radius: 4px;
+  background: var(--secondary-bg);
+  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-size: 13px;
+}
+.rt code {
+  padding: 0 4px;
+}
+.rt pre {
+  padding: 12px;
+  overflow-x: auto;
+}
+.rt blockquote {
+  margin: 0 0 12px;
+  padding: 0 16px;
+  border-left: 2px solid var(--border);
+  color: var(--text-muted);
+}
+.rt table {
+  margin-bottom: 12px;
+  border-collapse: collapse;
+}
+.rt th,
+.rt td {
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+}
+.rt-center {
+  text-align: center;
+}
+@media (max-width: 1160px) {
+  .page.pd {
+    --pd-side: 16px;
+  }
+  .pd-body {
+    padding: 16px;
+  }
+  .pd-table .pd-file {
+    max-width: 160px;
+  }
+  .pd-act .link-button {
+    display: none;
+  }
+}
+

@@ -22,7 +22,15 @@ import './styles/css/instances.css';
 import './styles/css/ihome.css';
 import './styles/css/setup.css';
 import './styles/css/servers.css';
-import './styles/css/shell.css';
+import './styles/css/shell/01-frame.css'; // 화면 틀: 9개 파일을 번호 순서대로
+import './styles/css/shell/02-home.css';
+import './styles/css/shell/03-instances.css';
+import './styles/css/shell/04-find-cards.css';
+import './styles/css/shell/05-news.css';
+import './styles/css/shell/06-empty.css';
+import './styles/css/shell/07-find-list.css';
+import './styles/css/shell/08-pack-detail.css';
+import './styles/css/shell/09-content.css';
 import './styles/css/isettings.css';
 import './styles/css/settings-page.css'; // 전체 설정 (새 한 장 화면)
 import App from './App';

@@ -242,21 +242,6 @@
   --hero-vignette: rgba(6, 4, 2, 0.18);
 }
 
-/* 사진 위에 올라가는 글(홈의 큰 소식 카드)은 사진 아래의 어두운 그라데이션 위에 있다.
-   그래서 밝은 테마에서도 라벨 알약이 잘 보이도록 어두운 테마의 밝은 색을 쓴다. */
-.news-feature.has-photo {
-  --ok: #8cc26f;
-  --warn: #e9c46a;
-  --danger: #ff6b5e;
-  --accent-ink: #eb9c55;
-  --text-muted: var(--photo-text-muted);
-  position: relative;
-  min-height: 240px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
 /* ---- 포인트 색 (설정 > 테마). 기본은 위의 횃불. <html data-palette="…">일 때 덮어쓴다 ----
    어두운 테마용은 :not([data-theme='light'])로, 밝은 테마용은 [data-theme='light']로 나눠서 서로 섞이지 않게 한다. */
 
@@ -414,17 +399,4 @@
   --select-bg: rgba(224, 162, 50, 0.16);
   --skin-bg-top: #ece5d3;
   --hero-link: #f0b35a; /* 사진 위 링크라 밝은 테마에서도 밝은 색 */
-}
-
-/* 사진 위 큰 소식 카드의 글자색도 포인트 색을 따른다 */
-:root[data-palette='forest'] .news-feature.has-photo {
-  --ok: #4fd1b4;
-  --warn: #e0a040;
-  --accent-ink: #86cc72;
-}
-
-:root[data-palette='gold'] .news-feature.has-photo {
-  --ok: #4fd1b4;
-  --warn: #f0905a;
-  --accent-ink: #e3b763;
 }

@@ -14,14 +14,6 @@
   }
 }
 
-/* 살짝 아래에서 올라오며 나타나기 */
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -332,10 +324,6 @@ button:active:not(:disabled) {
 }
 
 /* ---- 작은 것들 ---- */
-/* 접기 화살표: 다른 곳과 같은 차분한 곡선. (켜고 끄는 스위치는 components/Switch.tsx가 용수철로 직접 움직인다) */
-.advanced-head .chev {
-  transition: transform 0.8s var(--ease-enter);
-}
 
 /* 스크린샷 카드: 소식 카드처럼 사진이 카드 안에서 천천히 살짝 커진다 */
 .shot-thumb img {
@@ -344,13 +332,6 @@ button:active:not(:disabled) {
 
 .shot-card:hover:not(:disabled) .shot-thumb img {
   transform: scale(1.03);
-}
-
-/* 뼈대는 0.35초 넘게 기다릴 때만 서서히 보인다. 금방 오면(기억해 둔 목록 등) 아예 안 보여서, 탭을 바꿀 때 "두 번 바뀌는" 느낌이 없다 */
-@keyframes skeleton-in {
-  from {
-    opacity: 0;
-  }
 }
 
 /* ================= 공통 패턴 A~F =================
@@ -432,14 +413,9 @@ button:active:not(:disabled) {
   animation: fade-in var(--motion-soft) var(--ease-enter) backwards;
 }
 
-/* F. 점·배지: 나타날 때만. 사라질 때는 .m-fade-out */
+/* F. 점·배지: 나타날 때만 */
 .m-dot {
   animation: dot-in var(--motion-soft) var(--ease-enter) backwards;
-}
-
-.m-fade-out {
-  opacity: 0;
-  transition: opacity var(--motion-soft) var(--ease-exit);
 }
 
 /* ================= 단계 2: 뜨고 사라지는 것 ================= */

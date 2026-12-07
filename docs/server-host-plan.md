@@ -181,7 +181,7 @@ GD의 "Accept Minecraft EULA" 창과 같은 모양. `eulaAccepted`가 false인 �
 - 서버가 켜져 있을 때, 같은 버전·로더의 인스턴스를 골라(없으면 만들기 제안) `localhost:포트`로 자동 접속해 게임을 켠다. 기존 자동 접속(`game/autoconnect.rs`, 1.20+)과 `game_start`를 재사용. 1.20 미만이면 "멀티플레이에서 localhost로 들어가세요" 안내.
 
 ### 모양 규칙
-CLAUDE.md의 화면 규칙을 따른다: 색은 `theme.css` 변수만, 글자 크기 12·13·14·16·20·24·32·34, 굵기 600 이하, 4px 눈금, 켜기 버튼만 주황, 유리 효과 금지. CSS는 `styles/css/servers.css`를 새로 만들어 `main.tsx`에서 `shell.css` 앞에 불러온다.
+CLAUDE.md의 화면 규칙을 따른다: 색은 `theme.css` 변수만, 글자 크기 12·13·14·16·20·24·32·34, 굵기 600 이하, 4px 눈금, 켜기 버튼만 주황, 유리 효과 금지. CSS는 `styles/css/servers.css`를 새로 만들어 `main.tsx`에서 `shell/*.css` 앞에 불러온다.
 
 ---
 

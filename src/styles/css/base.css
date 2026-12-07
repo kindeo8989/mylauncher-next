@@ -38,7 +38,7 @@ body {
   font-family: var(--font-ui);
   font-size: var(--font-body);
   /* 한글은 낱말 중간("모/드팩")이 아니라 띄어쓰기에서 줄을 바꾼다. 띄어쓰기 없는 아주 긴 글자만 칸 끝에서 끊는다.
-     파일 이름·경로처럼 아무 데서나 끊어야 하는 곳은 각자 break-all을 쓴다 (.mono, .mod-file 등) */
+     파일 이름·경로처럼 아무 데서나 끊어야 하는 곳은 각자 break-all을 쓴다 (.mono 등) */
   word-break: keep-all;
   overflow-wrap: break-word;
   overflow: hidden;
