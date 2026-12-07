@@ -1,4 +1,4 @@
-// 전체 설정 › 모양 › 홈 배경: 배경 고르기·더하기·이름 바꾸기·지우기, 어둡게·맞추기·움직임·소리.
+// 전체 설정 › 테마 › 홈 배경: 배경 고르기·더하기·이름 바꾸기·지우기, 어둡게·맞추기·움직임·소리.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Switch } from '../../components/Switch';

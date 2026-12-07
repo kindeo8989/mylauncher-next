@@ -118,7 +118,7 @@ function LookStep({ upgraded }: { upgraded: boolean }) {
   return (
     <section className="card setup-card">
       <h2 id="setup-title">{upgraded ? '새 런처의 모양을 골라 주세요' : '외관'}</h2>
-      <p className="versions">{upgraded ? '런처가 새로워졌어요. 마음에 드는 밝기와 색을 고르세요. 나중에 전체 설정 › 모양에서 바꿀 수 있어요.' : '밝기와 포인트 색을 골라요. 나중에 전체 설정 › 모양에서 바꿀 수 있어요.'}</p>
+      <p className="versions">{upgraded ? '런처가 새로워졌어요. 마음에 드는 밝기와 색을 고르세요. 나중에 전체 설정 › 테마에서 바꿀 수 있어요.' : '밝기와 포인트 색을 골라요. 나중에 전체 설정 › 테마에서 바꿀 수 있어요.'}</p>
       <h3 className="sub-title">밝기</h3>
       <div className="theme-tiles" role="radiogroup" aria-label="화면 테마">
         {THEMES.map((t) => (

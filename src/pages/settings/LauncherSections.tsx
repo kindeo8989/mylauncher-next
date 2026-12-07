@@ -1,4 +1,4 @@
-// 전체 설정 › 런처 동작 · 모양 · 업데이트 · 네트워크
+// 전체 설정 › 런처 동작 · 테마 · 업데이트 · 네트워크
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
@@ -76,7 +76,7 @@ export function LookSection({ loadSeq, settings, active }: { loadSeq: number; se
     const bgBefore = Object.fromEntries(changed.map((k) => [k, s![k]]));
     apply(LOOK_DEFAULT);
     if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, d![k]])));
-    showToast('모양을 기본값으로 돌렸어요', false, {
+    showToast('테마를 기본값으로 돌렸어요', false, {
       label: '되돌리기',
       run: () => {
         apply(before);
@@ -86,7 +86,7 @@ export function LookSection({ loadSeq, settings, active }: { loadSeq: number; se
     });
   };
   return (
-    <Sec id="s-look" title="모양" desc="런처의 밝기·포인트 색·홈 배경이에요" reset={<ResetButton name="모양" isDefault={same} onReset={resetAll} />}>
+    <Sec id="s-look" title="테마" desc="런처의 밝기·포인트 색·홈 배경이에요" reset={<ResetButton name="테마" isDefault={same} onReset={resetAll} />}>
       <div className="sp-card">
         <Row k="다크 다크모드 라이트 테마 어둡게 밝게" title="밝기">
           <Seg

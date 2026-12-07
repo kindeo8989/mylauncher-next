@@ -103,7 +103,7 @@
 - 파일: `<게임 폴더>/backgrounds/`에 `<id>.<확장자>`, `<id>.poster.jpg`(동영상·gif의 첫 장면), `backgrounds.json`. 사진 30MB·동영상 2GB까지, 확장자와 첫 바이트를 확인한다. 게임 폴더 옮기기·제거 프로그램이 이 폴더도 다룬다.
 - 보여 주는 통로: 사용자 정의 프로토콜 `mlbg`(`http://mlbg.localhost/…`). 정해진 이름 모양만, Range(206)로 4MB씩. `tauri.conf.json`의 csp·devCsp(`img-src`·`media-src`)와 같이 고친다.
 - 고르는 순서: 인스턴스(`instance.json`의 `background`) > 전체 설정(`homeBg`) > 기본 (`lib/background.ts`). 설정 값 `homeBg*`는 `settings.rs` ↔ `lib/settingsStore.ts`. 목록에 없는 id는 화면이 건너뛰고, 지우면(휴지통) Rust가 설정·인스턴스에서 비운다.
-- 화면: `components/HomeBackdrop.tsx`(홈), `pages/settings/BackgroundCard.tsx`(전체 설정 › 모양), 인스턴스 설정의 정보 묶음, `dialogs/WallpaperImportDialog.tsx`. 멈춘 그림은 화면이 캔버스로 떠서 `bg_set_poster`로 보낸다.
+- 화면: `components/HomeBackdrop.tsx`(홈), `pages/settings/BackgroundCard.tsx`(전체 설정 › 테마), 인스턴스 설정의 정보 묶음, `dialogs/WallpaperImportDialog.tsx`. 멈춘 그림은 화면이 캔버스로 떠서 `bg_set_poster`로 보낸다.
 - 동영상·소리는 홈이 안 보이거나 게임 중이면 멈춘다. 최소화·트레이 숨김은 WebView2의 `document.hidden`이 바뀌지 않아서 창에 직접 1초마다(그리고 초점이 바뀔 때) 묻는다.
 - 성능 설정: `homeBgAway`(다른 프로그램을 쓸 때 pause·mute·play), `homeBgBattery`(배터리면 멈춘 그림, `navigator.getBattery`). 게임 중에는 video를 화면에서 빼고 src를 놓아 메모리를 비운다. QHD보다 큰 동영상은 "큰 영상" 표시(`isHeavy`, 크기는 `bg_set_poster`가 함께 저장).
 - Wallpaper Engine: Steam 레지스트리·`libraryfolders.vdf`로 찾고 동영상형만 복사한다. 원본은 읽기만, 링크는 따라가지 않고, 화면은 찾은 목록의 번호만 보낸다.

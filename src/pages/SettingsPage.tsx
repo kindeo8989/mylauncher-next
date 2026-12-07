@@ -27,7 +27,7 @@ const TOC: { id: string; label: string; icon?: string; group?: string; sub?: boo
   { id: 'g-backup', label: '월드 백업', sub: true },
   { id: 'g-java', label: 'Java', sub: true },
   { id: 's-behave', label: '런처 동작', icon: '', group: '런처' },
-  { id: 's-look', label: '모양', icon: '' },
+  { id: 's-look', label: '테마', icon: '' },
   { id: 's-storage', label: '저장 공간', icon: '' },
   { id: 's-update', label: '업데이트', icon: '' },
   { id: 's-net', label: '네트워크', icon: '' },

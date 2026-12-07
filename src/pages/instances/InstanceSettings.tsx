@@ -316,7 +316,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               {backgrounds.length ? (
                 <Dropdown value={ownBg} ariaLabel="홈 배경" className="is-pick" field={false} fit options={[{ value: '', label: '전체 설정 따르기' }, ...backgrounds.map((b) => ({ value: b.id, label: b.name }))]} onChange={saveBg} />
               ) : (
-                <span className="versions">전체 설정 › 모양에서 배경을 더하면 고를 수 있어요</span>
+                <span className="versions">전체 설정 › 테마에서 배경을 더하면 고를 수 있어요</span>
               )}
             </span>
             <span className="is-a">
