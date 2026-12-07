@@ -354,7 +354,7 @@ button:active:not(:disabled) {
 }
 
 /* ================= 공통 패턴 A~F =================
-   class 하나만 붙이면 같은 움직임이 된다 (docs/animation-plan.md 2장).
+   class 하나만 붙이면 같은 움직임이 된다 (docs/archive/animation-plan.md 2장).
    시간·곡선은 기본 변수(--motion-fast, --ease-enter)를 그대로 쓴다. 바꾸는 속성은 opacity·transform뿐. */
 
 /* A. 내용 바뀜: 흐림만 (key가 바뀌어 새로 그려질 때) */

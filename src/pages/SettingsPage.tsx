@@ -1,4 +1,4 @@
-// 전체 설정: 왼쪽 목차(+찾기) + 오른쪽 한 장(9묶음). 목업 docs/mockup/settings.html, 계획 docs/settings-plan.md.
+// 전체 설정: 왼쪽 목차(+찾기) + 오른쪽 한 장(9묶음). 목업 docs/mockup/settings.html, 계획 docs/archive/settings-plan.md.
 // 값은 lib/settingsStore.ts에 모이고, 묶음마다 pages/settings/*Section.tsx가 그린다. 바꾸면 바로 저장하고 아래 안내에 [되돌리기]가 붙는다.
 // 다른 화면이 showSettingsTab('account' …)을 부르면 그 묶음으로 내려간다 (JUMP).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';

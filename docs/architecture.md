@@ -34,7 +34,7 @@
 - 충돌 안내·문제 보고는 **마지막으로 게임을 시작한 인스턴스** 기준이다(`game/mod.rs`의 `last_instance`).
 
 ## 구조
-- `src/` React + TypeScript (2026-12 화면 다시 짜기: 목업 `docs/mockup/fusion.html`, 다른 런처 조사 `docs/launchers-plan.md`)
+- `src/` React + TypeScript (2026-12 화면 다시 짜기: 목업 `docs/mockup/fusion.html`, 다른 런처 조사 `docs/archive/launchers-plan.md`)
   - **위쪽 메뉴 줄** `layout/TopBar.tsx`(제목 줄을 겸한다, 높이 44): 홈 · 인스턴스 · 찾기 · 소식(안 읽음 점) … 빠른 찾기(`components/QuickFind`, Ctrl+K) · **↓ 받기와 업데이트**(`components/TasksButton`: 받는 중 + 받을 수 있는 업데이트, 인스턴스 새 버전은 `lib/updateStore.ts`, 확인하지 못한 것은 `failed`에 담아 "모두 최신"이라고 하지 않는다) · **⋯ 더 보기**(`components/MoreMenu`: 새로고침·문제 보고. 로그는 인스턴스의 로그 칸이고, 예전 로그 화면은 빠른 찾기로만 연다. "로그 보기"는 `playFlow.openLogs`) · 전체 설정 · 계정 얼굴(`AccountCard`) · 창 버튼(`layout/WindowControls`). 홈에서는 사진 위에 얹힌다(`.on-photo`). 펼치는 작은 창은 `lib/useDrop.ts`.
   - 화면 이름(`app/pages.ts`): home · instances · find · news · log · settings. 왼쪽 줄은 없다.
   - **홈 = 사진 무대** `pages/HomePage.tsx`: 고른 인스턴스의 사진(RPG는 `HeroSlides`, 나머지는 최근 스크린샷 → 기본 사진: `lib/photos.ts`), 이름(한 줄)·상태 줄(`StatusLine`)·[관리](인스턴스 화면)·플레이(`components/PlayButton` big), 아래 선반(RPG 맨 앞, 나머지는 최근 순, ←→로 고르기), 오른쪽 위 접는 소식 판.
@@ -91,7 +91,7 @@
   화면 `installer/src`(Rust 부르기는 `api.ts`만), Rust `installer/src-tauri/src`(`net.rs` 받기·서명, `win.rs` 레지스트리·폴더). 명령: `npm run setup:dev`·`setup:build`·`setup:typecheck`, 시험은 `cd installer/src-tauri && cargo test`.
   공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
 
-## 2026-12 추가 기능 (docs/next-plan.md의 A~F)
+## 2026-12 추가 기능 (docs/archive/next-plan.md의 A~F)
 - **다른 런처에서 가져오기**: Rust `packs/import_local.rs`(`import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "파일 복사 중"은 Rust와 `playFlow.ts` 두 곳.
 - **자동 접속은 서버가 켜져 있을 때만**: `game/autoconnect.rs`(켜기 직전 상태 확인 최대 3초). 설정 `autoConnectOnlyOnline`(기본 켜짐, 인스턴스 `Overrides`에도 있음). Rust 로그 줄 "알림: …"은 화면이 토스트로 보인다(`playFlow.readPlayLog`).
 - **모드팩 첫 시작 메모리 창**: `Instance.ram_asked`, `settings_cmd::settings_first_ram`·`instance_ram_answer`, 화면 `dialogs/FirstRamDialog`(`startGame`이 받기 전에 띄움). 어림 기준 `settings::ram_for_mods`는 Rust 한 곳.
@@ -99,7 +99,7 @@
 - **서버 기준으로 되돌리기**: `mods/restore.rs`(`mods_restore_server(dry_run)`), 화면 `dialogs/RestoreDialog`(서버 모드 화면 버튼·튕김 창 버튼). config 폴더는 건드리지 않는다.
 - **모드팩 공유 코드**: `packs/share.rs`(`ML1-`+base32), 인스턴스 ⋯ 메뉴 "공유 코드 복사", 새 인스턴스 창 "공유 코드" → `dialogs/ShareCodeDialog`.
 
-## 홈 배경 (docs/home-background-plan.md의 1·2단계)
+## 홈 배경 (docs/archive/home-background-plan.md의 1·2단계)
 - 파일: `<게임 폴더>/backgrounds/`에 `<id>.<확장자>`, `<id>.poster.jpg`(동영상·gif의 첫 장면), `backgrounds.json`. 사진 30MB·동영상 2GB까지, 확장자와 첫 바이트를 확인한다. 게임 폴더 옮기기·제거 프로그램이 이 폴더도 다룬다.
 - 보여 주는 통로: 사용자 정의 프로토콜 `mlbg`(`http://mlbg.localhost/…`). 정해진 이름 모양만, Range(206)로 4MB씩. `tauri.conf.json`의 csp·devCsp(`img-src`·`media-src`)와 같이 고친다.
 - 고르는 순서: 인스턴스(`instance.json`의 `background`) > 전체 설정(`homeBg`) > 기본 (`lib/background.ts`). 설정 값 `homeBg*`는 `settings.rs` ↔ `lib/settingsStore.ts`. 목록에 없는 id는 화면이 건너뛰고, 지우면(휴지통) Rust가 설정·인스턴스에서 비운다.

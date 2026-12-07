@@ -32,7 +32,12 @@
 - Rust `packs/import_local.rs`는 런처별(CurseForge·Modrinth·Prism…) 읽는 부분을 작은 파일로.
 - 나눈 뒤 `docs/architecture.md` 같이 고침.
 
-## 4단계 — 문서·파일 정리 (쉬움)
+## 4단계 — 문서·파일 정리 (쉬움) ✅ 2026-12-08 끝
+- 끝난 계획 9개를 `docs/archive/`로 옮기고, 그 이름을 적은 곳(architecture.md·코드 주석·목업) 경로를 고침.
+- `docs/mockup/`은 **그대로 둠**: 설정·소식 화면 코드와 architecture.md가 지금도 디자인 기준으로 가리킨다.
+- `server-host-plan.md`는 아직 고치는 중이라, `audit-2026-12.md`는 남은 항목(H1~H3 등)이 있어 그대로 둠.
+
+(처음 계획:)
 - 끝난 계획 문서를 `docs/archive/`로 옮김: `rebuild-plan`, `redesign-plan`, `launchers-plan`, `animation-plan`, `settings-plan`, `find-content-plan`, `home-background-plan`, `xmcl-analysis` 등 (옮기기 전에 다 끝났는지 같이 확인).
 - `docs/mockup/*.html`(약 320KB)도 `docs/archive/mockup/`으로. 앱은 안 씀.
 - `docs/audit-2026-12.md`의 L5("안 쓰는 코드")는 이 계획으로 처리됨 표시.

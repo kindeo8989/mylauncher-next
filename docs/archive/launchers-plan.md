@@ -3,7 +3,7 @@
 > 2026-12-01: 사용자가 화면 구조를 다시 짜기로 정해, 합친 목업(`docs/mockup/fusion.html`)대로 새로 만들었다. 아래의 "구조는 다시 갈아엎지 않는다"는 더 이상 맞지 않는다. 지금 구조는 CLAUDE.md의 "구조"를 본다.
 
 > **상태: 0단계 목업까지 그림. 런처 코드는 아직 고치지 않았다.** 목업: `docs/mockup/launchers.html` (`npx vite --port 1420` 뒤 http://localhost:1420/docs/mockup/launchers.html)
-> 지금까지는 XMCL만 참고했다(`docs/xmcl-analysis.md`, 실제로 켜서 확인).
+> 지금까지는 XMCL만 참고했다(`docs/archive/xmcl-analysis.md`, 실제로 켜서 확인).
 > 이번에는 GDLauncher·Modrinth·CurseForge·Prism을 더 본다.
 
 ## 0. 어떻게 조사했나
