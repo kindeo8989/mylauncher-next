@@ -17,7 +17,7 @@
 ## 폴더 모양 (게임 쪽)
 - `<게임 폴더>/meta`(공용 versions·libraries·assets), `instances/<id>`(instance.json + mods…), `runtime`(런처 전용 Java), `backgrounds`(홈 배경).
 - `library::game_dir()`은 지금 고른 인스턴스 폴더. **인스턴스가 하나도 없을 수 있다**(`active_id()` 빈 글자, `game_dir()`은 `instances/.none`) — 고른 것을 쓰는 코드를 더할 때 살핀다.
-- RPG 서버 인스턴스 `rpg-server`는 있어도 없어도 된다. 서버 Forge 버전이 바뀌면 `game/install.rs`의 MC_VERSION·FORGE_VERSION·sha1·크기를 같이 바꾼다.
+- RPG 서버 인스턴스 `rpg-server`는 있어도 없어도 된다. (서버 Forge 버전 바꾸는 법은 `docs/architecture.md`)
 
 ## 안전 규칙 (모든 기능 공통)
 - 인스턴스 명령은 id를 받아 그 폴더에서 동작. 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령을 거부한다.
@@ -42,9 +42,12 @@
 - 색은 `theme.css` 변수에서만. 글자 굵기 600 이하, 간격 4px 눈금(2px 허용), 글자 크기 12·13·14·16·20·24·32·34만. 유리 효과는 홈 사진 위에만.
 - package.json에 `"type": "module"`을 넣지 않는다.
 
-## 실행·시험·배포
+## 실행·시험
 - 개발 `npm run tauri dev` · 시험 `npm test` · 타입 검사 `npm run typecheck`
 - 실제 서버 시험: `cd src-tauri && cargo test live_ -- --ignored --nocapture`
-- 설치 프로그램: `npm run setup:dev`·`setup:build`, 시험 `cd installer/src-tauri && cargo test`
-- 버전: 시험판 `2.1.0-beta.N`(test), 정식 `2.1.0`(stable). 버전 올리기 `npm run version:set -- <버전>`(허락 후).
-- 릴리스: `docs/release-notes/release-notes-<버전>.md` → `npm run release -- <비밀키.pem> [stable|test]` → 확인 → `--publish`. 비밀키는 이 PC에서만.
+- 버전 이름: 시험판 `X.Y.Z-beta.N`(test), 정식 `X.Y.Z`(stable).
+
+## 말로 시키는 작업 (시킬 때만, 그 문서를 먼저 읽고 순서대로)
+- 커밋·푸시 → `docs/workflows/push.md` (PR은 따로 부탁받을 때만)
+- 릴리스 → `docs/workflows/release.md` (열쇠 위치는 메모리, 올리기 전에 다시 묻기)
+- 설치 프로그램(`installer/`) 작업 → `docs/architecture.md`의 installer 부분
