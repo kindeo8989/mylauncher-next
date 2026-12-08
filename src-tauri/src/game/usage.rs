@@ -134,7 +134,7 @@ pub fn clean_logs(game: &Path) -> (u64, usize) {
 
 #[tauri::command]
 pub async fn library_clean_logs(_app: AppHandle) -> Value {
-    if crate::game::is_running() {
+    if crate::game::is_busy(&crate::game::instance::active_id()) {
         return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 정리할 수 없어요." });
     }
     let game = library::game_dir();

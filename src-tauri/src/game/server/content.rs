@@ -53,7 +53,7 @@ pub fn blocked(id: &str) -> Option<String> {
         Some(sid) if run::state_of(sid).is_some() => Some("서버가 켜져 있어요. 서버를 끈 뒤에 바꿀 수 있어요.".into()),
         Some(sid) if run::is_installing(sid) => Some("서버 파일을 받는 중이에요.".into()),
         Some(_) => None,
-        None => crate::game::is_running().then(|| "게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into()),
+        None => crate::game::is_busy(id).then(|| "이 인스턴스의 게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into()),
     }
 }
 

@@ -157,8 +157,8 @@ pub(crate) fn world_path(saves: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-fn not_running() -> Result<(), String> {
-    if crate::game::is_running() {
+fn not_running(id: &str) -> Result<(), String> {
+    if crate::game::is_busy(id) {
         return Err("게임이 켜져 있거나 받는 중에는 세계를 바꿀 수 없어요.".into());
     }
     Ok(())
@@ -174,7 +174,7 @@ pub async fn inst_worlds_list(id: String) -> Value {
 
 #[tauri::command]
 pub async fn inst_world_delete(id: String, name: String) -> Value {
-    let saves = match inst_dir(&id).map(|d| d.join("saves")).and_then(|s| not_running().map(|_| s)) {
+    let saves = match inst_dir(&id).map(|d| d.join("saves")).and_then(|s| not_running(&id).map(|_| s)) {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
@@ -208,7 +208,7 @@ pub(crate) fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), S
 // 세계 백업: 인스턴스 폴더의 mylauncher-backups\world-<이름>-<날짜>\ 로 복사한다 (게임이 꺼져 있을 때만). 만든 폴더 이름을 돌려준다.
 #[tauri::command]
 pub async fn inst_world_backup(id: String, name: String) -> Value {
-    let (root, saves) = match inst_dir(&id).and_then(|d| not_running().map(|_| d)) {
+    let (root, saves) = match inst_dir(&id).and_then(|d| not_running(&id).map(|_| d)) {
         Ok(d) => (d.join(backup::BACKUP_DIR), d.join("saves")),
         Err(e) => return fail(e),
     };

@@ -67,7 +67,7 @@ fn view(p: &Plan, dry_run: bool) -> Value {
 // dry_run=true: 바뀔 것만 알려 준다. false: 실제로 되돌린다 (게임 중·받는 중에는 거부).
 #[tauri::command]
 pub async fn mods_restore_server(app: AppHandle, dry_run: bool) -> Value {
-    if crate::game::is_running() {
+    if crate::game::is_busy(instance::SERVER_ID) {
         return fail("게임이 켜져 있거나 받는 중에는 할 수 없어요.");
     }
     if instance::read(instance::SERVER_ID).is_none() {

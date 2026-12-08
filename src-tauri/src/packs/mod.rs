@@ -535,6 +535,10 @@ async fn get_extra(plan: &mut Plan, dir: &Path, control: &Arc<RunControl>, log: 
 
 // 화면에서 요청하면 바로 돌려주고, 뒤에서 설치한다. 진행 상황은 로그(game:log)와 packs:state 알림으로 보낸다.
 fn start(app: AppHandle, req: Request) -> Value {
+    // 모드팩 업데이트(이미 있는 인스턴스를 바꿈)는 그 인스턴스의 게임이 꺼져 있어야 한다. 새로 설치는 게임 중에도 된다.
+    if req.target.as_deref().is_some_and(crate::game::is_busy) {
+        return json!({ "ok": false, "error": "이 인스턴스의 게임이 켜져 있어요. 게임을 끈 뒤 업데이트해 주세요." });
+    }
     let Some(control) = crate::game::begin_task(&app) else {
         return json!({ "ok": false, "error": "게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요." });
     };

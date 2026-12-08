@@ -303,10 +303,11 @@ pub async fn world_check(id: String, name: String, to: String) -> Value {
 // 월드를 다른 인스턴스로 복사한다 (원본 그대로). 같은 이름이 있으면 "이름 (2)". 만든 이름을 돌려준다.
 #[tauri::command]
 pub async fn inst_world_copy(id: String, name: String, to: String) -> Value {
-    if crate::game::is_running() {
-        return fail("게임이 켜져 있거나 받는 중에는 월드를 복사할 수 없어요.");
-    }
     let (Some(from), Some(target)) = (instance::read(&id), instance::read(&to)) else { return fail("인스턴스를 찾지 못했어요.") };
+    // 보내는 쪽(쓰는 중인 월드는 반쯤 저장된 상태일 수 있다)과 받는 쪽 모두 게임이 꺼져 있어야 한다
+    if crate::game::is_busy(&from.id) || crate::game::is_busy(&target.id) {
+        return fail("두 인스턴스 중 하나의 게임이 켜져 있거나 받는 중이라 복사할 수 없어요.");
+    }
     if from.id == target.id {
         return fail("같은 인스턴스로는 복사할 수 없어요.");
     }

@@ -235,6 +235,8 @@ fn main() {
             game::problem_report,
             game::problem_show_report,
             game::clipboard_copy,
+            game::game_runs,
+            game::game_check_second,
             game::settings_cmd::settings_get,
             game::settings_cmd::settings_set,
             game::settings_cmd::settings_memory_advice,

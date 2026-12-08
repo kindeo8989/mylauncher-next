@@ -412,7 +412,7 @@ pub async fn dedup_scan() -> Value {
 
 #[tauri::command]
 pub async fn dedup_run(app: AppHandle) -> Value {
-    let Some(_control) = crate::game::begin_task(&app) else {
+    let Some(_control) = crate::game::begin_exclusive_task(&app) else {
         return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 정리할 수 없어요." });
     };
     let (store, dirs, cache) = (store_dir(&crate::game::library::root()), instance_dirs(), cache_file());

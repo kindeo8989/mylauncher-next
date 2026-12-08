@@ -1,11 +1,11 @@
 // 인스턴스 화면 오른쪽: 사진 머리(이름·상태·폴더·플레이) + 칸 줄 + 칸 내용.
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef } from 'react';
 import InstArt from '../../components/InstArt';
 import PlayButton, { type PlayMenuItem } from '../../components/PlayButton';
 import { usePhoto } from '../../lib/photos';
 import PhotoFade from '../../components/PhotoFade';
 import TabIndicator from '../../components/TabIndicator';
-import { getPlayView, subscribePlay } from '../../lib/playStore';
+import { useGameRuns } from '../../lib/gameRuns';
 import { StatusLine } from '../HomePage';
 import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';
@@ -33,7 +33,7 @@ interface Props {
 }
 
 export default function InstancePane({ inst, selected, active, busy, update, tab, tabSeq, onTab, onMarket, askUser, onChanged, onRename, onRemove, onManual, onUpdatePack }: Props) {
-  const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const runs = useGameRuns(); // 고르는 중(잠깐)에 받기·준비 중이면 기다리라고 적는다
   const [want, inner = ''] = tab.split(':');
   const tabs = tabsFor(inst);
   const isSettings = want === 'settings';
@@ -47,7 +47,7 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
   const menu: PlayMenuItem[] = [];
   const serverMods = shown === 'mods' && Boolean(inst.managed);
   // 고르는 중(잠깐)에는 옛 인스턴스의 플레이 상태가 보이지 않게 막아 둔다. 게임 중이면 이유를 적는다.
-  const otherRunning = !selected && Boolean(view?.running);
+  const otherRunning = !selected && runs.prep;
 
   return (
     <>

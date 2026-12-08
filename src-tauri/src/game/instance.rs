@@ -376,8 +376,9 @@ pub fn instance_create(name: String, mc_version: String, loader: String, loader_
 // RPG 서버 추가: 없으면 만들고 고른다. 이미 있으면 고르기만 한다.
 #[tauri::command]
 pub fn instance_add_server() -> Value {
-    if super::is_running() {
-        return fail("게임이 켜져 있거나 받는 중이에요. 끝난 뒤 추가할 수 있어요.");
+    // 게임 중에도 된다 (켜진 게임은 그대로). 받기·준비 중에는 고른 인스턴스가 바뀌면 안 돼서 막는다.
+    if super::is_preparing() {
+        return fail("받거나 준비하는 중이에요. 끝난 뒤 추가할 수 있어요.");
     }
     if read(SERVER_ID).is_none() {
         let made = std::fs::create_dir_all(dir_of(SERVER_ID)).map_err(|e| e.to_string()).and_then(|_| write(&server_default()));
@@ -393,8 +394,9 @@ pub fn instance_add_server() -> Value {
 
 #[tauri::command]
 pub async fn instance_select(id: String) -> Value {
-    if super::is_running() {
-        return fail("게임이 켜져 있거나 받는 중에는 인스턴스를 바꿀 수 없어요.");
+    // 게임 중에도 다른 인스턴스를 고를 수 있다 (같이 켜기). 받기·준비 중에만 막는다.
+    if super::is_preparing() {
+        return fail("받거나 준비하는 중에는 인스턴스를 바꿀 수 없어요.");
     }
     match set_active(&id) {
         Ok(()) => view_all(),
@@ -416,7 +418,7 @@ pub fn instance_rename(id: String, name: String) -> Value {
 // id는 read()가 검사해서 인스턴스 폴더 밖의 경로는 올 수 없다.
 #[tauri::command]
 pub async fn instance_delete(id: String) -> Value {
-    if super::is_running() {
+    if super::is_busy(&id) {
         return fail("게임이 켜져 있거나 받는 중에는 지울 수 없어요.");
     }
     if read(&id).is_none() {
@@ -442,7 +444,7 @@ pub async fn instance_delete(id: String) -> Value {
 // 모드·월드 파일은 건드리지 않는다 (새 버전과 안 맞을 수 있다는 안내는 화면이 한다). 서버 인스턴스는 서버 목록이 버전을 정하므로 바꿀 수 없다.
 #[tauri::command]
 pub fn instance_change_version(id: String, mc_version: String, loader: String, loader_version: String) -> Value {
-    if super::is_running() {
+    if super::is_busy(&id) {
         return fail("게임이 켜져 있거나 받는 중에는 버전을 바꿀 수 없어요.");
     }
     let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };

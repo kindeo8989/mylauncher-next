@@ -2,6 +2,7 @@ import type { Found } from '../pages/find/useFindSearch';
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from './accountStore';
 import { addLog } from './logStore';
 import { invoke } from './tauri';
+import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from './toast';
 
 import { publishPlayView, registerPlayActions } from './playStore';
@@ -54,7 +55,7 @@ subscribeSettings(() => {
   play.maxRam = s.maxRam;
   play.backupWorlds = s.backupWorlds;
   play.backupNoticeSeen = s.backupNoticeSeen;
-  renderPlay();
+  applyRuns();
 });
 
 // 지금 고른 인스턴스가 서버 모드 목록으로 관리되는 기본 인스턴스인지 (정보를 아직 못 읽었으면 그렇다고 본다)
@@ -208,6 +209,14 @@ export function renderPlay() {
       title = '취소하는 중…';
       sub = '잠깐만 기다려 주세요';
     }
+  } else if (play.others > 0 && !play.allowMulti) {
+    // 다른 인스턴스의 게임이 켜져 있고 같이 켜기를 꺼 두었다
+    mark = 'running';
+    title = `${play.otherNames} 실행 중`;
+    sub = '같이 켜려면 설정 › 게임에서 "게임 여러 개 같이 켜기"를 켜요';
+    label = '다른 게임 실행 중';
+    busy = true;
+    playing = true; // 받는 중이 아니라서 받기 목록(TasksButton)에 넣지 않는다
   } else if (!loggedIn && needsDownload()) {
     // 차례대로: 먼저 로그인 → 받기 → 플레이. 큰 버튼은 늘 지금 할 일 하나만 말한다.
     // (로그인 없이 먼저 받고 싶으면 플레이 메뉴의 '로그인 없이 먼저 받기')
@@ -263,6 +272,11 @@ export function renderPlay() {
     label = '받고 플레이';
     icon = '\uE896';
   }
+  // 다른 인스턴스의 게임이 켜져 있으면 "같이 켜기" (받기만·검사는 그 게임이 끝난 뒤에)
+  if (!play.running && play.others > 0 && play.allowMulti && loggedIn && (label === '플레이' || label === '받고 플레이')) {
+    label = '같이 켜기';
+    if (sub === packSub) sub = `${play.otherNames} 실행 중 · ${sub}`;
+  }
 
   if (sub !== packSub) subAccent = ''; // 다른 상태(실행 중, 받는 중 등)의 문구에는 금색 부분을 붙이지 않는다
 
@@ -288,7 +302,8 @@ export function renderPlay() {
     step: !loggedIn ? 'login' : needsDownload() || (managed && play.update === 'new') ? 'download' : 'play',
     fresh: needsDownload(),
     prefetch: !loggedIn && needsDownload() && !play.running,
-    getOnly: loggedIn && !play.running && (needsDownload() || (managed && play.update === 'new')),
+    getOnly: loggedIn && !play.running && !play.others && (needsDownload() || (managed && play.update === 'new')),
+    gamesRunning: getGameRuns().games.length,
   });
   // 모드 화면의 알약도 받는 중·진행률을 따라간다
   setDownloadState({ running: Boolean(play.running), phase: String(play.phase ?? ''), stage: String(play.stage ?? ''), progress: play.progress ?? null });
@@ -331,7 +346,37 @@ export async function startGame(mode: string) {
       return;
     }
   }
+  if (mode === 'play' && play.others > 0) {
+    const go = await checkSecondLaunch();
+    if (!go) return;
+  }
   launchGame(mode);
+}
+
+// 다른 게임이 켜져 있을 때: Rust가 막거나(같이 켜기 꺼짐) 알릴 것(메모리·같은 서버)을 돌려준다. 알릴 것이 있으면 토스트로 한 번 묻는다.
+interface SecondCheck {
+  ok: boolean;
+  error?: string;
+  others?: number;
+  warnings?: ({ kind: 'memory'; needMb: number; totalMb: number } | { kind: 'server'; other: string })[];
+}
+async function checkSecondLaunch(): Promise<boolean> {
+  let r: SecondCheck;
+  try {
+    r = await invoke<SecondCheck>('game_check_second');
+  } catch {
+    return true; // 확인하지 못해도 막지 않는다 (Rust가 한 번 더 막는다)
+  }
+  if (!r.ok) {
+    showToast(r.error ?? '지금은 같이 켤 수 없어요.', true);
+    return false;
+  }
+  const lines = (r.warnings ?? []).map((w) =>
+    w.kind === 'memory' ? `메모리가 모자라 둘 다 느려질 수 있어요 (필요 ${formatRam(w.needMb)} · PC ${formatRam(w.totalMb)})` : `'${w.other}'와 같은 계정으로 같은 서버에 들어가요. 먼저 들어간 쪽이 튕겨요`,
+  );
+  if (!lines.length) return true;
+  showToast(lines.join(' / '), true, { label: '그래도 켜기', run: () => launchGame('play') });
+  return false;
 }
 
 // ---- 월드 백업 안내 ----
@@ -455,23 +500,42 @@ function listenGame() {
     addLog(text);
     readPlayLog(text);
   });
-  window.launcher.onState((state) => {
-    const running = state === 'running';
+  startGameRuns();
+  subscribeGameRuns(applyRuns);
+}
+
+// 켜진 게임 목록(lib/gameRuns)을 플레이 바에 맞춘다. 플레이 바는 고른 인스턴스 기준:
+// running = 받기·준비 중이거나 고른 인스턴스의 게임이 켜져 있음. 다른 인스턴스의 게임은 others로 센다.
+let lastGames = 0;
+function applyRuns() {
+  const r = getGameRuns();
+  const sel = settingsMeta?.info.instanceId ?? '';
+  const mine = r.games.some((g) => g.id === sel);
+  const running = r.prep || mine;
+  const others = r.games.filter((g) => g.id !== sel);
+  play.others = others.length;
+  play.otherNames = others.length === 1 ? `'${others[0].name}'` : `게임 ${others.length}개`;
+  play.allowMulti = r.allowMulti;
+  document.documentElement.classList.toggle('game-running', r.prep || r.games.length > 0); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
+  const ended = r.games.length < lastGames;
+  lastGames = r.games.length;
+  if (running !== Boolean(play.running)) {
     play.running = running;
-    document.documentElement.classList.toggle('game-running', running); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
     play.phase = 'prep';
     play.progress = null;
     play.speed = null;
     play.stage = null;
     play.cancelling = false;
-    renderPlay();
-    // 게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
+    // 받기·게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
     if (!running) {
       refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
       loadModList(true).finally(() => checkUpdates());
-      window.dispatchEvent(new Event('mylauncher:game-ended')); // 홈 배경(최근 스크린샷)을 다시 읽는다
     }
-  });
+  }
+  // 고른 인스턴스의 게임이 켜져 있고 그 인스턴스를 준비하는 중이 아니면 "실행 중"
+  if (mine && r.prepId !== sel) play.phase = 'playing';
+  if (ended) window.dispatchEvent(new Event('mylauncher:game-ended')); // 홈 배경(최근 스크린샷)을 다시 읽는다
+  renderPlay();
 }
 
 // ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ----
@@ -568,7 +632,7 @@ export function selectInstance(id: string): Promise<string | null> {
 }
 async function doSelect(id: string): Promise<string | null> {
   if (settingsMeta?.info.instanceId === id) return null;
-  if (play.running) return '게임이 켜져 있거나 받는 중이에요. 끝난 뒤 바꿀 수 있어요.';
+  if (getGameRuns().prep) return '받거나 준비하는 중이에요. 끝난 뒤 바꿀 수 있어요.';
   let r: { ok: boolean; error?: string };
   try {
     r = await invoke<{ ok: boolean; error?: string }>('instance_select', { id });
@@ -696,6 +760,6 @@ export async function instanceChanged(announce = true) {
   await refreshInstalled();
   loadModList(true); // 인터넷이 느려도 고르기는 기다리지 않는다
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
-  renderPlay();
+  applyRuns(); // 고른 인스턴스가 바뀌면 "실행 중"·"같이 켜기"도 바뀐다
 }
 

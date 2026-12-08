@@ -26,6 +26,7 @@ export interface PlayView {
   fresh: boolean; // 아직 게임 파일을 한 번도 받지 않았다 (처음 받는 사람에게는 '새로 나왔어요' 같은 알림을 띄우지 않는다)
   getOnly: boolean; // 받을 것이 있다 (플레이 메뉴의 '받기만 하기')
   prefetch: boolean; // 로그인 전이라도 게임 파일을 먼저 받을 수 있다 (플레이 메뉴의 '로그인 없이 먼저 받기')
+  gamesRunning: number; // 켜진 게임 수 (모든 인스턴스)
 }
 
 // 런처 자신의 업데이트 상태 (메인 프로세스가 알려 준다)
@@ -74,8 +75,10 @@ export function registerPlayActions(next: PlayActions) {
 
 // 게임을 받거나 하는 중에 설치하면 런처가 꺼지면서 게임도 멈출 수 있어서, 그동안은 설치를 막는다.
 export function installBlockedReason() {
-  if (!view?.running) return '';
-  return view.phase === 'playing' ? '게임을 끄면 설치할 수 있어요' : '게임 받기가 끝나면 설치할 수 있어요';
+  if (!view) return '';
+  if (view.running && view.phase !== 'playing') return '게임 받기가 끝나면 설치할 수 있어요';
+  if (view.running || view.gamesRunning > 0) return view.gamesRunning > 1 ? '게임을 모두 끄면 설치할 수 있어요' : '게임을 끄면 설치할 수 있어요';
+  return '';
 }
 
 // 런처 업데이트 상태를 받기 시작한다. 돌려주는 함수를 부르면 멈춘다.

@@ -4,7 +4,7 @@
 //   사용자가 GC 로그 인자를 직접 적었으면 더하지 않는다. Java 8은 이 인자가 없어서 프로세스 메모리만 보인다.
 // - 경고: GC를 해도 heap이 최대 메모리의 90% 넘게 1분 → 메모리 올리기 권함 / PC 남은 메모리 1GB 미만 → 다른 프로그램 닫기 권함.
 use serde_json::{json, Value};
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -179,14 +179,16 @@ struct Session {
     seq: u64,
 }
 
-static NOW: LazyLock<Mutex<Option<Session>>> = LazyLock::new(|| Mutex::new(None));
+// 인스턴스마다 마지막 게임 하나 (게임을 같이 켜면 따로 잰다)
+static NOW: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 // 게임을 켠 직후 부른다. pid가 None이면(Java 앞에 다른 명령) 프로세스 메모리는 재지 않는다.
 pub fn start(app: &AppHandle, pid: Option<u32>, max_mb: u64, game: &Path, gc_log: bool, instance: &str) {
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let (total_mb, _) = pc_mb();
-    *NOW.lock().unwrap() = Some(Session { instance: instance.into(), max_mb, total_mb, gc_log, running: true, points: VecDeque::new(), gcs: VecDeque::new(), warning: None, warned: vec![], seq });
+    let key = instance.to_string();
+    NOW.lock().unwrap().insert(key.clone(), Session { instance: instance.into(), max_mb, total_mb, gc_log, running: true, points: VecDeque::new(), gcs: VecDeque::new(), warning: None, warned: vec![], seq });
     let (app, log_path, since) = (app.clone(), game.join(GC_LOG), std::time::SystemTime::now() - Duration::from_secs(2));
     let ceiling = crate::game::settings::ram_ceiling(total_mb as i64).max(0) as u64;
     tauri::async_runtime::spawn(async move {
@@ -199,10 +201,10 @@ pub fn start(app: &AppHandle, pid: Option<u32>, max_mb: u64, game: &Path, gc_log
             let proc_mb = pid.and_then(process_mb);
             let (_, free_mb) = pc_mb();
             // 프로세스가 끝났으면(또는 게임 상태가 꺼짐) 멈춘다. 마지막 값은 개요에 남겨 둔다.
-            if (pid.is_some() && proc_mb.is_none()) || !crate::game::is_running() {
+            if (pid.is_some() && proc_mb.is_none()) || !crate::game::game_running(&key) {
                 misses += 1;
                 if misses >= 2 {
-                    finish(seq);
+                    finish(&key, seq);
                     return;
                 }
                 continue;
@@ -211,7 +213,7 @@ pub fn start(app: &AppHandle, pid: Option<u32>, max_mb: u64, game: &Path, gc_log
             let t = started.elapsed().as_secs();
             let fire = {
                 let mut g = NOW.lock().unwrap();
-                let Some(s) = g.as_mut().filter(|s| s.seq == seq) else { return };
+                let Some(s) = g.get_mut(&key).filter(|s| s.seq == seq) else { return };
                 s.gcs.extend(new_gcs);
                 let heap_mb = s.gcs.back().map(|g| g.after_mb);
                 s.points.push_back(Point { t, proc_mb, heap_mb, free_mb });
@@ -232,14 +234,16 @@ pub fn start(app: &AppHandle, pid: Option<u32>, max_mb: u64, game: &Path, gc_log
                 w.filter(|w| !s.warned.contains(&w.kind())).inspect(|w| s.warned.push(w.kind()))
             };
             if let Some(w) = fire {
-                let _ = app.emit("game:memory-warning", warning_json(&w, max_mb));
+                let mut v = warning_json(&w, max_mb);
+                v["instance"] = crate::game::instance::read(&key).map(|i| i.name).unwrap_or_default().into(); // 게임을 같이 켰을 때 어느 것인지
+                let _ = app.emit("game:memory-warning", v);
             }
         }
     });
 }
 
-fn finish(seq: u64) {
-    if let Some(s) = NOW.lock().unwrap().as_mut().filter(|s| s.seq == seq) {
+fn finish(key: &str, seq: u64) {
+    if let Some(s) = NOW.lock().unwrap().get_mut(key).filter(|s| s.seq == seq) {
         s.running = false;
     }
 }
@@ -255,7 +259,7 @@ fn warning_json(w: &Warning, max_mb: u64) -> Value {
 #[tauri::command]
 pub fn game_memory(id: String) -> Value {
     let g = NOW.lock().unwrap();
-    let Some(s) = g.as_ref().filter(|s| s.instance == id) else { return json!({ "ok": true, "has": false }) };
+    let Some(s) = g.get(&id).filter(|s| s.instance == id) else { return json!({ "ok": true, "has": false }) };
     let points: Vec<Value> = s.points.iter().map(|p| json!([p.t, p.proc_mb, p.heap_mb, p.free_mb])).collect();
     json!({
         "ok": true, "has": true, "running": s.running, "maxMb": s.max_mb, "totalMb": s.total_mb, "gcLog": s.gc_log,

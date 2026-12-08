@@ -31,6 +31,7 @@ use crate::core::{crash_log, logbus, paths, system};
 use crate::Flags;
 use control::RunControl;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -40,9 +41,21 @@ use tokio::io::AsyncBufReadExt;
 
 const GAME_INSTALL_BYTES: u64 = 2 * system::GB; // 처음 설치 전에 남아 있어야 하는 공간
 
+// 켜진 게임 하나 (인스턴스마다 하나까지)
+#[derive(Clone)]
+struct GameRun {
+    name: String,
+    started: SystemTime,
+    max_mb: i64,
+    server: Option<String>, // 자동 접속한 서버 주소 (같은 계정으로 같은 서버에 두 번 들어가면 먼저 들어간 쪽이 튕긴다)
+}
+
+// 게임 상태. 받기·준비·긴 작업(prep)은 한 번에 하나, 켜진 게임(games)은 인스턴스마다 하나씩 여러 개.
 #[derive(Default)]
 struct GameState {
-    running: bool,
+    prep: bool,
+    prep_id: Option<String>, // 게임 준비면 그 인스턴스. 모드팩 받기 같은 다른 긴 작업이면 None (모든 인스턴스를 바꾸지 못하게 막는다)
+    games: HashMap<String, GameRun>,
     control: Option<Arc<RunControl>>,
     last_crash: Option<(report::CrashFiles, PathBuf)>, // (오류 파일, 게임 로그)
     last_exit: Option<(Option<i32>, String)>,
@@ -57,35 +70,153 @@ fn with_state<T>(f: impl FnOnce(&mut GameState) -> T) -> T {
     f(g.get_or_insert_with(GameState::default))
 }
 
+// 게임이 하나라도 켜져 있거나 받기·준비·긴 작업 중. 공용 파일(meta·게임 폴더·런처 업데이트 등)을 바꾸는 명령은 이것으로 막는다.
 pub fn is_running() -> bool {
-    with_state(|s| s.running)
+    with_state(|s| s.prep || !s.games.is_empty())
 }
 
-fn set_state(app: &AppHandle, running: bool) {
-    with_state(|s| s.running = running);
-    app.state::<Flags>().busy.store(running, Ordering::SeqCst);
-    let _ = app.emit("game:state", if running { "running" } else { "idle" });
+// 이 인스턴스의 파일을 바꾸면 안 되는 때: 이 인스턴스의 게임이 켜져 있거나, 이 인스턴스를 준비하는 중,
+// 또는 어느 인스턴스인지 정해지지 않은 긴 작업(모드팩 받기 등) 중. 인스턴스 하나만 바꾸는 명령은 이것으로 막는다.
+pub fn is_busy(id: &str) -> bool {
+    with_state(|s| busy_in(s, id))
 }
 
-// 게임 말고 다른 긴 작업(모드팩 받기)을 시작한다. 게임이 켜져 있거나 다른 작업 중이면 None.
+fn busy_in(s: &GameState, id: &str) -> bool {
+    s.games.contains_key(id) || (s.prep && s.prep_id.as_deref().is_none_or(|p| p == id))
+}
+
+// 받기·준비·긴 작업 중 (켜진 게임과 상관없이)
+pub fn is_preparing() -> bool {
+    with_state(|s| s.prep)
+}
+
+// 그 인스턴스의 게임 프로세스가 켜져 있다
+pub fn game_running(id: &str) -> bool {
+    with_state(|s| s.games.contains_key(id))
+}
+
+// 상태가 바뀔 때마다: 런처 끄기를 막는 깃발, 옛 이벤트(game:state, 하나라도 하는 중이면 running), 인스턴스별 목록(game:runs)
+fn publish(app: &AppHandle) {
+    let (busy, runs) = with_state(|s| (s.prep || !s.games.is_empty(), runs_json(s)));
+    app.state::<Flags>().busy.store(busy, Ordering::SeqCst);
+    let _ = app.emit("game:state", if busy { "running" } else { "idle" });
+    let _ = app.emit("game:runs", runs);
+}
+
+fn runs_json(s: &GameState) -> Value {
+    let mut games: Vec<(&String, &GameRun)> = s.games.iter().collect();
+    games.sort_by_key(|(_, g)| g.started);
+    json!({
+        "prep": s.prep,
+        "prepId": s.prep_id,
+        "games": games.iter().map(|(id, g)| json!({ "id": id, "name": g.name })).collect::<Vec<_>>(),
+        "allowMulti": settings::load()["multiGame"] != false,
+    })
+}
+
+// 화면이 처음 켤 때 한 번 묻는다 (그 뒤로는 game:runs 이벤트)
+#[tauri::command]
+pub fn game_runs() -> Value {
+    with_state(|s| runs_json(s))
+}
+
+// 게임 말고 다른 긴 작업(모드팩 받기·가져오기)을 시작한다. 다른 받기·준비·작업 중이면 None. 켜진 게임이 있어도 된다.
 // 작업 중에는 게임 시작·런처 종료가 막히고, 화면의 취소 버튼(game_cancel)으로 멈출 수 있다.
 pub fn begin_task(app: &AppHandle) -> Option<Arc<RunControl>> {
+    begin(app, false)
+}
+
+// 모든 인스턴스의 파일을 바꾸는 작업(같은 파일 합치기 등): 게임이 하나라도 켜져 있어도 None
+pub fn begin_exclusive_task(app: &AppHandle) -> Option<Arc<RunControl>> {
+    begin(app, true)
+}
+
+fn begin(app: &AppHandle, exclusive: bool) -> Option<Arc<RunControl>> {
     let control = with_state(|s| {
-        if s.running {
+        if s.prep || (exclusive && !s.games.is_empty()) {
             return None;
         }
-        s.running = true;
+        s.prep = true;
+        s.prep_id = None;
         let c = Arc::new(RunControl::default());
         s.control = Some(c.clone());
         Some(c)
     })?;
-    set_state(app, true);
+    publish(app);
     Some(control)
 }
 
 pub fn end_task(app: &AppHandle) {
-    with_state(|s| s.control = None);
-    set_state(app, false);
+    end_prep(app);
+}
+
+fn end_prep(app: &AppHandle) {
+    with_state(|s| {
+        s.prep = false;
+        s.prep_id = None;
+        s.control = None;
+    });
+    publish(app);
+}
+
+// 같이 켤 때 알릴 것 (막지 않는다): 메모리 합이 모자람, 같은 서버에 자동 접속
+#[derive(Debug, PartialEq)]
+pub enum SecondWarning {
+    Memory { need_mb: i64, total_mb: i64 },
+    SameServer { other: String },
+}
+
+pub fn second_warnings(others: &[(String, i64, Option<String>)], max_mb: i64, server: Option<&str>, total_mb: i64) -> Vec<SecondWarning> {
+    let mut out = vec![];
+    if others.is_empty() {
+        return out;
+    }
+    // 켜진 게임들의 최대 메모리 + 이번 것 + Windows·런처 몫 2GB
+    let need = others.iter().map(|o| o.1.max(0)).sum::<i64>() + max_mb.max(0) + 2048;
+    if total_mb > 0 && need > total_mb {
+        out.push(SecondWarning::Memory { need_mb: need, total_mb });
+    }
+    if let Some(addr) = server {
+        if let Some(o) = others.iter().find(|o| o.2.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(addr))) {
+            out.push(SecondWarning::SameServer { other: o.0.clone() });
+        }
+    }
+    out
+}
+
+// 플레이 버튼을 누르기 전에 화면이 묻는다: 다른 게임이 켜져 있으면 막을지·알릴 것
+#[tauri::command]
+pub fn game_check_second() -> Value {
+    let inst = instance::active();
+    let (others, prep, mine) = with_state(|s| {
+        let o: Vec<(String, i64, Option<String>)> = s.games.iter().filter(|(id, _)| **id != inst.id).map(|(_, g)| (g.name.clone(), g.max_mb, g.server.clone())).collect();
+        (o, s.prep, s.games.contains_key(&inst.id))
+    });
+    if prep || mine || others.is_empty() {
+        return json!({ "ok": true, "others": others.len(), "warnings": [] });
+    }
+    if settings::load()["multiGame"] == false {
+        return json!({ "ok": false, "error": "다른 게임이 켜져 있어요. 설정 › 게임에서 '게임 여러 개 같이 켜기'를 켜면 같이 켤 수 있어요." });
+    }
+    let s = instance::effective_settings(&settings::load(), &inst.settings);
+    let max_mb = s["maxRam"].as_i64().unwrap_or(4096);
+    // 이번 게임이 자동 접속할 주소 (서버 인스턴스는 설정의 자동 접속, 그 밖은 인스턴스에 적은 주소)
+    let server = if inst.managed.as_deref() == Some(instance::MANAGED_RPG) {
+        (s["autoConnect"] == true).then(|| {
+            let a = crate::update::config::server_address();
+            format!("{}:{}", a.0, a.1)
+        })
+    } else {
+        inst.settings.auto_connect.clone()
+    };
+    let warnings: Vec<Value> = second_warnings(&others, max_mb, server.as_deref(), settings::total_ram())
+        .into_iter()
+        .map(|w| match w {
+            SecondWarning::Memory { need_mb, total_mb } => json!({ "kind": "memory", "needMb": need_mb, "totalMb": total_mb }),
+            SecondWarning::SameServer { other } => json!({ "kind": "server", "other": other }),
+        })
+        .collect();
+    json!({ "ok": true, "others": others.len(), "warnings": warnings })
 }
 
 // 마지막으로 게임을 시작한 인스턴스 (없으면 지금 고른 인스턴스)
@@ -215,18 +346,37 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
         "update" | "verify" => mode,
         _ => "play".to_string(),
     };
-    if is_running() {
-        log("이미 실행 중이에요.");
+    let active = instance::active();
+    if active.id.is_empty() {
+        log("켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
+        publish(&app);
         return;
     }
-    if instance::active().id.is_empty() {
-        log("켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
-        let _ = app.emit("game:state", "idle");
+    let multi = settings::load()["multiGame"] != false;
+    // 받기·준비는 한 번에 하나. 같은 인스턴스는 두 번 켜지 않는다 (같은 폴더를 두 게임이 쓰면 월드·설정이 깨진다).
+    let refused = with_state(|s| {
+        if s.prep {
+            Some("다른 것을 받거나 준비하는 중이에요. 끝난 뒤 다시 눌러 주세요.")
+        } else if s.games.contains_key(&active.id) {
+            Some("이 인스턴스는 이미 켜져 있어요.")
+        } else if !s.games.is_empty() && (!multi || mode != "play") {
+            Some(if multi { "다른 게임이 켜져 있어서 받기·검사는 끝난 뒤에 할 수 있어요." } else { "다른 게임이 켜져 있어요. 설정 › 게임에서 '게임 여러 개 같이 켜기'를 켜면 같이 켤 수 있어요." })
+        } else {
+            None
+        }
+    });
+    if let Some(why) = refused {
+        log(&format!("알림: {why}")); // "알림: "으로 시작하면 화면이 토스트로도 보인다
+        publish(&app);
         return;
     }
     let control = Arc::new(RunControl::default());
-    with_state(|s| s.control = Some(control.clone()));
-    set_state(&app, true);
+    with_state(|s| {
+        s.prep = true;
+        s.prep_id = Some(active.id.clone());
+        s.control = Some(control.clone());
+    });
+    publish(&app);
     let guard_app = app.clone();
     let task = tauri::async_runtime::spawn(async move {
         let log = {
@@ -234,17 +384,26 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
             move |t: &str| logbus::log(&app, t)
         };
         match start(&app, &mode, world, &control, &log).await {
-            Ok(Some(child)) => watch_game(app.clone(), child.0, child.1, child.2, child.3),
-            Ok(None) => set_state(&app, false),
+            Ok(Some(l)) => {
+                // 준비가 끝나고 게임 프로세스가 떴다: 준비 칸을 비우고 켜진 게임 목록에 넣는다
+                with_state(|s| {
+                    s.prep = false;
+                    s.prep_id = None;
+                    s.control = None;
+                    s.games.insert(l.id.clone(), GameRun { name: l.name.clone(), started: l.started, max_mb: l.max_mb, server: l.server.clone() });
+                });
+                publish(&app);
+                watch_game(app.clone(), l);
+            }
+            Ok(None) => end_prep(&app),
             Err(e) => {
-                with_state(|s| s.control = None);
                 if control.cancelled() {
                     log("받기를 취소했어요.");
                 } else {
                     log(&format!("오류: {e}"));
                     crash_log::write(&app, "game-start", &e);
                 }
-                set_state(&app, false);
+                end_prep(&app);
             }
         }
     });
@@ -253,8 +412,7 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
         if task.await.is_err() {
             crash_log::write(&guard_app, "game-start-panic", "게임 시작 작업이 비정상 종료했어요.");
             logbus::log(&guard_app, "오류: 시작 작업이 예상치 못하게 멈췄어요. 문제 보고를 보내 주세요.");
-            with_state(|s| s.control = None);
-            set_state(&guard_app, false);
+            end_prep(&guard_app);
         }
     });
 }
@@ -301,7 +459,20 @@ pub async fn install_game(
 }
 
 // 게임 시작: 로그인 확인 → 본체 받기 → Java 확인 → 모드 로더 설치 → (기본 인스턴스면) 모드 맞추기 → 실행.
-async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<(tokio::process::Child, String, SystemTime, Option<PostExit>)>, String> {
+// 켜진 게임 프로세스와 지켜볼 때 필요한 것
+struct Launched {
+    child: tokio::process::Child,
+    token: String,
+    started: SystemTime,
+    post: Option<PostExit>,
+    id: String,
+    name: String,
+    max_mb: i64,
+    server: Option<String>,
+    tag: bool, // 다른 게임이 같이 켜져 있어 게임 로그 줄에 인스턴스 이름을 붙인다
+}
+
+async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Option<Launched>, String> {
     let mut inst = instance::active();
     let s = instance::effective_settings(&settings::load(), &inst.settings); // 인스턴스만의 설정이 있으면 그것이 먼저
     let managed = inst.managed.as_deref() == Some(instance::MANAGED_RPG);
@@ -382,7 +553,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     } else {
         inst.settings.auto_connect.clone()
     };
-    let auto_address = match want_addr {
+    let auto_address: Option<String> = match want_addr {
         Some(addr) => {
             let (address, note) = autoconnect::resolve(&addr, s["autoConnectOnlyOnline"] != false, |h, p| async move { crate::home::server::check(&h, p).await }).await;
             if let Some(n) = note {
@@ -407,7 +578,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         height: s["height"].as_i64().unwrap_or(480),
         fullscreen: s["fullScreen"] == true,
         // 서버 인스턴스는 설정의 "자동 접속"과 서버 주소, 그 밖의 인스턴스는 인스턴스 설정에 적은 서버 주소
-        quick_play_multiplayer: auto_address,
+        quick_play_multiplayer: auto_address.clone(),
         quick_play_singleplayer: world,
     };
     let args = launch::build_args(&input)?;
@@ -426,7 +597,12 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     control.mark_launched();
     with_state(|st| st.control = None);
     let started = SystemTime::now();
-    let close_on_launch = s["closeOnLaunch"] == true;
+    // 다른 게임이 켜져 있으면 런처를 닫지 않는다 (닫으면 그 게임을 지켜볼 수 없다)
+    let others = with_state(|st| st.games.len());
+    let close_on_launch = s["closeOnLaunch"] == true && others == 0;
+    if s["closeOnLaunch"] == true && others > 0 {
+        log("다른 게임이 켜져 있어서 런처를 닫지 않아요.");
+    }
     if !hooks.wrapper.is_empty() {
         log(&format!("Java 앞에 붙일 명령을 써요: {}", hooks.wrapper[0]));
     }
@@ -454,8 +630,10 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
         });
         return Ok(None);
     }
-    // 게임이 켜졌다: 설정에서 켠 경우 런처를 트레이로 숨긴다 (게임이 끝나면 다시 띄운다)
-    if s["hideToTray"] == true {
+    // 게임이 켜졌다: 설정에서 켠 경우 런처를 트레이로 숨긴다 (게임이 모두 끝나면 다시 띄운다)
+    if others > 0 {
+        // 이미 첫 게임 때 숨기거나 내렸다
+    } else if s["hideToTray"] == true {
         app.state::<crate::core::tray::TrayHider>().game_started(app);
     } else if s["minimizeOnLaunch"] == true {
         // 런처 창을 작업 표시줄로 내린다 (게임이 끝나면 on_exit가 다시 올린다)
@@ -468,7 +646,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     // 끝난 뒤 명령은 게임이 꺼질 때 (런처가 이미 닫혔다면 실행되지 않는다)
     ctx_env.push(("MYLAUNCHER_EXIT_CODE".into(), String::new()));
     let post = (!hooks.post.is_empty()).then(|| PostExit { cmd: hooks.post.clone(), dir: game.clone(), env: ctx_env });
-    Ok(Some((child, account.access_token, started, post)))
+    Ok(Some(Launched { child, token: account.access_token, started, post, id: inst.id.clone(), name: inst.name.clone(), max_mb: max_mem, server: auto_address, tag: others > 0 }))
 }
 
 // 게임이 끝난 뒤에 실행할 명령과 그 재료
@@ -495,10 +673,17 @@ fn run_post_exit(app: &AppHandle, post: PostExit, code: Option<i32>) {
 }
 
 // 게임 프로세스를 지켜본다: 게임이 내보내는 글자를 로그로 보여 주고(토큰은 가림), 끝나면 비정상 종료인지 본다.
-fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, started: SystemTime, post: Option<PostExit>) {
+fn watch_game(app: AppHandle, l: Launched) {
+    let Launched { mut child, token, started, post, id, name, tag, .. } = l;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let pump = |app: AppHandle, token: String, stream: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| async move {
+    // 게임 두 개가 같이 켜져 있으면 줄 앞에 인스턴스 이름을 붙여 섞여도 알아볼 수 있게 한다
+    let prefix = if tag { format!("[게임] [{name}] ") } else { "[게임] ".to_string() };
+    // 먼저 켜진 게임도 다음 게임이 켜진 뒤에는 이름을 붙이게, 줄마다 다른 게임이 켜져 있는지 본다
+    let own = id.clone();
+    let pump = move |app: AppHandle, token: String, stream: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| {
+        let (prefix, own, name) = (prefix.clone(), own.clone(), name.clone());
+        async move {
         let Some(s) = stream else { return };
         let mut reader = tokio::io::BufReader::new(s);
         let mut buf = vec![];
@@ -521,7 +706,9 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
                         if batch.is_empty() {
                             first_at = std::time::Instant::now();
                         }
-                        batch.push(format!("[게임] {}", launch::hide_token(&line, &token)));
+                        let multi = with_state(|s| s.games.keys().any(|k| *k != own));
+                        let head = if multi { format!("[게임] [{name}] ") } else { prefix.clone() };
+                        batch.push(format!("{head}{}", launch::hide_token(&line, &token)));
                     }
                     if batch.len() >= FLUSH_LINES || (!batch.is_empty() && first_at.elapsed() >= FLUSH_AFTER) {
                         logbus::log_many(&app, std::mem::take(&mut batch));
@@ -530,6 +717,7 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
             }
         }
         logbus::log_many(&app, batch);
+        }
     };
     let t1 = tauri::async_runtime::spawn(pump(app.clone(), token.clone(), stdout.map(|s| Box::new(s) as _)));
     let t2 = tauri::async_runtime::spawn(pump(app.clone(), token, stderr.map(|s| Box::new(s) as _)));
@@ -543,24 +731,34 @@ fn watch_game(app: AppHandle, mut child: tokio::process::Child, token: String, s
         };
         let _ = t1.await;
         let _ = t2.await;
-        logbus::log(&app, format!("게임이 꺼졌어요. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
-        set_state(&app, false);
+        let others = with_state(|s| {
+            s.games.remove(&id);
+            s.games.len()
+        });
+        let who = if others > 0 || tag { format!(" ({})", instance::read(&id).map(|i| i.name).unwrap_or_default()) } else { String::new() };
+        logbus::log(&app, format!("게임이 꺼졌어요{who}. (종료 코드 {})", code.map(|c| c.to_string()).unwrap_or("null".into())));
+        publish(&app);
         if let Some(post) = post {
             run_post_exit(&app, post, code);
         }
-        on_exit(&app, code, started);
+        on_exit(&app, &id, code, started, others == 0);
     });
 }
 
-fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
-    app.state::<crate::core::tray::TrayHider>().game_ended(app); // 숨겨 둔 창을 다시 띄운다 (튕김 안내 창도 보이게)
-    if MINIMIZED_BY_GAME.swap(false, Ordering::SeqCst) {
-        for w in app.webview_windows().into_values() {
-            let _ = w.unminimize();
-            let _ = w.set_focus();
+// last: 켜진 게임이 더 없다 (숨긴 창은 마지막 게임이 꺼질 때 다시 띄운다)
+fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, last: bool) {
+    if last {
+        app.state::<crate::core::tray::TrayHider>().game_ended(app); // 숨겨 둔 창을 다시 띄운다 (튕김 안내 창도 보이게)
+        if MINIMIZED_BY_GAME.swap(false, Ordering::SeqCst) {
+            for w in app.webview_windows().into_values() {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
         }
     }
-    let id = last_instance().id;
+    // 튕김 안내·문제 보고는 방금 꺼진 게임 기준
+    with_state(|s| s.last_instance = Some(id.to_string()));
+    let id = id.to_string();
     instance::add_play_time(&id, started.elapsed().map(|d| d.as_secs()).unwrap_or(0));
     let game = instance::dir_of(&id);
     let crash = report::find_crash_files(&game, started);
@@ -569,6 +767,13 @@ fn on_exit(app: &AppHandle, code: Option<i32>, started: SystemTime) {
         return;
     }
     with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
+    if !last {
+        // 다른 게임이 아직 켜져 있어 창이 숨어 있을 수 있다: 튕김 안내가 보이게 창을 띄운다
+        for w in app.webview_windows().into_values() {
+            let _ = w.show();
+            let _ = w.unminimize();
+        }
+    }
     // 친구가 버튼을 누르지 않고 창을 닫아도 남도록 문제 보고 파일을 바로 저장해 둔다.
     let file = write_problem_report(app);
     with_state(|s| s.last_report = file.clone());
@@ -731,7 +936,7 @@ pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Val
 
 #[cfg(test)]
 mod sync_language_tests {
-    use super::sync_language;
+    use super::*;
 
     #[test]
     fn lang_line_is_replaced_added_or_left() {
@@ -748,5 +953,37 @@ mod sync_language_tests {
         assert!(sync_language(&d, "ko_kr", &|_| {}));
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "fov:70\nlang:ko_kr\n");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn run(name: &str, mb: i64, server: Option<&str>) -> GameRun {
+        GameRun { name: name.into(), started: SystemTime::now(), max_mb: mb, server: server.map(String::from) }
+    }
+
+    #[test]
+    fn busy_is_per_instance() {
+        let mut s = GameState::default();
+        assert!(!busy_in(&s, "a"));
+        // a가 켜져 있으면 a만 막고 b는 된다
+        s.games.insert("a".into(), run("A", 4096, None));
+        assert!(busy_in(&s, "a") && !busy_in(&s, "b"));
+        // b를 준비하는 중이면 b도 막는다
+        s.prep = true;
+        s.prep_id = Some("b".into());
+        assert!(busy_in(&s, "b") && !busy_in(&s, "c"));
+        // 어느 인스턴스인지 모를 긴 작업(모드팩 받기)은 모두 막는다
+        s.prep_id = None;
+        assert!(busy_in(&s, "c"));
+    }
+
+    #[test]
+    fn second_launch_warnings() {
+        let others = vec![("A".to_string(), 8192, Some("play.example.com:25565".to_string()))];
+        // 8 + 8 + 2GB > 16GB → 메모리 경고, 같은 서버 → 서버 경고
+        let w = second_warnings(&others, 8192, Some("PLAY.example.com:25565"), 16384);
+        assert_eq!(w, vec![SecondWarning::Memory { need_mb: 18432, total_mb: 16384 }, SecondWarning::SameServer { other: "A".into() }]);
+        // 넉넉하고 다른 서버면 없음
+        assert!(second_warnings(&others, 4096, Some("other:25565"), 32768).is_empty());
+        // 켜진 게임이 없으면 없음
+        assert!(second_warnings(&[], 99999, None, 1024).is_empty());
     }
 }

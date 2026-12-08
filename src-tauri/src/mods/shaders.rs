@@ -226,7 +226,7 @@ fn list_result(error: Option<&str>) -> Value {
         .collect();
     let sel = read_selected(&game).filter(|s| packs.iter().any(|p| p["name"] == s.as_str()));
     let managed = crate::game::instance::is_managed_active();
-    let mut v = json!({ "packs": packs, "selected": sel, "running": crate::game::is_running(), "managed": managed });
+    let mut v = json!({ "packs": packs, "selected": sel, "running": crate::game::is_busy(&crate::game::instance::active_id()), "managed": managed });
     // 서버 모드로 관리하지 않는 인스턴스는 설치된 셰이더 모드를 보여 준다 (없으면 null)
     v["engine"] = if managed { Value::Null } else { detect(&game).map(|(e, files, on)| json!({ "kind": e.label(), "enabled": on, "files": files })).unwrap_or(Value::Null) };
     if let Some(e) = error {
@@ -243,7 +243,7 @@ pub fn shaders_list() -> Value {
 #[tauri::command]
 pub fn shaders_select(name: Option<String>) -> Value {
     let game = library::game_dir();
-    if crate::game::is_running() {
+    if crate::game::is_busy(&crate::game::instance::active_id()) {
         return list_result(Some("게임이 켜져 있어서 바꿀 수 없어요. 게임 안의 셰이더 설정에서 바꾸거나, 게임을 끈 뒤 다시 해 주세요."));
     }
     if let Some(n) = &name {
@@ -264,7 +264,7 @@ pub fn shaders_set_engine(enabled: bool) -> Value {
     if crate::game::instance::is_managed_active() {
         return list_result(Some("서버 인스턴스의 셰이더 모드는 모드 목록의 선택 모드로 켜고 꺼요."));
     }
-    if crate::game::is_running() {
+    if crate::game::is_busy(&crate::game::instance::active_id()) {
         return list_result(Some("게임이 켜져 있어서 바꿀 수 없어요. 게임을 끈 뒤 다시 해 주세요."));
     }
     let Some((_, files, _)) = detect(&game) else { return list_result(Some("이 인스턴스에 셰이더 모드가 없어요.")) };
@@ -301,7 +301,7 @@ pub async fn shaders_add(app: AppHandle) -> Value {
 // 휴지통으로 보낸다 (영구 삭제가 아니라 되살릴 수 있다). 서버가 나눠 준 팩은 다음 시작 때 다시 받으므로 지우지 않는다.
 #[tauri::command]
 pub fn shaders_trash(name: String) -> Value {
-    if crate::game::is_running() {
+    if crate::game::is_busy(&crate::game::instance::active_id()) {
         return list_result(Some("게임이 켜져 있어서 지울 수 없어요. 게임을 끈 뒤 다시 해 주세요."));
     }
     let game = library::game_dir();

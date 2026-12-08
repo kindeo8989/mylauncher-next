@@ -1,13 +1,13 @@
 // 인스턴스 화면: 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이), 오른쪽은 고른 인스턴스의 칸들(InstancePane).
 // 새 인스턴스 만들기, 모드팩 파일 불러오기(끌어다 놓기 포함), 설치 진행, 직접 받을 파일, 모드팩 업데이트도 여기서 한다.
-import { useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
 import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
 import { loadModList } from '../lib/modsStore';
-import { getPlayView, subscribePlay } from '../lib/playStore';
+import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/gameRuns';
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { ago, reloadInstances, useInstances } from '../lib/instancesStore';
@@ -30,7 +30,7 @@ const SORT: [Sort, string][] = [
 export default function InstancesPage({ active }: { active: boolean }) {
   const { registerRefresh } = useApp();
   const { list, active: current, loaded } = useInstances();
-  const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const runs = useGameRuns(); // 켜진 게임 (인스턴스마다 하나씩 여러 개)
   const [viewId, setViewId] = useState(''); // 보고 있는 인스턴스 (게임 중이라 고르지 못해도 볼 수는 있다). 비면 고른 것
   const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:memory' …
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
@@ -245,7 +245,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       pickTimer.current = undefined;
       const err = await selectInstance(id);
       holdPlay(false);
-      if (err && !getPlayView()?.running) setNote(err, true);
+      if (err && !getGameRuns().prep) setNote(err, true);
     }, 150);
   };
   const askRename = async (i: Instance) => {
@@ -356,12 +356,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
                       <span>
                         <strong title={i.name}>{i.name}</strong>
                         <small>
+                          {gameOn(i.id, runs) && <em>실행 중</em>}
                           {updates[i.id]?.hasUpdate && i.installed && <em>새 버전</em>}
                           {busyHere && showInstall ? `설치하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
                         </small>
                       </span>
                     </button>
-                    {!busyHere && !view?.busy && !busy && (
+                    {!busyHere && !busy && !instanceBusy(i.id, runs) && !runs.prep && (runs.games.length === 0 || runs.allowMulti) && (
                       <button type="button" className="ip-play" title="바로 플레이" aria-label={`${i.name} 바로 플레이`} onClick={() => playWith(i.id)}>
                         <Ico g={G.play} />
                       </button>

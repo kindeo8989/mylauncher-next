@@ -5,7 +5,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { getLogLines, subscribeLog } from '../../lib/logStore';
 import { newsDate } from '../../lib/newsFeed';
-import { getPlayView, subscribePlay } from '../../lib/playStore';
+import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import type { Instance } from './types';
@@ -54,7 +54,7 @@ export function LogsTab({ inst, active, start }: { inst: Instance; active: boole
   const [show, setShow] = useState<Show>('all');
   // 숨어 있을 때는 런처 로그 새 줄을 듣지 않는다 (게임이 켜지는 동안 숨은 칸이 계속 다시 그리지 않게)
   const launcherLines = useSyncExternalStore(active ? subscribeLog : listenNothing, getLogLines);
-  const running = Boolean(useSyncExternalStore(subscribePlay, getPlayView)?.running);
+  const running = instanceBusy(id, useGameRuns()); // 이 인스턴스의 게임이 켜지고 꺼질 때 로그 목록을 다시 읽는다
   const box = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true); // 맨 아래를 보고 있을 때만 새 줄을 따라간다
 

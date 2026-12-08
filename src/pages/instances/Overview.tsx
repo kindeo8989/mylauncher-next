@@ -10,6 +10,7 @@ import { enterWorld, useWorldsKeep } from '../../lib/worlds';
 import { josa } from '../../lib/josa';
 import { InstIcon } from './parts';
 import MemoryCard from './MemoryCard';
+import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
 import LoadTimeCard from './LoadTimeCard';
 import SparkCard from './SparkCard';
 import { showToast } from '../../lib/toast';
@@ -64,6 +65,7 @@ function ShotThumb({ id, shot }: { id: string; shot: InstShot }) {
 
 export default function Overview({ inst, active, selected, update, busy, onTab, onManual, onUpdatePack }: { inst: Instance; busy: boolean; onUpdatePack: (versionId: string) => void; active: boolean; selected: boolean; update?: UpdateInfo; onTab: (tab: string) => void; onManual: () => void }) {
   const view = useSyncExternalStore(subscribePlay, getPlayView);
+  const runs = useGameRuns(); // 이 인스턴스의 게임이 켜져 있는지 (다른 인스턴스와 같이 켤 수 있다)
   const modResult = useSyncExternalStore(subscribeMods, getMods).result;
   const { items } = useNewsFeed();
   const { counts, shots, shotsOwner } = useCounts(inst.id, active);
@@ -129,9 +131,9 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   return (
     <div className="ov">
       <div className="ov-top">
-        <MemoryCard id={inst.id} running={Boolean(view?.running)} />
-        {inst.loader === 'forge' && <LoadTimeCard id={inst.id} running={Boolean(view?.running)} />}
-        <SparkCard id={inst.id} running={Boolean(view?.running)} />
+        <MemoryCard id={inst.id} running={instanceBusy(inst.id, runs)} />
+        {inst.loader === 'forge' && <LoadTimeCard id={inst.id} running={instanceBusy(inst.id, runs)} />}
+        <SparkCard id={inst.id} running={instanceBusy(inst.id, runs)} />
         <div className="ov-cards">
           {cards.map((c, n) => (
             <div key={c.label} className="ov-card m-stagger" style={{ '--i': n } as CSSProperties}>

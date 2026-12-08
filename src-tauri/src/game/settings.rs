@@ -28,7 +28,7 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     });
     merge(&mut d, normalize_home_bg(&Map::new()));
-    merge(&mut d, json!({ "dedupNew": true }));
+    merge(&mut d, json!({ "dedupNew": true, "multiGame": true }));
     d
 }
 
@@ -364,7 +364,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
     });
     merge(&mut out, normalize_home_bg(s));
-    merge(&mut out, json!({ "dedupNew": on("dedupNew") })); // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/dedup.rs)
+    merge(&mut out, json!({ "dedupNew": on("dedupNew"), "multiGame": on("multiGame") })); // multiGame: 다른 인스턴스 게임 같이 켜기 (game/mod.rs) // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/dedup.rs)
     out
 }
 

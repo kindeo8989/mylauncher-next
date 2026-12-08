@@ -10,6 +10,7 @@ import TasksButton from '../components/TasksButton';
 import { getAccount, subscribeAccount } from '../lib/accountStore';
 import { useInstances } from '../lib/instancesStore';
 import { runningCount, useServers } from '../lib/serverStore';
+import { useGameRuns } from '../lib/gameRuns';
 import { relevant, useNewsFeed } from '../lib/newsFeed';
 import { useDrop } from '../lib/useDrop';
 import TabIndicator from '../components/TabIndicator';
@@ -49,6 +50,7 @@ export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onN
   const { list } = useInstances();
   const unread = relevant(items, list.some((i) => i.managed)).filter((i) => !i.read).length;
   const running = runningCount(useServers().list); // 켜진 서버 수 (초록 점, 2개 이상이면 숫자)
+  const games = useGameRuns().games.length; // 켜진 게임 수 (게임을 같이 켰을 때, 2개 이상이면 숫자)
   return (
     <header className={`top${page === 'home' ? ' on-photo' : ''}`} id="titlebar" data-tauri-drag-region>
       <span className="top-name" data-tauri-drag-region>
@@ -60,6 +62,11 @@ export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onN
           <button key={n.page} type="button" className={page === n.page ? 'on' : ''} aria-current={page === n.page ? 'page' : undefined} onClick={() => onNav(n.page)}>
             {n.label}
             {n.page === 'news' && unread > 0 && <span className="un" role="img" aria-label={`안 읽은 소식 ${unread}개`}></span>}
+            {n.page === 'instances' && games > 1 && (
+              <span className="sv-nav-on" role="img" aria-label={`켜진 게임 ${games}개`}>
+                {games}
+              </span>
+            )}
             {n.page === 'servers' && running > 0 && (
               <span className="sv-nav-on" role="img" aria-label={`켜진 서버 ${running}개`}>
                 {running > 1 ? running : ''}

@@ -9,6 +9,7 @@ export interface MemoryWarning {
   kind: 'heap' | 'pc';
   maxMb: number;
   suggestMb: number | null; // heap: 올려 볼 값 (이미 PC 상한이면 null)
+  instance?: string; // 어느 인스턴스의 게임인지 (게임을 같이 켰을 때 구분용, 경고 이벤트에만)
 }
 
 // game_memory 결과. points는 [게임이 켜진 뒤 초, 게임 프로세스 MB|null, Java heap MB|null, PC 남은 MB]
@@ -34,7 +35,7 @@ export function startMemoryWarnings() {
   if (!inTauri) return () => {};
   const off = listen<MemoryWarning>('game:memory-warning', (e) => {
     const w = e.payload;
-    showToast(warningText(w), true, w.kind === 'heap' && w.suggestMb ? { label: '메모리 설정', run: () => showSettingsTab('memory') } : undefined);
+    showToast(`${w.instance ? `[${w.instance}] ` : ''}${warningText(w)}`, true, w.kind === 'heap' && w.suggestMb ? { label: '메모리 설정', run: () => showSettingsTab('memory') } : undefined);
   });
   return () => {
     void off.then((f) => f());
