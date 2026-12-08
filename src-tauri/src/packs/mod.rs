@@ -99,7 +99,7 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
 }
 
 // 확인 없이 브라우저로 열어도 되는 곳 (src/lib/richText.tsx의 LINK_HOSTS와 같다)
-pub const LINK_HOSTS: &[&str] = &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com"];
+pub const LINK_HOSTS: &[&str] = &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com", "www.youtube.com"];
 
 pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {
     url::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
@@ -834,10 +834,52 @@ pub fn packs_open_link(app: AppHandle, url: String) -> String {
     app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())
 }
 
+// 소개 글 속 링크가 열어도 되는 주소인지: https, 계정·포트 없음, 이름 있는 바깥 서버 (내 컴퓨터·IP 주소는 안 됨)
+// 확인 없이 열어도 되는 곳이면 Some(true), 한 번 물어야 하면 Some(false), 못 여는 주소면 None.
+pub fn web_link_trust(url: &str) -> Option<bool> {
+    if url.len() > 2048 {
+        return None;
+    }
+    let u = url::Url::parse(url).ok()?;
+    if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
+        return None;
+    }
+    let url::Host::Domain(host) = u.host()? else { return None };
+    if !host.contains('.') || host.ends_with(".localhost") || host.ends_with(".local") {
+        return None;
+    }
+    Some(LINK_HOSTS.contains(&host))
+}
+
+// 소개 글 속 링크 열기. 처음 보는 사이트면 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
+#[tauri::command]
+pub fn packs_open_web_link(app: AppHandle, url: String, confirmed: bool) -> Value {
+    use tauri_plugin_opener::OpenerExt;
+    let Some(trusted) = web_link_trust(&url) else { return json!({ "ok": false, "error": "열 수 없는 주소예요." }) };
+    if !trusted && !confirmed {
+        let host = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        return json!({ "ok": false, "needConfirm": true, "host": host });
+    }
+    match app.opener().open_url(url, None::<&str>) {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({ "ok": false, "error": format!("브라우저를 열지 못했어요. ({e})") }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn web_links_are_checked() {
+        assert_eq!(web_link_trust("https://github.com/a/b/issues"), Some(true));
+        assert_eq!(web_link_trust("https://www.youtube.com/watch?v=abcdefghijk"), Some(true));
+        assert_eq!(web_link_trust("https://discord.gg/abc"), Some(false));
+        for bad in ["http://discord.gg/abc", "https://user@discord.gg/", "https://discord.gg:8443/", "https://127.0.0.1/", "https://localhost/", "https://a.localhost/", "https://[::1]/", "file:///C:/x", "javascript:alert(1)"] {
+            assert_eq!(web_link_trust(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn version_pages_filter_then_slice() {

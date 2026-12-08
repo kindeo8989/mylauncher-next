@@ -35,7 +35,7 @@
 - Java 칸 목록 JAVA_SLOTS: `settings.rs` ↔ `pages/settings/GameSection.tsx`
 - 서버 밖 접속 상태 `OpenStatus`·`playit`·`upnp` 칸: `pages/servers/types.ts` ↔ `game/server/upnp.rs`(Status)·`model.rs`
 - 모드 목록 모양: `lib/modTypes.ts` ↔ `mods/list.rs`·`shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
-- 사진·링크 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS / `packs_open_link` ↔ LINK_HOSTS
+- 사진·링크 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS / Rust `packs::LINK_HOSTS` ↔ richText LINK_HOSTS
 - 홈 배경: `home/background.rs`의 mlbg 주소 ↔ `tauri.conf.json` csp·devCsp / 설정 값 `homeBg*`: `settings.rs` ↔ `lib/settingsStore.ts`
 
 ## 화면 규칙 (요약)
