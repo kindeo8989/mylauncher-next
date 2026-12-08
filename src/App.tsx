@@ -24,6 +24,7 @@ import TempFolderDialog from './dialogs/TempFolderDialog';
 import { startNewsFeed } from './lib/newsFeed';
 import { startPackWatch } from './lib/packTaskStore';
 import { startMemoryWarnings } from './lib/memoryWatch';
+import { startFriendPlayWatch } from './lib/friendPlay';
 import { runNetCheck, startServerStatus } from './lib/statusStores';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
@@ -117,6 +118,7 @@ export default function App() {
   // 모드팩 설치 진행 (제목 줄 받는 중 창)
   useEffect(() => startPackWatch(), []);
   useEffect(() => startMemoryWarnings(), []);
+  useEffect(() => startFriendPlayWatch(), []); // 친구와 같이 하기: e4mc 주소 알림
   // 서버 상태는 켤 때 바로 확인하고 30초마다 다시 확인한다. 연결 진단도 켤 때 한 번 한다 (그 뒤에는 누를 때만)
   const { list } = useInstances();
   const server = list.some((i) => i.managed); // RPG 서버를 쓰는 사람만 서버 상태를 확인한다

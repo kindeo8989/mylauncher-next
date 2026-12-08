@@ -704,6 +704,7 @@ fn watch_game(app: AppHandle, l: Launched) {
                     let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
                     buf.clear();
                     if !line.is_empty() {
+                        crate::mods::e4mc::watch_line(&app, &own, &name, &line); // 친구와 같이 하기: e4mc 주소 찾기
                         if batch.is_empty() {
                             first_at = std::time::Instant::now();
                         }

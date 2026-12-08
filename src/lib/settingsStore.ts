@@ -21,6 +21,7 @@ export interface Settings {
   syncGameLanguage: boolean; // 게임을 켤 때 게임 언어를 런처 언어에 맞춤
   multiGame: boolean; // 다른 인스턴스의 게임을 같이 켜기 (Rust game/mod.rs game_start)
   dedupNew: boolean; // 새로 받는 모드·팩도 같은 파일이 있으면 받지 않고 합치기 (Rust game/dedup.rs)
+  e4mcAgreed: boolean; // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (Rust mods/e4mc.rs)
   gpuHighPerf: boolean; // 노트북에서 게임을 고성능(외장) 그래픽으로 켜기 (Rust game/gpu.rs)
   // 새 인스턴스를 처음 켤 때 options.txt에 넣을 기본 옵션 (기본 켜짐)
   optMusic: number; // 배경 음악 0~100

@@ -1,4 +1,4 @@
-// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 공유 코드·초대 링크 · 비교 · 서버 만들기 · 지우기.
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 공유 코드·초대 링크 · 친구와 같이 하기 · 비교 · 서버 만들기 · 지우기.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,6 +7,8 @@ import { G, Ico } from '../../components/Ico';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { packStarted } from '../../lib/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
+import { disableFriendPlay, enableFriendPlay, type E4mcStatus } from '../../lib/friendPlay';
+import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import ExportDialog from './ExportDialog';
@@ -30,12 +32,27 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const [exporting, setExporting] = useState(false);
   const [serving, setServing] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [e4mc, setE4mc] = useState<E4mcStatus | null>(null);
+  const runs = useGameRuns();
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
   const working = busy || Boolean(view?.busy);
   const pack = inst.source && inst.source.provider !== 'file' && inst.source.versionId ? inst.source : null;
+
+  // 친구와 같이 하기(e4mc)가 켜져 있는지: 메뉴를 열 때마다 본다
+  useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    invoke<E4mcStatus>('inst_e4mc_status', { id: inst.id }).then(
+      (r) => !stale && setE4mc(r),
+      () => !stale && setE4mc(null),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [open, inst.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -94,6 +111,13 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
           { label: '공유 코드 복사', sub: '친구가 이 코드로 같은 모드팩을 설치해요', icon: '', run: copyCode },
           { label: '초대 링크 복사', sub: '디스코드에 붙이면 눌러서 바로 설치해요', icon: '\uE71B', run: copyLink },
         ] : []),
+    ...(e4mc?.supported
+      ? [
+          e4mc.enabled
+            ? { label: '친구 초대 끄기', sub: 'e4mc를 꺼 둬요 (지우지 않음)', icon: '\uE8FA', run: () => void disableFriendPlay(inst.id), off: instanceBusy(inst.id, runs) }
+            : { label: '친구와 같이 하기', sub: "내 싱글 월드를 'LAN에 열기'로 친구에게 열어요 (e4mc)", icon: '\uE8FA', run: () => void enableFriendPlay(inst.id, askUser), off: instanceBusy(inst.id, runs) },
+        ]
+      : []),
     { label: '다른 인스턴스와 비교', sub: '버전·모드·팩이 어떻게 다른지 봐요', icon: '\uE8AB', run: () => setComparing(true) },
     { label: '서버 만들기', sub: '같은 버전·모드로 내 PC에 서버를 만들어요', icon: G.folder, run: () => setServing(true) },
     { label: '지우기', icon: '', run: onRemove, danger: true },

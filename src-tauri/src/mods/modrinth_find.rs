@@ -302,7 +302,7 @@ async fn compatible_versions(project_id: &str, inst: &Instance, loaders: &[&str]
 }
 
 // 마인크래프트 버전·로더 이름으로 거른 버전들 (최신 순). 로더 이름은 모드만 쓴다 (리소스 팩·셰이더 팩은 마인크래프트 버전만 본다). 빈 값은 거르지 않는다.
-async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Vec<Value>, String> {
+pub(super) async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Vec<Value>, String> {
     let mut params: Vec<(&str, String)> = vec![];
     if !mc.is_empty() {
         params.push(("game_versions", json!([mc]).to_string()));

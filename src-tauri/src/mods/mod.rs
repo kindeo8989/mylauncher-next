@@ -3,6 +3,7 @@ pub mod compare;
 pub mod compat;
 pub mod curseforge_find;
 pub mod diff;
+pub mod e4mc;
 pub mod instance_mods;
 pub mod instance_packs;
 pub mod list;
