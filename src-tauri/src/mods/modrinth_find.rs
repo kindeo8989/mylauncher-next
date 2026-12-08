@@ -377,7 +377,7 @@ pub(super) fn file_name_ok(kind: Kind, name: &str) -> bool {
 }
 
 // 버전 하나에서 받을 파일: (파일 이름, 받기 정보)
-fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, DlFile), String> {
+pub(super) fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, DlFile), String> {
     let files = v["files"].as_array().ok_or("받을 파일 정보가 없어요.")?;
     let f = files.iter().find(|f| f["primary"] == true).or(files.first()).ok_or("받을 파일 정보가 없어요.")?;
     let name = f["filename"].as_str().unwrap_or("");
@@ -394,7 +394,7 @@ fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, Dl
     Ok((name.clone(), DlFile { url: url.into(), path: dir.join(&name), sha1: Some(sha1.to_lowercase()), size }))
 }
 
-async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
+pub(super) async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
     let r = http::client().post(format!("{API}/{path}")).json(body).timeout(Duration::from_secs(30)).send().await.map_err(|e| format!("Modrinth에서 받지 못했어요. ({})", http::short_error(&e)))?;
     if !r.status().is_success() {
         return Err(format!("Modrinth에서 받지 못했어요. (HTTP {})", r.status().as_u16()));
@@ -413,7 +413,7 @@ fn compatible(v: &Value, inst: &Instance, loaders: &[&str]) -> bool {
 }
 
 // mods 폴더의 모든 모드 파일(켜 둔 것·꺼 둔 것)의 (파일 이름, sha1)
-async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
+pub(super) async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
     tauri::async_runtime::spawn_blocking(move || {
         let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
         let jars: Vec<_> = rd

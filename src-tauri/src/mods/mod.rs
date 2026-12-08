@@ -15,4 +15,5 @@ pub mod shaders;
 pub mod state;
 pub mod sync;
 pub mod spark;
+pub mod upgrade;
 pub mod world_zip;

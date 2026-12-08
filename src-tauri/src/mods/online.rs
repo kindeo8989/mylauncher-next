@@ -82,7 +82,7 @@ fn hash(dir: &Path, wanted: Vec<(String, u64, u64)>) -> Vec<Jar> {
 }
 
 // CurseForge 지문을 여러 개 같이 낸다 (파일을 통째로 읽어야 해서 모드가 많으면 오래 걸린다)
-fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
+pub(super) fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
     let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
     std::thread::scope(|s| {
         let jobs: Vec<_> = files

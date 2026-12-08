@@ -487,6 +487,10 @@ GitHub 저장소 주소를 넣으면 그 저장소의 **릴리스 jar**(또는 �
 ### T-4. 시험
 - 가짜 응답으로 ok/missing/unknown 나누기, 복제본만 바뀌고 원본 그대로, 꺼 둔 모드가 `.disabled`.
 
+### T-5. 만든 것 (2026-12-08)
+- 위 설계대로 만듦. 명령 이름은 `inst_upgrade_check`·`inst_upgrade_run`. Modrinth 먼저, 못 찾은 것만 CurseForge(열쇠 있을 때). CurseForge가 받기를 막은 모드는 `blocked`(꺼 둔 채 복사). `builtin`과 의존 모드 자동 추가는 하지 않았다.
+- 실제 서버 시험 `cargo test live_upgrade -- --ignored --nocapture` (Fabric API 1.20.1 → 1.21.1).
+
 ## U. 오프라인 준비 (미리 받기)
 
 ### U-1. 하는 일

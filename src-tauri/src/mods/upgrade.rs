@@ -1,0 +1,455 @@
+// 버전 올리기 도우미 (T): 인스턴스를 다른 마인크래프트 버전·모드 로더로 "복제해서" 옮긴다. 원본은 건드리지 않는다.
+// 모드마다 새 버전에 맞는 파일을 Modrinth에서 먼저 찾고, 없으면 CurseForge(열쇠가 있을 때만)에서 찾는다.
+// 찾은 모드는 새로 받고(sha1 확인), 못 찾은 모드는 지우지 않고 꺼 둔 채(.disabled)로 복사한다. 월드·설정도 복사한다.
+// 새 버전이 따로 필요로 하는 의존 모드는 아직 더하지 않는다 (첫 버전).
+use super::curseforge_find as cf;
+use super::list::local_mod_name;
+use super::modrinth_find::{self as mr, fail, Kind};
+use crate::game::download::{self, DlFile};
+use crate::game::instance::{self, Instance};
+use futures_util::StreamExt;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Emitter};
+
+const CHUNK: usize = 100;
+const COPY_BUDGET: u64 = 64 * 1024 * 1024 * 1024;
+// 복제할 때 가져오지 않는 것: 인스턴스 정보(새로 만든다)·모드(따로 처리)·옛 로그
+const SKIP_TOP: [&str; 4] = ["instance.json", "mods", "logs", "crash-reports"];
+const STAGE: &str = "모드 받는 중";
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Status {
+    Ok,      // 새 버전에 맞는 파일을 찾았다
+    Missing, // 모드는 알지만 새 버전에 맞는 파일이 없다
+    Unknown, // 어느 사이트에서도 이 파일을 모른다 (직접 넣은 모드 등)
+    Blocked, // CurseForge에 있지만 만든 사람이 런처 받기를 막았다
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Status::Ok => "ok",
+            Status::Missing => "missing",
+            Status::Unknown => "unknown",
+            Status::Blocked => "blocked",
+        }
+    }
+}
+
+struct Row {
+    file: String,
+    disabled: bool,
+    status: Status,
+    source: &'static str, // "modrinth" | "curseforge" | ""
+    new_file: Option<(String, DlFile)>,
+    note: String,
+}
+
+impl Row {
+    fn json(&self) -> Value {
+        json!({ "file": self.file, "disabled": self.disabled, "status": self.status.as_str(), "source": self.source, "newFile": self.new_file.as_ref().map(|n| &n.0), "note": self.note })
+    }
+}
+
+// 옮길 수 있는 인스턴스와 목표 버전인지 본다
+fn validate(id: &str, mc: &str, loader: &str, loader_version: &str) -> Result<(Instance, Vec<&'static str>), String> {
+    let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    if inst.id == instance::SERVER_ID || inst.managed.is_some() {
+        return Err("RPG 서버 인스턴스는 옮길 수 없어요.".into());
+    }
+    if inst.source.as_ref().is_some_and(|s| s.provider != "file") {
+        return Err("모드팩 인스턴스는 옮길 수 없어요. 모드팩의 새 버전을 받아 주세요.".into());
+    }
+    instance::check_version(mc, loader, loader_version)?;
+    let loaders = mr::loaders_of(loader).ok_or("모드 로더가 있는 버전으로만 옮길 수 있어요.")?;
+    if inst.mc_version == mc && inst.loader == loader {
+        return Err("지금과 같은 버전이에요.".into());
+    }
+    Ok((inst, loaders))
+}
+
+fn fits(v: &Value, mc: &str, loaders: &[&str]) -> bool {
+    v["game_versions"].as_array().is_some_and(|g| g.iter().any(|x| x == mc)) && v["loaders"].as_array().is_some_and(|l| l.iter().any(|x| loaders.iter().any(|w| x == w)))
+}
+
+// 새 파일 이름: 꺼 둔 모드는 꺼 둔 채로 받는다
+fn place(mut picked: (String, DlFile), disabled: bool) -> (String, DlFile) {
+    if disabled {
+        picked.0 = format!("{}.disabled", picked.0);
+        picked.1.path = picked.1.path.with_file_name(&picked.0);
+    }
+    picked
+}
+
+// Modrinth 결과로 나누기 (사이트에 묻지 않는 부분이라 시험한다).
+// known: version_files 응답(지문 → 지금 버전), latest: version_files/update 응답(지문 → 새 버전에 맞는 최신 버전)
+fn classify_modrinth(hashed: &[(String, String)], known: &Value, latest: &Value, mc: &str, loaders: &[&str], dir: &Path) -> Vec<Row> {
+    hashed
+        .iter()
+        .map(|(file, sha1)| {
+            let disabled = local_mod_name(file).is_some_and(|(_, d)| d);
+            let mut row = Row { file: file.clone(), disabled, status: Status::Unknown, source: "", new_file: None, note: String::new() };
+            if known.get(sha1).is_none() {
+                return row;
+            }
+            row.status = Status::Missing;
+            row.source = "modrinth";
+            if let Some(v) = latest.get(sha1).filter(|v| fits(v, mc, loaders)) {
+                match mr::pick_file(v, dir, Kind::Mod) {
+                    Ok(p) => {
+                        row.status = Status::Ok;
+                        row.note = v["version_number"].as_str().unwrap_or("").to_string();
+                        row.new_file = Some(place(p, disabled));
+                    }
+                    Err(e) => row.note = e,
+                }
+            }
+            row
+        })
+        .collect()
+}
+
+// 같은 새 파일 이름이 두 번 나오면 뒤의 것은 받지 않는다 (덮어쓰지 않게)
+fn dedupe_names(rows: &mut [Row]) {
+    let mut seen: HashSet<String> = HashSet::new();
+    for r in rows.iter_mut() {
+        let Some((name, _)) = &r.new_file else { continue };
+        if !seen.insert(name.to_lowercase()) {
+            r.new_file = None;
+            r.status = Status::Missing;
+            r.note = "다른 모드와 새 파일 이름이 같아 받지 않았어요".into();
+        }
+    }
+}
+
+// Modrinth에서 못 찾은 모드를 CurseForge에서 찾는다 (열쇠가 없으면 하지 않는다)
+async fn curseforge_pass(rows: &mut [Row], src: &Path, mc: &str, loader: &str, dir: &Path) {
+    let todo: Vec<String> = rows.iter().filter(|r| r.status != Status::Ok).map(|r| r.file.clone()).collect();
+    if todo.is_empty() {
+        return;
+    }
+    let src2 = src.to_path_buf();
+    let prints = tauri::async_runtime::spawn_blocking(move || super::online::prints(&src2, &todo)).await.unwrap_or_default();
+    let mut mod_of: HashMap<u32, u64> = HashMap::new();
+    let list: Vec<u32> = prints.values().copied().collect();
+    for part in list.chunks(CHUNK) {
+        let Ok(v) = crate::packs::curseforge::request(&format!("{}/fingerprints/432", crate::packs::curseforge::API), Some(&json!({ "fingerprints": part }))).await else { return };
+        for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
+            if let (Some(p), Some(id)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64()) {
+                mod_of.insert(p as u32, id);
+            }
+        }
+    }
+    // 모드마다 새 버전에 맞는 파일 목록을 묻는다 (4개씩 동시에)
+    let mut ids: Vec<u64> = mod_of.values().copied().collect();
+    ids.sort();
+    ids.dedup();
+    let found: HashMap<u64, Option<Value>> = futures_util::stream::iter(ids)
+        .map(|mid| async move {
+            let files = cf::files_for(&mid.to_string(), mc, loader, Kind::Mod, 0, |f| cf::file_matches(f, mc, loader, Kind::Mod)).await.ok().map(|(l, _)| l);
+            (mid, files.and_then(|l| l.iter().find(|f| f["releaseType"] == 1).or(l.first()).cloned()))
+        })
+        .buffer_unordered(4)
+        .collect()
+        .await;
+    for r in rows.iter_mut().filter(|r| r.status != Status::Ok) {
+        let Some(mid) = prints.get(&r.file).and_then(|p| mod_of.get(p)) else { continue };
+        r.source = "curseforge";
+        r.status = Status::Missing;
+        r.note.clear();
+        let Some(Some(f)) = found.get(mid) else { continue };
+        match cf::pick_file(f, dir, Kind::Mod) {
+            Ok(p) => {
+                r.status = Status::Ok;
+                r.note = f["displayName"].as_str().unwrap_or("").to_string();
+                r.new_file = Some(place(p, r.disabled));
+            }
+            Err(cf::Pick::Blocked) => r.status = Status::Blocked,
+            Err(cf::Pick::Bad(e)) => r.note = e,
+        }
+    }
+}
+
+// 모드마다 새 버전에서 쓸 수 있는지 알아본다. dir은 새 파일을 받을 폴더 (확인만 할 때는 쓰지 않는다).
+async fn check(src: PathBuf, mc: &str, loader: &str, loaders: &[&str], dir: &Path) -> Result<(Vec<Row>, bool), String> {
+    let hashed = mr::hash_jars(src.clone()).await;
+    if hashed.is_empty() {
+        return Ok((vec![], false));
+    }
+    let hashes: Vec<&String> = hashed.iter().map(|h| &h.1).collect();
+    let known = mr::post_json("version_files", &json!({ "hashes": hashes, "algorithm": "sha1" })).await?;
+    let latest = mr::post_json("version_files/update", &json!({ "hashes": hashes, "algorithm": "sha1", "loaders": loaders, "game_versions": [mc] })).await?;
+    let mut rows = classify_modrinth(&hashed, &known, &latest, mc, loaders, dir);
+    let cf_checked = crate::packs::curseforge::key().is_some();
+    if cf_checked {
+        curseforge_pass(&mut rows, &src, mc, loader, dir).await;
+    }
+    dedupe_names(&mut rows);
+    rows.sort_by(|a, b| a.file.to_lowercase().cmp(&b.file.to_lowercase()));
+    Ok((rows, cf_checked))
+}
+
+fn summary(rows: &[Row]) -> Value {
+    let n = |s: Status| rows.iter().filter(|r| r.status == s).count();
+    json!({ "ok": n(Status::Ok), "missing": n(Status::Missing), "unknown": n(Status::Unknown), "blocked": n(Status::Blocked) })
+}
+
+// 확인만: 모드마다 있음/없음/모름. 아무것도 바꾸지 않는다.
+// 돌려주는 값: { ok, rows: [{ file, disabled, status, source, newFile, note }], summary, curseforgeChecked }
+#[tauri::command]
+pub async fn inst_upgrade_check(id: String, mc: String, loader: String, loader_version: String) -> Value {
+    let (inst, loaders) = match validate(&id, &mc, &loader, &loader_version) {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    match check(instance::dir_of(&inst.id).join("mods"), &mc, &loader, &loaders, &std::env::temp_dir()).await {
+        Ok((rows, cf_checked)) => json!({ "ok": true, "rows": rows.iter().map(Row::json).collect::<Vec<_>>(), "summary": summary(&rows), "curseforgeChecked": cf_checked }),
+        Err(e) => fail(e),
+    }
+}
+
+// 원본 폴더를 새 폴더로 복사한다 (instance.json·mods·로그 빼고)
+fn copy_rest(from: &Path, to: &Path) -> Result<(), String> {
+    let mut budget = COPY_BUDGET;
+    for e in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if SKIP_TOP.iter().any(|s| s.eq_ignore_ascii_case(&name)) {
+            continue;
+        }
+        let (src, dst) = (e.path(), to.join(&name));
+        let m = src.symlink_metadata().map_err(|e| e.to_string())?;
+        if m.file_type().is_dir() {
+            crate::game::instance_files::copy_dir(&src, &dst, &mut budget).map_err(|_| "인스턴스가 너무 커서 복사하지 못했어요.".to_string())?;
+        } else if m.is_file() {
+            std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+// 새 mods 폴더: 못 찾은 모드는 꺼 둔 채로 복사, 모드 파일이 아닌 것(설정 폴더 등)은 그대로 복사. 찾은 모드는 따로 받는다.
+fn copy_mods(from: &Path, to: &Path, rows: &[Row]) -> Result<(), String> {
+    std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
+    let Ok(rd) = std::fs::read_dir(from) else { return Ok(()) };
+    let by_file: HashMap<&str, &Row> = rows.iter().map(|r| (r.file.as_str(), r)).collect();
+    let mut budget = COPY_BUDGET;
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let src = e.path();
+        let m = src.symlink_metadata().map_err(|e| e.to_string())?;
+        if m.file_type().is_dir() {
+            crate::game::instance_files::copy_dir(&src, &to.join(&name), &mut budget).map_err(|_| "모드 폴더가 너무 커서 복사하지 못했어요.".to_string())?;
+            continue;
+        }
+        if !m.is_file() {
+            continue;
+        }
+        match (local_mod_name(&name), by_file.get(name.as_str())) {
+            // 새로 받는 모드: 옛 파일은 가져오지 않는다
+            (Some(_), Some(r)) if r.new_file.is_some() => {}
+            (Some((base, _)), _) => {
+                let dst = to.join(format!("{base}.disabled"));
+                if !dst.exists() {
+                    std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+                }
+            }
+            (None, _) => {
+                std::fs::copy(&src, to.join(&name)).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn new_name(inst: &Instance, wanted: &str, mc: &str) -> String {
+    instance::clean_name(wanted).unwrap_or_else(|| format!("{} ({mc})", inst.name))
+}
+
+async fn run(app: &AppHandle, inst: &Instance, mc: &str, loader: &str, loader_version: &str, loaders: &[&str], name: &str, token: tokio_util::sync::CancellationToken) -> Result<(Instance, Vec<Row>), String> {
+    let progress = |t: &str| {
+        let _ = app.emit("inst:upgrade-progress", t);
+    };
+    progress("모드를 확인하는 중");
+    let mut made = instance::create(&new_name(inst, name, mc), mc, loader, loader_version, None, inst.icon.clone())?;
+    let new_dir = instance::dir_of(&made.id);
+    let result = async {
+        made.settings = inst.settings.clone();
+        made.recommended_ram = inst.recommended_ram;
+        made.background = inst.background.clone();
+        instance::write(&made)?;
+        let mods_to = new_dir.join("mods");
+        let (rows, _) = check(instance::dir_of(&inst.id).join("mods"), mc, loader, loaders, &mods_to).await?;
+        if token.is_cancelled() {
+            return Err(crate::game::control::CANCELLED.to_string());
+        }
+        progress("파일을 복사하는 중");
+        let (from, to) = (instance::dir_of(&inst.id), new_dir.clone());
+        let mods_from = from.join("mods");
+        let rows = tauri::async_runtime::spawn_blocking(move || {
+            copy_rest(&from, &to)?;
+            copy_mods(&mods_from, &to.join("mods"), &rows)?;
+            Ok::<_, String>(rows)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        progress(STAGE);
+        let (mut from_mr, mut from_cf) = (vec![], vec![]);
+        for r in &rows {
+            if let Some((_, f)) = &r.new_file {
+                if r.source == "curseforge" { from_cf.push(f.clone()) } else { from_mr.push(f.clone()) }
+            }
+        }
+        let log = |t: &str| progress(t);
+        if !from_mr.is_empty() {
+            download::download_all(from_mr, STAGE, true, token.clone(), &log).await?;
+        }
+        if !from_cf.is_empty() {
+            download::download_curseforge(from_cf, STAGE, token.clone(), &log).await?;
+        }
+        Ok(rows)
+    }
+    .await;
+    match result {
+        Ok(rows) => Ok((made, rows)),
+        Err(e) => {
+            // 반쯤 만든 복제본은 휴지통으로 (원본은 처음부터 건드리지 않았다)
+            let dir = new_dir.clone();
+            let _ = tauri::async_runtime::spawn_blocking(move || crate::core::system::move_to_trash(&dir)).await;
+            Err(e)
+        }
+    }
+}
+
+// 복제해서 옮기기: 새 인스턴스를 만들고 월드·설정을 복사, 찾은 모드는 새 버전으로 받고 못 찾은 모드는 꺼 둔 채로 넣는다.
+// 돌려주는 값: { ok, id, name, rows, summary }
+#[tauri::command]
+pub async fn inst_upgrade_run(app: AppHandle, id: String, mc: String, loader: String, loader_version: String, name: String) -> Value {
+    let (inst, loaders) = match validate(&id, &mc, &loader, &loader_version) {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    // 켜진 게임의 월드는 반쯤 저장된 상태일 수 있어 복사하지 않는다
+    if crate::game::is_busy(&inst.id) {
+        return fail("이 인스턴스의 게임이 켜져 있거나 받는 중이라 옮길 수 없어요.");
+    }
+    let Some(control) = crate::game::begin_task(&app) else {
+        return fail("다른 받기나 작업이 끝난 뒤에 해 주세요.");
+    };
+    let r = run(&app, &inst, &mc, &loader, &loader_version, &loaders, &name, control.token()).await;
+    crate::game::end_task(&app);
+    match r {
+        Ok((made, rows)) => json!({ "ok": true, "id": made.id, "name": made.name, "rows": rows.iter().map(Row::json).collect::<Vec<_>>(), "summary": summary(&rows) }),
+        Err(e) => fail(e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("mlw-upg-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn version(mc: &str, loader: &str, file: &str, sha1: &str) -> Value {
+        json!({ "version_number": "2.0", "game_versions": [mc], "loaders": [loader], "files": [{ "primary": true, "filename": file, "url": format!("https://cdn.modrinth.com/data/x/{file}"), "hashes": { "sha1": sha1 }, "size": 10 }] })
+    }
+
+    #[test]
+    fn modrinth_rows() {
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let c = "c".repeat(40);
+        let d = "d".repeat(40);
+        let hashed = vec![("jei-1.jar".to_string(), a.clone()), ("old.jar.disabled".to_string(), b.clone()), ("mine.jar".to_string(), c.clone()), ("gone.jar".to_string(), d.clone())];
+        let known = json!({ a.clone(): {}, b.clone(): {}, d.clone(): {} });
+        // gone은 새 버전에 맞는 것이 없어 옛 버전(다른 mc)이 돌아온 경우
+        let latest = json!({ a.clone(): version("1.21.1", "fabric", "jei-2.jar", &"e".repeat(40)), b.clone(): version("1.21.1", "fabric", "old-2.jar", &"f".repeat(40)), d.clone(): version("1.20.1", "fabric", "gone.jar", &d) });
+        let dir = Path::new("C:/x/mods");
+        let rows = classify_modrinth(&hashed, &known, &latest, "1.21.1", &["fabric"], dir);
+        assert_eq!(rows[0].status, Status::Ok);
+        assert_eq!(rows[0].new_file.as_ref().unwrap().0, "jei-2.jar");
+        // 꺼 둔 모드는 새 파일도 꺼 둔 채로
+        assert_eq!(rows[1].status, Status::Ok);
+        assert_eq!(rows[1].new_file.as_ref().unwrap().0, "old-2.jar.disabled");
+        assert_eq!(rows[1].new_file.as_ref().unwrap().1.path, dir.join("old-2.jar.disabled"));
+        assert_eq!(rows[2].status, Status::Unknown);
+        assert_eq!(rows[3].status, Status::Missing);
+        // 같은 새 이름은 하나만 받는다
+        let mut two = classify_modrinth(&hashed[..1], &known, &latest, "1.21.1", &["fabric"], dir);
+        two.extend(classify_modrinth(&hashed[..1], &known, &latest, "1.21.1", &["fabric"], dir));
+        dedupe_names(&mut two);
+        assert_eq!((two[0].status, two[1].status), (Status::Ok, Status::Missing));
+        assert_eq!(summary(&rows)["missing"], 1);
+    }
+
+    #[test]
+    fn copies_without_touching_original() {
+        let root = temp("copy");
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(from.join("mods/config-sub")).unwrap();
+        std::fs::create_dir_all(from.join("saves/w1")).unwrap();
+        std::fs::create_dir_all(from.join("logs")).unwrap();
+        std::fs::write(from.join("instance.json"), "{}").unwrap();
+        std::fs::write(from.join("saves/w1/level.dat"), "w").unwrap();
+        std::fs::write(from.join("options.txt"), "o").unwrap();
+        std::fs::write(from.join("logs/latest.log"), "l").unwrap();
+        std::fs::write(from.join("mods/new.jar"), "n").unwrap();
+        std::fs::write(from.join("mods/gone.jar"), "g").unwrap();
+        std::fs::write(from.join("mods/off.jar.disabled"), "f").unwrap();
+        std::fs::write(from.join("mods/config-sub/x.txt"), "x").unwrap();
+        std::fs::write(from.join("mods/readme.txt"), "r").unwrap();
+        let row = |file: &str, ok: bool| Row { file: file.into(), disabled: false, status: if ok { Status::Ok } else { Status::Missing }, source: "", new_file: ok.then(|| ("new-2.jar".to_string(), DlFile { url: String::new(), path: PathBuf::new(), sha1: None, size: None })), note: String::new() };
+        let rows = vec![row("new.jar", true), row("gone.jar", false), row("off.jar.disabled", false)];
+        std::fs::create_dir_all(&to).unwrap();
+        copy_rest(&from, &to).unwrap();
+        copy_mods(&from.join("mods"), &to.join("mods"), &rows).unwrap();
+        assert!(to.join("saves/w1/level.dat").exists() && to.join("options.txt").exists());
+        assert!(!to.join("instance.json").exists() && !to.join("logs").exists());
+        assert!(!to.join("mods/new.jar").exists());
+        assert!(to.join("mods/gone.jar.disabled").exists() && !to.join("mods/gone.jar").exists());
+        assert!(to.join("mods/off.jar.disabled").exists());
+        assert!(to.join("mods/config-sub/x.txt").exists() && to.join("mods/readme.txt").exists());
+        // 원본은 그대로
+        for f in ["instance.json", "mods/new.jar", "mods/gone.jar", "mods/off.jar.disabled", "logs/latest.log"] {
+            assert!(from.join(f).exists(), "{f}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 실제 Modrinth: Fabric API 1.20.1 파일을 받아 1.21.1로 옮길 수 있는지 본다
+    // cargo test live_upgrade -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_upgrade_check() {
+        let dir = temp("live");
+        let url = "https://api.modrinth.com/v2/project/fabric-api/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%221.20.1%22%5D";
+        let v = crate::core::http::get_json_limited(&crate::core::http::client(), url, 8 << 20, std::time::Duration::from_secs(20)).await.unwrap();
+        let (name, f) = mr::pick_file(&v[0], &dir, Kind::Mod).unwrap();
+        download::download_all(vec![f], STAGE, true, tokio_util::sync::CancellationToken::new(), &|_| {}).await.unwrap();
+        std::fs::write(dir.join("my-own.jar"), b"not a real mod").unwrap();
+        let out = temp("live-out");
+        let (rows, cf) = check(dir.clone(), "1.21.1", "fabric", &["fabric"], &out).await.unwrap();
+        for r in &rows {
+            println!("{} -> {:?} {} {:?} {}", r.file, r.status, r.source, r.new_file.as_ref().map(|n| &n.0), r.note);
+        }
+        println!("curseforge checked: {cf}");
+        let api = rows.iter().find(|r| r.file == name).unwrap();
+        assert_eq!(api.status, Status::Ok);
+        assert!(api.new_file.as_ref().unwrap().0.contains("1.21.1"));
+        assert_eq!(rows.iter().find(|r| r.file == "my-own.jar").unwrap().status, Status::Unknown);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn names() {
+        let i = Instance { name: "내 팩".into(), ..Default::default() };
+        assert_eq!(new_name(&i, "  ", "1.21.1"), "내 팩 (1.21.1)");
+        assert_eq!(new_name(&i, "새것", "1.21.1"), "새것");
+    }
+}

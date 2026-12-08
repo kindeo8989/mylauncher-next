@@ -9,6 +9,7 @@ import { ShotsTab } from './ShotsTab';
 import ContentView from './ContentView';
 import { VersionFields, useVersionPicker } from './VersionPicker';
 import { PackChangesTab, PackVersionTab } from './PackTab';
+import UpgradeDialog, { type UpgradeTarget } from './UpgradeDialog';
 
 export type ManageTab = 'overview' | 'version' | 'changes' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'logs' | 'settings';
 
@@ -45,10 +46,13 @@ export function VersionTab({ inst, busy, askUser, onChanged, hideNow }: { inst: 
   const p = useVersionPicker(!fixed, { mc: inst.mcVersion, loader: inst.loader, lv: inst.loaderVersion });
   const [msg, setMsg] = useState('');
   const [working, setWorking] = useState(false);
+  const [upgrade, setUpgrade] = useState<UpgradeTarget | null>(null);
 
   const lv = p.loader === 'vanilla' ? '' : p.lv;
   const changed = p.mc !== inst.mcVersion || p.loader !== inst.loader || lv !== inst.loaderVersion;
   const fromPack = Boolean(inst.source && inst.source.provider !== 'file');
+  // 복제해서 옮기기: 직접 만든 인스턴스를 다른 마인크래프트 버전·로더로 (모드 로더가 있는 쪽으로만)
+  const canUpgrade = !fromPack && p.loader !== 'vanilla' && (p.mc !== inst.mcVersion || p.loader !== inst.loader);
 
   const apply = async () => {
     const to = `마인크래프트 ${p.mc} · ${p.loader === 'vanilla' ? '바닐라' : `${loaderLabel(p.loader)} ${lv}`}`;
@@ -95,7 +99,14 @@ export function VersionTab({ inst, busy, askUser, onChanged, hideNow }: { inst: 
             <button className="outline-button inst-primary" type="button" disabled={!changed || !p.complete || busy || working} onClick={apply}>
               버전 바꾸기
             </button>
+            {!fromPack && (
+              <button className="outline-button" type="button" disabled={!canUpgrade || !p.complete || busy || working} title="원본은 그대로 두고, 모드를 새 버전에 맞게 받아 새 인스턴스를 만들어요" onClick={() => setUpgrade({ mc: p.mc, loader: p.loader, lv })}>
+                복제해서 옮기기
+              </button>
+            )}
           </div>
+          {!fromPack && <p className="versions">버전 바꾸기는 이 인스턴스를 그대로 바꾸고, 복제해서 옮기기는 모드마다 새 버전을 찾아 새 인스턴스를 만들어요 (원본은 그대로).</p>}
+          <UpgradeDialog inst={inst} target={upgrade} onClose={() => setUpgrade(null)} />
         </div>
       )}
     </div>

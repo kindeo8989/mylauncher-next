@@ -105,6 +105,37 @@ export interface WorldCopyResult {
   to?: string;
 }
 
+// 버전 올리기 도우미 (Rust mods/upgrade.rs inst_upgrade_check·inst_upgrade_run)
+export type UpgradeStatus = 'ok' | 'missing' | 'unknown' | 'blocked';
+export interface UpgradeRow {
+  file: string; // 지금 mods 폴더의 파일 이름
+  disabled: boolean;
+  status: UpgradeStatus; // ok: 새 버전 있음, missing: 모드는 알지만 새 버전 없음, unknown: 어느 사이트도 모름, blocked: CurseForge 받기 막힘
+  source: '' | 'modrinth' | 'curseforge';
+  newFile: string | null; // 새로 받을 파일 이름
+  note: string; // 새 버전 번호 또는 못 받는 까닭
+}
+export interface UpgradeSummary {
+  ok: number;
+  missing: number;
+  unknown: number;
+  blocked: number;
+}
+export interface UpgradeCheck {
+  ok: boolean;
+  error?: string;
+  rows?: UpgradeRow[];
+  summary?: UpgradeSummary;
+  curseforgeChecked?: boolean; // CurseForge 열쇠가 없으면 Modrinth만 봤다
+}
+export interface UpgradeRunResult {
+  ok: boolean;
+  error?: string;
+  id?: string; // 새로 만든 인스턴스
+  name?: string;
+  summary?: UpgradeSummary;
+}
+
 // 두 인스턴스 비교 (Rust mods/compare.rs inst_compare, mods/diff.rs ModEntry)
 export interface CompareMod {
   file: string;

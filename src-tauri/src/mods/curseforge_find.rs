@@ -163,7 +163,7 @@ fn file_compatible(f: &Value, inst: &Instance, kind: Kind) -> bool {
 }
 
 // 마인크래프트 버전과 (모드는) 모드 로더가 맞는지. 빈 값은 그 조건을 보지 않는다.
-fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
+pub(super) fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
     let mc = mc_version.is_empty() || f["gameVersions"].as_array().is_some_and(|g| g.iter().any(|v| v == mc_version));
     // 플러그인(Bukkit) 파일은 로더 이름이 없고 마인크래프트 버전만 맞으면 된다
     if kind != Kind::Mod || loader.is_empty() || is_plugin(kind, loader) {
@@ -194,7 +194,7 @@ async fn compatible_files(project_id: &str, inst: &Instance, kind: Kind, page: u
 }
 
 // 마인크래프트 버전·로더로 거른 파일 목록 (최신 순). 빈 값은 거르지 않는다. page쪽(50개씩)과 사이트가 알려 준 전체 수
-async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, page: u32, keep: impl Fn(&Value) -> bool) -> Result<(Vec<Value>, u64), String> {
+pub(super) async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, page: u32, keep: impl Fn(&Value) -> bool) -> Result<(Vec<Value>, u64), String> {
     let mut url = format!("{API}/mods/{project_id}/files?pageSize={}&index={}", crate::packs::VERSION_PAGE, crate::packs::page_index(page));
     if !mc.is_empty() {
         url.push_str(&format!("&gameVersion={mc}"));
@@ -254,12 +254,12 @@ fn versions_out(files: Result<(Vec<Value>, u64), String>) -> Value {
 }
 
 // 파일 하나에서 받을 것: (파일 이름, 받기 정보). 만든 사람이 외부 받기를 막은 파일(downloadUrl 없음)은 Blocked.
-enum Pick {
+pub(super) enum Pick {
     Blocked,
     Bad(String),
 }
 
-fn pick_file(f: &Value, dir: &Path, kind: Kind) -> Result<(String, DlFile), Pick> {
+pub(super) fn pick_file(f: &Value, dir: &Path, kind: Kind) -> Result<(String, DlFile), Pick> {
     let name = f["fileName"].as_str().unwrap_or("");
     if !file_name_ok(kind, name) {
         return Err(Pick::Bad(format!("{} 파일이 아니에요: {name}", kind.label())));
