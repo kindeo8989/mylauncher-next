@@ -19,6 +19,7 @@ import { getInstalledModpack, setInstalledModpack } from './launcherInfo';
 import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type Settings, type SettingsData } from './settingsStore';
 import { formatRam } from './format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from './whatsnew';
+import { setStartFilter } from './searchJump';
 
 // 화면 이동은 React(App.tsx)가 맡는다
 const showPage = (name: string) => window.__reactNav.showPage(name);
@@ -670,12 +671,16 @@ export async function openInstance(id: string): Promise<string | null> {
 export interface FindTarget {
   kind: 'modpacks' | 'mods' | 'resourcepacks' | 'shaderpacks';
   id?: string;
+  query?: string; // 찾을 글자를 채워서 연다 (빠른 찾기)
 }
 export function openFind(target: FindTarget) {
   // 모드·리소스 팩·셰이더 팩은 그 인스턴스의 콘텐츠 칸을 "받기"로 연다 (설치됨 ↔ 받기를 같은 화면에서)
   if (target.kind !== 'modpacks') {
     const id = target.id ?? (settingsMeta?.info.instanceId as string | undefined);
-    if (id) return void openInstanceManage(id, `${target.kind}:market`);
+    if (id) {
+      if (target.query) setStartFilter(`${id}:${target.kind}:market`, target.query);
+      return void openInstanceManage(id, `${target.kind}:market`);
+    }
   }
   showPage('find');
   setTimeout(() => window.dispatchEvent(new CustomEvent<FindTarget>('mylauncher:find', { detail: target })), 0);

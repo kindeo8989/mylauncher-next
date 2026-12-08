@@ -127,6 +127,12 @@ pub fn set_root(new_root: &Path) -> Result<(), String> {
 pub fn meta_dir() -> PathBuf {
     root().join("meta")
 }
+// 시험 전용: 게임 폴더를 정한다 (기록 파일은 쓰지 않는다)
+#[cfg(test)]
+pub fn set_root_for_test(root: &Path) {
+    *ROOT.lock().unwrap() = Some(root.to_path_buf());
+}
+
 pub fn instances_dir() -> PathBuf {
     root().join("instances")
 }

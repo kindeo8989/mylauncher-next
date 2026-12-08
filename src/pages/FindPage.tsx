@@ -96,7 +96,9 @@ export default function FindPage({ active }: { active: boolean }) {
       fromInstance.current = false;
       setChosen(null);
       // 종류를 정해서 열었으면 그 종류로 (모드·셰이더 팩·리소스 팩은 인스턴스를 못 정했을 때만 이 화면으로 온다)
-      const k = (e as CustomEvent<{ kind?: string } | undefined>).detail?.kind;
+      const d = (e as CustomEvent<{ kind?: string; query?: string } | undefined>).detail;
+      if (d?.query !== undefined) setQuery(d.query);
+      const k = d?.kind;
       if (!k) return;
       const next = kindOf(k);
       setKind((old) => {

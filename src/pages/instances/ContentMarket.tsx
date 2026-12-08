@@ -18,6 +18,7 @@ import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type Market
 import { installContent } from './contentInstall';
 import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModVersion } from './types';
 import { useFileDrop } from './useFileDrop';
+import { takeStartFilter } from '../../lib/searchJump';
 
 type Source = 'all' | CatProvider;
 const KINDS: MarketKind[] = ['mods', 'resourcepacks', 'shaderpacks'];
@@ -30,7 +31,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const [cfAvail, setCfReady] = useState(true);
   const plugin = kind === 'mods' && isPluginLoader(inst.loader); // 플러그인 서버: CurseForge의 Bukkit 플러그인 분류에서 찾는다
   const cfReady = cfAvail;
-  const [query, setQuery] = useState(startQuery);
+  const [query, setQuery] = useState(() => takeStartFilter(`${inst.id}:${kind}:market`) ?? startQuery);
   const [sort, setSort] = useState('relevance');
   const sortTouched = useRef(false);
   const [categories, setCategories] = useState<Record<CatProvider, { id: string; name: string }[]>>({ modrinth: [], curseforge: [] });

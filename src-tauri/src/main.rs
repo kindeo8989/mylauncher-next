@@ -264,6 +264,7 @@ fn main() {
             mods::spark::inst_spark_summary,
             mods::upgrade::inst_upgrade_check,
             mods::upgrade::inst_upgrade_run,
+            game::search::search_index,
             game::world_check::world_check,
             game::world_check::inst_world_copy,
             game::instance::instance_settings_get,

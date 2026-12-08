@@ -20,6 +20,7 @@ pub mod library;
 pub mod move_library;
 pub mod report;
 pub mod screenshots;
+pub mod search;
 pub mod server;
 pub mod settings;
 pub mod settings_cmd;

@@ -9,6 +9,7 @@ import { inTauri, invoke } from '../../lib/tauri';
 import { formatSize } from '../../lib/format';
 import { ago } from '../../lib/instancesStore';
 import { josa } from '../../lib/josa';
+import { takeStartFilter } from '../../lib/searchJump';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { GLYPH, Icon, RowSwitch } from '../mods/helpers';
@@ -64,7 +65,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
   const w = wordOf(inst, kind);
   const marketOk = canMarket(inst, kind);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => takeStartFilter(`${inst.id}:${kind}`) ?? ''); // 빠른 찾기에서 왔으면 그 이름으로 걸러 둔다
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
   const locked = working || busy;

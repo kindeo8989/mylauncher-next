@@ -161,3 +161,8 @@ export async function loadSettingsData() {
 export function showSettingsTab(name: string) {
   window.dispatchEvent(new CustomEvent('mylauncher:settings-tab', { detail: name }));
 }
+
+// 설정 화면의 찾기 칸에 글자를 넣어 달라고 알린다 (빠른 찾기의 "설정에서 찾기")
+export function searchSettings(text: string) {
+  window.dispatchEvent(new CustomEvent('mylauncher:settings-search', { detail: text }));
+}

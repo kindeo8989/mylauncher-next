@@ -326,6 +326,12 @@ export default function SettingsPage({ active }: { active: boolean }) {
     window.addEventListener('mylauncher:settings-tab', open);
     return () => window.removeEventListener('mylauncher:settings-tab', open);
   }, [active, go]);
+  // 빠른 찾기의 "설정에서 찾기": 찾기 칸에 그 글자를 넣는다
+  useEffect(() => {
+    const fill = (e: Event) => setQuery((e as CustomEvent<string>).detail);
+    window.addEventListener('mylauncher:settings-search', fill);
+    return () => window.removeEventListener('mylauncher:settings-search', fill);
+  }, []);
   useEffect(() => {
     if (!active) return;
     requestAnimationFrame(() => {

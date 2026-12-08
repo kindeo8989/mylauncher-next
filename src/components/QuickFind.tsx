@@ -1,9 +1,13 @@
 // 빠른 찾기 (Ctrl+K, 위쪽 줄의 돋보기): 인스턴스 바꾸기·화면 이동·자주 하는 일을 글자로 찾아 바로 한다.
 // 위아래 화살표로 고르고 Enter, Esc로 닫는다. 목록은 열 때마다 새로 만든다 (인스턴스가 바뀌었을 수 있어서).
+// 전체 검색(AG): 두 글자 이상 치면 모든 인스턴스의 모드·월드·리소스 팩·셰이더 팩(Rust game/search.rs search_index)과
+// "설정에서 찾기"·"모드팩 찾기"도 보인다. 고르면 그 칸을 그 이름으로 걸러서 연다.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/playFlow';
+import { setStartFilter } from '../lib/searchJump';
+import { searchSettings, showSettingsTab } from '../lib/settingsStore';
 import type { ListResult } from '../pages/instances/types';
 import { loaderLabel } from '../pages/instances/types';
 import { tabsFor } from '../pages/instances/InstanceTabs';
@@ -12,6 +16,44 @@ import { tabsFor } from '../pages/instances/InstanceTabs';
 const SOFT_EASE = 'linear(0, 0.041, 0.102, 0.208, 0.296, 0.416, 0.503, 0.61, 0.682, 0.766, 0.819, 0.878, 0.914, 0.952, 0.973, 0.995, 1.006, 1.016, 1.022, 1.024, 1.024, 1.024, 1.022, 1.02, 1.017, 1.015, 1.012, 1.01, 1.007, 1.006, 1.004, 1.003, 1)';
 const SOFT_MS = 471 * 1.8;
 const openMotionOff = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Rust game/search.rs search_index의 줄
+type ContentKind = 'mods' | 'worlds' | 'resourcepacks' | 'shaderpacks';
+interface SearchRow {
+  kind: ContentKind;
+  id: string; // 인스턴스 id
+  inst: string; // 인스턴스 이름
+  title: string; // 모드 이름(없으면 파일 이름)·월드·팩 이름
+  sub: string; // 모드: 파일 이름 · modId
+  key: string; // 그 칸에서 거를 글자
+}
+interface SearchIndex {
+  ok: boolean;
+  error?: string;
+  rows?: SearchRow[];
+  more?: boolean; // 너무 많아 뒤를 잘랐다
+}
+const KINDS: { kind: ContentKind; label: string }[] = [
+  { kind: 'mods', label: '모드' },
+  { kind: 'worlds', label: '월드' },
+  { kind: 'resourcepacks', label: '리소스 팩' },
+  { kind: 'shaderpacks', label: '셰이더 팩' },
+];
+const PER_KIND = 30; // 종류마다 이만큼만 보이고 나머지는 개수로
+// 설정 화면의 묶음 (SettingsPage의 JUMP 이름)
+const SETTING_SPOTS: [string, string, string][] = [
+  ['account', '계정', '로그인 마이크로소프트'],
+  ['memory', '메모리', '램 ram 최대'],
+  ['window', '게임 창·옵션', '창 크기 전체 화면'],
+  ['backup', '월드 백업', '세계 저장'],
+  ['java', 'Java', '자바 jdk jre'],
+  ['behave', '런처 동작', '닫기 시작'],
+  ['look', '테마', '외관 색 배경 글꼴'],
+  ['storage', '저장 공간', '폴더 용량 캐시 정리'],
+  ['update', '업데이트', '시험판 새 버전'],
+  ['network', '네트워크', '속도 프록시 받기'],
+  ['advanced', '고급', '훅 인자'],
+];
 
 interface Item {
   id: string;
@@ -30,6 +72,8 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [error, setError] = useState('');
+  const [rows, setRows] = useState<SearchRow[]>([]);
+  const [cur, setCur] = useState<{ id: string; name: string; mods: boolean } | null>(null);
 
   // Ctrl+K (어느 화면에서든). 글자 칸에 쓰는 중이어도 연다.
   useEffect(() => {
@@ -88,7 +132,12 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
   const build = async (): Promise<Item[]> => {
     const list: Item[] = [];
     let active = '';
+    setCur(null);
     if (inTauri) {
+      invoke<SearchIndex>('search_index').then(
+        (r) => setRows(r.ok ? (r.rows ?? []) : []),
+        () => setRows([]),
+      );
       try {
         const r = await invoke<ListResult>('instances_list');
         if (r.ok) {
@@ -98,6 +147,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
           for (const i of [...all.filter((x) => x.managed), ...all.filter((x) => !x.managed)])
             list.push({ id: `inst:${i.id}`, group: '인스턴스로 바꾸기', label: i.name, sub: `${i.mcVersion} · ${i.loader === 'vanilla' ? '바닐라' : loaderLabel(i.loader)}${i.id === active ? ' · 지금 고른 것' : ''}`, keys: '인스턴스 바꾸기 열기', run: () => openInstance(i.id) });
           if (cur) {
+            setCur({ id: cur.id, name: cur.name, mods: !cur.managed && cur.loader !== 'vanilla' });
             for (const t of tabsFor(cur))
               list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
@@ -123,11 +173,56 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       { id: 'page:log', group: '화면', label: '로그', keys: '오류 문제 보고', run: () => showPage('log') },
       { id: 'page:settings', group: '화면', label: '설정', keys: '메모리 java 계정 외관', run: () => showPage('settings') },
     );
+    for (const [name, label, keys] of SETTING_SPOTS)
+      list.push({
+        id: `set:${name}`,
+        group: '설정',
+        label,
+        keys,
+        run: () => {
+          showSettingsTab(name);
+          showPage('settings');
+        },
+      });
     return list;
   };
 
   const q = query.trim().toLowerCase();
-  const shown = q ? items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)) : items;
+  const typed = query.trim();
+  const found: Item[] = [];
+  if (q.length >= 2) {
+    // 모든 인스턴스의 모드·월드·팩 (이름·파일 이름·modId로)
+    for (const { kind, label } of KINDS) {
+      const hits = rows.filter((r) => r.kind === kind && `${r.title} ${r.sub}`.toLowerCase().includes(q));
+      const group = hits.length > PER_KIND ? `${label} · ${hits.length}개 중 ${PER_KIND}개` : label;
+      hits.slice(0, PER_KIND).forEach((r, n) =>
+        found.push({
+          id: `f-${kind}-${n}`,
+          group,
+          label: r.title,
+          sub: r.sub ? `${r.inst} · ${r.sub}` : r.inst,
+          run: () => {
+            setStartFilter(`${r.id}:${kind}`, r.key);
+            return openInstanceManage(r.id, kind);
+          },
+        }),
+      );
+    }
+  }
+  if (typed) {
+    found.push({
+      id: 'more-settings',
+      group: '더 찾기',
+      label: `설정에서 '${typed}' 찾기`,
+      run: () => {
+        searchSettings(typed);
+        showPage('settings');
+      },
+    });
+    if (cur?.mods) found.push({ id: 'more-mods', group: '더 찾기', label: `'${cur.name}'에 넣을 모드 찾기: '${typed}'`, sub: 'Modrinth · CurseForge', run: () => openFind({ kind: 'mods', id: cur.id, query: typed }) });
+    found.push({ id: 'more-packs', group: '더 찾기', label: `모드팩 찾기: '${typed}'`, sub: 'Modrinth · CurseForge · FTB', run: () => openFind({ kind: 'modpacks', query: typed }) });
+  }
+  const shown = q ? [...items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)), ...found] : items;
   const at = Math.min(index, Math.max(shown.length - 1, 0));
 
   const run = async (item: Item | undefined) => {
@@ -168,7 +263,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
             ref={input}
             type="search"
             value={query}
-            placeholder="인스턴스·화면·할 일 찾기"
+            placeholder="인스턴스·모드·월드·설정 찾기"
             aria-label="빠른 찾기"
             aria-controls="quick-list"
             aria-activedescendant={shown[at] ? `quick-${shown[at].id}` : undefined}
