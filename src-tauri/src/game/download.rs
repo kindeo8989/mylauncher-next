@@ -100,6 +100,14 @@ impl Pace {
 }
 
 async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
+    // 같은 파일이 저장돼 있으면 받지 않고 하드 링크로 잇는다 (인스턴스의 모드·팩만, game/dedup.rs). 링크한 파일도 지문을 확인한다.
+    if let Some(want) = f.sha1.clone() {
+        let path = f.path.clone();
+        if tokio::task::spawn_blocking(move || super::dedup::link_from_store(&path, &want)).await.unwrap_or(false) {
+            done.fetch_add(f.size.unwrap_or(0), Ordering::Relaxed);
+            return Ok(());
+        }
+    }
     if let Some(dir) = f.path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }

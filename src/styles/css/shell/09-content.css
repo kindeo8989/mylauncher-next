@@ -621,6 +621,84 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+/* 개요: 메모리 그래프 (game/metrics.rs) */
+.ov-mem {
+  padding: 16px;
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.ov-mem-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.ov-mem-head strong {
+  color: var(--text-title);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ov-mem-head small,
+.ov-mem-legend {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ov-mem-head small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-mem-graph {
+  width: 100%;
+  height: 64px;
+  display: block;
+  overflow: visible;
+}
+.ov-mem-graph path,
+.ov-mem-graph line {
+  fill: none;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+.ov-mem-heap {
+  stroke: var(--accent);
+}
+.ov-mem-proc {
+  stroke: var(--text-muted);
+}
+.ov-mem-max {
+  stroke: var(--warn);
+  stroke-dasharray: 4 4;
+}
+.ov-mem-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ov-mem-legend > span::before {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 2px;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+.ov-mem-legend > .heap::before {
+  background: var(--accent);
+}
+.ov-mem-legend > .proc::before {
+  background: var(--text-muted);
+}
+.ov-mem-legend > .max::before {
+  height: 0;
+  border-top: 2px dashed var(--warn);
+}
+.ov-mem-legend > span:not([class])::before {
+  display: none;
+}
 .ov-pack {
   position: relative;
   padding: 16px;
@@ -1178,4 +1256,124 @@
 }
 .td-warn {
   color: var(--text);
+}
+
+/* 모드 자세히: 모드 페이지·위키·이슈·소스 버튼 (AC) */
+.ct-more .cv-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 두 인스턴스 비교 창 (AF) */
+.cmp-dialog {
+  width: min(760px, 94vw);
+}
+.cmp-dialog .notice-dialog-body {
+  max-height: min(80vh, 760px);
+  overflow-y: auto;
+}
+.cmp-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.cmp-pick .ex-label {
+  flex: none;
+  margin: 0;
+}
+.cmp-body h3 {
+  margin: 24px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.cmp-body h3 small {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.cmp-body h4 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.cmp-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.cmp-table th,
+.cmp-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-table tbody th {
+  width: 112px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.cmp-table thead th:first-child {
+  width: 112px;
+}
+.cmp-table tr.diff td {
+  color: var(--warn);
+}
+.cmp-side strong,
+.cmp-side small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cmp-side strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.cmp-side small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+.cmp-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.cmp-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.cmp-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  padding: 2px 0;
+}
+.cmp-list li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmp-list li small {
+  flex: none;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cmp-list .link-button {
+  flex: none;
+  font-size: 12px;
 }

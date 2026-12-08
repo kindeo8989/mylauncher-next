@@ -16,7 +16,7 @@ const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
 const MAX_URL: usize = 300;
-const CACHE_VERSION: i64 = 5;
+const CACHE_VERSION: i64 = 6; // 6: modId를 더함 (두 인스턴스 비교·바뀐 점 정리)
 const NEOFORGE_TOML: &str = "META-INF/neoforge.mods.toml";
 const MAX_JSON_BYTES: u64 = 256 * 1024;
 const ICON_SIZE: u32 = 64;
@@ -117,6 +117,7 @@ pub fn parse_mods_toml(text: &str) -> HashMap<&'static str, String> {
     let pick = |a: Option<&String>, b: Option<&String>| a.or(b).cloned();
     let mut out = HashMap::new();
     for (k, v) in [
+        ("modId", m.get("modId").cloned()),
         ("name", m.get("displayName").cloned()),
         ("version", m.get("version").cloned()),
         ("description", m.get("description").cloned()),
@@ -236,6 +237,7 @@ pub fn parse_mod_json(v: &Value) -> HashMap<&'static str, String> {
         }
     };
     let text = |x: &Value| x.as_str().map(String::from);
+    put("modId", text(&v["id"]).or(text(&q["id"])));
     put("name", text(&meta["name"]));
     put("version", text(&v["version"]).or(text(&q["version"])));
     put("description", text(&meta["description"]));
@@ -270,6 +272,7 @@ pub fn parse_mcmod_info(bytes: &[u8]) -> HashMap<&'static str, String> {
         }
     };
     let t = |k: &str| m[k].as_str().map(String::from);
+    put("modId", t("modid"));
     put("name", t("name"));
     put("version", t("version"));
     put("description", t("description"));
@@ -308,6 +311,11 @@ pub fn parse_plugin_yml(text: &str) -> HashMap<&'static str, String> {
     out
 }
 
+// modId 모양: 영문·숫자·_·-·. (Forge는 소문자 [a-z][a-z0-9_]{1,63}, Fabric은 [a-z][a-z0-9-_]{1,63}). 비교에만 쓰므로 조금 넉넉하게.
+pub fn safe_mod_id(id: &str) -> bool {
+    crate::re!(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$").is_match(id)
+}
+
 pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let f = std::fs::File::open(jar).ok()?;
     let mut zip = zip::ZipArchive::new(f).ok()?;
@@ -324,6 +332,7 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let get = |k: &str, max: usize, lines: bool| t.get(k).and_then(|v| clean_text(v, max, lines)).map(Value::from).unwrap_or(Value::Null);
     let icon = t.get("logoFile").and_then(|p| safe_logo_path(p)).and_then(|p| read_entry(&mut zip, &p, MAX_LOGO_BYTES)).and_then(|b| to_icon(&b));
     Some(json!({
+        "modId": t.get("modId").filter(|id| safe_mod_id(id)).map(|id| id.to_lowercase()),
         "name": get("name", 80, false),
         "version": get("version", 40, false),
         "description": get("description", 600, true),
@@ -430,6 +439,9 @@ mod tests {
     fn toml_header_with_comment() {
         let t = parse_mods_toml("license=\"MIT\" #mandatory\n[[mods]] #mandatory\nmodId=\"ae2things\" #mandatory\nversion=\"1.2.1\" #mandatory\ndisplayName=\"AE2 Things\" #mandatory\nlogoFile=\"icon.png\"\n[[dependencies.ae2things]] #optional\ndisplayName=\"no\"");
         assert_eq!((t["name"].as_str(), t["version"].as_str(), t["logoFile"].as_str(), t["license"].as_str()), ("AE2 Things", "1.2.1", "icon.png", "MIT"));
+        assert_eq!(t["modId"].as_str(), "ae2things");
+        assert_eq!(parse_mod_json(&json!({ "id": "sodium" }))["modId"].as_str(), "sodium");
+        assert!(safe_mod_id("jei") && safe_mod_id("fabric-api") && !safe_mod_id("../x") && !safe_mod_id(""));
     }
 
     #[test]

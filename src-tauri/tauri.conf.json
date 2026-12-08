@@ -41,5 +41,14 @@
       }
     },
     "shortDescription": "MyLauncher 마인크래프트 런처"
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "mylauncher"
+        ]
+      }
+    }
   }
 }

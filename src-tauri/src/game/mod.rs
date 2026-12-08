@@ -2,7 +2,9 @@
 pub mod autoconnect;
 pub mod backup;
 pub mod control;
+pub mod dedup;
 pub mod download;
+pub mod gpu;
 pub mod hooks;
 pub mod install;
 pub mod instance;
@@ -11,6 +13,7 @@ pub mod instance_files;
 pub mod instance_logs;
 pub mod java;
 pub mod launch;
+pub mod metrics;
 pub mod layout_upgrade;
 pub mod library;
 pub mod move_library;
@@ -358,6 +361,8 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
+    // 메모리 그래프용 GC 로그 (Java 9 이상, 사용자가 직접 정하지 않았을 때만. game/metrics.rs)
+    let gc_log = metrics::gc_log_arg(choice.major, &extra).map(|a| extra.push(a)).is_some();
     let (min_mem, max_mem) = (s["minRam"].as_i64().unwrap_or(1024), s["maxRam"].as_i64().unwrap_or(4096));
     let server = crate::update::config::server_address();
     instance::mark_played(&inst.id);
@@ -426,9 +431,17 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     if !hooks.env.is_empty() {
         log(&format!("환경 변수 {}개를 게임에 줘요.", hooks.env.len()));
     }
+    // 노트북 외장 그래픽 (설정이 꺼져 있으면 예전에 적은 것을 지운다)
+    if let Some(m) = system::blocking(|| gpu::before_launch(&choice.java, s["gpuHighPerf"] == true)) {
+        log(&m);
+    }
     let child = launch::spawn(&choice.java, &game, &args, close_on_launch, &hooks.wrapper, &hooks.env)
         .map_err(|e| if hooks.wrapper.is_empty() { e } else { format!("{e} (Java 앞에 붙일 명령을 확인해 주세요)") })?;
     log(&format!("게임 프로세스 시작 (PID {}) · 메모리 {min_mem}~{max_mem}MB", child.id().unwrap_or(0)));
+    if !close_on_launch {
+        // Java 앞에 다른 명령을 붙였으면 그 프로세스는 Java가 아니라 메모리를 재지 않는다 (GC 로그는 읽는다)
+        metrics::start(app, child.id().filter(|_| hooks.wrapper.is_empty()), max_mem.max(0) as u64, &game, gc_log, &inst.id);
+    }
     if close_on_launch {
         // 런처가 닫혀도 게임이 계속 실행되게 떨어진 프로세스로 띄웠다. 런처를 끈다.
         let app = app.clone();

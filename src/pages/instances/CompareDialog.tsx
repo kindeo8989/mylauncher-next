@@ -1,0 +1,221 @@
+// 두 인스턴스 비교 창 (AF): 버전·로더·메모리·Java, 모드(modId 기준: 한쪽에만 있음 / 버전 다름 / 같음), 리소스 팩·셰이더 팩.
+// 한쪽에만 있는 모드는 [이쪽으로 복사]로 다른 인스턴스에 넣을 수 있다 (버전·로더가 안 맞으면 한 번 더 묻는다).
+import { useCallback, useEffect, useState } from 'react';
+import { Dropdown } from '../../components/Dropdown';
+import { useInstances } from '../../lib/instancesStore';
+import { formatRam } from '../../lib/format';
+import { invoke } from '../../lib/tauri';
+import { showToast } from '../../lib/toast';
+import { useDialog } from './parts';
+import { loaderLabel, type CompareMod, type CompareResult, type CompareSide, type Instance } from './types';
+
+interface CopyResult {
+  ok: boolean;
+  error?: string;
+  needConfirm?: boolean;
+  warnings?: { name: string; reason: string }[];
+  added?: string[];
+  skipped?: string[];
+}
+
+const modLabel = (m: CompareMod) => `${m.name}${m.version ? ` ${m.version}` : ''}`;
+const loaderText = (s: CompareSide) => (s.loader === 'vanilla' ? '바닐라' : `${loaderLabel(s.loader)} ${s.loaderVersion}`);
+
+function SideHead({ s }: { s: CompareSide }) {
+  return (
+    <div className="cmp-side">
+      <strong title={s.name}>{s.name}</strong>
+      <small>
+        {s.mcVersion} · {loaderText(s)}
+      </small>
+    </div>
+  );
+}
+
+export default function CompareDialog({ inst, open, onClose }: { inst: Instance; open: boolean; onClose: () => void }) {
+  const ref = useDialog(open);
+  const { list } = useInstances();
+  const others = list.filter((i) => i.id !== inst.id);
+  const [other, setOther] = useState('');
+  const [res, setRes] = useState<CompareResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) setOther((o) => (others.some((i) => i.id === o) ? o : (others[0]?.id ?? '')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, inst.id]);
+
+  const load = useCallback(() => {
+    if (!open || !other) return;
+    setRes(null);
+    let stale = false;
+    invoke<CompareResult>('inst_compare', { a: inst.id, b: other }).then(
+      (r) => !stale && setRes(r),
+      () => !stale && setRes({ ok: false, error: '비교하지 못했어요.' }),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [open, other, inst.id]);
+  useEffect(load, [load]);
+
+  // from 인스턴스의 모드 파일을 to 인스턴스로 복사
+  const copy = async (from: string, to: string, files: string[], force = false) => {
+    setBusy(true);
+    try {
+      const r = await invoke<CopyResult>('inst_mods_copy_from', { id: to, from, files, force });
+      if (!r.ok) return showToast(r.error ?? '복사하지 못했어요.', true);
+      if (r.needConfirm && r.warnings?.length) {
+        const why = r.warnings.map((w) => `${w.name} — ${w.reason}`).join(' / ');
+        return showToast(`이 인스턴스와 맞지 않을 수 있어요: ${why}`, true, { label: '그래도 복사', run: () => void copy(from, to, files, true) });
+      }
+      const added = r.added?.length ?? 0;
+      showToast(added ? `모드 ${added}개를 복사했어요.${r.skipped?.length ? ` (${r.skipped.length}개는 건너뜀: ${r.skipped[0]})` : ''}` : (r.skipped?.[0] ?? '복사한 모드가 없어요.'), !added);
+      load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ok = res?.ok && res.a && res.b && res.mods && res.resourcepacks && res.shaderpacks ? (res as Required<CompareResult>) : null;
+  const a = ok?.a;
+  const b = ok?.b;
+  const rows: { label: string; a: string; b: string }[] =
+    a && b
+      ? [
+          { label: '마인크래프트', a: a.mcVersion, b: b.mcVersion },
+          { label: '모드 로더', a: loaderText(a), b: loaderText(b) },
+          { label: '최대 메모리', a: formatRam(a.maxRam), b: formatRam(b.maxRam) },
+          { label: 'Java', a: a.javaPath ?? '자동', b: b.javaPath ?? '자동' },
+          { label: '모드팩', a: a.pack ?? '-', b: b.pack ?? '-' },
+        ]
+      : [];
+
+  // 한쪽에만 있는 모드 목록. 받는 쪽이 서버 인스턴스면 복사 버튼을 보이지 않는다 (서버 모드로 관리)
+  const modList = (mods: CompareMod[], from: CompareSide, to: CompareSide) => (
+    <ul className="cmp-list">
+      {mods.map((m) => (
+        <li key={m.file}>
+          <span title={m.file}>
+            {modLabel(m)}
+            {!m.enabled && <small> · 꺼짐</small>}
+          </span>
+          {m.enabled && !to.server && (
+            <button type="button" className="link-button" disabled={busy} title={`${to.name}에 이 모드를 복사해요`} onClick={() => copy(from.id, to.id, [m.file])}>
+              {to.name}에 복사
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <dialog ref={ref} className="notice-dialog inst-dialog cmp-dialog" aria-labelledby="cmp-title" onClose={onClose}>
+      <div className="notice-dialog-body">
+        <h2 id="cmp-title">다른 인스턴스와 비교</h2>
+        {others.length === 0 ? (
+          <p className="versions">비교할 다른 인스턴스가 없어요.</p>
+        ) : (
+          <div className="cmp-pick">
+            <span className="ex-label" id="cmp-other-l">
+              {inst.name} ↔
+            </span>
+            <Dropdown value={other} onChange={setOther} labelledBy="cmp-other-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
+          </div>
+        )}
+        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {!res && other && <p className="versions">비교하는 중… (모드가 많으면 처음엔 조금 걸려요)</p>}
+        {ok && a && b && (
+          <div className="cmp-body">
+            <table className="cmp-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>
+                    <SideHead s={a} />
+                  </th>
+                  <th>
+                    <SideHead s={b} />
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.label} className={r.a !== r.b ? 'diff' : undefined}>
+                    <th>{r.label}</th>
+                    <td title={r.a}>{r.a}</td>
+                    <td title={r.b}>{r.b}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <h3>
+              모드{' '}
+              <small>
+                같음 {ok.mods.same}개 · 버전 다름 {ok.mods.different.length}개 · 한쪽에만 {ok.mods.onlyA.length + ok.mods.onlyB.length}개
+              </small>
+            </h3>
+            {ok.mods.different.length > 0 && (
+              <>
+                <h4>버전이 달라요</h4>
+                <ul className="cmp-list">
+                  {ok.mods.different.map((d) => (
+                    <li key={d.key}>
+                      <span>{d.name}</span>
+                      <small title={`${d.before.file} ↔ ${d.after.file}`}>
+                        {d.before.version ?? d.before.file} ↔ {d.after.version ?? d.after.file}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <div className="cmp-cols">
+              <div>
+                <h4>
+                  {a.name}에만 ({ok.mods.onlyA.length})
+                </h4>
+                {ok.mods.onlyA.length ? modList(ok.mods.onlyA, a, b) : <p className="versions">없어요</p>}
+              </div>
+              <div>
+                <h4>
+                  {b.name}에만 ({ok.mods.onlyB.length})
+                </h4>
+                {ok.mods.onlyB.length ? modList(ok.mods.onlyB, b, a) : <p className="versions">없어요</p>}
+              </div>
+            </div>
+
+            {(['resourcepacks', 'shaderpacks'] as const).map((k) => {
+              const p = ok[k];
+              if (!p.onlyA.length && !p.onlyB.length && !p.same) return null;
+              return (
+                <div key={k}>
+                  <h3>
+                    {k === 'resourcepacks' ? '리소스 팩' : '셰이더 팩'} <small>같음 {p.same}개</small>
+                  </h3>
+                  <div className="cmp-cols">
+                    <div>
+                      <h4>{a.name}에만</h4>
+                      <ul className="cmp-list">{p.onlyA.length ? p.onlyA.map((n) => <li key={n}>{n}</li>) : <li className="versions">없어요</li>}</ul>
+                    </div>
+                    <div>
+                      <h4>{b.name}에만</h4>
+                      <ul className="cmp-list">{p.onlyB.length ? p.onlyB.map((n) => <li key={n}>{n}</li>) : <li className="versions">없어요</li>}</ul>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="logout-foot">
+          <button type="button" className="secondary-button" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}

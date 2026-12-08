@@ -1,10 +1,12 @@
-// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
+// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
 import { openImportLocal } from '../../lib/playFlow';
-import type { SettingsData } from '../../lib/settingsStore';
+import { saveSettings, type SettingsData } from '../../lib/settingsStore';
+import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
-import { Fold, I, Row, ScopeTag, Sec, type ActiveInst } from './sheet';
+import { Fold, I, Row, ScopeTag, Sec, onOff, type ActiveInst } from './sheet';
 
 // 게임 폴더 위치. 위치를 바꾸면 'mylauncher:library-changed'로 알린다.
 export function useLibraryInfo(trigger: number) {
@@ -40,6 +42,25 @@ interface Usage {
 }
 
 const NEEDS = '게임 폴더를 찾을 수 없어요';
+
+// 같은 파일 합치기 (Rust game/dedup.rs dedup_scan·dedup_run)
+interface DedupScan {
+  ok: boolean;
+  error?: string;
+  groups?: number;
+  files?: number;
+  bytes?: number;
+  shared?: number;
+}
+interface DedupRun {
+  ok: boolean;
+  error?: string;
+  linked?: number;
+  saved?: number;
+  skipped?: string[];
+  skippedCount?: number;
+  cleaned?: number;
+}
 
 export default function StorageSection({ data, library, inst, visible }: { data: SettingsData | null; library: { root: string; missing: boolean } | null; inst: ActiveInst | null; visible: boolean }) {
   const missing = Boolean(library?.missing);
@@ -77,11 +98,40 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     }
   }, []);
 
+  // ---- 같은 파일 합치기 (여러 인스턴스에 똑같은 모드가 있으면 한 벌만 저장) ----
+  const [dedup, setDedup] = useState<DedupScan | null>(null);
+  const [dedupNote, setDedupNote] = useState('');
+  const [dedupBusy, setDedupBusy] = useState(false);
+  const refreshDedup = useCallback(async () => {
+    if (!inTauri) return;
+    setDedup(await invoke<DedupScan>('dedup_scan').catch(() => null));
+  }, []);
+  const runDedup = async () => {
+    setDedupBusy(true);
+    setDedupNote('');
+    try {
+      const r = await invoke<DedupRun>('dedup_run');
+      if (!r.ok) setDedupNote(r.error ?? '정리하지 못했어요');
+      else {
+        const skipped = r.skippedCount ? ` · ${r.skippedCount}개는 건너뜀 (${r.skipped?.[0] ?? ''})` : '';
+        setDedupNote(r.linked ? `${formatBytes(r.saved ?? 0)} 아꼈어요${skipped}` : `합칠 파일이 없었어요${skipped}`);
+      }
+      await Promise.all([refreshDedup(), refreshUsage()]);
+    } catch {
+      setDedupNote('정리하지 못했어요');
+    } finally {
+      setDedupBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (!visible) return;
-    if (!missing) refreshUsage();
+    if (!missing) {
+      refreshUsage();
+      refreshDedup();
+    }
     refreshCache();
-  }, [visible, missing, refreshUsage, refreshCache]);
+  }, [visible, missing, refreshUsage, refreshCache, refreshDedup]);
 
   // ---- 로그·충돌 보고서 정리 (고른 인스턴스) ----
   const [cleanNote, setCleanNote] = useState('');
@@ -220,6 +270,25 @@ export default function StorageSection({ data, library, inst, visible }: { data:
             )}
           </Fold>
         )}
+        <Row
+          k="같은 파일 합치기 중복 하드 링크 용량 아끼기 모드"
+          title="같은 파일 합치기"
+          desc={
+            dedupNote ||
+            (!dedup
+              ? '인스턴스 여러 개에 똑같은 모드가 있으면 한 벌만 저장해요 · 찾는 중…'
+              : !dedup.ok
+                ? (dedup.error ?? '찾지 못했어요')
+                : `${dedup.bytes ? `${formatBytes(dedup.bytes)} 아낄 수 있어요 (파일 ${dedup.files}개)` : '더 합칠 파일이 없어요'}${dedup.shared ? ` · 지금 ${formatBytes(dedup.shared)} 아끼는 중` : ''} · 인스턴스 폴더 모양은 그대로예요`)
+          }
+        >
+          <button type="button" className="sp-b" {...needs} disabled={missing || dedupBusy || !dedup?.bytes} onClick={runDedup}>
+            {dedupBusy ? '정리하는 중…' : '정리하기'}
+          </button>
+        </Row>
+        <Row k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
+          <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={data?.settings.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
+        </Row>
         <Row
           k="로그 크래시 충돌 정리 삭제 용량"
           title="로그·충돌 보고서 정리"

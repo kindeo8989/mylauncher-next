@@ -83,7 +83,10 @@ pub fn usage_of(game: &Path, runtime: &Path, meta: &Path, all: &[(String, String
         json!({ "id": id, "name": name, "bytes": bytes })
     });
     let shared = meta_bytes + java;
-    let total = per.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>() + shared;
+    // 같은 파일 합치기(하드 링크)로 한 벌만 차지하는 것은 한 번만 센다
+    let dirs: Vec<std::path::PathBuf> = all.iter().map(|a| a.2.clone()).collect();
+    let linked = crate::game::dedup::shared_bytes(&dirs);
+    let total = (per.iter().map(|p| p["bytes"].as_u64().unwrap_or(0)).sum::<u64>() + shared).saturating_sub(linked);
     json!({ "total": total, "items": usage_items(&tops, java, meta_bytes), "instances": per, "shared": shared })
 }
 

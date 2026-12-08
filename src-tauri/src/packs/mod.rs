@@ -11,6 +11,7 @@ pub mod detail;
 mod ftb;
 mod github;
 pub mod import_local;
+pub mod invite;
 pub mod manual;
 pub mod modrinth;
 pub mod share;
@@ -97,6 +98,9 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+// 확인 없이 브라우저로 열어도 되는 곳 (src/lib/richText.tsx의 LINK_HOSTS와 같다)
+pub const LINK_HOSTS: &[&str] = &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com"];
+
 pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {
     url::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
 }
@@ -154,6 +158,7 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
         for (i, rest, target) in part.iter() {
             let mut entry = zip.by_index(*i).map_err(|e| e.to_string())?;
             let declared = entry.size();
+            crate::game::dedup::break_link(target).map_err(|e| format!("{rest}: {e}"))?; // 다른 인스턴스와 이어진 파일이면 이 자리만 끊고 쓴다
             let mut out = std::fs::File::create(target).map_err(|e| format!("{rest}: {e}"))?;
             // zip에 적힌 크기보다 1바이트라도 더 나오면 거짓 크기(압축 폭탄)로 보고 멈춘다
             let written = std::io::copy(&mut std::io::Read::take(&mut entry, declared.saturating_add(1)), &mut out).map_err(|e| format!("{rest}: {e}"))?;
@@ -823,7 +828,7 @@ pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
 #[tauri::command]
 pub fn packs_open_link(app: AppHandle, url: String) -> String {
     use tauri_plugin_opener::OpenerExt;
-    if !https_host_in(&url, &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com"]) {
+    if !https_host_in(&url, LINK_HOSTS) {
         return "열 수 없는 주소예요.".into();
     }
     app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())

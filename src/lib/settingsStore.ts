@@ -19,6 +19,8 @@ export interface Settings {
   autoConnect: boolean;
   autoConnectOnlyOnline: boolean; // 서버가 켜져 있을 때만 바로 접속
   syncGameLanguage: boolean; // 게임을 켤 때 게임 언어를 런처 언어에 맞춤
+  dedupNew: boolean; // 새로 받는 모드·팩도 같은 파일이 있으면 받지 않고 합치기 (Rust game/dedup.rs)
+  gpuHighPerf: boolean; // 노트북에서 게임을 고성능(외장) 그래픽으로 켜기 (Rust game/gpu.rs)
   // 새 인스턴스를 처음 켤 때 options.txt에 넣을 기본 옵션 (기본 켜짐)
   optMusic: number; // 배경 음악 0~100
   optVolume: number; // 전체 소리 0~100

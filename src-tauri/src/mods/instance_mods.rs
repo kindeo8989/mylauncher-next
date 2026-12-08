@@ -244,6 +244,50 @@ pub async fn inst_mods_check(id: String, files: Vec<String>) -> Value {
     json!({ "ok": true, "warnings": warnings })
 }
 
+// 다른 인스턴스의 모드를 이 인스턴스로 복사 (AF 두 인스턴스 비교의 [이쪽으로 복사]).
+// 파일 이름은 보내는 쪽 mods 목록에 있는 것만 쓴다. force=false면 먼저 버전·로더가 맞는지 보고, 안 맞는 것이 있으면 복사하지 않고 warnings만 돌려준다.
+#[tauri::command]
+pub async fn inst_mods_copy_from(id: String, from: String, files: Vec<String>, force: bool) -> Value {
+    if id == from {
+        return fail("같은 인스턴스예요.");
+    }
+    let dir = match editable_dir(&id) {
+        Ok(d) => d,
+        Err(e) => return fail(e),
+    };
+    let (Some(inst), Some(_)) = (crate::game::server::content::read(&id), crate::game::server::content::read(&from)) else { return fail("인스턴스를 찾지 못했어요.") };
+    let src_dir = crate::game::server::content::mods_dir(&from);
+    let listed: Vec<String> = list_local_mods(&src_dir).iter().filter_map(|m| m["file"].as_str().map(String::from)).collect();
+    let mut skipped = vec![];
+    let mut sources = vec![];
+    for f in files.into_iter().take(MAX_ADD) {
+        if !listed.contains(&f) {
+            skipped.push(format!("{f}: 목록에 없는 파일이에요."));
+        } else if f.ends_with(".disabled") {
+            skipped.push(format!("{f}: 꺼 둔 모드는 복사하지 않아요. 저쪽에서 켠 뒤 복사해 주세요."));
+        } else {
+            sources.push(src_dir.join(&f));
+        }
+    }
+    if !force {
+        let (mc, loader) = (inst.mc_version.clone(), inst.loader.clone());
+        let check = sources.clone();
+        let warnings: Vec<Value> = tauri::async_runtime::spawn_blocking(move || {
+            check.iter().filter_map(|p| Some(json!({ "name": p.file_name()?.to_string_lossy(), "reason": crate::mods::compat::check_jar(p, &mc, &loader)? }))).collect()
+        })
+        .await
+        .unwrap_or_default();
+        if !warnings.is_empty() {
+            return json!({ "ok": true, "needConfirm": true, "warnings": warnings });
+        }
+    }
+    let mut v = add_and_view(id, dir, sources).await;
+    if let Some(arr) = v["skipped"].as_array_mut() {
+        arr.extend(skipped.into_iter().map(Value::from));
+    }
+    v
+}
+
 // "파일 추가" 버튼용: 파일 고르기 창만 띄워서 고른 경로를 돌려준다 (넣기 전에 inst_mods_check로 살펴 보려고)
 #[tauri::command]
 pub async fn inst_mods_pick(app: AppHandle, id: String) -> Value {

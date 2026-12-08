@@ -11,7 +11,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 
-const FOLDERS: [&str; 4] = ["runtime", "meta", "instances", crate::home::background::FOLDER];
+const FOLDERS: [&str; 5] = ["runtime", "meta", "instances", crate::home::background::FOLDER, crate::game::dedup::STORE_PARENT];
 const SPACE_MARGIN: u64 = system::GB / 2;
 
 fn drive_of(p: &Path) -> String {

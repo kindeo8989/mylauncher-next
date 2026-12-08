@@ -109,7 +109,9 @@ fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 fn main() {
     tauri::Builder::default()
         // 런처는 하나만 켠다. 이미 켜져 있으면 새로 켠 쪽은 바로 끝나고, 먼저 켜진 런처의 창(숨겨 둔 창 포함)이 앞으로 나온다.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // 이미 켜져 있을 때 초대 링크(mylauncher://…)를 누르면 그 링크가 이쪽으로 넘어온다
+            packs::invite::receive(Some(app), args);
             let hider = app.state::<TrayHider>();
             if !hider.show(app) {
                 hider.reveal(app);
@@ -129,6 +131,8 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            // 초대 링크로 켜졌으면 기억해 둔다 (화면이 준비되면 invite_take로 가져간다)
+            packs::invite::receive(None, std::env::args().skip(1));
             // 예상 못 한 오류(panic)는 기록만 하고 런처는 끄지 않는다: 모드나 게임 파일을 받는 도중에 꺼지면 더 곤란해서다.
             let h2 = handle.clone();
             let default_hook = std::panic::take_hook();
@@ -250,6 +254,10 @@ fn main() {
             game::instance::instance_rename,
             game::instance::instance_delete,
             game::instance::instance_open_folder,
+            game::gpu::gpu_info,
+            game::dedup::dedup_scan,
+            game::dedup::dedup_run,
+            game::metrics::game_memory,
             game::instance::instance_settings_get,
             game::instance::instance_settings_set,
             game::instance::instance_change_version,
@@ -331,6 +339,8 @@ fn main() {
             packs::packs_update,
             packs::packs_open_link,
             packs::share::packs_share_code,
+            packs::invite::invite_take,
+            packs::invite::packs_invite_link,
             packs::share::packs_decode_share,
             packs::import_local::import_scan,
             packs::import_local::import_pick_folder,
@@ -343,6 +353,7 @@ fn main() {
             mods::list::mods_list,
             mods::instance_mods::inst_mods_list,
             mods::online::inst_mods_online,
+            mods::online::open_mod_link,
             mods::online::inst_packs_online,
             mods::modrinth_find::inst_find_categories,
             mods::modrinth_find::inst_find_search,
@@ -361,6 +372,8 @@ fn main() {
             mods::instance_mods::inst_mods_open_folder,
             mods::restore::mods_restore_server,
             mods::instance_mods::inst_mods_check,
+            mods::instance_mods::inst_mods_copy_from,
+            mods::compare::inst_compare,
             mods::instance_mods::inst_mods_pick,
             mods::instance_packs::inst_packs_list,
             mods::instance_packs::inst_pack_delete,

@@ -58,6 +58,40 @@ export interface Instance {
   packUntracked?: boolean;
 }
 
+// 두 인스턴스 비교 (Rust mods/compare.rs inst_compare, mods/diff.rs ModEntry)
+export interface CompareMod {
+  file: string;
+  modId: string | null;
+  name: string;
+  version: string | null;
+  enabled: boolean;
+}
+export interface CompareSide {
+  id: string;
+  name: string;
+  mcVersion: string;
+  loader: Loader;
+  loaderVersion: string;
+  maxRam: number;
+  javaPath: string | null;
+  pack: string | null;
+  server: boolean;
+}
+interface NameDiff {
+  onlyA: string[];
+  onlyB: string[];
+  same: number;
+}
+export interface CompareResult {
+  ok: boolean;
+  error?: string;
+  a?: CompareSide;
+  b?: CompareSide;
+  mods?: { onlyA: CompareMod[]; onlyB: CompareMod[]; different: { key: string; name: string; before: CompareMod; after: CompareMod }[]; same: number };
+  resourcepacks?: NameDiff;
+  shaderpacks?: NameDiff;
+}
+
 export interface ListResult {
   ok: boolean;
   error?: string;
@@ -214,6 +248,18 @@ export interface ModOnline {
   icon: string | null;
   author: string | null;
   url: string | null;
+  // 위키·이슈·소스 주소 (있는 것만). 열기는 Rust open_mod_link가 기억해 둔 주소로 한다
+  links?: Partial<Record<ModLinkKind, string>>;
+}
+
+export type ModLinkKind = 'wiki' | 'issues' | 'source'; // Rust mods/online.rs LINK_KINDS와 같다
+export const MOD_LINK_LABEL: Record<ModLinkKind, string> = { wiki: '위키', issues: '문제 알리기', source: '소스' };
+
+export interface OpenLinkResult {
+  ok: boolean;
+  error?: string;
+  needConfirm?: boolean;
+  host?: string;
 }
 
 // 찾아서 받기 창의 종류와, 받은 뒤 돌아오는 결과 (모드면 mods, 팩이면 packs가 들어 있다)

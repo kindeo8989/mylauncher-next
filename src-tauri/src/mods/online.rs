@@ -13,7 +13,7 @@ use std::time::Duration;
 const MAX_JARS: usize = 1000;
 const MAX_HASH_BYTES: u64 = 128 * 1024 * 1024;
 const RETRY_MS: u64 = 7 * 24 * 3600 * 1000;
-const CACHE_VERSION: u64 = 1;
+const CACHE_VERSION: u64 = 2; // 2: 위키·이슈·소스 주소(links)를 더함
 const CHUNK: usize = 100;
 
 static RUNNING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -93,6 +93,57 @@ fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
     })
 }
 
+pub const LINK_KINDS: [&str; 3] = ["wiki", "issues", "source"];
+
+// 모드의 위키·이슈·소스 주소 (AC). https 주소만, 없는 것은 칸을 뺀다.
+fn links_of(wiki: &Value, issues: &Value, source: &Value) -> Value {
+    let pick = |v: &Value| v.as_str().and_then(super::meta::safe_https_url);
+    let mut m = Map::new();
+    for (k, v) in LINK_KINDS.iter().zip([wiki, issues, source]) {
+        if let Some(u) = pick(v) {
+            m.insert((*k).into(), u.into());
+        }
+    }
+    Value::Object(m)
+}
+
+// 열 주소를 기억해 둔 정보에서 다시 찾는다 (화면이 보낸 주소는 쓰지 않는다).
+// 확인 없이 열어도 되는 곳이면 (주소, true), 처음 보는 곳이면 (주소, false).
+pub fn find_link(cache: &Value, file: &str, kind: &str) -> Option<(String, bool)> {
+    if !LINK_KINDS.contains(&kind) || cache["version"] != CACHE_VERSION {
+        return None;
+    }
+    let entries = &cache["entries"];
+    // 켜고 끄면 파일 이름 끝에 .disabled가 붙었다 떨어진다: 화면처럼 둘 다 찾아본다
+    let base = file.strip_suffix(".disabled").unwrap_or(file);
+    let entry = [file.to_string(), base.to_string(), format!("{base}.disabled")].into_iter().map(|k| &entries[k.as_str()]).find(|e| !e.is_null())?;
+    let url = entry["info"]["links"][kind].as_str().and_then(super::meta::safe_https_url)?;
+    let trusted = https_host_in(&url, crate::packs::LINK_HOSTS);
+    Some((url, trusted))
+}
+
+fn host_of(url: &str) -> String {
+    url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default()
+}
+
+// 모드의 위키·이슈·소스 열기. 처음 보는 사이트면 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
+#[tauri::command]
+pub fn open_mod_link(app: tauri::AppHandle, id: String, file: String, kind: String, confirmed: bool) -> Value {
+    use tauri_plugin_opener::OpenerExt;
+    if crate::game::server::content::read(&id).is_none() {
+        return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." });
+    }
+    let cache = jsonfile::read_json_value(&paths::user_data().join("mod-online").join(format!("{id}.json"))).unwrap_or(Value::Null);
+    let Some((url, trusted)) = find_link(&cache, &file, &kind) else { return json!({ "ok": false, "error": "이 모드는 그 주소가 없어요." }) };
+    if !trusted && !confirmed {
+        return json!({ "ok": false, "needConfirm": true, "host": host_of(&url) });
+    }
+    match app.opener().open_url(url, None::<&str>) {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({ "ok": false, "error": format!("브라우저를 열지 못했어요. ({e})") }),
+    }
+}
+
 fn image(v: &Value) -> Option<String> {
     v.as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com", "media.forgecdn.net"])).map(String::from)
 }
@@ -127,7 +178,11 @@ async fn from_modrinth(jars: &[Jar]) -> Option<HashMap<String, Value>> {
             let Some(id) = p["id"].as_str() else { continue };
             let slug = p["slug"].as_str().unwrap_or(id);
             let kind = p["project_type"].as_str().filter(|t| matches!(*t, "mod" | "resourcepack" | "shader")).unwrap_or("mod");
-            info.insert(id.into(), json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/{kind}/{slug}") }));
+            let links = links_of(&p["wiki_url"], &p["issues_url"], &p["source_url"]);
+            info.insert(
+                id.into(),
+                json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/{kind}/{slug}"), "links": links }),
+            );
         }
     }
     Some(project_of.into_iter().filter_map(|(h, p)| Some((h, info.get(&p)?.clone()))).collect())
@@ -154,7 +209,8 @@ async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
         for p in v["data"].as_array().into_iter().flatten() {
             let Some(id) = p["id"].as_u64() else { continue };
             let url = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"]));
-            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&curseforge::logo_url(&p["logo"])), "author": p["authors"][0]["name"], "url": url }));
+            let links = links_of(&p["links"]["wikiUrl"], &p["links"]["issuesUrl"], &p["links"]["sourceUrl"]);
+            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&curseforge::logo_url(&p["logo"])), "author": p["authors"][0]["name"], "url": url, "links": links }));
         }
     }
     Some(mod_of.into_iter().filter_map(|(f, m)| Some((f, info.get(&m)?.clone()))).collect())
@@ -235,6 +291,23 @@ pub async fn inst_packs_online(id: String, kind: String) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mod_links() {
+        let l = links_of(&json!("https://wiki.example.org/jei"), &json!("javascript:alert(1)"), &json!("http://github.com/a/b"));
+        assert_eq!(l, json!({ "wiki": "https://wiki.example.org/jei" })); // https만 남는다
+        assert_eq!(links_of(&Value::Null, &json!(""), &json!(5)), json!({}));
+        let cache =
+            json!({ "version": CACHE_VERSION, "entries": { "jei.jar": { "info": { "links": { "wiki": "https://wiki.example.org/jei", "source": "https://github.com/mezz/JustEnoughItems" } } } } });
+        assert_eq!(find_link(&cache, "jei.jar", "wiki"), Some(("https://wiki.example.org/jei".into(), false))); // 처음 보는 곳은 확인 필요
+        assert_eq!(find_link(&cache, "jei.jar", "source"), Some(("https://github.com/mezz/JustEnoughItems".into(), true)));
+        assert!(find_link(&cache, "jei.jar", "issues").is_none() && find_link(&cache, "other.jar", "wiki").is_none() && find_link(&cache, "jei.jar", "url").is_none());
+        let old = json!({ "version": 1, "entries": cache["entries"] });
+        assert!(find_link(&old, "jei.jar", "wiki").is_none());
+        assert_eq!(host_of("https://wiki.example.org/jei"), "wiki.example.org");
+        // 끈 모드(.disabled)도 같은 정보로 찾는다
+        assert!(find_link(&cache, "jei.jar.disabled", "wiki").is_some());
+    }
 
     #[test]
     fn fingerprints() {

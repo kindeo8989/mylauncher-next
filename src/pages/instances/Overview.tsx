@@ -9,6 +9,7 @@ import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/newsFeed';
 import { enterWorld, useWorldsKeep } from '../../lib/worlds';
 import { josa } from '../../lib/josa';
 import { InstIcon } from './parts';
+import MemoryCard from './MemoryCard';
 import { showToast } from '../../lib/toast';
 import { openPackDetail } from '../../lib/playFlow';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
@@ -126,6 +127,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   return (
     <div className="ov">
       <div className="ov-top">
+        <MemoryCard id={inst.id} running={Boolean(view?.running)} />
         <div className="ov-cards">
           {cards.map((c, n) => (
             <div key={c.label} className="ov-card m-stagger" style={{ '--i': n } as CSSProperties}>

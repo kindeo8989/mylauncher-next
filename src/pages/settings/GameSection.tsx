@@ -7,6 +7,7 @@ import { formatRam, gbNumber } from '../../lib/format';
 import { pickJosa } from '../../lib/josa';
 import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settingsStore';
 import { closeDialog } from '../../lib/ui';
+import { inTauri, invoke } from '../../lib/tauri';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
@@ -62,6 +63,22 @@ function VolumeRow({ settings, k, title, fallback }: { settings: Settings | null
         <input type="range" aria-label={title} aria-valuetext={`${value}%`} min={0} max={100} step={5} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
         <span className="sp-val">{value}%</span>
       </span>
+    </Row>
+  );
+}
+
+// 노트북 외장 그래픽 (Rust game/gpu.rs). 그래픽 카드가 둘 이상일 때만 보인다 (이미 켜 둔 사람은 끌 수 있게 보인다).
+function GpuRow({ settings }: { settings: Settings | null }) {
+  const [adapters, setAdapters] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!inTauri) return;
+    invoke<{ ok: boolean; adapters?: string[] }>('gpu_info').then((r) => setAdapters(r.adapters ?? []), () => setAdapters([]));
+  }, []);
+  const on = settings?.gpuHighPerf ?? false;
+  if (!on && (adapters?.length ?? 0) < 2) return null;
+  return (
+    <Row k="그래픽 카드 gpu 외장 내장 노트북 nvidia amd 고성능" title="고성능 그래픽으로 켜기" desc={`노트북에서 게임이 내장 그래픽으로 켜져 느릴 때 켜요${adapters?.length ? ` · ${adapters.join(', ')}` : ''}`}>
+      <Switch id="set-gpu" label="고성능 그래픽으로 켜기" checked={on} onChange={(v) => saveSettings({ gpuHighPerf: v }, { label: `고성능 그래픽으로 켜기: ${onOff(v)} (다음에 게임을 켤 때부터)` })} />
     </Row>
   );
 }
@@ -246,6 +263,7 @@ export default function GameSection({ settings: s, data: m, inst, folderMissing,
         <Row k="한국어 영어 언어 한글" title="게임 언어를 런처에 맞추기" desc="켤 때마다 마인크래프트 언어를 한국어로 맞춰요">
           <Switch id="set-sync-language" label="게임 언어를 런처에 맞추기" checked={s?.syncGameLanguage ?? true} onChange={(v) => saveSettings({ syncGameLanguage: v }, { label: `게임 언어를 런처에 맞추기: ${onOff(v)}` })} />
         </Row>
+        <GpuRow settings={s} />
         <Fold title="새 인스턴스 기본 옵션" sum="새로 만든 인스턴스를 처음 켤 때만 넣어요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 옵션">
           <VolumeRow settings={s} k="optVolume" title="전체 소리 크기" fallback={100} />
           <VolumeRow settings={s} k="optMusic" title="배경 음악 크기" fallback={0} />

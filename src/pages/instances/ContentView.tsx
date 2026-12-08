@@ -12,7 +12,8 @@ import { josa } from '../../lib/josa';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { GLYPH, Icon, RowSwitch } from '../mods/helpers';
-import type { InstMod, InstModsResult, InstPack, InstPacksResult, InstWorld, InstWorldsResult, Instance, ModOnline, ModUpdate } from './types';
+import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from './types';
+import { showToast } from '../../lib/toast';
 import { wordOf, marketOk as canMarket, modName, type ContentKind } from './content';
 import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from './ItemIcon';
@@ -54,6 +55,12 @@ function onlineOf<T>(online: Record<string, T>, key: string): T | undefined {
 
 export default function ContentView({ inst, kind, busy, askUser, onMarket }: { inst: Instance; kind: ContentKind; busy: boolean; askUser: AskUser; onMarket: (query: string) => void }) {
   const id = inst.id;
+  // 모드의 위키·이슈·소스 열기 (AC): 처음 보는 사이트면 토스트로 한 번 묻는다
+  const openModLink = async (file: string, which: ModLinkKind, confirmed = false) => {
+    const r = await invoke<OpenLinkResult>('open_mod_link', { id, file, kind: which, confirmed }).catch(() => null);
+    if (r?.needConfirm) return showToast(`${r.host} 사이트를 브라우저로 열어요.`, false, { label: '열기', run: () => openModLink(file, which, true) });
+    if (!r?.ok) showToast(r?.error ?? '열지 못했어요.', true);
+  };
   const w = wordOf(inst, kind);
   const marketOk = canMarket(inst, kind);
   const [query, setQuery] = useState('');
@@ -386,10 +393,21 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                   )}
                 </dl>
                 {it.locked && <p className="versions">{it.locked}</p>}
-                {isMods && o?.url && (
-                  <button type="button" className="outline-button" onClick={() => invoke('packs_open_link', { url: o.url })}>
-                    모드 페이지 열기
-                  </button>
+                {isMods && (o?.url || o?.links) && (
+                  <div className="cv-links">
+                    {o?.url && (
+                      <button type="button" className="outline-button" onClick={() => invoke('packs_open_link', { url: o.url })}>
+                        모드 페이지 열기
+                      </button>
+                    )}
+                    {(Object.keys(MOD_LINK_LABEL) as ModLinkKind[])
+                      .filter((k) => o?.links?.[k])
+                      .map((k) => (
+                        <button key={k} type="button" className="outline-button" title={o?.links?.[k]} onClick={() => openModLink(it.key, k)}>
+                          {MOD_LINK_LABEL[k]}
+                        </button>
+                      ))}
+                  </div>
                 )}
               </div>
             </td>

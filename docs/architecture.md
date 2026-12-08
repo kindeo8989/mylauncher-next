@@ -24,6 +24,7 @@
 <게임 폴더>/meta       게임 본체(versions)·라이브러리(libraries)·에셋(assets). 모든 인스턴스가 같이 쓴다.
 <게임 폴더>/instances  인스턴스마다 폴더 하나: instance.json + mods, config, saves, screenshots …
 <게임 폴더>/runtime    런처 전용 Java. 필요한 종류(java-runtime-gamma 등)마다 폴더 하나.
+<게임 폴더>/snapshots/store  같은 파일 합치기의 한 벌 (<sha1 앞 2자>/<sha1>). 게임 폴더 옮기기도 같이 옮긴다.
 ```
 - **인스턴스** = 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더. `game/instance.rs`.
 - `library::game_dir()`은 **지금 고른 인스턴스**의 폴더다. 그래서 모드·셰이더·스크린샷·백업·용량 같은 기존 기능은 고른 인스턴스에 대해 동작한다.
@@ -98,6 +99,14 @@
 - **직접 넣은 모드 불일치 경고**: `mods/compat.rs`(`inst_mods_check` → 화면이 "그래도 넣기"를 묻고 `inst_mods_add_paths`). 막지 않는다.
 - **서버 기준으로 되돌리기**: `mods/restore.rs`(`mods_restore_server(dry_run)`), 화면 `dialogs/RestoreDialog`(서버 모드 화면 버튼·튕김 창 버튼). config 폴더는 건드리지 않는다.
 - **모드팩 공유 코드**: `packs/share.rs`(`ML1-`+base32), 인스턴스 ⋯ 메뉴 "공유 코드 복사", 새 인스턴스 창 "공유 코드" → `dialogs/ShareCodeDialog`.
+
+## 2026-12 추가 기능 2 (docs/next-plan.md의 R~AK 1~3단계)
+- **모드 위키·이슈·소스(AC)**: `mods/online.rs`의 `links`(Modrinth·CurseForge 정보, 캐시 v2). 여는 것은 `open_mod_link(id,file,kind)` — 화면이 주소를 보내지 않고 Rust가 기억한 주소만 연다. `packs::LINK_HOSTS` 밖이면 `needConfirm`으로 한 번 묻는다.
+- **노트북 외장 그래픽(V)**: `game/gpu.rs`. 설정 `gpuHighPerf`(게임 기본값 화면, 그래픽 카드가 둘 이상일 때만 보임). 켜기 직전에 HKCU `UserGpuPreferences`에 그 java.exe를 적고, 끄면 **우리가 적은 값만** 지운다(`user_data/gpu-prefs.json`).
+- **두 인스턴스 비교(AF)**: `mods/compare.rs`(`inst_compare`), 모드 비교는 modId 기준 `mods/diff.rs`(meta 캐시 v6에 modId 추가). 한쪽에만 있는 모드 복사 `inst_mods_copy_from`(맞지 않으면 `needConfirm`). 화면 `instances/CompareDialog`(⋯ 메뉴).
+- **초대 링크(AK 1차)**: `mylauncher://pack/<공유 코드>?server=…`. `packs/invite.rs`가 실행 인자에서 읽고(처음 켤 때 `receive(None)`, 이미 켜져 있으면 single-instance가 넘겨줌) `mylauncher:invite`로 알린다. 화면은 `ShareCodeDialog`가 코드를 채워 확인만 하고, 설치는 사용자가 누른다. 등록은 tauri.conf `plugins.deep-link.desktop.schemes`(설치 프로그램이 등록).
+- **같은 파일 합치기(R)**: `game/dedup.rs`. 대상은 인스턴스 mods·resourcepacks·shaderpacks 바로 안의 .jar·.zip·.disabled(4KB 이상)만. config·saves는 하지 않는다. `dedup_scan`(크기 같은 것만 sha1, `user_data/dedup-cache.json`)·`dedup_run`(begin_task로 게임 시작을 막고, `.mlswap`으로 바꿨다가 실패하면 되돌림, 다음 실행 때 남은 `.mlswap` 정리, 아무도 안 쓰는 store 파일은 휴지통). 다른 드라이브·FAT32/exFAT는 건너뛰고 이유를 보인다. **파일 내용을 덮어쓰는 코드는 먼저 `dedup::break_link`** (지금은 모드팩 덮어쓰기 풀기 `packs/mod.rs` 한 곳. 받기·복사는 임시 파일 → 이름 바꾸기라 괜찮다). 받기 전에 store에 같은 sha1이 있으면 링크(`download.rs fetch_one`, 설정 `dedupNew` 기본 켜짐). 용량 합계는 `shared_bytes`만큼 뺀다(`usage.rs`). 화면은 설정 › 저장 공간.
+- **메모리 그래프(X)**: `game/metrics.rs`. 게임을 켠 뒤 2초마다 프로세스 작업 집합·PC 남은 메모리, Java 9 이상이면 실행 인자에 `-Xlog:gc:file=logs/gc.log…`(상대 경로: 게임 폴더가 작업 폴더)를 더해 GC 뒤 heap을 읽는다(사용자가 GC 로그 인자를 적었으면 안 더함). 최근 10분만 메모리에. 경고 `check`: 1분 동안 GC 뒤 heap ≥ 최대 90% / PC 남은 1GB 미만 3번 → `game:memory-warning` 한 번(`lib/memoryWatch` 토스트). 개요 `instances/MemoryCard`(`game_memory`). Java 앞에 명령을 붙이면 프로세스 메모리는 재지 않는다.
 
 ## 홈 배경 (docs/archive/home-background-plan.md의 1·2단계)
 - 파일: `<게임 폴더>/backgrounds/`에 `<id>.<확장자>`, `<id>.poster.jpg`(동영상·gif의 첫 장면), `backgrounds.json`. 사진 30MB·동영상 2GB까지, 확장자와 첫 바이트를 확인한다. 게임 폴더 옮기기·제거 프로그램이 이 폴더도 다룬다.

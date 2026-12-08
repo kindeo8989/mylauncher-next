@@ -19,7 +19,7 @@ pub fn defaults() -> Value {
     let mut d = json!({
         "closeOnLaunch": false, "closeToTray": false, "hideToTray": false, "minimizeOnLaunch": false,
         "preLaunchCmd": "", "postExitCmd": "", "wrapperCmd": "", "envVars": "", "backupKeep": DEFAULT_BACKUP_KEEP,
-        "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true, "syncGameLanguage": true,
+        "width": 854, "height": 480, "fullScreen": false, "autoConnect": false, "autoConnectOnlyOnline": true, "syncGameLanguage": true, "gpuHighPerf": false,
         "optMusic": 0, "optVolume": 100, "optTutorialOff": true, "optAutoJumpOff": true, "optSkipMpWarning": true, "optNarratorOff": true,
         "playAfterUpdate": false, "backupWorlds": false, "backupNoticeSeen": false,
         "maxRam": DEFAULT_MAX_RAM, "minRamAuto": true, "minRam": DEFAULT_MAX_RAM,
@@ -28,6 +28,7 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     });
     merge(&mut d, normalize_home_bg(&Map::new()));
+    merge(&mut d, json!({ "dedupNew": true }));
     d
 }
 
@@ -104,6 +105,11 @@ pub fn backup_keep() -> usize {
         0 => usize::MAX,
         n => n as usize,
     }
+}
+
+// 새로 받는 모드·팩도 같은 파일이 저장돼 있으면 하드 링크로 합친다 (game/dedup.rs)
+pub fn dedup_new() -> bool {
+    load()["dedupNew"] != false
 }
 
 pub fn download_parallel() -> usize {
@@ -330,6 +336,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "width": clamp_int(&g("width"), 320, 7680, 854),
         "height": clamp_int(&g("height"), 240, 4320, 480),
         "fullScreen": t("fullScreen"),
+        "gpuHighPerf": t("gpuHighPerf"), // 노트북에서 게임을 고성능(외장) 그래픽으로 켜기 (game/gpu.rs)
         "autoConnect": t("autoConnect"),
         "autoConnectOnlyOnline": s.get("autoConnectOnlyOnline") != Some(&Value::Bool(false)), // 기본 켜짐: 서버가 켜져 있을 때만 바로 접속
         "syncGameLanguage": s.get("syncGameLanguage") != Some(&Value::Bool(false)), // 기본 켜짐. 켜면 게임을 켤 때 options.txt의 언어를 런처 언어(한국어)로 맞춘다
@@ -357,6 +364,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
     });
     merge(&mut out, normalize_home_bg(s));
+    merge(&mut out, json!({ "dedupNew": on("dedupNew") })); // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/dedup.rs)
     out
 }
 
