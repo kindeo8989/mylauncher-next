@@ -58,6 +58,53 @@ export interface Instance {
   packUntracked?: boolean;
 }
 
+// spark 프로파일 요약 (Rust mods/spark.rs inst_spark_summary)
+export interface SparkSummary {
+  ok: boolean;
+  error?: string;
+  supported?: boolean; // Forge·NeoForge·Fabric·Quilt만 true
+  installed?: boolean; // 켜진 spark 모드가 있음
+  has?: boolean; // 읽은 프로파일이 있음
+  file?: string;
+  when?: number; // 파일 시각 (ms)
+  reason?: string; // 파일은 있는데 읽지 못한 이유
+  threads?: string[];
+  idlePct?: number; // 쉬는 시간(sleep·park) 비율. top의 %는 이것을 뺀 나머지 기준
+  top?: { modId: string; name: string | null; file: string | null; pct: number; other: boolean }[];
+}
+
+// 모드별 로딩 시간 (Rust game/loadtime.rs inst_load_times, Forge만)
+export interface LoadTimes {
+  ok: boolean;
+  error?: string;
+  supported?: boolean; // Forge 인스턴스만 true
+  has?: boolean;
+  reason?: string; // has가 false인 이유 (아직 기록 없음 등)
+  count?: number;
+  sumMs?: number;
+  top?: { modId: string; ms: number }[]; // 큰 것부터 10개
+  when?: number | null; // debug.log 바뀐 시각 (ms)
+}
+
+// 월드를 다른 인스턴스로 복사 (Rust game/world_check.rs world_check·inst_world_copy)
+export interface WorldCheck {
+  ok: boolean;
+  error?: string;
+  mcFrom?: string | null; // 월드를 만든 버전 (level.dat Data.Version.Name)
+  mcTo?: string;
+  newer?: boolean; // 받는 인스턴스보다 새 버전 월드
+  older?: boolean;
+  loader?: 'forge' | 'fabric' | 'vanilla' | 'unknown';
+  missing?: string[]; // 블록·아이템을 넣은 모드 중 받는 쪽에 없는 것 (modId)
+  missingOther?: string[]; // 그 밖에 빠진 모드
+}
+export interface WorldCopyResult {
+  ok: boolean;
+  error?: string;
+  world?: string; // 받는 쪽에 생긴 폴더 이름 (같은 이름이 있으면 뒤에 번호)
+  to?: string;
+}
+
 // 두 인스턴스 비교 (Rust mods/compare.rs inst_compare, mods/diff.rs ModEntry)
 export interface CompareMod {
   file: string;

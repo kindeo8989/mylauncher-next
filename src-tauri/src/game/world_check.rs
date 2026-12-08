@@ -1,0 +1,467 @@
+// 월드 옮기기 검사 (AD): 월드를 다른 인스턴스로 복사하거나 월드 zip을 넣을 때, 그 월드를 만든 모드가 대상에 없으면 먼저 알린다.
+// level.dat(gzip NBT)을 직접 읽는다 (새 crate 없음). 이 PC의 실제 월드로 확인한 칸 (docs/next-plan.md AD-2b):
+// - Forge 1.20.1: 맨 위 fml.LoadingModList [{ModId, ModVersion}] = 켤 때 있던 모드 전부,
+//   fml.Registries.<레지스트리>.ids [{K:"modid:이름"}] = 블록·아이템 등을 실제로 넣은 모드 (K의 앞부분).
+// - Fabric: 모드 목록 없음 (Data.ServerBrands = ["fabric"]뿐). NeoForge·최신 Forge는 확인 못 함 (fml이 있으면 같은 방식으로 읽는다).
+// - 버전: Data.Version.Name("1.20.1", "26.3")·Data.DataVersion.
+// 복사는 항상 복사(원본 그대로)이고, 검사는 막지 않는다 (화면이 [그래도 복사]를 묻는다).
+use crate::game::instance;
+use crate::game::instance_files::{copy_dir, world_path};
+use serde_json::{json, Value};
+use std::cmp::Ordering;
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::Path;
+
+const MAX_LEVEL_BYTES: u64 = 64 * 1024 * 1024; // 풀었을 때 크기 (모드 많은 월드도 몇 MB)
+const MAX_DEPTH: usize = 64;
+const MAX_COPY_BYTES: u64 = 32 * crate::core::system::GB;
+// 모드가 아닌 이름 (게임·로더 자신)
+const NOT_MODS: [&str; 6] = ["minecraft", "forge", "neoforge", "fml", "mcp", "javafml"];
+
+// ---- NBT 읽기 (필요한 만큼만) ----
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Tag {
+    Num(f64),
+    Str(String),
+    List(Vec<Tag>),
+    Compound(Vec<(String, Tag)>),
+    Other, // 배열 등 (읽고 버린다)
+}
+
+impl Tag {
+    pub fn get(&self, key: &str) -> Option<&Tag> {
+        match self {
+            Tag::Compound(v) => v.iter().find(|(k, _)| k == key).map(|(_, t)| t),
+            _ => None,
+        }
+    }
+    fn str(&self) -> Option<&str> {
+        match self {
+            Tag::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+    fn num(&self) -> Option<f64> {
+        match self {
+            Tag::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+    fn list(&self) -> &[Tag] {
+        match self {
+            Tag::List(v) => v,
+            _ => &[],
+        }
+    }
+    fn entries(&self) -> &[(String, Tag)] {
+        match self {
+            Tag::Compound(v) => v,
+            _ => &[],
+        }
+    }
+}
+
+struct Reader<'a> {
+    b: &'a [u8],
+    o: usize,
+}
+
+impl Reader<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], String> {
+        let end = self.o.checked_add(n).filter(|e| *e <= self.b.len()).ok_or("level.dat이 중간에 끊겼어요")?;
+        let s = &self.b[self.o..end];
+        self.o = end;
+        Ok(s)
+    }
+    fn u8(&mut self) -> Result<u8, String> {
+        Ok(self.take(1)?[0])
+    }
+    fn i32(&mut self) -> Result<i32, String> {
+        Ok(i32::from_be_bytes(self.take(4)?.try_into().unwrap()))
+    }
+    fn len(&mut self) -> Result<usize, String> {
+        usize::try_from(self.i32()?).map_err(|_| "level.dat 길이가 이상해요".to_string())
+    }
+    fn string(&mut self) -> Result<String, String> {
+        let n = u16::from_be_bytes(self.take(2)?.try_into().unwrap()) as usize;
+        Ok(String::from_utf8_lossy(self.take(n)?).into_owned()) // NBT는 변형 UTF-8이지만 이름 비교에는 충분하다
+    }
+    fn payload(&mut self, t: u8, depth: usize) -> Result<Tag, String> {
+        if depth > MAX_DEPTH {
+            return Err("level.dat이 너무 깊어요".into());
+        }
+        Ok(match t {
+            1 => Tag::Num(self.take(1)?[0] as i8 as f64),
+            2 => Tag::Num(i16::from_be_bytes(self.take(2)?.try_into().unwrap()) as f64),
+            3 => Tag::Num(self.i32()? as f64),
+            4 => Tag::Num(i64::from_be_bytes(self.take(8)?.try_into().unwrap()) as f64),
+            5 => Tag::Num(f32::from_be_bytes(self.take(4)?.try_into().unwrap()) as f64),
+            6 => Tag::Num(f64::from_be_bytes(self.take(8)?.try_into().unwrap())),
+            7 => {
+                let n = self.len()?;
+                self.take(n)?;
+                Tag::Other
+            }
+            8 => Tag::Str(self.string()?),
+            9 => {
+                let et = self.u8()?;
+                let n = self.len()?;
+                if n > self.b.len() {
+                    return Err("level.dat 목록 길이가 이상해요".into());
+                }
+                let mut v = Vec::with_capacity(n.min(4096));
+                for _ in 0..n {
+                    v.push(self.payload(et, depth + 1)?);
+                }
+                Tag::List(v)
+            }
+            10 => {
+                let mut v = vec![];
+                loop {
+                    let ct = self.u8()?;
+                    if ct == 0 {
+                        break;
+                    }
+                    let k = self.string()?;
+                    v.push((k, self.payload(ct, depth + 1)?));
+                }
+                Tag::Compound(v)
+            }
+            11 => {
+                let n = self.len()?;
+                self.take(n.checked_mul(4).ok_or("길이가 이상해요")?)?;
+                Tag::Other
+            }
+            12 => {
+                let n = self.len()?;
+                self.take(n.checked_mul(8).ok_or("길이가 이상해요")?)?;
+                Tag::Other
+            }
+            0 if depth > 0 => Tag::Other, // 빈 목록의 원소 종류
+            _ => return Err(format!("level.dat 형식이 이상해요 (태그 {t})")),
+        })
+    }
+}
+
+pub fn parse_nbt(raw: &[u8]) -> Result<Tag, String> {
+    let mut r = Reader { b: raw, o: 0 };
+    let t = r.u8()?;
+    if t != 10 {
+        return Err("level.dat 형식이 이상해요".into());
+    }
+    r.string()?;
+    r.payload(10, 0)
+}
+
+// ---- 월드 정보 ----
+
+#[derive(Debug, Default, PartialEq)]
+pub struct WorldInfo {
+    pub version_name: Option<String>,
+    pub data_version: Option<i64>,
+    pub brands: Vec<String>,
+    pub has_fml: bool,
+    pub mods: BTreeSet<String>,    // LoadingModList (게임·로더 제외)
+    pub content: BTreeSet<String>, // Registries의 namespace (블록·아이템 등을 넣은 모드)
+}
+
+pub fn world_info(root: &Tag) -> WorldInfo {
+    let data = root.get("Data");
+    let mut w = WorldInfo {
+        version_name: data.and_then(|d| d.get("Version")).and_then(|v| v.get("Name")).and_then(Tag::str).map(String::from),
+        data_version: data.and_then(|d| d.get("DataVersion")).and_then(Tag::num).map(|n| n as i64),
+        brands: data.and_then(|d| d.get("ServerBrands")).map(|b| b.list().iter().filter_map(Tag::str).map(|s| s.to_lowercase()).collect()).unwrap_or_default(),
+        ..Default::default()
+    };
+    if let Some(fml) = root.get("fml") {
+        w.has_fml = true;
+        for m in fml.get("LoadingModList").map(Tag::list).unwrap_or_default() {
+            if let Some(id) = m.get("ModId").and_then(Tag::str) {
+                w.mods.insert(id.to_lowercase());
+            }
+        }
+        for (_, reg) in fml.get("Registries").map(Tag::entries).unwrap_or_default() {
+            for e in reg.get("ids").map(Tag::list).unwrap_or_default() {
+                if let Some((ns, _)) = e.get("K").and_then(Tag::str).and_then(|k| k.split_once(':')) {
+                    w.content.insert(ns.to_lowercase());
+                }
+            }
+        }
+    }
+    for set in [&mut w.mods, &mut w.content] {
+        set.retain(|m| !NOT_MODS.contains(&m.as_str()));
+    }
+    w
+}
+
+pub fn read_level(path: &Path) -> Result<WorldInfo, String> {
+    let f = std::fs::File::open(path).map_err(|_| "level.dat을 열지 못했어요.".to_string())?;
+    let mut raw = vec![];
+    flate2::read::GzDecoder::new(f).take(MAX_LEVEL_BYTES).read_to_end(&mut raw).map_err(|_| "level.dat을 읽지 못했어요.".to_string())?;
+    Ok(world_info(&parse_nbt(&raw)?))
+}
+
+// 마인크래프트 정식 버전끼리 비교 ("1.20.1" < "1.21" < "26.3"). 스냅숏 등 숫자가 아닌 것은 None.
+pub fn mc_cmp(a: &str, b: &str) -> Option<Ordering> {
+    let p = |s: &str| s.split('.').map(|x| x.parse::<u32>().ok()).collect::<Option<Vec<u32>>>();
+    let (mut x, mut y) = (p(a)?, p(b)?);
+    let n = x.len().max(y.len());
+    x.resize(n, 0);
+    y.resize(n, 0);
+    Some(x.cmp(&y))
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Check {
+    pub newer: bool,              // 대상보다 새 버전 월드
+    pub older: bool,              // 대상이 더 새 버전 (열면 바뀌고 되돌릴 수 없음)
+    pub loader: &'static str,     // 월드를 만든 쪽: forge(fml 있음) / fabric / vanilla / unknown
+    pub missing: Vec<String>,     // 블록·아이템을 넣은 모드 중 대상에 없는 것 (블록이 사라진다)
+    pub missing_other: Vec<String>, // 그 밖의 모드 중 대상에 없는 것 (가벼운 알림)
+}
+
+pub fn check(w: &WorldInfo, target_mc: &str, target_mods: &BTreeSet<String>) -> Check {
+    let order = w.version_name.as_deref().and_then(|v| mc_cmp(v, target_mc));
+    let loader = if w.has_fml {
+        "forge"
+    } else if w.brands.iter().any(|b| b == "fabric" || b == "quilt") {
+        "fabric"
+    } else if w.brands.iter().all(|b| b == "vanilla") && !w.brands.is_empty() {
+        "vanilla"
+    } else {
+        "unknown"
+    };
+    let missing: Vec<String> = w.content.iter().filter(|m| !target_mods.contains(*m)).cloned().collect();
+    let missing_other = w.mods.iter().filter(|m| !target_mods.contains(*m) && !w.content.contains(*m)).cloned().collect();
+    Check { newer: order == Some(Ordering::Greater), older: order == Some(Ordering::Less), loader, missing, missing_other }
+}
+
+pub fn check_json(w: &WorldInfo, target_mc: &str, target_mods: &BTreeSet<String>) -> Value {
+    let c = check(w, target_mc, target_mods);
+    json!({
+        "ok": true, "mcFrom": w.version_name, "mcTo": target_mc, "newer": c.newer, "older": c.older, "loader": c.loader,
+        "missing": c.missing, "missingOther": c.missing_other,
+    })
+}
+
+// 대상 인스턴스에서 켜져 있는 모드의 modId (jar 정보 기억 파일을 쓴다)
+pub fn instance_mod_ids(id: &str) -> BTreeSet<String> {
+    let mods = instance::dir_of(id).join("mods");
+    crate::mods::compare::mod_entries(id, &mods).into_iter().filter(|m| m.enabled).filter_map(|m| m.mod_id).map(|m| m.to_lowercase()).collect()
+}
+
+// 월드 zip을 넣은 뒤(curseforge_find) 덧붙일 안내. 읽지 못하면 빈 목록.
+pub fn warnings_for(world_dir: &Path, target_id: &str, target_mc: &str) -> Vec<String> {
+    let Ok(w) = read_level(&world_dir.join("level.dat")) else { return vec![] };
+    let c = check(&w, target_mc, &instance_mod_ids(target_id));
+    let mut out = vec![];
+    if !c.missing.is_empty() {
+        out.push(format!("이 월드에는 이 인스턴스에 없는 모드의 블록·아이템이 있어요: {}. 그대로 열면 사라져요.", short_list(&c.missing)));
+    } else if c.loader == "fabric" {
+        out.push("Fabric 월드는 어떤 모드로 만들었는지 알 수 없어요. 같은 모드가 없으면 모드 블록이 사라져요.".into());
+    }
+    out
+}
+
+fn short_list(v: &[String]) -> String {
+    let head: Vec<&str> = v.iter().take(5).map(String::as_str).collect();
+    if v.len() > 5 {
+        format!("{} 외 {}개", head.join(", "), v.len() - 5)
+    } else {
+        head.join(", ")
+    }
+}
+
+// ---- 명령 ----
+
+fn fail(e: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": e.into() })
+}
+
+// 이 인스턴스의 월드(목록에 있는 이름만)를 다른 인스턴스로 옮겨도 되는지
+#[tauri::command]
+pub async fn world_check(id: String, name: String, to: String) -> Value {
+    let (Some(from), Some(target)) = (instance::read(&id), instance::read(&to)) else { return fail("인스턴스를 찾지 못했어요.") };
+    let world = match world_path(&instance::dir_of(&from.id).join("saves"), &name) {
+        Ok(p) => p,
+        Err(e) => return fail(e),
+    };
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        let w = read_level(&world.join("level.dat"))?;
+        Ok::<Value, String>(check_json(&w, &target.mc_version, &instance_mod_ids(&target.id)))
+    })
+    .await;
+    match r {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => fail(e),
+        Err(_) => fail("월드를 읽지 못했어요."),
+    }
+}
+
+// 월드를 다른 인스턴스로 복사한다 (원본 그대로). 같은 이름이 있으면 "이름 (2)". 만든 이름을 돌려준다.
+#[tauri::command]
+pub async fn inst_world_copy(id: String, name: String, to: String) -> Value {
+    if crate::game::is_running() {
+        return fail("게임이 켜져 있거나 받는 중에는 월드를 복사할 수 없어요.");
+    }
+    let (Some(from), Some(target)) = (instance::read(&id), instance::read(&to)) else { return fail("인스턴스를 찾지 못했어요.") };
+    if from.id == target.id {
+        return fail("같은 인스턴스로는 복사할 수 없어요.");
+    }
+    let src = match world_path(&instance::dir_of(&from.id).join("saves"), &name) {
+        Ok(p) => p,
+        Err(e) => return fail(e),
+    };
+    let saves = instance::dir_of(&target.id).join("saves");
+    let r = tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&saves).map_err(|e| e.to_string())?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        // 임시 폴더는 saves 밖(같은 인스턴스 폴더 안)에 둔다: 복사 중이나 멈춘 뒤에 월드 목록에 보이지 않게, 같은 드라이브라 이름 바꾸기로 옮긴다
+        let tmp = saves.parent().unwrap_or(&saves).join(format!(".mltmp-world-{stamp}"));
+        let mut budget = MAX_COPY_BYTES;
+        let res = copy_dir(&src, &tmp, &mut budget).and_then(|_| {
+            let dest = crate::mods::world_zip::free_name(&saves, &name);
+            std::fs::rename(&tmp, saves.join(&dest)).map(|_| dest).map_err(|e| e.to_string())
+        });
+        if res.is_err() {
+            let _ = std::fs::remove_dir_all(&tmp); // 만들다 만 복사본만 지운다 (원본은 그대로)
+        }
+        res
+    })
+    .await
+    .unwrap_or_else(|e| Err(e.to_string()));
+    match r {
+        Ok(world) => json!({ "ok": true, "world": world, "to": target.name }),
+        Err(e) => fail(format!("복사하지 못했어요. ({e})")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    // 시험용 NBT 만들기
+    fn s(b: &mut Vec<u8>, v: &str) {
+        b.extend((v.len() as u16).to_be_bytes());
+        b.extend(v.as_bytes());
+    }
+    fn named(b: &mut Vec<u8>, t: u8, name: &str) {
+        b.push(t);
+        s(b, name);
+    }
+    fn mod_entry(b: &mut Vec<u8>, id: &str) {
+        named(b, 8, "ModId");
+        s(b, id);
+        named(b, 8, "ModVersion");
+        s(b, "1.0");
+        b.push(0);
+    }
+
+    fn level(version: &str, brand: &str, mods: &[&str], content: &[&str]) -> Vec<u8> {
+        let mut b = vec![];
+        named(&mut b, 10, "");
+        if !mods.is_empty() {
+            named(&mut b, 10, "fml");
+            named(&mut b, 9, "LoadingModList");
+            b.push(10);
+            b.extend((mods.len() as i32).to_be_bytes());
+            for m in mods {
+                mod_entry(&mut b, m);
+            }
+            named(&mut b, 10, "Registries");
+            named(&mut b, 10, "minecraft:block");
+            named(&mut b, 9, "ids");
+            b.push(10);
+            b.extend((content.len() as i32).to_be_bytes());
+            for c in content {
+                named(&mut b, 8, "K");
+                s(&mut b, &format!("{c}:thing"));
+                named(&mut b, 3, "V");
+                b.extend(7i32.to_be_bytes());
+                b.push(0);
+            }
+            b.extend([0, 0, 0]); // minecraft:block, Registries, fml 끝
+        }
+        named(&mut b, 10, "Data");
+        named(&mut b, 3, "DataVersion");
+        b.extend(3465i32.to_be_bytes());
+        named(&mut b, 11, "Seeds");
+        b.extend(2i32.to_be_bytes());
+        b.extend([0u8; 8]);
+        named(&mut b, 10, "Version");
+        named(&mut b, 8, "Name");
+        s(&mut b, version);
+        b.push(0);
+        named(&mut b, 9, "ServerBrands");
+        b.push(8);
+        b.extend(1i32.to_be_bytes());
+        s(&mut b, brand);
+        named(&mut b, 9, "Empty");
+        b.push(0);
+        b.extend(0i32.to_be_bytes());
+        b.extend([0, 0]); // Data, 맨 위 끝
+        b
+    }
+
+    fn ids(v: &[&str]) -> BTreeSet<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn reads_forge_world_and_finds_missing_mods() {
+        let w = world_info(&parse_nbt(&level("1.20.1", "forge", &["minecraft", "forge", "create", "jei", "geckolib"], &["minecraft", "create", "forge"])).unwrap());
+        assert_eq!(w.version_name.as_deref(), Some("1.20.1"));
+        assert_eq!(w.data_version, Some(3465));
+        assert!(w.has_fml);
+        assert_eq!(w.mods, ids(&["create", "geckolib", "jei"]));
+        assert_eq!(w.content, ids(&["create"]));
+        let c = check(&w, "1.20.1", &ids(&["jei"]));
+        assert_eq!(c, Check { newer: false, older: false, loader: "forge", missing: vec!["create".into()], missing_other: vec!["geckolib".into()] });
+        // 모드가 다 있으면 빠진 것 없음
+        assert!(check(&w, "1.20.1", &ids(&["create", "jei", "geckolib"])).missing.is_empty());
+    }
+
+    #[test]
+    fn fabric_vanilla_and_versions() {
+        let fabric = world_info(&parse_nbt(&level("26.3", "fabric", &[], &[])).unwrap());
+        let c = check(&fabric, "1.21.1", &BTreeSet::new());
+        assert_eq!((c.loader, c.newer, c.older, c.missing.len()), ("fabric", true, false, 0));
+        let vanilla = world_info(&parse_nbt(&level("1.20.1", "vanilla", &[], &[])).unwrap());
+        let c = check(&vanilla, "26.3", &BTreeSet::new());
+        assert_eq!((c.loader, c.newer, c.older), ("vanilla", false, true));
+        assert_eq!(mc_cmp("1.20.1", "1.20"), Some(Ordering::Greater));
+        assert_eq!(mc_cmp("1.21", "1.21.0"), Some(Ordering::Equal));
+        assert_eq!(mc_cmp("26.1", "1.21.11"), Some(Ordering::Greater));
+        assert_eq!(mc_cmp("24w14a", "1.21"), None);
+    }
+
+    // 실제 월드로 확인: MLW_LEVEL=<level.dat 경로> cargo test live_level -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_level() {
+        let p = std::env::var("MLW_LEVEL").expect("MLW_LEVEL");
+        let w = read_level(Path::new(&p)).unwrap();
+        println!("{:?} {:?} {:?} fml={} mods={} content={}", w.version_name, w.data_version, w.brands, w.has_fml, w.mods.len(), w.content.len());
+    }
+
+    #[test]
+    fn broken_files_fail_without_panic() {
+        let good = level("1.20.1", "forge", &["create"], &["create"]);
+        for cut in [0, 1, 5, good.len() / 2, good.len() - 1] {
+            assert!(parse_nbt(&good[..cut]).is_err(), "잘린 파일 {cut}");
+        }
+        assert!(parse_nbt(&[10, 0, 0, 9, 0, 1, b'x', 8, 0x7f, 0xff, 0xff, 0xff]).is_err()); // 거짓 목록 길이
+        let d = std::env::temp_dir().join(format!("mlw-wc-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("plain.dat"), b"not gzip").unwrap();
+        assert!(read_level(&d.join("plain.dat")).is_err());
+        let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(d.join("level.dat")).unwrap(), flate2::Compression::fast());
+        gz.write_all(&good).unwrap();
+        gz.finish().unwrap();
+        assert_eq!(read_level(&d.join("level.dat")).unwrap().content, ids(&["create"]));
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

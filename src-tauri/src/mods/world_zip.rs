@@ -96,7 +96,7 @@ pub(super) fn extract<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, roo
 }
 
 // saves 안에서 겹치지 않는 월드 이름: 이름 → 이름 (2) → 이름 (3) …
-pub(super) fn free_name(saves: &Path, name: &str) -> String {
+pub(crate) fn free_name(saves: &Path, name: &str) -> String {
     if !saves.join(name).exists() {
         return name.to_string();
     }

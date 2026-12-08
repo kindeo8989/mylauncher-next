@@ -13,6 +13,7 @@ pub mod instance_files;
 pub mod instance_logs;
 pub mod java;
 pub mod launch;
+pub mod loadtime;
 pub mod metrics;
 pub mod layout_upgrade;
 pub mod library;
@@ -24,6 +25,7 @@ pub mod settings;
 pub mod settings_cmd;
 pub mod usage;
 pub mod versions;
+pub mod world_check;
 
 use crate::core::{crash_log, logbus, paths, system};
 use crate::Flags;

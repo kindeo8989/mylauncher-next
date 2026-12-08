@@ -699,6 +699,53 @@
 .ov-mem-legend > span:not([class])::before {
   display: none;
 }
+/* 개요: 오래 걸린 모드 (game/loadtime.rs) */
+.ov-load-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.ov-load-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 160px) minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 8px;
+}
+.ov-load-list li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-load-list li > i {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.ov-load-list li > small {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: right;
+}
+/* 개요: 느린 원인 찾기 (mods/spark.rs) */
+.ov-spark-list li {
+  grid-template-columns: minmax(0, 160px) minmax(0, 1fr) 56px 88px;
+}
+.ov-spark-list .link-button {
+  font-size: 12px;
+  text-align: right;
+}
+.ov-spark-how {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ov-spark-how code {
+  color: var(--text);
+  user-select: all;
+}
 .ov-pack {
   position: relative;
   padding: 16px;
@@ -1263,6 +1310,22 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* 월드를 다른 인스턴스로 복사 (AD) */
+.wcopy-dialog {
+  width: min(560px, 94vw);
+}
+.wcopy-checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  color: var(--text);
+}
+.wcopy-checks .bad {
+  color: var(--danger);
 }
 
 /* 두 인스턴스 비교 창 (AF) */

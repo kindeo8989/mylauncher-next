@@ -376,6 +376,7 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
         return fail(e);
     }
     let (zip, stem, t2) = (tmp.join(&name), name.trim_end_matches(".zip").to_string(), tmp.clone());
+    let saves2 = saves.clone();
     let placed = tauri::async_runtime::spawn_blocking(move || super::world_zip::install_zip(&zip, &stem, &saves, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
     clean(&tmp);
     match placed {
@@ -387,7 +388,12 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
             } else if wmc.as_deref() != Some(inst.mc_version.as_str()) {
                 warnings.push(format!("이 월드는 {}용이에요. 처음 열면 {}으로 바뀌고 그 뒤에는 옛 버전에서 열 수 없어요.", wmc.unwrap_or_default(), inst.mc_version));
             }
-            if file_loaders(&file).iter().any(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())) {
+            // 월드의 level.dat에서 만든 모드를 읽어 이 인스턴스에 없는 것을 알린다 (game/world_check.rs). 읽지 못하면 예전 안내.
+            let (dir, iid, mc) = (saves2.join(&world), inst.id.clone(), inst.mc_version.clone());
+            let found = tauri::async_runtime::spawn_blocking(move || crate::game::world_check::warnings_for(&dir, &iid, &mc)).await.unwrap_or_default();
+            if !found.is_empty() {
+                warnings.extend(found);
+            } else if file_loaders(&file).iter().any(|l| ["forge", "neoforge", "fabric", "quilt"].contains(&l.as_str())) {
                 warnings.push("모드로 만든 월드예요. 같은 모드가 없으면 모드 블록이 사라져요.".into());
             }
             json!({ "ok": true, "added": [world], "skipped": [], "warnings": warnings })

@@ -35,6 +35,7 @@ igd-next = { version = "0.18", default-features = false, features = ["aio_tokio"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_ProcessStatus", "Win32_System_Registry"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1" # 압축된 예전 게임 로그(.log.gz) 읽기 (zip이 이미 쓰는 것)
+prost = { version = "0.14", default-features = false, features = ["std", "derive"] } # spark 프로파일(.sparkprofile, protobuf) 읽기 — mods/spark.rs
 
 # 개발용 빌드에서도 그림·압축·지문 계산은 빠르게 (모드 수백 개를 읽을 때 차이가 크다)
 [profile.dev.package.image]

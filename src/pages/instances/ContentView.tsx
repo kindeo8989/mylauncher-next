@@ -18,6 +18,7 @@ import { wordOf, marketOk as canMarket, modName, type ContentKind } from './cont
 import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from './ItemIcon';
 import { useFileDrop } from './useFileDrop';
+import WorldCopyDialog from './WorldCopyDialog';
 
 const ROWS = 80;
 const DONE_DELETE = '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.';
@@ -114,6 +115,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
 
   const [reading, setReading] = useState(false); // 모드 파일 안의 이름·그림을 읽는 중
   const [filesTick, setFilesTick] = useState(0);
+  const [copyWorld, setCopyWorld] = useState<string | null>(null); // 다른 인스턴스로 복사할 월드 (AD)
   useEffect(() => {
     const onFiles = (e: Event) => (e as CustomEvent<string>).detail === id && setFilesTick((n) => n + 1);
     window.addEventListener('mylauncher:inst-files', onFiles);
@@ -367,6 +369,11 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
             <div>
               {it.enabled !== null && <RowSwitch checked={it.enabled} label={`${it.name} 켜기`} disabled={locked} onChange={(on) => toggle(it, on)} />}
               {isWorlds && (
+                <button type="button" className="fm-sq" title="다른 인스턴스로 복사" aria-label={`${it.name} 다른 인스턴스로 복사`} disabled={locked} onClick={() => setCopyWorld(it.key)}>
+                  <Ico g={'\uE8C8'} />
+                </button>
+              )}
+              {isWorlds && (
                 <button type="button" className="fm-sq" title="백업" aria-label={`${it.name} 백업`} disabled={locked} onClick={() => backup(it)}>
                   <Ico g={'\uE74E'} />
                 </button>
@@ -614,6 +621,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       ) : (
         <div className="ct-scroll">{list}</div>
       )}
+      {isWorlds && <WorldCopyDialog inst={inst} world={copyWorld} onClose={() => setCopyWorld(null)} />}
     </div>
   );
 }
