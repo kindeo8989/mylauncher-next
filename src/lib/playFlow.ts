@@ -8,7 +8,7 @@ import { showToast } from './toast';
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from './updateStore';
 import { hasServer } from './instancesStore';
-import { backupRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice } from './playDialogs';
+import { backupRequests, conflictRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
 import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
 import { formatSize, patchDate } from './format';
@@ -347,11 +347,49 @@ export async function startGame(mode: string) {
       return;
     }
   }
+  await continueLaunch(mode);
+}
+
+// 메모리 안내 다음 단계: 실행 전 모드 확인 → 다른 게임과 같이 켜기 확인 → 시작
+async function continueLaunch(mode: string, skipModCheck = false) {
+  if (mode === 'play' && !skipModCheck && !(await modsLookOk())) return;
   if (mode === 'play' && play.others > 0) {
     const go = await checkSecondLaunch();
     if (!go) return;
   }
   launchGame(mode);
+}
+
+// ---- 실행 전 모드 확인 (H) ----
+// 같은 모드 두 개·빠진 필수 모드·로더나 버전이 다른 jar가 있으면 창(dialogs/ConflictDialog)으로 알린다. 막지는 않는다.
+// "이 경고 다시 보지 않기"로 고른 문제는 이 PC에서 그 인스턴스에 다시 띄우지 않는다.
+let modChecking = false;
+export function modCheckIgnored(id: string): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(`mylauncher:modcheck-ignore:${id}`) ?? '[]') as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+async function modsLookOk(): Promise<boolean> {
+  const id = settingsMeta?.info.instanceId as string | undefined;
+  if (!id || modChecking) return !modChecking;
+  modChecking = true;
+  let problems: ModProblem[] = [];
+  try {
+    const r = await invoke<{ ok: boolean; problems?: ModProblem[] }>('mods_check_conflicts', { id });
+    problems = r.ok ? (r.problems ?? []) : [];
+  } catch {
+    problems = []; // 확인하지 못해도 게임 시작은 막지 않는다
+  } finally {
+    modChecking = false;
+  }
+  const ignored = modCheckIgnored(id);
+  const shown = problems.filter((p) => !ignored.includes(p.key));
+  if (!shown.length) return true;
+  conflictRequests.open({ instanceId: id, problems: shown });
+  return false;
 }
 
 // 다른 게임이 켜져 있을 때: Rust가 막거나(같이 켜기 꺼짐) 알릴 것(메모리·같은 서버)을 돌려준다. 알릴 것이 있으면 토스트로 한 번 묻는다.
@@ -430,7 +468,7 @@ registerPlayActions({
   primary: () => primaryAction(),
   startGame: (mode) => startGame(mode),
   cancel: cancelGame,
-  launch: launchGame,
+  launch: (mode, opts) => void continueLaunch(mode, opts?.skipModCheck),
   skipMemoryAdvice: (recommended) => {
     memoryAdviceSkipped = recommended;
   },

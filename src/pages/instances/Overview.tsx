@@ -13,6 +13,8 @@ import MemoryCard from './MemoryCard';
 import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
 import LoadTimeCard from './LoadTimeCard';
 import SparkCard from './SparkCard';
+import StartupCard from './StartupCard';
+import WakeCard from './WakeCard';
 import { showToast } from '../../lib/toast';
 import { openPackDetail } from '../../lib/playFlow';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
@@ -131,6 +133,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   return (
     <div className="ov">
       <div className="ov-top">
+        <WakeCard id={inst.id} running={instanceBusy(inst.id, runs)} />
+        <StartupCard id={inst.id} running={instanceBusy(inst.id, runs)} />
         <MemoryCard id={inst.id} running={instanceBusy(inst.id, runs)} />
         {inst.loader === 'forge' && <LoadTimeCard id={inst.id} running={instanceBusy(inst.id, runs)} />}
         <SparkCard id={inst.id} running={instanceBusy(inst.id, runs)} />

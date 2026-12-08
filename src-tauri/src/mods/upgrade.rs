@@ -211,7 +211,7 @@ pub async fn inst_upgrade_check(id: String, mc: String, loader: String, loader_v
 }
 
 // 원본 폴더를 새 폴더로 복사한다 (instance.json·mods·로그 빼고)
-fn copy_rest(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy_rest(from: &Path, to: &Path) -> Result<(), String> {
     let mut budget = COPY_BUDGET;
     for e in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
         let name = e.file_name().to_string_lossy().to_string();

@@ -437,6 +437,157 @@ button.ichip.cv-upd {
   font-size: 32px;
   color: var(--text-muted);
 }
+/* 스킨 바꾸기 창 (K) */
+.skin-dialog {
+  width: min(560px, 94vw);
+}
+.skin-main {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.skin-stage {
+  width: 128px;
+  height: 200px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
+  text-align: center;
+}
+.skin-prev {
+  image-rendering: pixelated;
+}
+.skin-prev.big {
+  width: 80px;
+  height: 160px;
+}
+.skin-prev.small {
+  width: 20px;
+  height: 40px;
+}
+.skin-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.skin-variant {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+.skin-variant legend {
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.skin-variant label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.skin-recent > small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.skin-recent > div {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.skin-recent-item {
+  width: 44px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+  cursor: pointer;
+}
+.skin-recent-item.on {
+  border-color: var(--accent);
+}
+
+/* 저장된 다른 계정 (J) */
+.me-others {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.me-others li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.me-other {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.me-other:hover {
+  background: var(--hover-strong);
+}
+.me-other span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.me-other-face {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
+  overflow: hidden;
+}
+.me-other-face canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.me-other-face .icon {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.me-other-out {
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  cursor: pointer;
+}
+.me-other-out:hover {
+  background: var(--hover-strong);
+  color: var(--text);
+}
 .me-account-btns {
   margin-top: 8px;
   width: 100%;
@@ -675,6 +826,52 @@ button.ichip.cv-upd {
   font-size: 12px;
   color: var(--text-muted);
   overflow-wrap: anywhere;
+}
+
+/* 실행 전 모드 확인 창 (H) */
+.mc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.mc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--card-bg-soft);
+}
+.mc-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mc-text small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.mc-files {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.mc-hide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
 }
 
 /* 첫 메모리 창: 지금 고른 값 */

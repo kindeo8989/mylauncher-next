@@ -19,6 +19,10 @@ export interface Server {
   upnpStatus: OpenStatus | null; // 켜져 있는 동안의 결과 (upnp.rs의 Status)
   playit: boolean; // 켤 때 playit 터널로 열기
   playitStatus: OpenStatus | null; // (playit.rs, 모양은 upnp.rs의 Status)
+  remoteStart: boolean; // 친구가 켤 수 있게 (Rust game/server/sleep.rs)
+  remoteKey: string; // 친구에게 줄 링크의 열쇠 (화면에 보이지 않는다)
+  sleeping: boolean; // 꺼져 있는 동안 런처가 포트를 지키는 중
+  sleepError: string | null; // 포트를 지키지 못한 이유
   eulaAccepted: boolean;
   installed: boolean;
   created: string;

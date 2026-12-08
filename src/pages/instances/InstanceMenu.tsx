@@ -1,4 +1,4 @@
-// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 공유 코드·초대 링크 · 친구와 같이 하기 · 비교 · 서버 만들기 · 지우기.
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 타임머신 · 공유 코드·초대 링크 · 친구와 같이 하기 · 비교 · 서버 만들기 · 지우기.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,6 +14,8 @@ import { showToast } from '../../lib/toast';
 import ExportDialog from './ExportDialog';
 import ServerFromDialog from './ServerFromDialog';
 import CompareDialog from './CompareDialog';
+import TimeMachineDialog from './TimeMachineDialog';
+import GithubModDialog from './GithubModDialog';
 import type { AskUser } from './InstanceTabs';
 import type { Instance } from './types';
 
@@ -32,6 +34,8 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const [exporting, setExporting] = useState(false);
   const [serving, setServing] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [timeTravel, setTimeTravel] = useState(false);
+  const [github, setGithub] = useState(false);
   const [e4mc, setE4mc] = useState<E4mcStatus | null>(null);
   const runs = useGameRuns();
   const [pos, setPos] = useState({ top: 0, right: 0 });
@@ -118,6 +122,8 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
             : { label: '친구와 같이 하기', sub: "내 싱글 월드를 'LAN에 열기'로 친구에게 열어요 (e4mc)", icon: '\uE8FA', run: () => void enableFriendPlay(inst.id, askUser), off: instanceBusy(inst.id, runs) },
         ]
       : []),
+    ...(!inst.managed && inst.loader !== 'vanilla' ? [{ label: 'GitHub에서 모드 넣기', sub: '릴리스의 jar를 받아 바로 시험해요', icon: G.down, run: () => setGithub(true) }] : []),
+    { label: '타임머신', sub: '모드·설정을 바꾸기 전 상태로 되돌려요', icon: '', run: () => setTimeTravel(true) },
     { label: '다른 인스턴스와 비교', sub: '버전·모드·팩이 어떻게 다른지 봐요', icon: '\uE8AB', run: () => setComparing(true) },
     { label: '서버 만들기', sub: '같은 버전·모드로 내 PC에 서버를 만들어요', icon: G.folder, run: () => setServing(true) },
     { label: '지우기', icon: '', run: onRemove, danger: true },
@@ -170,6 +176,8 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       <ExportDialog inst={inst} open={exporting} onClose={() => setExporting(false)} />
       <ServerFromDialog inst={inst} open={serving} onClose={() => setServing(false)} />
       <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} />
+      <GithubModDialog inst={inst} open={github} onClose={() => setGithub(false)} askUser={askUser} />
+      <TimeMachineDialog inst={inst} open={timeTravel} onClose={() => setTimeTravel(false)} askUser={askUser} />
     </>
   );
 }

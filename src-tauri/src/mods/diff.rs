@@ -1,10 +1,10 @@
 // 두 모드 목록 비교 (AF 두 인스턴스 비교 · M 바뀐 점 정리 · L 타임머신이 같이 쓴다).
 // 기준은 파일 이름이 아니라 modId. modId를 못 읽은 jar는 파일 이름(끝의 .disabled를 뗀 것)으로 비교한다.
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModEntry {
     pub file: String,

@@ -470,6 +470,7 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
         Ok(t) => t,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 업데이트 전").await;
     let Some((old_base, was_disabled)) = local_mod_name(&file_name) else { return fail("바꿀 수 없는 파일 이름이에요.") };
     if !safe_mid(&version_id) {
         return fail("모드 정보가 올바르지 않아요.");
@@ -578,6 +579,7 @@ async fn install_pack(id: String, kind: Kind, project_id: String, version_id: St
 // world: 데이터 팩을 넣을 월드 이름 (데이터 팩일 때만, 필수)
 #[tauri::command]
 pub async fn inst_find_install(provider: String, id: String, kind: String, project_id: String, version_id: String, world: Option<String>) -> Value {
+    crate::game::timemachine::auto(&id, "받기 전").await;
     if provider == "curseforge" {
         return match Kind::parse(&kind) {
             Some(k) => super::curseforge_find::install(&id, k, &project_id, &version_id, world.as_deref()).await,

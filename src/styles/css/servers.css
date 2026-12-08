@@ -487,3 +487,9 @@
     display: none;
   }
 }
+/* 친구가 켤 수 있게 (Q): 링크 복사·바꾸기 */
+.sv-wake {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}

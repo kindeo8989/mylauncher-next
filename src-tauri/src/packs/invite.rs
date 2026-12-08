@@ -21,6 +21,9 @@ pub fn parse_link(link: &str) -> Option<Value> {
         return None;
     }
     let u = url::Url::parse(link).ok()?;
+    if u.scheme().eq_ignore_ascii_case(SCHEME) && u.host_str() == Some("wake") && u.username().is_empty() && u.password().is_none() && u.port().is_none() {
+        return parse_wake(&u);
+    }
     if !u.scheme().eq_ignore_ascii_case(SCHEME) || u.host_str() != Some("pack") || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return None;
     }
@@ -29,7 +32,29 @@ pub fn parse_link(link: &str) -> Option<Value> {
     let (provider, project, version) = share::decode(&raw).ok()?;
     let code = share::encode(&provider, &project, &version)?; // 깨끗한 모양으로 다시 만든다
     let server = u.query_pairs().find(|(k, _)| k == "server").and_then(|(_, v)| crate::game::instance::clean_server_address(&v));
-    Some(json!({ "code": code, "server": server }))
+    Some(json!({ "kind": "pack", "code": code, "server": server }))
+}
+
+// 친구 서버 켜기 링크 (Q): mylauncher://wake?server=<주소>&key=<열쇠 43자>. 둘 다 검사를 지나야 한다.
+// 링크로는 저장하지 않는다: 화면이 "OO 서버를 켤 수 있게 저장할까요?"를 묻고 [저장]을 눌러야 wake_set.
+fn parse_wake(u: &url::Url) -> Option<Value> {
+    if !u.path().trim_matches('/').is_empty() {
+        return None;
+    }
+    let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
+    let server = crate::game::instance::clean_server_address(&get("server")?)?;
+    let key = get("key").filter(|k| crate::game::server::sleep::key_ok(k))?;
+    Some(json!({ "kind": "wake", "server": server, "key": key }))
+}
+
+// 서버 주인이 친구에게 줄 링크 (서버 설정의 [친구에게 줄 링크 복사])
+pub fn wake_link(server: &str, key: &str) -> Option<String> {
+    let server = crate::game::instance::clean_server_address(server)?;
+    if !crate::game::server::sleep::key_ok(key) {
+        return None;
+    }
+    let q: String = url::form_urlencoded::Serializer::new(String::new()).append_pair("server", &server).append_pair("key", key).finish();
+    Some(format!("{SCHEME}://wake?{q}"))
 }
 
 fn percent_decode(s: &str) -> Option<String> {
@@ -114,6 +139,22 @@ mod tests {
         ] {
             assert!(parse_link(&bad).is_none(), "{bad}");
         }
+    }
+
+    #[test]
+    fn wake_links() {
+        let key = crate::game::server::sleep::new_key();
+        let hook = key.as_str();
+        let link = wake_link("play.example.com:25565", hook).unwrap();
+        assert!(link.len() < MAX_LINK_CHARS);
+        let v = parse_link(&link).unwrap();
+        assert_eq!((v["kind"].as_str(), v["server"].as_str(), v["key"].as_str()), (Some("wake"), Some("play.example.com:25565"), Some(hook)));
+        // 다른 웹후크 주소·이상한 서버·빠진 값은 무시
+        assert!(parse_link("mylauncher://wake?server=a.com&key=short").is_none());
+        assert!(parse_link(&link.replace("play.example.com", "bad%20host")).is_none());
+        assert!(parse_link("mylauncher://wake?server=a.com").is_none());
+        assert!(parse_link(&link.replace("wake?", "wake/x?")).is_none());
+        assert!(wake_link("a.com", "short").is_none());
     }
 
     #[test]

@@ -8,7 +8,7 @@ import { getExportTask, startExport, useExportTask } from '../../lib/exportStore
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';
-import type { Instance } from './types';
+import type { Instance, PatchNotes } from './types';
 
 type Format = 'zip' | 'curseforge' | 'modrinth';
 interface Node {
@@ -41,6 +41,8 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
   const [name, setName] = useState(inst.name);
   const [version, setVersion] = useState('1.0.0');
   const [bundle, setBundle] = useState(false);
+  const [notes, setNotes] = useState(''); // 바뀐 점 (M): 지난번 내보낸 때와 비교한 초안. 비어 있지 않으면 CHANGELOG.md로 담는다
+  const [notesInfo, setNotesInfo] = useState('');
   const [dest, setDest] = useState('');
   const [cfReady, setCfReady] = useState(true);
   const [kids, setKids] = useState<Record<string, Node[]>>({}); // 폴더 → 안쪽 (''는 맨 위)
@@ -68,6 +70,8 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
     setName(inst.name);
     setVersion('1.0.0');
     setBundle(false);
+    setNotes('');
+    setNotesInfo('');
     setDest('');
     setKids({});
     setExpanded(new Set());
@@ -85,6 +89,13 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
         setSel(new Set(r.items.filter((i) => i.def).map((i) => i.name)));
       })
       .catch((e) => !stale && setError(String(e)));
+    invoke<PatchNotes>('inst_export_notes', { id: inst.id })
+      .then((r) => {
+        if (stale || !r.ok) return;
+        setNotes(r.markdown ?? '');
+        setNotesInfo(r.first ? '처음 내보내기라 비교할 것이 없어요. 적고 싶은 것을 적어 주세요' : r.markdown ? `지난번(${r.since || '이전'}) 내보낸 때와 비교해 만든 초안이에요. 고쳐 써도 돼요` : `지난번(${r.since || '이전'}) 내보낸 때와 모드가 같아요`);
+      })
+      .catch(() => {});
     invoke<{ curseforge: boolean }>('packs_providers')
       .then((r) => !stale && setCfReady(r.curseforge))
       .catch(() => {});
@@ -212,7 +223,7 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
     if (!to) return;
     setPhase('run');
     setError('');
-    const r: Result = await startExport(name, { id: inst.id, opts: { format, name, version, paths: [...sel], bundle, dest: to } });
+    const r: Result = await startExport(name, { id: inst.id, opts: { format, name, version, paths: [...sel], bundle, dest: to, notes } });
     setResult(r);
     if (!r.ok) setError(r.error ?? '내보내지 못했어요.');
     setPhase(r.ok ? 'done' : 'form');
@@ -312,6 +323,19 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
                   <small>끄면 {format === 'curseforge' ? 'CurseForge' : 'Modrinth'}에 있는 모드는 주소만 적어서 파일이 훨씬 작아져요</small>
                 </span>
                 <Switch label="모드 파일도 직접 담기" checked={bundle} disabled={phase === 'run'} onChange={setBundle} />
+              </div>
+            )}
+            <label className="ex-block">
+              <span className="ex-label">
+                바뀐 점 <small>{notesInfo || '내보낼 파일에 CHANGELOG.md로 같이 담아요'}</small>
+              </span>
+              <textarea className="text-input ex-notes" value={notes} rows={5} maxLength={20000} disabled={phase === 'run'} placeholder="## 추가&#10;- 모드 이름 · 버전" onChange={(e) => setNotes(e.target.value)} />
+            </label>
+            {notes.trim() && (
+              <div className="ex-notes-foot">
+                <button type="button" className="link-button" onClick={() => void window.launcher.copyText(notes).then(() => showToast('바뀐 점을 복사했어요.'))}>
+                  바뀐 점 복사
+                </button>
               </div>
             )}
             <div className="ex-block">

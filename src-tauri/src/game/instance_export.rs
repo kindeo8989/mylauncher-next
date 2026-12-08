@@ -35,6 +35,8 @@ pub struct Options {
     paths: Vec<String>, // 담을 파일·폴더 (인스턴스 폴더 기준)
     bundle: bool,       // true면 모드도 파일째 담는다 (아니면 Modrinth·CurseForge에 있는 모드는 주소만 적는다)
     dest: String,       // 저장할 파일
+    #[serde(default)]
+    notes: String, // 바뀐 점(패치노트, M). 비어 있지 않으면 CHANGELOG.md로 같이 담는다
 }
 
 fn ext_of(format: &str) -> &'static str {
@@ -523,6 +525,14 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
         ),
         _ => ("minecraft/", prism_files(&name, &mc, &loader, &lv)),
     };
+    let mut extras = extras;
+    let notes = o.notes.trim().chars().take(20_000).collect::<String>();
+    if !notes.is_empty() {
+        extras.push(("CHANGELOG.md", format!("# {name} {version}
+
+{notes}
+").into_bytes()));
+    }
     let entries: Vec<(String, PathBuf)> = files.into_iter().filter(|f| !skip_rel.contains(&f.0)).map(|(rel, path)| (format!("{prefix}{rel}"), path)).collect();
     let total = entries.len().max(1);
     let base: u8 = if link { 45 } else { 0 };
@@ -539,6 +549,9 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
     })
     .await
     .map_err(|e| e.to_string())??;
+    // 다음 내보내기의 패치노트 초안을 위해 이번 모드 목록을 기억한다
+    let (iid, ver) = (inst.id.clone(), version.clone());
+    let _ = tauri::async_runtime::spawn_blocking(move || crate::mods::patchnotes::remember_export(&iid, &ver, &crate::mods::compare::mod_entries(&iid, &instance::dir_of(&iid).join("mods")))).await;
     Ok(json!({ "ok": true, "path": dest.to_string_lossy(), "files": done, "linked": linked.len() + linked_curse.len(), "skipped": skipped, "unlinked": unlinked, "unlinkedCount": unlinked_count }))
 }
 

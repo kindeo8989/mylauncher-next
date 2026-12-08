@@ -92,6 +92,10 @@ pub fn parse_status(buf: &[u8]) -> Result<Option<Value>, ()> {
     if !v.is_object() {
         return Err(());
     }
+    // 우리 런처가 대신 지키는 "잠자는" 서버 (game/server/sleep.rs)는 꺼져 있는 것으로 본다 (자동 접속하지 않게)
+    if v["mylauncherSleep"].is_object() {
+        return Ok(Some(offline("sleeping")));
+    }
     let version = v["version"]["name"].as_str().map(|s| s.chars().take(64).collect::<String>());
     Ok(Some(json!({
         "online": true,

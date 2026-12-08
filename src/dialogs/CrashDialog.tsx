@@ -3,14 +3,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { closeDialog } from '../lib/ui';
-import { openRestoreServer } from '../lib/playFlow';
+import { openRestoreServer, playInstance } from '../lib/playFlow';
+import { invoke } from '../lib/tauri';
 
 interface Cause {
   id: string;
   title: string;
   advice: string;
 }
+// 같은 원인으로 튕긴 묶음 (O, Rust game/crash_groups.rs on_crash)
+interface Group {
+  count: number; // 이번 것까지 같은 원인으로 튕긴 수
+  fixes: string[]; // 지난번에 고친 방법 (최근 것 먼저)
+  mods: { file: string; name: string }[]; // 이 인스턴스에 있는 관련 모드 (끄고 다시 시작)
+}
 interface Crash {
+  id: string; // 튕긴 인스턴스
+  group: Group | null;
   server: boolean; // 튕긴 인스턴스가 RPG 서버 인스턴스
   code: number | null;
   hasReport: boolean;
@@ -19,15 +28,17 @@ interface Crash {
 
 export default function CrashDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [crash, setCrash] = useState<Crash>({ server: false, code: null, hasReport: false, causes: [] });
+  const [crash, setCrash] = useState<Crash>({ id: '', group: null, server: false, code: null, hasReport: false, causes: [] });
   const [saved, setSaved] = useState(false); // 문제 보고 파일이 저장되어 있으면 "폴더 열기", 아니면 "만들기"
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(
     () =>
-      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server }) => {
+      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server, id, group }: { code: number | null; crashReport?: string | null; reportSaved?: boolean; causes?: Cause[]; server?: boolean; id?: string; group?: Group }) => {
         setCrash({
+          id: typeof id === 'string' ? id : '',
+          group: group && typeof group.count === 'number' ? { count: group.count, fixes: Array.isArray(group.fixes) ? group.fixes.map(String) : [], mods: Array.isArray(group.mods) ? group.mods : [] } : null,
           server: server === true,
           code,
           hasReport: Boolean(crashReport),
@@ -63,6 +74,18 @@ export default function CrashDialog() {
     setBusy(false);
   };
 
+  // [이 모드 끄고 다시 시작] (O): 그 jar만 .disabled로 바꾸고 같은 인스턴스를 다시 켠다
+  const disableAndRetry = async (m: { file: string; name: string }) => {
+    setBusy(true);
+    const r = await invoke<{ ok: boolean; error?: string }>('crash_disable_mod', { id: crash.id, file: m.file }).catch(() => ({ ok: false, error: '끄지 못했어요.' }));
+    setBusy(false);
+    if (!r.ok) return setStatus(r.error ?? '끄지 못했어요.');
+    await closeDialog(dialog.current!);
+    const err = await playInstance(crash.id);
+    if (err) setStatus(err);
+  };
+  const g = crash.group;
+
   return (
     <dialog ref={dialog} id="crash-dialog" className="notice-dialog crash-dialog" aria-labelledby="crash-title">
       <div className="notice-dialog-body">
@@ -70,6 +93,12 @@ export default function CrashDialog() {
         <p className="versions" id="crash-desc">
           {crash.hasReport ? `오류 보고서가 만들어졌어요. (${codeText})` : `오류 보고서는 없어요. 대신 게임 로그를 볼 수 있어요. (${codeText})`}
         </p>
+        {g && g.count > 1 && (
+          <p className="crash-again">
+            전에도 같은 이유로 튕겼어요 (이번까지 {g.count}번).
+            {g.fixes[0] && ` 그때는 '${g.fixes[0]}'(으)로 해결됐어요.`}
+          </p>
+        )}
         {/* 오류 기록에서 찾은 흔한 원인 (자동 분석, 틀릴 수 있다). 찾은 게 없으면 숨긴다. */}
         <div className="crash-causes" id="crash-causes" hidden={crash.causes.length === 0}>
           {crash.causes.length > 0 && <p className="crash-causes-head">가능성이 높은 원인 (자동 분석이라 틀릴 수 있어요)</p>}
@@ -85,6 +114,13 @@ export default function CrashDialog() {
             <span className="icon" aria-hidden="true">{''}</span>
             <span id="crash-open-label">{crash.hasReport ? '오류 보고서 열기' : '게임 로그 열기'}</span>
           </button>
+          {!crash.server &&
+            crash.id &&
+            g?.mods.map((m) => (
+              <button key={m.file} className="outline-button" type="button" disabled={busy} title={m.file} onClick={() => void disableAndRetry(m)}>
+                {m.name} 끄고 다시 시작
+              </button>
+            ))}
           <button className="outline-button" id="crash-copy" type="button" onClick={copy}>
             <span className="icon" aria-hidden="true">{''}</span>
             <span id="crash-copy-label">{crash.hasReport ? '오류 보고서 복사' : '게임 로그 복사'}</span>

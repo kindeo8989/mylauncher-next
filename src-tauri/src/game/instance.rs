@@ -60,10 +60,16 @@ pub struct Overrides {
     pub wrapper_cmd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub env_vars: Option<String>,
+    // 실행 전 모드 확인 (mods/conflicts.rs). 없으면 전체 설정을 따른다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mod_check: Option<bool>,
+    // 런처 게임 설정(키 배치·감도 등, game/game_options.rs) 따르기. 없으면 따른다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub game_options_sync: Option<bool>,
 }
 
-const OVERRIDE_KEYS: [&str; 13] = [
-    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars",
+const OVERRIDE_KEYS: [&str; 15] = [
+    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars", "modCheck", "gameOptionsSync",
 ];
 
 // 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.
@@ -434,6 +440,7 @@ pub async fn instance_delete(id: String) -> Value {
         Ok(()) => {
             // 이 인스턴스만의 기억 파일(모드 정보)도 지운다
             let _ = std::fs::remove_file(paths::user_data().join("mod-meta").join(format!("{id}.json")));
+            super::timemachine::forget(&id); // 타임머신 기록도 (뒤에서)
             view_all()
         }
         Err(e) => fail(e),
@@ -458,6 +465,7 @@ pub fn instance_change_version(id: String, mc_version: String, loader: String, l
     if i.mc_version == mc_version && i.loader == loader && i.loader_version == loader_version {
         return view_all(); // 바뀐 게 없다
     }
+    crate::game::timemachine::auto_blocking(&id, "버전 바꾸기 전");
     i.mc_version = mc_version;
     i.loader = loader;
     i.loader_version = loader_version;

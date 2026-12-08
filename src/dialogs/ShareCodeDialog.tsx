@@ -7,6 +7,7 @@ import { packStarted } from '../lib/playFlow';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';
+import { offerWakeInvite, type WakeInvite } from '../lib/serverWake';
 
 interface Found {
   ok: boolean;
@@ -24,6 +25,7 @@ const PROVIDER: Record<string, string> = { modrinth: 'Modrinth', curseforge: 'Cu
 
 // 초대 링크에서 온 값 (Rust packs/invite.rs parse_link)
 interface Invite {
+  kind?: 'pack';
   code: string;
   server: string | null;
 }
@@ -69,9 +71,13 @@ export default function ShareCodeDialog() {
   // 초대 링크: 켜면서 받은 것은 한 번 가져오고, 켜져 있는 동안 받은 것은 이벤트로 온다
   useEffect(() => {
     if (!inTauri) return;
-    const show = (inv: Invite | null) => inv?.code && window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: inv }));
-    invoke<Invite | null>('invite_take').then(show, () => {});
-    const off = listen<Invite>('mylauncher:invite', (e) => {
+    // 서버 켜 달라고 하기 링크(Q)는 따로 묻는다 (lib/serverWake.ts)
+    const show = (inv: Invite | WakeInvite | null) => {
+      if (inv?.kind === 'wake') return offerWakeInvite(inv);
+      if (inv?.code) window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: inv }));
+    };
+    invoke<Invite | WakeInvite | null>('invite_take').then(show, () => {});
+    const off = listen<Invite | WakeInvite>('mylauncher:invite', (e) => {
       void invoke('invite_take').catch(() => {}); // 기억해 둔 것은 비운다 (같은 링크를 두 번 띄우지 않게)
       show(e.payload);
     });

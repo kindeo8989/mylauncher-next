@@ -86,6 +86,24 @@ export interface LoadTimes {
   when?: number | null; // debug.log 바뀐 시각 (ms)
 }
 
+// 로딩 시간 기록·비교 (Rust game/startup_time.rs inst_startup_time)
+export interface StartupEntry {
+  at: string;
+  secs: number;
+  exact: boolean; // ModernFix가 잰 값이면 true, 아니면 로그로 대략
+  mods: number;
+  maxRam: number;
+  jvmArgs: string;
+}
+export interface StartupTime {
+  ok: boolean;
+  error?: string;
+  last?: StartupEntry | null;
+  prev?: StartupEntry | null;
+  change?: { delta: number; what: string[]; undoRam: number | null } | null; // 설정이 바뀐 뒤 크게 달라졌을 때만
+  perf?: { mods: number; query: string } | null; // 성능 모드(ModernFix·FerriteCore)가 없을 때만
+}
+
 // 월드를 다른 인스턴스로 복사 (Rust game/world_check.rs world_check·inst_world_copy)
 export interface WorldCheck {
   ok: boolean;
@@ -406,3 +424,17 @@ export interface ImportScan {
 }
 
 export const IMPORT_SOURCE_LABEL: Record<ImportSource, string> = { curseforge: 'CurseForge', modrinth: 'Modrinth 앱', prism: '프리즘' };
+
+// 바뀐 점 정리 (M, Rust mods/patchnotes.rs summary): packs_update_preview · tm_notes · inst_export_notes
+export interface PatchNotes {
+  ok: boolean;
+  error?: string;
+  added?: number;
+  updated?: number;
+  removed?: number;
+  same?: number;
+  markdown?: string; // ## 추가 / ## 업데이트 / ## 삭제 초안
+  known?: boolean; // packs_update_preview: 지금 모드팩 파일 목록을 알고 있음
+  first?: boolean; // inst_export_notes: 처음 내보내기
+  since?: string; // inst_export_notes: 지난번 내보낸 버전
+}

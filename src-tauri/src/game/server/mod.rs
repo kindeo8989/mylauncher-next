@@ -17,6 +17,7 @@ pub mod players;
 pub mod props;
 pub mod recover;
 pub mod run;
+pub mod sleep;
 pub mod upnp;
 pub mod worlds;
 
@@ -39,6 +40,8 @@ fn view(s: &ServerInfo) -> Value {
     v["installing"] = run::is_installing(&s.id).into();
     v["upnpStatus"] = json!(upnp::status_of(&s.id));
     v["playitStatus"] = json!(playit::status_of(&s.id));
+    v["sleeping"] = sleep::is_sleeping(&s.id).into(); // 친구가 켤 수 있게 포트를 지키는 중
+    v["sleepError"] = json!(sleep::error_of(&s.id));
     v
 }
 
@@ -196,8 +199,34 @@ pub async fn server_update(app: AppHandle, id: String, changes: Value) -> Value 
             playit::close(&app, &id).await;
         }
     }
+    sleep::refresh(&app, &id).await; // 친구가 켤 수 있게·포트를 바꿨으면 꺼져 있는 동안 지키는 포트를 다시 맞춘다
+    let next = model::read(&id).unwrap_or(next);
     let only_live = changes.as_object().is_some_and(|o| o.keys().all(|k| k == "upnp" || k == "playit"));
     json!({ "ok": true, "server": view(&next), "needsRestart": run::state_of(&id).is_some() && !only_live })
+}
+
+// 친구에게 줄 "서버 켜기" 링크 (Q). 주소는 화면이 지금 보이는 것(playit > 공유기 > 내 IP)을 준다.
+#[tauri::command]
+pub fn server_wake_link(id: String, address: String) -> Value {
+    let Some(s) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
+    if !s.remote_start || !sleep::key_ok(&s.remote_key) {
+        return fail("'친구가 켤 수 있게'를 먼저 켜 주세요.");
+    }
+    match crate::packs::invite::wake_link(&address, &s.remote_key) {
+        Some(link) => json!({ "ok": true, "link": link }),
+        None => fail("서버 주소가 올바르지 않아요."),
+    }
+}
+
+// 링크 바꾸기: 새 열쇠를 만들어 예전 링크로는 켤 수 없게 한다
+#[tauri::command]
+pub fn server_remote_new_key(id: String) -> Value {
+    let Some(mut s) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
+    s.remote_key = sleep::new_key();
+    match model::write(&s) {
+        Ok(()) => json!({ "ok": true, "server": view(&s) }),
+        Err(e) => fail(e),
+    }
 }
 
 // 어디서나 접속(playit): 연결 상태 · 연결하기(브라우저 승인) · 취소 · 끊기
@@ -228,7 +257,7 @@ pub async fn server_rename(app: AppHandle, id: String, name: String) -> Value {
 
 // 서버 지우기: 꺼져 있을 때만, 폴더째 휴지통으로 (월드는 되살릴 수 없으니 영구 삭제하지 않는다).
 #[tauri::command]
-pub async fn server_delete(id: String) -> Value {
+pub async fn server_delete(app: AppHandle, id: String) -> Value {
     if model::read(&id).is_none() {
         return fail("서버를 찾지 못했어요.");
     }
@@ -237,6 +266,11 @@ pub async fn server_delete(id: String) -> Value {
     }
     if run::is_installing(&id) {
         return fail("받는 중인 서버는 지울 수 없어요. 먼저 받기를 취소해 주세요.");
+    }
+    if sleep::is_sleeping(&id) || sleep::error_of(&id).is_some() {
+        sleep::disarm(&id).await;
+        upnp::close(&app, &id).await;
+        playit::close(&app, &id).await;
     }
     let dir = model::dir_of(&id); // id는 read()가 검사해서 서버 폴더 밖의 경로는 올 수 없다
     let removed = tauri::async_runtime::spawn_blocking(move || system::move_dir_to_trash_warn(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})")))

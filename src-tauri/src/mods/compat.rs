@@ -174,14 +174,33 @@ fn loader_can_read(inst_loader: &str, inst_mc: &str, k: &JarKinds) -> bool {
 
 // 맞지 않을 수 있으면 이유(쉬운 말), 맞거나 알 수 없으면 None
 pub fn check_jar(jar: &Path, inst_mc: &str, inst_loader: &str) -> Option<String> {
+    check_jar_with(jar, inst_mc, inst_loader, false)
+}
+
+// 1.13 아래의 옛 Forge는 mcmod.info만 읽는다 (여러 버전용 jar에 mods.toml이 같이 들어 있어도 쓰지 않는다)
+pub fn is_legacy_forge(loader: &str, mc: &str) -> bool {
+    loader == "forge" && is_plain_version(mc) && cmp(mc, "1.13") == Ordering::Less
+}
+
+// "1.21.1"의 앞 두 자리 "1.21"이 범위 글에 있는지 (가까운 버전용이라 대개 그대로 켜진다)
+fn mentions_family(range: &str, mc: &str) -> bool {
+    let base: Vec<&str> = mc.split('.').take(2).collect();
+    let base = base.join(".");
+    range.match_indices(&base).any(|(i, _)| !range[i + base.len()..].starts_with(|c: char| c.is_ascii_digit()) && !range[..i].ends_with(|c: char| c.is_ascii_digit() || c == '.'))
+}
+
+// lenient: 실행 전 확인(mods/conflicts.rs)용. 같은 마인크래프트 줄(1.21 ↔ 1.21.1)을 적은 범위는 문제로 보지 않는다
+// (모드가 범위를 좁게 적어도 실제로는 켜지는 경우가 많아서 거짓 경고가 된다)
+pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: bool) -> Option<String> {
     let f = std::fs::File::open(jar).ok()?;
     let mut zip = zip::ZipArchive::new(f).ok()?;
-    let toml = read_entry(&mut zip, "META-INF/mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string());
+    let legacy_forge = is_legacy_forge(inst_loader, inst_mc);
+    let toml = if legacy_forge { None } else { read_entry(&mut zip, "META-INF/mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string()) };
     let ntoml = read_entry(&mut zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string());
     let fabric: Option<Value> = read_entry(&mut zip, "fabric.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
     let quilt: Option<Value> = read_entry(&mut zip, "quilt.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
     let legacy = read_entry(&mut zip, "mcmod.info", MAX_INFO).is_some();
-    let kinds = JarKinds { forge: toml.is_some() || (legacy && ntoml.is_none() && fabric.is_none() && quilt.is_none()), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
+    let kinds = JarKinds { forge: toml.is_some() || (legacy && (legacy_forge || (ntoml.is_none() && fabric.is_none() && quilt.is_none()))), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
     if !(kinds.forge || kinds.neoforge || kinds.fabric || kinds.quilt) {
         return None; // 정보 파일이 없으면 알 수 없다
     }
@@ -214,6 +233,9 @@ pub fn check_jar(jar: &Path, inst_mc: &str, inst_loader: &str) -> Option<String>
             (want.as_str().map(String::from).unwrap_or_else(|| want.to_string()), ok)
         }
     };
+    if lenient && !ok && mentions_family(&range_text, inst_mc) {
+        return None;
+    }
     (!ok).then(|| format!("마인크래프트 {inst_mc}용이 아닐 수 있어요. (이 모드가 원하는 버전: {range_text})"))
 }
 

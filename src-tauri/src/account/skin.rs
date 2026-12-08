@@ -18,6 +18,13 @@ const PNG_PREFIX: &str = "data:image/png;base64,";
 type SkinMemo = HashMap<String, (Instant, String, bool)>;
 static MEMO: Mutex<Option<SkinMemo>> = Mutex::new(None);
 
+// 스킨을 바꾼 뒤: 기억해 둔 결과를 잊어 홈의 얼굴이 바로 바뀌게 한다
+pub fn forget(uuid: &str) {
+    if let Some(id) = clean_uuid(uuid) {
+        MEMO.lock().unwrap().get_or_insert_with(HashMap::new).remove(&id);
+    }
+}
+
 // UUID는 하이픈이 있든 없든 16진수 32자일 때만 쓴다. 소문자 32자로 바꿔 돌려준다.
 pub fn clean_uuid(v: &str) -> Option<String> {
     let hex: String = v.replace('-', "").to_lowercase();

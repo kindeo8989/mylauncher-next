@@ -194,6 +194,7 @@ pub async fn inst_pack_delete(id: String, kind: String, name: String) -> Value {
         Ok(x) => x,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "팩 지우기 전").await;
     // 목록에 있는 이름만 지운다 (경로 문자가 섞인 이름은 목록에 없다)
     if !list_packs(&dir).iter().any(|p| p["name"] == name.as_str()) {
         return fail("팩을 찾지 못했어요.");
@@ -216,6 +217,7 @@ pub async fn inst_packs_add(app: AppHandle, id: String, kind: String) -> Value {
         Ok(x) => x,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "팩 넣기 전").await;
     let (tx, rx) = tokio::sync::oneshot::channel();
     let title = if matches!(k, Kind::Resource) { "추가할 리소스 팩 선택 (.zip)" } else { "추가할 셰이더 팩 선택 (.zip)" };
     let mut dlg = app.dialog().file().set_title(title).add_filter("팩", &["zip"]);
@@ -239,6 +241,7 @@ pub async fn inst_packs_add_paths(id: String, kind: String, files: Vec<String>) 
         Ok(x) => x,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "팩 넣기 전").await;
     add_and_view(dir, k.max_bytes(), files.into_iter().map(PathBuf::from).collect()).await
 }
 

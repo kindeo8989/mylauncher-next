@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
 import BackButton from '../components/BackButton';
-import { doLogin, getAccount, requestLogout, subscribeAccount, updateSkin } from '../lib/accountStore';
+import { doLogin, getAccount, requestLogout, requestSkinChange, subscribeAccount, updateSkin } from '../lib/accountStore';
 import { openInstanceManage } from '../lib/playFlow';
 import { drawSkin } from '../lib/skin';
 import { getSettings, getSettingsData, loadSettingsData, subscribeSettings } from '../lib/settingsStore';
@@ -154,7 +154,10 @@ function AccountSection() {
             <span className={`sp-skin${skin ? '' : ' off'}`} aria-hidden="true">
               {skin ? <canvas width="16" height="32" ref={draw} /> : <I g={''} />}
             </span>
-            <button type="button" className="sp-b" onClick={requestLogout}>
+            <button type="button" className="sp-b" onClick={requestSkinChange}>
+              스킨 바꾸기…
+            </button>
+            <button type="button" className="sp-b" onClick={() => requestLogout()}>
               로그아웃…
             </button>
           </Row>

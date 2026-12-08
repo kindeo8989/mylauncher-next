@@ -70,6 +70,7 @@ pub async fn inst_mod_set_enabled(id: String, file_name: String, enabled: bool) 
         Ok(d) => d,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 켜고 끄기 전").await;
     // rename_local_mod는 게임 폴더(= mods의 부모)를 받는다
     if let Err(msg) = rename_local_mod(dir.parent().unwrap_or(&dir), &file_name, enabled) {
         return fail(msg);
@@ -83,6 +84,7 @@ pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 지우기 전").await;
     if local_mod_name(&file_name).is_none() {
         return fail("지울 수 없는 파일 이름이에요.");
     }
@@ -103,6 +105,7 @@ pub async fn inst_mods_set_enabled_many(id: String, files: Vec<String>, enabled:
         Ok(d) => d,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 켜고 끄기 전").await;
     for f in files.iter().take(MAX_MANY) {
         if let Err(msg) = rename_local_mod(dir.parent().unwrap_or(&dir), f, enabled) {
             return fail(format!("{f}: {msg}"));
@@ -118,6 +121,7 @@ pub async fn inst_mods_delete_many(id: String, files: Vec<String>) -> Value {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 지우기 전").await;
     if files.len() > MAX_MANY || files.iter().any(|f| local_mod_name(f).is_none() || !dir.join(f).is_file()) {
         return fail("지울 수 없는 파일이 섞여 있어요. 목록을 새로고침한 뒤 다시 해 주세요.");
     }
@@ -177,6 +181,7 @@ pub fn add_files(mods: &Path, sources: &[PathBuf]) -> (Vec<String>, Vec<String>)
 }
 
 async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value {
+    crate::game::timemachine::auto(&id, "모드 넣기 전").await;
     let d = dir.clone();
     let (added, skipped) = tauri::async_runtime::spawn_blocking(move || add_files(&d, &sources)).await.unwrap_or_default();
     let mut v = view_async(id, dir).await;
@@ -255,6 +260,7 @@ pub async fn inst_mods_copy_from(id: String, from: String, files: Vec<String>, f
         Ok(d) => d,
         Err(e) => return fail(e),
     };
+    crate::game::timemachine::auto(&id, "모드 복사 전").await;
     let (Some(inst), Some(_)) = (crate::game::server::content::read(&id), crate::game::server::content::read(&from)) else { return fail("인스턴스를 찾지 못했어요.") };
     let src_dir = crate::game::server::content::mods_dir(&from);
     let listed: Vec<String> = list_local_mods(&src_dir).iter().filter_map(|m| m["file"].as_str().map(String::from)).collect();

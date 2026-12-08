@@ -8,6 +8,7 @@ import { pickJosa } from '../../lib/josa';
 import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settingsStore';
 import { closeDialog } from '../../lib/ui';
 import { inTauri, invoke } from '../../lib/tauri';
+import GameOptionsCard from './GameOptionsCard';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
@@ -264,9 +265,13 @@ export default function GameSection({ settings: s, data: m, inst, folderMissing,
           <Switch id="set-sync-language" label="게임 언어를 런처에 맞추기" checked={s?.syncGameLanguage ?? true} onChange={(v) => saveSettings({ syncGameLanguage: v }, { label: `게임 언어를 런처에 맞추기: ${onOff(v)}` })} />
         </Row>
         <GpuRow settings={s} />
+        <Row k="모드 충돌 확인 중복 빠진 모드 실행 전" title="실행 전 모드 확인" desc="켜기 전에 같은 모드 두 개·빠진 필수 모드·안 맞는 모드를 찾아 알려 줘요. 인스턴스 설정에서 따로 끌 수 있어요">
+          <Switch id="set-mod-check" label="실행 전 모드 확인" checked={s?.modCheck ?? true} onChange={(v) => saveSettings({ modCheck: v }, { label: `실행 전 모드 확인: ${onOff(v)}` })} />
+        </Row>
         <Row k="게임 여러 개 같이 켜기 동시 실행 두 개 인스턴스" title="게임 여러 개 같이 켜기" desc="다른 인스턴스의 게임이 켜져 있어도 플레이를 누를 수 있어요. 같은 인스턴스는 두 번 켜지 않아요">
           <Switch id="set-multi" label="게임 여러 개 같이 켜기" checked={s?.multiGame ?? true} onChange={(v) => saveSettings({ multiGame: v }, { label: `게임 여러 개 같이 켜기: ${onOff(v)}` })} />
         </Row>
+        <GameOptionsCard />
         <Fold title="새 인스턴스 기본 옵션" sum="새로 만든 인스턴스를 처음 켤 때만 넣어요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 옵션">
           <VolumeRow settings={s} k="optVolume" title="전체 소리 크기" fallback={100} />
           <VolumeRow settings={s} k="optMusic" title="배경 음악 크기" fallback={0} />

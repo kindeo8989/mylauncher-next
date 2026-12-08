@@ -11,7 +11,7 @@ import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/gameRuns'
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { ago, reloadInstances, useInstances } from '../lib/instancesStore';
-import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState } from './instances/types';
+import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type PatchNotes } from './instances/types';
 import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
 import InstallPane from './instances/InstallPane';
@@ -213,7 +213,12 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (error) setNote(error, true);
   };
   const updatePack = async (i: Instance, versionId: string) => {
-    const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: '모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.', okLabel: '바꾸기' });
+    // 이번 업데이트로 바뀌는 모드 (M, Rust packs_update_preview). 못 읽으면 그냥 묻는다.
+    setNote('바뀌는 것을 확인하는 중…');
+    const p = await invoke<PatchNotes>('packs_update_preview', { id: i.id, versionId }).catch(() => null);
+    setNote('');
+    const changes = p?.ok && p.known ? ` 이번 업데이트로 바뀌는 모드: 추가 ${p.added} · 업데이트 ${p.updated} · 삭제 ${p.removed}.` : '';
+    const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: `모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.${changes}`, okLabel: '바꾸기' });
     if (ok === null) return;
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
     if (!r.ok) setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 왼쪽 목록에 보인다

@@ -55,6 +55,21 @@ export interface WhatsNewRequest {
   notes: string[];
 }
 
+// 실행 전 모드 확인 (Rust mods/conflicts.rs의 Problem과 같은 모양)
+export interface ModProblem {
+  kind: 'duplicate' | 'missing' | 'loader' | 'version';
+  key: string;
+  title: string;
+  files: string[];
+  fix: 'trashOlder' | 'disable' | 'enable' | 'findMissing' | null;
+  modId: string | null;
+}
+export interface ConflictRequest {
+  instanceId: string;
+  problems: ModProblem[];
+}
+
+export const conflictRequests = makeRequestStore<ConflictRequest>();
 export const backupRequests = makeRequestStore<BackupRequest>();
 export const memoryRequests = makeRequestStore<MemoryAdvice>();
 export const firstRamRequests = makeRequestStore<FirstRamAdvice>();

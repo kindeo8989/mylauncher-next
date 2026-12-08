@@ -4,6 +4,7 @@ import InstanceTag from '../layout/InstanceTag';
 import { addLog, clearLog, getLogLines, subscribeLog } from '../lib/logStore';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { runNetCheck } from '../lib/statusStores';
+import CrashGroupsDialog from '../dialogs/CrashGroupsDialog';
 
 // "문제 보고" 버튼: 게임이 꺼지지 않은 문제도 보낼 수 있게. 결과는 버튼 글자로 잠깐 알려 준다.
 function ReportButton() {
@@ -38,6 +39,7 @@ export default function LogPage({ active }: { active: boolean }) {
   const atBottom = useRef(true); // 맨 아래(최근 줄)를 보고 있는지. 조금(한두 줄) 떨어져 있어도 맨 아래로 본다.
   const [copyLabel, setCopyLabel] = useState('복사');
   const [netBusy, setNetBusy] = useState(false);
+  const [groupsOpen, setGroupsOpen] = useState(false); // 튕김 기록 (O)
   const copyTimer = useRef<number | undefined>(undefined);
   const empty = lines.length === 0;
 
@@ -107,6 +109,10 @@ export default function LogPage({ active }: { active: boolean }) {
         <div className="page-head-actions">
           <ReportButton />
           {" "}
+          <button className="outline-button" type="button" title="같은 원인으로 튕긴 것을 묶어서 봐요" onClick={() => setGroupsOpen(true)}>
+            튕김 기록
+          </button>
+          {" "}
           {/* 연결 진단: 결과를 로그 줄로 남긴다 (문제 보고 파일에도 들어간다). 확인하는 일은 홈의 연결 알약·설정 > 정보와 같은 것을 같이 쓴다 */}
           <button className="outline-button" id="log-net" type="button" title="GitHub·Mojang·Forge·로그인·공지 서버에 접속해 보고 결과를 로그에 남겨요" disabled={netBusy} onClick={diagnose}>
             <span className="icon" aria-hidden="true">{""}</span>
@@ -132,6 +138,7 @@ export default function LogPage({ active }: { active: boolean }) {
           <div key={l.id}>{l.text === '' ? ' ' : l.text}</div>
         ))}
       </pre>
+      <CrashGroupsDialog open={groupsOpen} onClose={() => setGroupsOpen(false)} />
     </section>
   );
 }

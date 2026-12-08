@@ -1,6 +1,7 @@
 // 게임 창구 (기존 game/game.js의 startGame + ipc/game.js): 게임 시작·취소, 비정상 종료 안내와 문제 보고, 로그 복사, 게임 폴더 열기.
 pub mod autoconnect;
 pub mod backup;
+pub mod crash_groups;
 pub mod control;
 pub mod dedup;
 pub mod download;
@@ -13,6 +14,7 @@ pub mod instance_files;
 pub mod instance_logs;
 pub mod java;
 pub mod launch;
+pub mod game_options;
 pub mod loadtime;
 pub mod metrics;
 pub mod layout_upgrade;
@@ -24,8 +26,11 @@ pub mod search;
 pub mod server;
 pub mod settings;
 pub mod settings_cmd;
+pub mod startup_time;
+pub mod timemachine;
 pub mod usage;
 pub mod versions;
+pub mod wake;
 pub mod world_check;
 
 use crate::core::{crash_log, logbus, paths, system};
@@ -532,6 +537,10 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     if s["syncGameLanguage"] == true {
         sync_language(&game, LAUNCHER_LANG, log);
     }
+    // 런처 게임 설정(키 배치·감도 등)을 맞춘다 (인스턴스 설정에서 끌 수 있다)
+    if s["gameOptionsSync"] != false {
+        game_options::apply(&game, &inst.mc_version, log);
+    }
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
@@ -762,10 +771,24 @@ fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, la
     with_state(|s| s.last_instance = Some(id.to_string()));
     let id = id.to_string();
     instance::add_play_time(&id, started.elapsed().map(|d| d.as_secs()).unwrap_or(0));
+    { let id = id.clone(); std::thread::spawn(move || startup_time::record(&id)); } // 로딩 시간 기록 (P)
     let game = instance::dir_of(&id);
+    // 게임 안에서 맞춰 둔 키·감도를 바꿨으면 화면이 런처 설정에도 저장할지 묻는다
+    if let Some(inst) = instance::read(&id) {
+        let on = instance::effective_settings(&settings::load(), &inst.settings)["gameOptionsSync"] != false;
+        let n = if on { game_options::changed_in_game(&game, &inst.mc_version) } else { 0 };
+        if n > 0 {
+            let _ = app.emit("game:options-changed", json!({ "id": id, "name": inst.name, "count": n }));
+        }
+    }
     let crash = report::find_crash_files(&game, started);
     with_state(|s| s.last_exit = Some((code, system::now_ko())));
     if !report::is_abnormal_exit(code, &crash) {
+        // 전에 튕긴 인스턴스가 1분 넘게 잘 돌았으면 그 사이 바꾼 것을 "고친 방법"으로 (O)
+        if started.elapsed().is_ok_and(|d| d.as_secs() >= 60) {
+            let id = id.clone();
+            std::thread::spawn(move || crash_groups::on_good_exit(&id));
+        }
         return;
     }
     with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
@@ -779,6 +802,14 @@ fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, la
     // 친구가 버튼을 누르지 않고 창을 닫아도 남도록 문제 보고 파일을 바로 저장해 둔다.
     let file = write_problem_report(app);
     with_state(|s| s.last_report = file.clone());
+    // 같은 원인으로 튕긴 적이 있는지 (O)
+    let group = {
+        let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+        let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+        let gl = report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES);
+        let name = instance::read(&id).map(|i| i.name).unwrap_or_default();
+        crash_groups::on_crash(&id, &name, cr.as_deref(), jv.as_deref(), gl.as_deref(), code)
+    };
     let _ = app.emit(
         "game:crashed",
         json!({
@@ -787,6 +818,8 @@ fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, la
             "reportSaved": file.is_some(),
             "causes": crash_causes(),
             "server": last_instance().managed.is_some(),
+            "id": id,
+            "group": group,
         }),
     );
 }

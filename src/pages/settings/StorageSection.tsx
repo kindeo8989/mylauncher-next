@@ -1,4 +1,4 @@
-// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
+// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 타임머신 · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
@@ -124,14 +124,36 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     }
   };
 
+  // ---- 타임머신 기록 (Rust game/timemachine.rs tm_usage·tm_clear_all) ----
+  const [tm, setTm] = useState<{ ok: boolean; bytes: number; records: number } | null>(null);
+  const [tmNote, setTmNote] = useState('');
+  const [tmBusy, setTmBusy] = useState(false);
+  const refreshTm = useCallback(async () => {
+    if (!inTauri) return;
+    setTm(await invoke<{ ok: boolean; bytes: number; records: number }>('tm_usage').catch(() => null));
+  }, []);
+  const clearTm = async () => {
+    setTmBusy(true);
+    try {
+      const r = await invoke<{ ok: boolean; error?: string; cleaned?: number }>('tm_clear_all');
+      setTmNote(r.ok ? '타임머신 기록을 모두 휴지통으로 보냈어요' : (r.error ?? '지우지 못했어요'));
+      await refreshTm();
+    } catch {
+      setTmNote('지우지 못했어요');
+    } finally {
+      setTmBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (!visible) return;
     if (!missing) {
       refreshUsage();
       refreshDedup();
+      refreshTm();
     }
     refreshCache();
-  }, [visible, missing, refreshUsage, refreshCache, refreshDedup]);
+  }, [visible, missing, refreshUsage, refreshCache, refreshDedup, refreshTm]);
 
   // ---- 로그·충돌 보고서 정리 (고른 인스턴스) ----
   const [cleanNote, setCleanNote] = useState('');
@@ -288,6 +310,18 @@ export default function StorageSection({ data, library, inst, visible }: { data:
         </Row>
         <Row k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
           <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={data?.settings.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
+        </Row>
+        <Row k="타임머신 되돌리기 기록 스냅샷 백업 모드" title="타임머신 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 타임머신에서 되돌려요 (월드는 담지 않아요)">
+          <Switch id="set-time-machine" label="타임머신 자동 기록" checked={data?.settings.timeMachine ?? true} onChange={(v) => saveSettings({ timeMachine: v }, { label: `타임머신 자동 기록: ${onOff(v)}` })} />
+        </Row>
+        <Row
+          k="타임머신 기록 지우기 용량 스냅샷"
+          title="타임머신이 쓰는 공간"
+          desc={tmNote || (!tm ? '계산하는 중…' : `기록 ${tm.records}개 · ${formatBytes(tm.bytes)} (인스턴스와 같은 파일은 공간을 쓰지 않아요) · 인스턴스마다 최근 20개 + 2주 동안 하루 하나만 남겨요`)}
+        >
+          <button type="button" className="sp-b" {...needs} disabled={missing || tmBusy || !tm?.records} onClick={clearTm}>
+            {tmBusy ? '지우는 중…' : '모두 지우기'}
+          </button>
         </Row>
         <Row
           k="로그 크래시 충돌 정리 삭제 용량"

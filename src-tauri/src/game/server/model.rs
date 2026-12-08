@@ -45,6 +45,8 @@ pub struct ServerInfo {
     pub last_started: Option<String>,
     pub play_time: u64, // 서버를 켜 둔 시간(초)을 모두 더한 값
     pub icon: Option<String>,
+    pub remote_start: bool, // 친구가 켤 수 있게 (sleep.rs): 꺼져 있는 동안 런처가 포트를 지키고 링크를 가진 친구의 요청으로 켠다
+    pub remote_key: String, // 그 링크의 열쇠 (base64url 32바이트). 바꾸면 예전 링크는 안 된다
 }
 
 pub fn servers_dir() -> PathBuf {
@@ -203,6 +205,12 @@ pub fn apply_changes(cur: &ServerInfo, changes: &Value, taken_ports: &[u16], tot
     }
     if let Some(b) = changes.get("playit").and_then(|v| v.as_bool()) {
         s.playit = b;
+    }
+    if let Some(b) = changes.get("remoteStart").and_then(|v| v.as_bool()) {
+        s.remote_start = b;
+        if b && !super::sleep::key_ok(&s.remote_key) {
+            s.remote_key = super::sleep::new_key();
+        }
     }
     Ok(s)
 }

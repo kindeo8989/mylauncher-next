@@ -42,7 +42,7 @@ export interface PlayActions {
   primary: () => void; // 가운데 큰 버튼
   startGame: (mode: string) => void; // 'verify' = 게임 파일 검사하고 고치기
   cancel: () => void;
-  launch: (mode: string) => void; // 안내 창을 거치지 않고 바로 시작 (메모리 안내 창이 쓴다)
+  launch: (mode: string, opts?: { skipModCheck?: boolean }) => void; // 메모리 안내 창 다음부터 이어서 시작 (모드 확인 창의 [그래도 시작]은 skipModCheck)
   skipMemoryAdvice: (recommended: number) => void; // "그대로 시작": 같은 권장값으로는 다시 묻지 않는다
   applyInstanceInfo: (data: SettingsData) => void; // 인스턴스 메모리를 바꾼 뒤 홈을 맞춘다
   markBackupNoticeSeen: () => void; // 백업 안내를 봤다고 기억한다 (저장하지 못했을 때도 이번엔 다시 묻지 않게)

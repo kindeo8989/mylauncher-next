@@ -1,5 +1,18 @@
 // 로그인한 계정 정보를 모아 두는 곳. 홈의 계정 칩·메뉴, 설정의 계정 탭·왼쪽 계정 카드, 로그아웃 확인 창(React)과
 // 옛 홈 코드(src/lib/playFlow.ts: 플레이 버튼이 로그인 여부를 본다)가 같이 쓴다. UUID는 비밀 값이 아니라 보여 줘도 된다.
+// 계정 여러 개(J, Rust account/auth.rs): 저장된 계정 목록(최대 5개) 중 하나가 지금 계정이다.
+import { invoke } from './tauri';
+import { showToast } from './toast';
+
+export interface SavedAccount {
+  id: string; // UUID
+  name: string | null;
+}
+interface AccountList {
+  active: string | null;
+  list: SavedAccount[];
+}
+export const MAX_ACCOUNTS = 5; // Rust auth::MAX_ACCOUNTS와 같다
 
 export interface AccountState {
   name: string | null; // 로그인하지 않았으면 null
@@ -7,9 +20,12 @@ export interface AccountState {
   skin: { img: HTMLImageElement; slim: boolean } | null; // 받아 온 스킨 그림 (없으면 사람 모양 아이콘)
   loginRunning: boolean; // 로그인 창이 열려 있는 동안 어느 쪽 버튼도 또 누르지 않게 막는다
   logoutSeq: number; // 로그아웃 확인 창을 열 때마다 올라간다
+  logoutTarget: SavedAccount | null; // 로그아웃할 계정 (null이면 지금 계정)
+  accounts: SavedAccount[]; // 저장된 계정 모두 (지금 계정 포함)
+  skinSeq: number; // 스킨 바꾸기 창을 열 때마다 올라간다 (dialogs/SkinDialog)
 }
 
-let state: AccountState = { name: null, uuid: null, skin: null, loginRunning: false, logoutSeq: 0 };
+let state: AccountState = { name: null, uuid: null, skin: null, loginRunning: false, logoutSeq: 0, logoutTarget: null, accounts: [], skinSeq: 0 };
 const listeners = new Set<() => void>();
 function set(patch: Partial<AccountState>) {
   state = { ...state, ...patch };
@@ -49,8 +65,26 @@ export async function updateSkin() {
 export async function refreshAccount() {
   const status = await window.launcher.authStatus();
   const name: string | null = status.name || null;
-  set({ name, uuid: name ? status.id || null : null });
+  let accounts: SavedAccount[] = [];
+  try {
+    accounts = (await invoke<AccountList>('auth_list')).list;
+  } catch {
+    accounts = []; // 목록을 못 읽어도 지금 계정은 보인다
+  }
+  set({ name, uuid: name ? status.id || null : null, accounts });
   updateSkin();
+}
+
+// 저장된 다른 계정으로 바꾼다 (게임이 켜져 있거나 받는 중이면 Rust가 거부한다)
+export async function switchAccount(a: SavedAccount) {
+  try {
+    const r = await invoke<{ ok: boolean; error?: string }>('auth_switch', { id: a.id });
+    if (!r.ok) return showToast(r.error ?? '계정을 바꾸지 못했어요.', true);
+    await refreshAccount();
+    showToast(`${a.name ?? '그'} 계정으로 바꿨어요.`);
+  } catch {
+    showToast('계정을 바꾸지 못했어요.', true);
+  }
 }
 
 export async function doLogin() {
@@ -64,10 +98,13 @@ export async function doLogin() {
   }
 }
 
-// 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다 (창은 dialogs/LogoutDialog.tsx)
-export const requestLogout = () => set({ logoutSeq: state.logoutSeq + 1 });
+// 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다 (창은 dialogs/LogoutDialog.tsx). target이 없으면 지금 계정
+export const requestLogout = (target?: SavedAccount) => set({ logoutSeq: state.logoutSeq + 1, logoutTarget: target ?? null });
+
+// 스킨 바꾸기 창 열기 (K)
+export const requestSkinChange = () => set({ skinSeq: state.skinSeq + 1 });
 
 export async function logout(clearBrowserLogin: boolean) {
-  await window.launcher.logout(clearBrowserLogin);
+  await window.launcher.logout(clearBrowserLogin, state.logoutTarget?.id);
   await refreshAccount();
 }

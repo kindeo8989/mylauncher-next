@@ -4,7 +4,8 @@ import { getAccount, logout, subscribeAccount } from '../lib/accountStore';
 import { closeDialog } from '../lib/ui';
 
 export default function LogoutDialog() {
-  const { logoutSeq } = useSyncExternalStore(subscribeAccount, getAccount);
+  const { logoutSeq, logoutTarget, name } = useSyncExternalStore(subscribeAccount, getAccount);
+  const who = logoutTarget?.name ?? name;
   const dialog = useRef<HTMLDialogElement>(null);
   const [clearBrowser, setClearBrowser] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -28,8 +29,8 @@ export default function LogoutDialog() {
   return (
     <dialog ref={dialog} id="logout-dialog" className="notice-dialog logout-dialog" aria-labelledby="logout-title">
       <div className="notice-dialog-body">
-        <h2 id="logout-title">로그아웃할까요?</h2>
-        <p className="versions">이 런처에 저장된 로그인 정보를 지워요.</p>
+        <h2 id="logout-title">{who ? `${who} 계정을 로그아웃할까요?` : '로그아웃할까요?'}</h2>
+        <p className="versions">이 런처에 저장된 이 계정의 로그인 정보를 지워요. 다른 계정은 그대로예요.</p>
         <label className="logout-option">
           <input type="checkbox" id="logout-clear-browser" checked={clearBrowser} onChange={(e) => setClearBrowser(e.target.checked)} />
           <span>

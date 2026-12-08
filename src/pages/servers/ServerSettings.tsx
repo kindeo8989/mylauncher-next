@@ -63,6 +63,13 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
   const upnp = server.upnpStatus;
   const tunnel = server.playitStatus;
   const copy = async (text: string) => showToast((await window.launcher.copyText(text)) ? '주소를 복사했어요.' : '복사하지 못했어요.', false);
+  // 친구에게 줄 '서버 켜기' 링크 (Q): 지금 보이는 가장 바깥 주소를 담는다
+  const wakeAddress = (tunnel?.state === 'open' && tunnel.address) || (upnp?.state === 'open' && upnp.address) || address;
+  const copyWakeLink = async () => {
+    const r = await invoke<Reply & { link?: string }>('server_wake_link', { id: server.id, address: wakeAddress });
+    if (!r.ok || !r.link) return showToast(r.error ?? '링크를 만들지 못했어요.', true);
+    showToast((await window.launcher.copyText(r.link)) ? `링크를 복사했어요 (주소 ${wakeAddress}). 친구가 열고 [저장]을 누르면 친구 런처에서 이 서버를 켤 수 있어요.` : '복사하지 못했어요.', false);
+  };
 
   return (
     <div className="is-wrap sv-settings">
@@ -187,6 +194,35 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
           </div>
         )}
         {!server.upnp && <p className="versions sv-friends">공유기에서 직접 포트 {server.port}을(를) 이 PC로 열어 줘도(포트 포워딩) 밖에서 들어올 수 있어요.</p>}
+        <Row title="친구가 켤 수 있게" desc="서버가 꺼져 있어도 링크를 받은 친구가 런처에서 [서버 켜기]를 누르면 켜져요. 아무도 없으면 10분 뒤 꺼져요. 이 PC와 런처(트레이)가 켜져 있어야 해요.">
+          <Switch label="친구가 켤 수 있게" checked={server.remoteStart} onChange={(on) => save({ remoteStart: on }, on ? '친구가 켤 수 있게 했어요. 친구에게 링크를 보내 주세요.' : '친구가 켤 수 없게 했어요.')} />
+        </Row>
+        {server.remoteStart && (
+          <div className="sv-friends">
+            {server.sleepError ? (
+              <p className="versions bad">{server.sleepError}</p>
+            ) : (
+              server.state === 'stopped' && <p className="versions">{server.sleeping ? `지금 잠자는 중이에요. 포트 ${server.port}을(를) 지키다가 친구가 켜면 서버를 켜요.` : '준비하는 중…'}</p>
+            )}
+            <span className="sv-wake">
+              <button type="button" className="outline-button" disabled={!wakeAddress} title={wakeAddress ? `주소 ${wakeAddress}` : '주소를 찾는 중이에요'} onClick={() => void copyWakeLink()}>
+                친구에게 줄 링크 복사
+              </button>
+              <button
+                type="button"
+                className="link-button"
+                onClick={async () => {
+                  const r = await invoke<Reply>('server_remote_new_key', { id: server.id });
+                  showToast(r.ok ? '링크를 바꿨어요. 예전 링크로는 더 켤 수 없어요.' : (r.error ?? '바꾸지 못했어요.'), !r.ok);
+                  onChanged();
+                }}
+              >
+                링크 바꾸기
+              </button>
+            </span>
+            <p className="versions">밖의 친구에게는 서버를 켠 동안 복사한 링크를 주세요 (playit·공유기 주소가 담겨요). 링크를 가진 사람은 누구나 서버를 켤 수 있어요.</p>
+          </div>
+        )}
       </Sec>
 
       <Sec id="sv-playit" icon={''} title="어디서나 접속 (playit)">

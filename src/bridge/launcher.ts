@@ -40,7 +40,7 @@ export const launcher = {
   login: () => invoke('auth_login'),
   getSkin: () => invoke('auth_skin'),
   getPlayerSkin: (uuid: unknown) => invoke('players_skin', { uuid: typeof uuid === 'string' ? uuid : '' }),
-  logout: (clearBrowserLogin: unknown) => invoke('auth_logout', { clearBrowser: clearBrowserLogin === true }),
+  logout: (clearBrowserLogin: unknown, id?: string) => invoke('auth_logout', { clearBrowser: clearBrowserLogin === true, id: id ?? null }),
   getModList: (forceRefresh: unknown) => invoke('mods_list', { forceRefresh: forceRefresh === true }),
   getModMeta: () => invoke('mods_meta'),
   openModLink: (fileName: unknown) => invoke('mods_open_link', { fileName: str(fileName) }),

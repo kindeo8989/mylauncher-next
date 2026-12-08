@@ -344,6 +344,10 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
     };
     let dir = instance::dir_of(&inst.id);
+    if !created {
+        let id = inst.id.clone();
+        crate::core::system::blocking(move || crate::game::timemachine::auto_blocking(&id, "모드팩 업데이트 전"));
+    }
     announce(&inst.id, &inst.name);
     // 이미 있는 모드팩을 새 버전으로 올릴 때: 설정에서 월드 백업을 켰으면 모드를 바꾸기 전에 월드를 백업한다
     if !created && crate::game::settings::load()["backupWorlds"] == true {
@@ -829,6 +833,59 @@ pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
 }
 
 // 직접 받아야 하는 파일의 웹 페이지를 연다 (CurseForge·Modrinth 주소만).
+// 모드팩 업데이트 전 "이번 업데이트로 바뀌는 것" (M): 새 버전의 파일 목록을 읽어 지금 모드팩 파일 목록과 비교한다.
+// Modrinth·CurseForge는 모드팩 파일(수 MB)을 pack-cache에 받아 읽는다 (업데이트할 때 그대로 다시 쓴다). 막힌 파일은 비교하지 않는다.
+#[tauri::command]
+pub async fn packs_update_preview(id: String, version_id: String) -> Value {
+    let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let Some(src) = inst.source.clone() else { return fail("모드팩으로 만든 인스턴스가 아니에요.") };
+    let source = match source_of(&src.provider, &src.project_id, &version_id) {
+        Ok(s) => s,
+        Err(e) => return fail(e),
+    };
+    let quiet = |_: &str| {};
+    let plan = async {
+        let cache = paths::user_data().join("pack-cache");
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let archive = match &source {
+            Source::Modrinth { version_id } => modrinth::archive(version_id, &cache).await?,
+            Source::CurseForge { project_id, file_id } => curseforge::archive(project_id, file_id, &cache).await?,
+            Source::Ftb { pack_id, version_id } => return ftb::plan(pack_id, version_id).await.map(|p| p.0),
+            Source::File(_) => return Err("비교할 수 없어요.".to_string()),
+        };
+        if archive.blocked {
+            return Err("이 모드팩은 미리 볼 수 없어요.".to_string());
+        }
+        if !archive.keep {
+            if archive.source.provider == "curseforge" {
+                download::download_curseforge(vec![archive.file.clone()], STAGE, cancel, &quiet).await?;
+            } else {
+                download::download_all(vec![archive.file.clone()], STAGE, true, cancel, &quiet).await?;
+            }
+        }
+        let zp = archive.file.path.clone();
+        let (index, manifest) = tauri::async_runtime::spawn_blocking(move || Ok::<_, String>((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?)))
+            .await
+            .map_err(|e| e.to_string())??;
+        match (index, manifest) {
+            (Some(index), _) => modrinth::parse_index(&index),
+            (None, Some(m)) if m["manifestType"] == "minecraftModpack" => curseforge::plan(&m, &quiet).await,
+            _ => Err("모드팩 파일을 읽지 못했어요.".to_string()),
+        }
+    };
+    match plan.await {
+        Ok(plan) => {
+            let old = read_tracked(&instance::dir_of(&id));
+            let new: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
+            let mut v = crate::mods::patchnotes::summary(&crate::mods::patchnotes::pack_changes(&old, &new));
+            v["ok"] = json!(true);
+            v["known"] = json!(!old.is_empty()); // 예전 목록이 없으면(아주 옛 설치) 모두 "추가"로 보여 비교가 맞지 않는다
+            v
+        }
+        Err(e) => fail(e),
+    }
+}
+
 #[tauri::command]
 pub fn packs_open_link(app: AppHandle, url: String) -> String {
     use tauri_plugin_opener::OpenerExt;

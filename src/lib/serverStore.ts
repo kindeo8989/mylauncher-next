@@ -48,6 +48,7 @@ export function startServers() {
   const subs = [
     listen<{ id: string; state: ServerState; players: string[] }>('server:state', (e) => patch(e.payload.id, (s) => ({ ...s, state: e.payload.state, players: e.payload.players }))),
     listen<{ id: string; status: OpenStatus | null }>('server:upnp', (e) => patch(e.payload.id, (s) => ({ ...s, upnpStatus: e.payload.status }))),
+    listen<{ id: string; sleeping: boolean; error: string | null }>('server:sleep', (e) => patch(e.payload.id, (s) => ({ ...s, sleeping: e.payload.sleeping, sleepError: e.payload.error }))),
     listen<{ id: string; status: OpenStatus | null }>('server:playit', (e) => patch(e.payload.id, (s) => ({ ...s, playitStatus: e.payload.status }))),
     listen<{ id: string; line: string }>('server:install', (e) => {
       const { id, line } = e.payload;

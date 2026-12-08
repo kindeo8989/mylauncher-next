@@ -285,14 +285,16 @@ fn link_one(sp: &Path, sp_id: FileId, it: &Item) -> Result<bool, String> {
 }
 
 // 어느 인스턴스도 쓰지 않는(링크 수 1) store 파일을 휴지통으로 보낸다. 보낸 수.
-fn clean_store(store: &Path) -> usize {
+// keep: 타임머신(L) 기록이 쓰는 지문 — 인스턴스가 안 써도 남긴다.
+pub fn clean_store(store: &Path, keep: &std::collections::HashSet<String>) -> usize {
     let mut n = 0;
     let Ok(rd) = std::fs::read_dir(store) else { return 0 };
     for d in rd.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
         let Ok(files) = std::fs::read_dir(d.path()) else { continue };
         for f in files.flatten() {
             let p = f.path();
-            if !is_sha1(&f.file_name().to_string_lossy()) || !f.file_type().is_ok_and(|t| t.is_file()) {
+            let name = f.file_name().to_string_lossy().to_string();
+            if !is_sha1(&name) || keep.contains(&name) || !f.file_type().is_ok_and(|t| t.is_file()) {
                 continue;
             }
             if file_info(&p).is_some_and(|i| i.1 == 1) && crate::core::system::move_to_trash(&p).is_ok() {
@@ -339,7 +341,7 @@ pub fn run(store: &Path, instances: &[PathBuf], cache_file: &Path) -> Report {
             }
         }
     }
-    r.cleaned = clean_store(store);
+    r.cleaned = clean_store(store, &crate::game::timemachine::referenced(store.parent().and_then(Path::parent).unwrap_or(store)));
     r
 }
 
@@ -520,7 +522,7 @@ mod tests {
         assert!(link_one(&sp, id, &it).unwrap_err().contains("바뀌어서"));
         assert_eq!(file_info(&i.join("mods/a.jar")).unwrap().1, 1);
         // store 한 벌만 남으면(링크 수 1) 정리 때 치운다. src도 링크라 지금은 2다.
-        assert_eq!(clean_store(&store), 0);
+        assert_eq!(clean_store(&store, &Default::default()), 0);
         assert!(sp.exists());
         let _ = std::fs::remove_dir_all(d);
     }

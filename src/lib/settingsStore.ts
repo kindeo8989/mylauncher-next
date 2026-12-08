@@ -22,6 +22,9 @@ export interface Settings {
   multiGame: boolean; // 다른 인스턴스의 게임을 같이 켜기 (Rust game/mod.rs game_start)
   dedupNew: boolean; // 새로 받는 모드·팩도 같은 파일이 있으면 받지 않고 합치기 (Rust game/dedup.rs)
   e4mcAgreed: boolean; // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (Rust mods/e4mc.rs)
+  modCheck: boolean; // 실행 전 모드 확인 (Rust mods/conflicts.rs). 인스턴스마다 바꿀 수 있다
+  timeMachine: boolean; // 모드·팩·버전을 바꾸기 전에 타임머신 기록 남기기 (Rust game/timemachine.rs)
+  gameOptionsSync: boolean; // 런처 게임 설정(키·감도 등) 맞추기 (Rust game/game_options.rs). 인스턴스 설정에서 끈다
   gpuHighPerf: boolean; // 노트북에서 게임을 고성능(외장) 그래픽으로 켜기 (Rust game/gpu.rs)
   // 새 인스턴스를 처음 켤 때 options.txt에 넣을 기본 옵션 (기본 켜짐)
   optMusic: number; // 배경 음악 0~100

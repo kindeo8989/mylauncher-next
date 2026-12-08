@@ -175,6 +175,44 @@
   gap: var(--space-2);
 }
 
+.cg-list {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+.cg-list li {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+}
+.cg-list strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cg-list small {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.cg-list .cg-fix {
+  color: var(--text);
+}
+.crash-again {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+  color: var(--text);
+  font-size: 13px;
+}
+
 .crash-causes-head {
   margin: 0;
   color: var(--text-muted);

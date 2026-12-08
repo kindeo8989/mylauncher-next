@@ -28,7 +28,7 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     });
     merge(&mut d, normalize_home_bg(&Map::new()));
-    merge(&mut d, json!({ "dedupNew": true, "multiGame": true, "e4mcAgreed": false }));
+    merge(&mut d, json!({ "dedupNew": true, "multiGame": true, "e4mcAgreed": false, "modCheck": true, "gameOptionsSync": true, "timeMachine": true }));
     d
 }
 
@@ -364,7 +364,8 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
     });
     merge(&mut out, normalize_home_bg(s));
-    merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed") })); // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
+    merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed"), "modCheck": on("modCheck"), "gameOptionsSync": on("gameOptionsSync"), "timeMachine": on("timeMachine") })); // modCheck: 실행 전 모드 확인 (mods/conflicts.rs)
+    // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
     merge(&mut out, json!({ "dedupNew": on("dedupNew"), "multiGame": on("multiGame") })); // multiGame: 다른 인스턴스 게임 같이 켜기 (game/mod.rs) // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/dedup.rs)
     out
 }

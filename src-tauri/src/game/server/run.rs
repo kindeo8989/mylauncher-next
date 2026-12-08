@@ -265,6 +265,8 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
     if is_installing(id) {
         return fail("서버 파일을 받는 중이에요. 끝난 뒤 켤 수 있어요.");
     }
+    super::sleep::disarm(id).await; // 친구가 켤 수 있게 지키던 포트를 놓는다 (sleep.rs)
+    super::sleep::emit(app, id);
     let (token, cmd_rx) = {
         let mut map = RUNNING.lock().unwrap();
         if map.contains_key(id) {
@@ -435,8 +437,13 @@ async fn supervise(
         (m.get(&id).map(|s| s.state == State::Starting), m.get(&id).is_some_and(|s| s.state == State::Stopping))
     };
     RUNNING.lock().unwrap().remove(&id);
-    super::upnp::close(&app, &id).await;
-    super::playit::close(&app, &id).await;
+    // 친구가 켤 수 있는 서버는 다시 잠자는 중으로 (공유기·playit은 열어 둔 채로)
+    if super::sleep::keeps_open(&id) {
+        super::sleep::arm(&app, &id).await;
+    } else {
+        super::upnp::close(&app, &id).await;
+        super::playit::close(&app, &id).await;
+    }
     if let Some(mut info) = model::read(&id) {
         info.play_time = info.play_time.saturating_add(started.elapsed().as_secs());
         let _ = model::write(&info);

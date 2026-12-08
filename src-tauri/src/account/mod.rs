@@ -1,6 +1,7 @@
 // 로그인·스킨 창구 (기존 ipc/account.js). 화면에는 이름과 UUID만 돌려주고 토큰은 보내지 않는다.
 pub mod auth;
 pub mod skin;
+pub mod skin_change;
 
 use crate::core::{logbus, paths};
 use serde_json::{json, Value};
@@ -36,6 +37,33 @@ pub async fn auth_skin() -> Value {
 #[tauri::command]
 pub async fn players_skin(uuid: String) -> Value {
     skin::load_skin(&uuid, skin_cache()).await
+}
+
+// 스킨 바꾸기 (K, skin_change.rs). 돌려주는 값은 그 파일의 설명대로
+#[tauri::command]
+pub async fn skin_pick(app: AppHandle) -> Value {
+    skin_change::pick(&app).await
+}
+
+// 끌어다 놓은 파일 미리 보기 (PNG 검사만 하고 아무것도 바꾸지 않는다)
+#[tauri::command]
+pub async fn skin_preview(path: String) -> Value {
+    skin_change::preview(std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub async fn skin_apply(source: Value, variant: String) -> Value {
+    skin_change::apply(&source, &variant, &skin_cache()).await
+}
+
+#[tauri::command]
+pub async fn skin_reset() -> Value {
+    skin_change::reset(&skin_cache()).await
+}
+
+#[tauri::command]
+pub async fn skin_recent() -> Value {
+    skin_change::recent()
 }
 
 static LOGIN_RUNNING: Mutex<bool> = Mutex::new(false);
@@ -118,16 +146,44 @@ async fn do_login(app: &AppHandle, log: &(dyn Fn(&str) + Sync)) -> Result<String
     }
     let ms = auth::token_request(&client, &p, &params).await.map_err(|e| auth::login_error_text(&e))?;
     let session = auth::login_minecraft(&client, &p, ms["access_token"].as_str().unwrap_or(""), log, true).await.map_err(|e| auth::login_error_text(&e))?;
-    auth::save(&auth::Saved { provider: p.id.into(), refresh_token: ms["refresh_token"].as_str().unwrap_or("").into(), name: Some(session.name.clone()), id: Some(session.id.clone()) })
+    auth::save_login(&auth::Saved { provider: p.id.into(), refresh_token: ms["refresh_token"].as_str().unwrap_or("").into(), name: Some(session.name.clone()), id: Some(session.id.clone()) })
         .map_err(|e| format!("로그인 오류: {e}"))?;
     log(&format!("로그인 성공: {}", session.name));
     Ok(session.name)
 }
 
-// 로그아웃: 저장한 열쇠를 지운다. clear_browser가 true일 때만(사용자가 "계정 기록도 지우기"를 체크했을 때만) 로그인 창 기록도 지운다.
+// 저장된 계정 목록 (J). 화면에는 이름과 UUID만 (refresh token은 절대 보내지 않는다)
+// 돌려주는 값: { active: UUID|null, list: [{ id, name }] }
 #[tauri::command]
-pub async fn auth_logout(app: AppHandle, clear_browser: bool) -> Value {
-    auth::clear();
+pub async fn auth_list() -> Value {
+    let p = auth::get_provider();
+    let store = auth::load_store();
+    let list: Vec<Value> = store.list.iter().filter(|s| s.provider == p.id && s.id.is_some()).map(|s| json!({ "id": s.id, "name": s.name })).collect();
+    let active = auth::active_of(&store).filter(|s| s.provider == p.id).and_then(|s| s.id.clone());
+    json!({ "active": active, "list": list })
+}
+
+// 계정 바꾸기: 목록에 있는 UUID만. 게임이 켜져 있거나 받는 중이면 거부한다.
+#[tauri::command]
+pub async fn auth_switch(id: String) -> Value {
+    if crate::game::is_running() {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중에는 계정을 바꿀 수 없어요." });
+    }
+    match auth::switch(&id) {
+        Ok(()) => {
+            let mut v = auth_list().await;
+            v["ok"] = json!(true);
+            v
+        }
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
+}
+
+// 로그아웃: 저장한 열쇠를 지운다 (id가 있으면 그 계정만, 없으면 지금 계정). clear_browser가 true일 때만(사용자가 "계정 기록도 지우기"를 체크했을 때만) 로그인 창 기록도 지운다.
+#[tauri::command]
+pub async fn auth_logout(app: AppHandle, clear_browser: bool, id: Option<String>) -> Value {
+    let id = id.filter(|i| auth::load_store().list.iter().any(|s| s.id.as_deref() == Some(i.as_str()))); // 목록에 있는 것만
+    auth::remove(id.as_deref());
     if clear_browser {
         if let Err(e) = clear_login_browser(&app).await {
             eprintln!("로그아웃 중 오류: {e}");
