@@ -355,7 +355,7 @@
   display: block;
   margin-top: 2px;
   color: var(--text-muted);
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -507,7 +507,7 @@
   width: 100%;
 }
 .sp-field.mono {
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 .sp-field:focus-visible {
@@ -1160,4 +1160,10 @@ textarea.sp-field {
 .we-space,
 .we-ask {
   flex: 1;
+}
+
+/* 런처 게임 설정: 칩 아래 설명 줄. 글이 바뀌어도 높이가 튀지 않게 두 줄 자리를 둔다 */
+.gopt-hint {
+  display: block;
+  min-height: 40px;
 }

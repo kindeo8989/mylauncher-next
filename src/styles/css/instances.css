@@ -75,7 +75,7 @@
 }
 
 .inst-mono {
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   word-break: break-all;
 }

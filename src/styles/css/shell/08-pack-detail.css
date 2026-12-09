@@ -739,7 +739,7 @@
 .rt pre {
   border-radius: 4px;
   background: var(--secondary-bg);
-  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
 }
 .rt code {

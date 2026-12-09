@@ -214,7 +214,7 @@ button:focus-visible {
 }
 
 .mono {
-  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-small);
   color: var(--text-muted);
   word-break: break-all;

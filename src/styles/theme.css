@@ -136,6 +136,7 @@
   --font-small: 13px;
   --font-tiny: 12px;
   --font-ui: 'Google Sans Flex', 'Malgun Gothic', 'Segoe UI', sans-serif;
+  --font-mono: Consolas, 'Malgun Gothic', monospace; /* 로그·명령어·modId·숫자 표 (한글은 맑은 고딕으로) */
   --font-display: var(--font-ui);
   --font-hero: var(--font-ui);
   --playbar-height: 104px;

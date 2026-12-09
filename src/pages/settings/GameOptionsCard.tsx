@@ -26,6 +26,8 @@ export default function GameOptionsCard() {
   const [o, setO] = useState<GameOptions | null>(null);
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
+  const [hint, setHint] = useState<GameOptionGroup | null>(null); // 설명을 보여 줄 칩
+  const shown = GROUPS.find((g) => g.key === hint);
   const { list } = useInstances();
   const insts = list.filter((i) => !i.id.startsWith('srv.'));
 
@@ -65,19 +67,19 @@ export default function GameOptionsCard() {
       </Row>
       {o && total > 0 && (
         <>
-          {/* 묶음 5개는 스위치 줄 5개 대신 칩 한 줄로 (설명은 칩에 마우스를 올리면) */}
-          <Row
-            title="켤 때마다 맞출 것"
-            desc={`키 배치는 ${o.style === 'legacy' ? '1.12 이하용' : '1.13 이상용'}이라 모양이 다른 버전에는 맞추지 않아요`}
-            col
-          >
+          {/* 묶음 5개는 스위치 줄 5개 대신 칩 한 줄로. 칩에 마우스를 올리거나 Tab으로 오면 아래 줄에 그 칩의 설명이 나온다 */}
+          <Row title="켤 때마다 맞출 것" col>
             <div className="sp-seg" role="group" aria-label="맞출 것">
               {GROUPS.map((g) => (
                 <button
                   key={g.key}
                   type="button"
                   aria-pressed={o.groups[g.key]}
-                  title={`${g.desc} · 저장된 값 ${o.counts[g.key]}개`}
+                  aria-describedby="gopt-hint"
+                  onMouseEnter={() => setHint(g.key)}
+                  onFocus={() => setHint(g.key)}
+                  onMouseLeave={() => setHint(null)}
+                  onBlur={() => setHint(null)}
                   disabled={busy}
                   onClick={() => run(() => setGameOptions({ groups: { [g.key]: !o.groups[g.key] } }), `${g.title} 맞추기: ${onOff(!o.groups[g.key])}`)}
                 >
@@ -85,6 +87,9 @@ export default function GameOptionsCard() {
                 </button>
               ))}
             </div>
+            <small id="gopt-hint" className="sp-m gopt-hint">
+              {shown ? `${shown.title}: ${shown.desc} · 저장된 값 ${o.counts[shown.key]}개` : `키 배치는 ${o.style === 'legacy' ? '1.12 이하용' : '1.13 이상용'}이라 모양이 다른 버전에는 맞추지 않아요`}
+            </small>
           </Row>
           <Row title="마우스 감도" desc="게임 안 '감도'와 같아요 (100%가 기본)">
             <NumField label="마우스 감도" value={o.sensitivity === null ? undefined : Math.round(o.sensitivity * 200)} min={0} max={200} unit="%" onSave={(v) => void run(() => setGameOptions({ sensitivity: v / 200 }), `마우스 감도: ${v}%`)} />

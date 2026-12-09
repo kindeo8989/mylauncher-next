@@ -220,7 +220,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--log-bg);
-  font: 13px / 1.5 Consolas, 'Malgun Gothic', monospace;
+  font: 13px / 1.5 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-all;
   user-select: text;
@@ -745,7 +745,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: Consolas, 'Malgun Gothic', monospace; /* modId는 고정폭으로 줄을 맞춘다 */
+  font-family: var(--font-mono); /* modId는 고정폭으로 줄을 맞춘다 */
   font-size: 13px;
 }
 /* 막대: 1등만 주황, 나머지는 흐린 회색 */
@@ -849,7 +849,7 @@
   border-radius: var(--radius-control, 8px);
   background: var(--log-bg);
   color: var(--text);
-  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   user-select: all;
 }

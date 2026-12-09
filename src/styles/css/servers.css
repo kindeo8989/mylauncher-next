@@ -172,7 +172,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-panel);
   background: var(--log-bg);
-  font: 13px / 1.5 Consolas, 'Malgun Gothic', monospace;
+  font: 13px / 1.5 var(--font-mono);
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -209,11 +209,11 @@
 }
 .sv-send > span {
   color: var(--text-muted);
-  font: 14px Consolas, monospace;
+  font: 14px var(--font-mono);
 }
 .sv-send .text-input {
   flex: 1;
-  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-family: var(--font-mono);
 }
 .sv-side {
   min-height: 0;
@@ -247,7 +247,7 @@
   grid-column: 1 / -1;
 }
 .sv-addr code {
-  font-family: Consolas, monospace;
+  font-family: var(--font-mono);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -306,7 +306,7 @@
   width: 100%;
   margin: 8px 0;
   resize: vertical;
-  font-family: Consolas, 'Malgun Gothic', monospace;
+  font-family: var(--font-mono);
 }
 .sv-friends {
   display: grid;
