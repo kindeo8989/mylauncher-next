@@ -2,7 +2,8 @@
 //  - 파일 검사: PNG 서명, 64×64 또는 64×32, 24KB 이하. 팔 모양은 classic(보통)·slim(얇은 팔)만.
 //  - 보내는 곳: api.minecraftservices.com (로그인에 이미 쓰는 곳)만. 토큰은 로그·화면에 남기지 않는다.
 //  - multipart 본문은 직접 만든다 (reqwest의 multipart 기능을 새로 켜지 않으려고).
-//  - 최근 적용한 스킨 5개를 <데이터 폴더>\skins\에 <sha1>.png + recent.json으로 남겨 메뉴에서 다시 고를 수 있다.
+//  - 최근 적용한 스킨 12개를 <데이터 폴더>\skins\에 <sha1>.png + recent.json(이름 포함)으로 남겨 창에서 다시 고를 수 있다.
+//  - 기본 스킨 9개(Steve·Alex…)는 이미 받아 둔 마인크래프트 jar 안의 그림을 읽는다 (인터넷에서 받지 않음).
 use super::skin::{forget, is_valid_skin_png};
 use crate::core::{jsonfile, paths};
 use base64::Engine;
@@ -11,7 +12,9 @@ use sha1::Digest;
 use std::path::{Path, PathBuf};
 
 pub const MAX_UPLOAD: usize = 24 * 1024;
-const RECENT_KEEP: usize = 5;
+const RECENT_KEEP: usize = 12;
+// 1.19.3부터 jar 안에 있는 기본 스킨 (wide/·slim/ 두 벌)
+pub const DEFAULT_SKINS: [&str; 9] = ["steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri"];
 const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
 const ACTIVE_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins/active";
 
@@ -94,11 +97,60 @@ fn recent_list() -> Vec<Value> {
         .collect()
 }
 
-pub fn remember(dir: &Path, list: Vec<Value>, png: &[u8], variant: &str, now: &str) -> Vec<Value> {
+// 카드에 보일 이름: 글자·숫자·공백·-_.만, 40자까지 (화면에서 온 값은 믿지 않는다)
+pub fn clean_name(s: &str) -> String {
+    let t: String = s.chars().filter(|c| c.is_alphanumeric() || " -_.".contains(*c)).take(40).collect();
+    let t = t.trim().to_string();
+    if t.is_empty() { "스킨".into() } else { t }
+}
+
+fn title_case(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+// 기본 스킨이 든 jar: meta/versions 안에서 wide/steve.png가 있는 첫 jar (새 버전 이름부터)
+fn default_jar() -> Option<PathBuf> {
+    let dir = crate::game::library::meta_dir().join("versions");
+    let mut names: Vec<String> = std::fs::read_dir(&dir).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    names.sort_by(|a, b| b.cmp(a));
+    names.into_iter().map(|n| dir.join(&n).join(format!("{n}.jar"))).find(|j| read_default(j, "steve", false).is_some())
+}
+
+pub fn read_default(jar: &Path, name: &str, slim: bool) -> Option<Vec<u8>> {
+    if !DEFAULT_SKINS.contains(&name) {
+        return None;
+    }
+    read_entry(&mut zip::ZipArchive::new(std::fs::File::open(jar).ok()?).ok()?, name, slim)
+}
+
+fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, slim: bool) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let entry = zip.by_name(&format!("assets/minecraft/textures/entity/player/{}/{name}.png", if slim { "slim" } else { "wide" })).ok()?;
+    let mut out = vec![];
+    entry.take(MAX_UPLOAD as u64 + 1).read_to_end(&mut out).ok()?;
+    check_png(&out).ok().map(|_| out)
+}
+
+// 기본 스킨: [{ id, name, variant(보통 쓰는 팔), wide, slim (dataUrl) }]. jar가 없으면 빈 목록
+pub fn defaults() -> Value {
+    // jar 목차는 한 번만 연다 (18장을 읽을 때마다 열면 느리다)
+    let Some(mut zip) = default_jar().and_then(|j| zip::ZipArchive::new(std::fs::File::open(j).ok()?).ok()) else { return json!({ "ok": true, "list": [] }) };
+    let list: Vec<Value> = DEFAULT_SKINS
+        .iter()
+        .filter_map(|n| {
+            let (w, s) = (read_entry(&mut zip, n, false)?, read_entry(&mut zip, n, true)?);
+            Some(json!({ "id": n, "name": title_case(n), "variant": if *n == "alex" { "slim" } else { "classic" }, "wide": data_url(&w), "slim": data_url(&s) }))
+        })
+        .collect();
+    json!({ "ok": true, "list": list })
+}
+
+pub fn remember(dir: &Path, list: Vec<Value>, png: &[u8], variant: &str, name: &str, now: &str) -> Vec<Value> {
     let id = sha1_hex(png);
     let _ = std::fs::create_dir_all(dir);
     let _ = std::fs::write(dir.join(format!("{id}.png")), png);
-    let mut next = vec![json!({ "id": id, "variant": variant, "at": now })];
+    let mut next = vec![json!({ "id": id, "variant": variant, "name": clean_name(name), "at": now })];
     next.extend(list.into_iter().filter(|r| r["id"] != id.as_str()));
     for old in next.iter().skip(RECENT_KEEP) {
         if let Some(i) = old["id"].as_str() {
@@ -149,15 +201,19 @@ pub fn preview(path: &Path) -> Value {
     }
 }
 
-// 적용: source는 { path } (고른 파일) 또는 { recent: sha1 } (최근 스킨)
+// 적용: source는 { path } (고른 파일), { recent: sha1 } (최근 스킨), { default: 이름 } (기본 스킨, 팔 모양에 맞는 그림)
 pub async fn apply(source: &Value, variant: &str, skin_cache: &Path) -> Value {
     let Some(variant) = clean_variant(variant) else { return json!({ "ok": false, "error": "팔 모양은 보통·얇은 팔 중에서 골라 주세요." }) };
+    let mut name = "스킨".to_string();
     let png = if let Some(id) = source["recent"].as_str() {
-        if !recent_list().iter().any(|r| r["id"] == id) {
-            return json!({ "ok": false, "error": "최근 스킨 목록에 없어요." });
-        }
+        let Some(r) = recent_list().into_iter().find(|r| r["id"] == id) else { return json!({ "ok": false, "error": "최근 스킨 목록에 없어요." }) };
+        name = r["name"].as_str().unwrap_or("스킨").to_string();
         read_limited(&skins_dir().join(format!("{id}.png")))
+    } else if let Some(d) = source["default"].as_str() {
+        name = title_case(d);
+        default_jar().and_then(|j| read_default(&j, d, variant == "slim")).ok_or_else(|| "기본 스킨 그림을 찾지 못했어요.".to_string())
     } else if let Some(p) = source["path"].as_str() {
+        name = Path::new(p).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         read_limited(Path::new(p))
     } else {
         Err("스킨 그림을 골라 주세요.".into())
@@ -182,7 +238,7 @@ pub async fn apply(source: &Value, variant: &str, skin_cache: &Path) -> Value {
     match res {
         Ok(r) if r.status().is_success() => {
             after_change(&uuid, skin_cache);
-            remember(&skins_dir(), recent_list(), &png, variant, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            remember(&skins_dir(), recent_list(), &png, variant, &name, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
             json!({ "ok": true })
         }
         Ok(r) => json!({ "ok": false, "error": status_text(r.status().as_u16()) }),
@@ -262,24 +318,39 @@ mod tests {
     }
 
     #[test]
-    fn recent_keeps_five() {
+    fn recent_keeps_twelve() {
         let d = std::env::temp_dir().join(format!("mlw-skins-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let mut list = vec![];
-        for i in 0..7u8 {
+        for i in 0..14u8 {
             let mut p = png(64, 64, false);
             p.push(i); // 지문이 다르게
-            list = remember(&d, list, &p, "classic", "t");
+            list = remember(&d, list, &p, "classic", "my skin/../x", "t");
         }
-        assert_eq!(list.len(), 5);
+        assert_eq!(list.len(), 12);
+        assert_eq!(list[0]["name"], "my skin..x"); // 이름은 글자만 남긴다
         let pngs = std::fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "png")).count();
-        assert_eq!(pngs, 5); // 밀려난 파일은 지운다
+        assert_eq!(pngs, 12); // 밀려난 파일은 지운다
         // 같은 스킨을 다시 쓰면 맨 앞으로 (늘지 않음)
         let first = list[2]["id"].clone();
         let mut again = png(64, 64, false);
-        again.push(4);
-        list = remember(&d, list, &again, "slim", "t2");
-        assert_eq!((list.len(), &list[0]["id"]), (5, &first));
+        again.push(11);
+        list = remember(&d, list, &again, "slim", "", "t2");
+        assert_eq!((list.len(), &list[0]["id"], &list[0]["name"]), (12, &first, &json!("스킨")));
+        assert!(read_default(Path::new("nope.jar"), "../x", false).is_none()); // 목록에 없는 이름은 읽지 않는다
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 실제 게임 폴더의 jar에서 기본 스킨 9개 × 2벌을 읽는다 (읽기만)
+    #[test]
+    #[ignore]
+    fn live_skin_defaults() {
+        let root = std::env::var("MLW_GAME_ROOT").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from(std::env::var("LOCALAPPDATA").unwrap()).join("MyLauncher-Web"));
+        crate::game::library::set_root_for_test(&root);
+        let v = defaults();
+        let list = v["list"].as_array().unwrap();
+        println!("기본 스킨 {}개: {:?}", list.len(), list.iter().map(|s| s["name"].as_str().unwrap()).collect::<Vec<_>>());
+        assert_eq!(list.len(), 9);
+        assert!(list.iter().all(|s| s["wide"].as_str().unwrap().starts_with("data:image/png") && s["slim"] != s["wide"]));
     }
 }

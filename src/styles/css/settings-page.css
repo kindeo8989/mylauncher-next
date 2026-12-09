@@ -597,7 +597,7 @@ textarea.sp-field {
   flex-wrap: wrap;
   flex: none;
 }
-.sp .sp-seg button {
+:is(.sp, .skin-dialog) .sp-seg button {
   height: 32px;
   padding: 0 12px;
   border-radius: 6px;
@@ -610,23 +610,23 @@ textarea.sp-field {
   align-items: center;
   gap: 8px;
 }
-.sp .sp-seg button:hover:not(:disabled) {
+:is(.sp, .skin-dialog) .sp-seg button:hover:not(:disabled) {
   color: var(--text);
   background: none;
 }
-.sp .sp-seg button[aria-checked='true'],
-.sp .sp-seg button[aria-pressed='true'] /* 여러 개 고르는 칩 (런처 게임 설정 "맞출 것") */ {
+:is(.sp, .skin-dialog) .sp-seg button[aria-checked='true'],
+:is(.sp, .skin-dialog) .sp-seg button[aria-pressed='true'] /* 여러 개 고르는 칩 (런처 게임 설정 "맞출 것") */ {
   background: var(--nav-active);
   color: var(--text-title);
   box-shadow: inset 0 0 0 1px var(--select-border);
 }
-.sp .sp-seg button:focus-visible {
+:is(.sp, .skin-dialog) .sp-seg button:focus-visible {
   outline-offset: 0;
 }
 .sp-seg.off {
   opacity: 0.45;
 }
-.sp .sp-seg.sm button {
+:is(.sp, .skin-dialog) .sp-seg.sm button {
   height: 28px;
   padding: 0 8px;
 }

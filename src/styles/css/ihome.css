@@ -437,81 +437,164 @@ button.ichip.cv-upd {
   font-size: 32px;
   color: var(--text-muted);
 }
-/* 스킨 바꾸기 창 (K) */
+/* 스킨 창 (K): 왼쪽 입체 미리 보기, 오른쪽 내 스킨·기본 스킨 카드 */
 .skin-dialog {
-  width: min(560px, 94vw);
+  width: min(880px, calc(100vw - 48px));
 }
-.skin-main {
+.skin-head {
   display: flex;
-  gap: 16px;
-  align-items: stretch;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
 }
-.skin-stage {
-  width: 128px;
-  height: 200px;
-  flex: none;
+.skin-head p {
+  margin: 0;
+}
+.skin-body {
   display: grid;
-  place-items: center;
-  border-radius: var(--radius-panel);
-  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
-  text-align: center;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 24px;
+  min-height: 0;
 }
-.skin-prev {
-  image-rendering: pixelated;
-}
-.skin-prev.big {
-  width: 80px;
-  height: 160px;
-}
-.skin-prev.small {
-  width: 20px;
-  height: 40px;
-}
-.skin-side {
+.skin-view {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.skin-variant {
+.skin-tools {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin: 0;
+}
+.skin-lib {
+  max-height: min(456px, calc(100vh - 248px));
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.skin-lib h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-title);
+}
+.skin-lib h3 + .skin-grid + h3 {
+  margin-top: 20px;
+}
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.skin-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 0;
-  border: 0;
-  font-size: 13px;
-}
-.skin-variant legend {
-  margin-bottom: 4px;
-  font-size: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--card-bg-soft);
   color: var(--text-muted);
+  cursor: pointer;
+  overflow: hidden;
 }
-.skin-variant label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.skin-card:hover:not(:disabled) {
+  border-color: var(--hover-strong);
+  color: var(--text);
 }
-.skin-recent > small {
-  font-size: 12px;
-  color: var(--text-muted);
+.skin-dialog .skin-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  color: var(--text-title);
 }
-.skin-recent > div {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-.skin-recent-item {
-  width: 44px;
-  height: 56px;
+.skin-card-pic {
+  height: 104px;
   display: grid;
   place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--card-bg-soft);
-  cursor: pointer;
+  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
 }
-.skin-recent-item.on {
-  border-color: var(--accent);
+.skin-card-pic .icon {
+  width: auto;
+  font-size: 24px;
+  color: var(--text-muted);
+}
+.skin-flat {
+  width: 40px;
+  height: 80px;
+  image-rendering: pixelated;
+}
+.skin-card-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.skin-card-name > span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.skin-card-name .icon {
+  width: auto;
+  font-size: 12px;
+  color: var(--accent);
+}
+.skin-foot .skin-chosen {
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* 입체 미리 보기 (components/SkinModel.tsx): 상자 면마다 스킨 그림 한 칸 */
+.sk-stage {
+  height: 360px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-panel);
+  background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
+  perspective: 1200px;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sk-stage:active {
+  cursor: grabbing;
+}
+.sk-stage.sk-empty {
+  cursor: default;
+}
+.sk-model {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+.sk-box {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+}
+.sk-f {
+  position: absolute;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+}
+/* 빛: 앞은 그대로, 옆·뒤는 조금, 아래는 더 어둡게 */
+.sk-f.side {
+  filter: brightness(0.82);
+}
+.sk-f.top {
+  filter: brightness(1.08);
+}
+.sk-f.low {
+  filter: brightness(0.6);
 }
 
 /* 저장된 다른 계정 (J) */

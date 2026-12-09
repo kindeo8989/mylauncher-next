@@ -66,6 +66,12 @@ pub async fn skin_recent() -> Value {
     skin_change::recent()
 }
 
+// 기본 스킨 9개 (마인크래프트 jar 안의 그림)
+#[tauri::command]
+pub async fn skin_defaults() -> Value {
+    tauri::async_runtime::spawn_blocking(skin_change::defaults).await.unwrap_or_else(|_| serde_json::json!({ "ok": true, "list": [] }))
+}
+
 static LOGIN_RUNNING: Mutex<bool> = Mutex::new(false);
 
 // 로그인 창을 띄워 코드를 받는다. 창이 마이크로소프트가 아닌 사이트로 가려 하면 막는다.

@@ -1,6 +1,10 @@
-// 스킨 바꾸기 창 (K, Rust account/skin_change.rs): PNG를 고르면 앞모습 미리 보기 → 팔 모양(보통/얇은 팔) → [적용].
-// 최근에 적용한 스킨 5개를 눌러 다시 고를 수 있고, [기본 스킨으로]로 되돌릴 수 있다. 지금 계정의 스킨만 바꾼다.
+// 스킨 창 (K, Rust account/skin_change.rs). 왼쪽은 고른 스킨을 입체로(SkinModel, 끌어서 돌리기·휠로 크게), 오른쪽은 고를 것들:
+//  - 내 스킨: [PNG 올리기], 지금 쓰는 스킨(✓), 방금 올린 그림, 최근에 적용한 스킨 12개
+//  - 기본 스킨: 마인크래프트 jar 안의 9개 (팔 모양을 바꾸면 그 모양의 그림으로)
+// 고르기만 해서는 아무것도 바뀌지 않고, [적용]을 눌러야 지금 계정의 스킨이 바뀐다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Ico } from '../components/Ico';
+import SkinModel from '../components/SkinModel';
 import { getAccount, subscribeAccount, updateSkin } from '../lib/accountStore';
 import { drawSkin } from '../lib/skin';
 import { invoke } from '../lib/tauri';
@@ -19,11 +23,23 @@ interface Picked {
 interface Recent {
   id: string; // sha1
   variant: Variant;
+  name?: string; // 옛 기록에는 없다
   dataUrl: string;
 }
-type Source = { path: string } | { recent: string };
+interface DefaultSkin {
+  id: string; // steve, alex …
+  name: string;
+  variant: Variant; // 보통 쓰는 팔 모양
+  wide: string; // dataUrl
+  slim: string;
+}
+type Sel =
+  | { kind: 'current' }
+  | { kind: 'file'; path: string; url: string; name: string; v: Variant }
+  | { kind: 'recent'; id: string }
+  | { kind: 'default'; id: string };
 
-function Preview({ url, slim, size }: { url: string; slim: boolean; size: 'big' | 'small' }) {
+function Flat({ url, slim }: { url: string; slim: boolean }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     const i = new Image();
@@ -32,7 +48,7 @@ function Preview({ url, slim, size }: { url: string; slim: boolean; size: 'big' 
   }, [url]);
   return (
     <canvas
-      className={`skin-prev ${size}`}
+      className="skin-flat"
       width="16"
       height="32"
       aria-hidden="true"
@@ -43,39 +59,77 @@ function Preview({ url, slim, size }: { url: string; slim: boolean; size: 'big' 
   );
 }
 
+const fileName = (p: string) => (p.split(/[\\/]/).pop() ?? '').replace(/\.png$/i, '') || '새 스킨';
+
 export default function SkinDialog() {
-  const { skinSeq, name } = useSyncExternalStore(subscribeAccount, getAccount);
+  const { skinSeq, name, skin } = useSyncExternalStore(subscribeAccount, getAccount);
   const dialog = useRef<HTMLDialogElement>(null);
-  const [source, setSource] = useState<Source | null>(null);
-  const [url, setUrl] = useState('');
+  const [sel, setSel] = useState<Sel>({ kind: 'current' });
+  const [file, setFile] = useState<Extract<Sel, { kind: 'file' }> | null>(null);
   const [variant, setVariant] = useState<Variant>('classic');
   const [recent, setRecent] = useState<Recent[]>([]);
+  const [defaults, setDefaults] = useState<DefaultSkin[]>([]);
+  const [yaw, setYaw] = useState(-25);
+  const [spin, setSpin] = useState(false);
   const [busy, setBusy] = useState(false);
-  const chosenRecent = source && 'recent' in source ? source.recent : null;
 
   useEffect(() => {
     if (!skinSeq) return;
-    setSource(null);
-    setUrl('');
+    setSel({ kind: 'current' });
+    setFile(null);
+    setVariant(getAccount().skin?.slim ? 'slim' : 'classic');
+    setYaw(-25);
     setBusy(false);
     if (!dialog.current?.open) dialog.current?.showModal();
     invoke<{ ok: boolean; list: Recent[] }>('skin_recent').then(
       (r) => setRecent(r.list ?? []),
       () => setRecent([]),
     );
+    invoke<{ ok: boolean; list: DefaultSkin[] }>('skin_defaults').then(
+      (r) => setDefaults(r.list ?? []),
+      () => setDefaults([]),
+    );
   }, [skinSeq]);
+
+  // [돌리기]: 천천히 한 바퀴씩. 창을 닫으면 멈춘다
+  useEffect(() => {
+    if (!spin) return;
+    let raf = 0;
+    let last = performance.now();
+    const step = (t: number) => {
+      setYaw((y) => y + (t - last) * 0.04);
+      last = t;
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [spin]);
+
+  const def = sel.kind === 'default' ? defaults.find((d) => d.id === sel.id) : undefined;
+  const rec = sel.kind === 'recent' ? recent.find((r) => r.id === sel.id) : undefined;
+  const url =
+    sel.kind === 'current' ? (skin?.img.src ?? '') : sel.kind === 'file' ? sel.url : rec ? rec.dataUrl : def ? (variant === 'slim' ? def.slim : def.wide) : '';
+  const selName = sel.kind === 'current' ? '지금 쓰는 스킨' : sel.kind === 'file' ? sel.name : (rec?.name ?? def?.name ?? '스킨');
+  const canApply = !!name && !busy && sel.kind !== 'current' && !!url;
 
   const pick = async () => {
     const r = await invoke<Picked>('skin_pick').catch(() => ({ ok: false, error: '파일을 고르지 못했어요.' }) as Picked);
     if (!r.ok) return r.canceled ? undefined : showToast(r.error ?? '쓸 수 없는 파일이에요.', true);
-    setSource({ path: r.path! });
-    setUrl(r.dataUrl!);
+    const f = { kind: 'file' as const, path: r.path!, url: r.dataUrl!, name: fileName(r.path!), v: (r.slim ? 'slim' : 'classic') as Variant };
+    setFile(f);
+    setSel(f);
     setVariant(r.slim ? 'slim' : 'classic');
+  };
+
+  const choose = (s: Sel, v: Variant) => {
+    setSel(s);
+    setVariant(v);
   };
 
   const run = async (cmd: 'skin_apply' | 'skin_reset') => {
     setBusy(true);
     try {
+      const source = sel.kind === 'file' ? { path: sel.path } : sel.kind === 'recent' ? { recent: sel.id } : sel.kind === 'default' ? { default: sel.id } : null;
       const r = await invoke<{ ok: boolean; error?: string }>(cmd, cmd === 'skin_apply' ? { source, variant } : {});
       if (!r.ok) return showToast(r.error ?? '스킨을 바꾸지 못했어요.', true);
       showToast(cmd === 'skin_apply' ? '스킨을 바꿨어요. 게임·서버에는 다음 접속부터 보여요.' : '기본 스킨으로 되돌렸어요.');
@@ -90,61 +144,87 @@ export default function SkinDialog() {
     }
   };
 
+  const card = (key: string, s: Sel, v: Variant, img: string, label: string, on: boolean, mark?: string) => (
+    <button key={key} type="button" className="skin-card" aria-pressed={on} disabled={busy || !name} onClick={() => choose(s, v)}>
+      <span className="skin-card-pic">
+        <Flat url={img} slim={v === 'slim'} />
+      </span>
+      <span className="skin-card-name">
+        {mark && <Ico g={''} />}
+        <span title={label}>{label}</span>
+      </span>
+      {mark && <span className="sr-only">{mark}</span>}
+    </button>
+  );
+
   return (
-    <dialog ref={dialog} className="notice-dialog inst-dialog skin-dialog" aria-labelledby="skin-title">
+    <dialog ref={dialog} className="notice-dialog skin-dialog" aria-labelledby="skin-title" onClose={() => setSpin(false)}>
       <div className="notice-dialog-body">
-        <h2 id="skin-title">스킨 바꾸기</h2>
-        <p className="versions">{name ? `지금 계정(${name})의 스킨을 바꿔요. 64×64 또는 64×32 PNG, 24KB까지예요.` : '먼저 로그인해 주세요.'}</p>
-        <div className="skin-main">
-          <div className="skin-stage">{url ? <Preview url={url} slim={variant === 'slim'} size="big" /> : <span className="versions">그림을 골라 주세요</span>}</div>
-          <div className="skin-side">
-            <button type="button" className="outline-button" disabled={busy || !name} onClick={pick}>
-              PNG 파일 고르기
-            </button>
-            <fieldset className="skin-variant" disabled={busy || !url}>
-              <legend>팔 모양</legend>
-              <label>
-                <input type="radio" name="skin-variant" checked={variant === 'classic'} onChange={() => setVariant('classic')} />
-                보통 (4칸)
-              </label>
-              <label>
-                <input type="radio" name="skin-variant" checked={variant === 'slim'} onChange={() => setVariant('slim')} />
-                얇은 팔 (3칸)
-              </label>
-            </fieldset>
-          </div>
+        <div className="skin-head">
+          <h2 id="skin-title">스킨</h2>
+          <p className="versions">{name ? `${name} 계정 · 64×64 또는 64×32 PNG, 24KB까지` : '먼저 로그인해 주세요.'}</p>
         </div>
-        {recent.length > 0 && (
-          <div className="skin-recent">
-            <small>최근 스킨</small>
-            <div>
-              {recent.map((r) => (
-                <button
-                  key={r.id}
-                  type="button"
-                  className={`skin-recent-item${chosenRecent === r.id ? ' on' : ''}`}
-                  title="이 스킨 고르기"
-                  disabled={busy || !name}
-                  onClick={() => {
-                    setSource({ recent: r.id });
-                    setUrl(r.dataUrl);
-                    setVariant(r.variant);
-                  }}
-                >
-                  <Preview url={r.dataUrl} slim={r.variant === 'slim'} size="small" />
+        <div className="skin-body">
+          <section className="skin-view" aria-label="미리 보기">
+            {url ? <SkinModel url={url} slim={variant === 'slim'} yaw={yaw} onYaw={setYaw} /> : <div className="sk-stage sk-empty versions">스킨을 골라 주세요</div>}
+            <div className="skin-tools">
+              <div className="sp-seg" role="group" aria-label="보는 방향">
+                <button type="button" onClick={() => (setSpin(false), setYaw(-25))}>
+                  앞
                 </button>
-              ))}
+                <button type="button" onClick={() => (setSpin(false), setYaw(155))}>
+                  뒤
+                </button>
+                <button type="button" aria-pressed={spin} onClick={() => setSpin((s) => !s)}>
+                  돌리기
+                </button>
+              </div>
+              <div className="sp-seg" role="group" aria-label="팔 모양">
+                <button type="button" aria-pressed={variant === 'classic'} disabled={busy || sel.kind === 'current'} onClick={() => setVariant('classic')}>
+                  보통 팔
+                </button>
+                <button type="button" aria-pressed={variant === 'slim'} disabled={busy || sel.kind === 'current'} onClick={() => setVariant('slim')}>
+                  얇은 팔
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        <div className="logout-foot">
+          </section>
+          <section className="skin-lib">
+            <h3>내 스킨</h3>
+            <div className="skin-grid">
+              <button type="button" className="skin-card skin-up" disabled={busy || !name} onClick={pick}>
+                <span className="skin-card-pic">
+                  <Ico g={''} />
+                </span>
+                <span className="skin-card-name">PNG 올리기</span>
+              </button>
+              {skin && card('current', { kind: 'current' }, skin.slim ? 'slim' : 'classic', skin.img.src, '지금 스킨', sel.kind === 'current', '지금 쓰는 스킨')}
+              {file && card('file', file, file.v, file.url, file.name, sel.kind === 'file')}
+              {recent.map((r) => card(r.id, { kind: 'recent', id: r.id }, r.variant, r.dataUrl, r.name ?? '스킨', sel.kind === 'recent' && sel.id === r.id))}
+            </div>
+            {defaults.length > 0 && (
+              <>
+                <h3>기본 스킨</h3>
+                <div className="skin-grid">
+                  {defaults.map((d) =>
+                    card(d.id, { kind: 'default', id: d.id }, d.variant, d.variant === 'slim' ? d.slim : d.wide, d.name, sel.kind === 'default' && sel.id === d.id),
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        </div>
+        <div className="logout-foot skin-foot">
+          <span className="skin-chosen" aria-live="polite">
+            {selName}
+          </span>
           <button type="button" className="secondary-button" disabled={busy || !name} onClick={() => run('skin_reset')}>
-            기본 스킨으로
+            기본 스킨으로 되돌리기
           </button>
           <button type="button" className="secondary-button" disabled={busy} onClick={() => closeDialog(dialog.current!)}>
             닫기
           </button>
-          <button type="button" className="outline-button inst-primary" disabled={busy || !source || !name} onClick={() => run('skin_apply')}>
+          <button type="button" className="outline-button inst-primary" disabled={!canApply} onClick={() => run('skin_apply')}>
             {busy ? '보내는 중…' : '적용'}
           </button>
         </div>

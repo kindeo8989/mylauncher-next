@@ -299,6 +299,7 @@ fn main() {
             account::skin_apply,
             account::skin_reset,
             account::skin_recent,
+            account::skin_defaults,
             game::game_options::game_options_get,
             game::game_options::game_options_import,
             game::game_options::game_options_set,
