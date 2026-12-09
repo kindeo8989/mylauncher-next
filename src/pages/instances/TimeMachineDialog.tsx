@@ -107,6 +107,8 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   };
 
   const items = list?.list ?? [];
+  // +3 −1 ↑2 같은 기호 대신 말로: "추가 3 · 빠짐 1 · 업데이트 2" (0인 것은 뺀다)
+  const diffText = (a: number, r: number, u: number) => [a ? `추가 ${a}` : '', r ? `빠짐 ${r}` : '', u ? `업데이트 ${u}` : ''].filter(Boolean).join(' · ');
   const chosen = items.find((i) => i.time === pick);
   const m = prev?.mods;
   const f = prev?.files;
@@ -120,14 +122,17 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
           모드·팩·버전을 바꾸기 전에 자동으로 기록해요. 고르면 지금과 다른 점을 보여 주고, 그때로 되돌릴 수 있어요.
           {list?.on === false && ' (설정 › 저장 공간에서 자동 기록이 꺼져 있어요)'}
         </p>
-        <div className="tm-head">
-          <button type="button" className="outline-button" disabled={busy} onClick={snapshot}>
-            지금 기록하기
-          </button>
-        </div>
         {!list && <p className="versions">읽는 중…</p>}
         {list && !list.ok && <p className="versions bad">{list.error}</p>}
-        {list?.ok && !items.length && <p className="versions">아직 기록이 없어요. 모드를 바꾸면 그 전에 자동으로 남아요.</p>}
+        {/* 기록 줄 머리: 몇 개 · [지금 기록하기]. 기록이 없으면 안내 문장 옆에 같은 버튼 */}
+        {list?.ok && (
+          <div className="tm-head">
+            <span>{items.length ? `기록 ${items.length}개` : '아직 기록이 없어요. 모드를 바꾸면 그 전에 자동으로 남아요'}</span>
+            <button type="button" className="outline-button" disabled={busy} onClick={snapshot}>
+              지금 기록하기
+            </button>
+          </div>
+        )}
         {items.length > 0 && (
           <ul className="tm-list" aria-label="기록">
             {items.map((it) => (
@@ -137,7 +142,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
                   <span className="tm-why">{it.reason}</span>
                   <small>
                     모드 {it.mods}개
-                    {it.change && (it.change.added || it.change.removed || it.change.updated) ? ` · 앞 기록보다 +${it.change.added} −${it.change.removed} ↑${it.change.updated}` : ''}
+                    {it.change && (it.change.added || it.change.removed || it.change.updated) ? ` · 앞 기록보다 ${diffText(it.change.added, it.change.removed, it.change.updated)}` : ''}
                   </small>
                 </button>
               </li>
@@ -156,7 +161,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
                 <p className="versions">
                   {nothing
                     ? '지금과 같아요.'
-                    : `모드 +${m.added.length} −${m.removed.length} ↑${m.updated.length} · 파일 바뀜 ${f.changed} · 되살림 ${f.added} · 휴지통으로 ${f.removed}`}
+                    : [m.added.length || m.removed.length || m.updated.length ? `모드 ${diffText(m.added.length, m.removed.length, m.updated.length)}` : '', f.changed ? `파일 바뀜 ${f.changed}` : '', f.added ? `되살림 ${f.added}` : '', f.removed ? `휴지통으로 ${f.removed}` : ''].filter(Boolean).join(' · ')}
                 </p>
                 {m.added.length > 0 && (
                   <>
@@ -216,9 +221,11 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
           <button type="button" className="secondary-button" onClick={onClose}>
             닫기
           </button>
-          <button type="button" className="outline-button inst-primary" disabled={busy || !chosen || !prev?.ok || Boolean(nothing)} onClick={() => chosen && restore(chosen)}>
-            {busy ? '하는 중…' : '이때로 되돌리기'}
-          </button>
+          {items.length > 0 && (
+            <button type="button" className="outline-button inst-primary" disabled={busy || !chosen || !prev?.ok || Boolean(nothing)} title={chosen ? undefined : '위에서 기록을 하나 고르세요'} onClick={() => chosen && restore(chosen)}>
+              {busy ? '하는 중…' : '이때로 되돌리기'}
+            </button>
+          )}
         </div>
       </div>
     </dialog>

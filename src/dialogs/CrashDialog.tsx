@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { closeDialog } from '../lib/ui';
 import { openRestoreServer, playInstance } from '../lib/playFlow';
+import { josa } from '../lib/josa';
 import { invoke } from '../lib/tauri';
 
 interface Cause {
@@ -96,7 +97,7 @@ export default function CrashDialog() {
         {g && g.count > 1 && (
           <p className="crash-again">
             전에도 같은 이유로 튕겼어요 (이번까지 {g.count}번).
-            {g.fixes[0] && ` 그때는 '${g.fixes[0]}'(으)로 해결됐어요.`}
+            {g.fixes[0] && ` 그때는 ${josa(`'${g.fixes[0]}'`, '으로/로')} 해결됐어요.`}
           </p>
         )}
         {/* 오류 기록에서 찾은 흔한 원인 (자동 분석, 틀릴 수 있다). 찾은 게 없으면 숨긴다. */}

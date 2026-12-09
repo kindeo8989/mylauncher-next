@@ -18,7 +18,7 @@ const RECORD: &str = ".mylauncher-github.json";
 const CACHE_SECS: u64 = 600;
 const MAX_JAR: u64 = 256 * 1024 * 1024;
 const MAX_API_BYTES: usize = 4 * 1024 * 1024;
-pub const TEST_MARK: &str = "🧪 ";
+pub const TEST_MARK: &str = "[시험] ";
 
 fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
@@ -242,7 +242,7 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
     Ok(json!({ "ok": true, "id": id, "file": name, "sha1": got.sha1, "changed": changed }))
 }
 
-// 시험 인스턴스: 원본을 복제(모드·설정·월드 그대로, 로그 빼고)해 이름 앞에 🧪
+// 시험 인스턴스: 원본을 복제(모드·설정·월드 그대로, 로그 빼고)해 이름 앞에 [시험]
 fn make_test_copy(src: &instance::Instance, label: &str) -> Result<instance::Instance, String> {
     let name = instance::clean_name(&format!("{TEST_MARK}{} + {label}", src.name)).unwrap_or_else(|| format!("{TEST_MARK}{}", src.name));
     let mut made = instance::create(&name, &src.mc_version, &src.loader, &src.loader_version, None, src.icon.clone())?;

@@ -2,6 +2,7 @@
 // [복제해서 옮기기]를 누르면 Rust(mods/upgrade.rs)가 새 인스턴스를 만든다. 원본 인스턴스는 그대로 둔다.
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { josa } from '../../lib/josa';
 import { reloadInstances } from '../../lib/instancesStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
@@ -75,7 +76,7 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
       <div className="notice-dialog-body">
         <h2 id="upg-title">다른 버전으로 옮기기</h2>
         <p className="versions">
-          '{inst.name}'을(를) 복제해서 {to}(으)로 옮겨요. 원본은 그대로 남아요. 월드·설정도 복사해요.
+          {josa(`'${inst.name}'`, '을/를')} 복제해서 {josa(to, '으로/로')} 옮겨요. 원본은 그대로 남아요. 월드·설정도 복사해요.
         </p>
         <label className="inst-field">
           <span>새 인스턴스 이름</span>

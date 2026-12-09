@@ -6,6 +6,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { formatBytes } from '../../lib/format';
 import { reloadInstances } from '../../lib/instancesStore';
 import { invoke } from '../../lib/tauri';
+import { josa } from '../../lib/josa';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';
 import type { AskUser } from './InstanceTabs';
@@ -107,8 +108,8 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
       if (r.changed) showToast('주의: 전에 받은 같은 릴리스 파일과 내용이 달라요. 올린 사람이 파일을 바꿨어요.', true);
       if (r.created) {
         void reloadInstances();
-        showToast(`시험 인스턴스를 만들고 ${r.file}을(를) 넣었어요. 인스턴스 목록에서 🧪 표시를 찾아 주세요.`);
-      } else showToast(`${r.file}을(를) 넣었어요.`);
+        showToast(`시험 인스턴스를 만들고 ${josa(r.file ?? '', '을/를')} 넣었어요. 인스턴스 목록에서 [시험]으로 시작하는 이름을 찾아 주세요.`);
+      } else showToast(`${josa(r.file ?? '', '을/를')} 넣었어요.`);
       onClose();
     } finally {
       setBusy(false);
@@ -193,12 +194,17 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
           <button type="button" className="secondary-button" onClick={onClose}>
             닫기
           </button>
-          <button type="button" className="outline-button" disabled={busy || !release || !asset || Boolean(inst.managed)} title="이 인스턴스를 복제해서 거기에 넣어요 (원본은 그대로)" onClick={() => void install('test')}>
-            시험 인스턴스 만들어 넣기
-          </button>
-          <button type="button" className="outline-button inst-primary" disabled={busy || !release || !asset} onClick={() => void install('this')}>
-            {busy ? '하는 중…' : '이 인스턴스에 넣기'}
-          </button>
+          {/* 넣기 버튼은 릴리스를 불러온 뒤에만 보인다 (그 전엔 [불러오기] 하나만) */}
+          {res?.ok && release && (
+            <>
+              <button type="button" className="outline-button" disabled={busy || !asset || Boolean(inst.managed)} title="이 인스턴스를 복제해서 거기에 넣어요 (원본은 그대로)" onClick={() => void install('test')}>
+                시험 인스턴스 만들어 넣기
+              </button>
+              <button type="button" className="outline-button inst-primary" disabled={busy || !asset} onClick={() => void install('this')}>
+                {busy ? '하는 중…' : '이 인스턴스에 넣기'}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </dialog>

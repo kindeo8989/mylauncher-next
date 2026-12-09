@@ -1,6 +1,7 @@
 // 개요의 "느린 원인 찾기" (W): spark 모드가 내 PC에 저장한 프로파일을 읽어 시간을 많이 쓴 모드 5개를 보인다 (mods/spark.rs).
 // spark 설치와 재기 명령은 사용자가 한다. 바깥 서버로 올리는 명령은 안내하지 않는다 (--save-to-file).
 import { useCallback, useEffect, useState } from 'react';
+import { G, Ico } from '../../components/Ico';
 import { ago } from '../../lib/instancesStore';
 import { josa } from '../../lib/josa';
 import { inTauri, invoke } from '../../lib/tauri';
@@ -42,13 +43,16 @@ export default function SparkCard({ id, running }: { id: string; running: boolea
   const copy = () => invoke('clipboard_copy', { text: COMMAND }).then(() => showToast('명령을 복사했어요. 게임 채팅에 붙여 넣으세요.'), () => showToast('복사하지 못했어요.', true));
 
   const how = (
-    <p className="ov-spark-how">
-      게임이 느릴 때 채팅에 <code>{COMMAND}</code>{' '}
-      <button type="button" className="link-button" onClick={copy}>
-        복사
-      </button>
-      {' '}— 60초 동안 재고 이 PC에 저장해요. 끝나면 여기에 결과가 보여요.
-    </p>
+    <div className="ov-spark-how">
+      <span>게임이 느릴 때 채팅에 넣으면 60초 동안 재서 이 PC에 저장해요. 끝나면 여기에 결과가 보여요</span>
+      <div className="ov-cmd">
+        <code>{COMMAND}</code>
+        <button type="button" className="outline-button" onClick={copy}>
+          <Ico g={G.copy} />
+          복사
+        </button>
+      </div>
+    </div>
   );
 
   const top = r.has ? (r.top ?? []) : [];
@@ -71,8 +75,8 @@ export default function SparkCard({ id, running }: { id: string; running: boolea
       {top.length > 0 && (
         <>
           <ul className="ov-load-list ov-spark-list">
-            {top.map((m) => (
-              <li key={m.modId}>
+            {top.map((m, n) => (
+              <li key={m.modId} className={n === 0 ? 'lead' : undefined}>
                 <span title={m.modId}>{m.other ? m.modId : (m.name ?? m.modId)}</span>
                 <i style={{ width: `${Math.max(2, Math.min(100, m.pct))}%` }} aria-hidden="true" />
                 <small>{m.pct}%</small>
