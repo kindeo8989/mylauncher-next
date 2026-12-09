@@ -1,4 +1,5 @@
-// 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드, 아래에 할 일 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
+// 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드(+ 꺼진 친구 서버 켜기), 아래에 할 일 · 성능 한 줄 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
+// 성능 카드(로딩 시간·메모리·spark)는 로그 칸 › 성능에 있다 (PerfPanel).
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
@@ -9,11 +10,8 @@ import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/newsFeed';
 import { enterWorld, useWorldsKeep } from '../../lib/worlds';
 import { josa } from '../../lib/josa';
 import { InstIcon } from './parts';
-import MemoryCard from './MemoryCard';
 import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
-import LoadTimeCard from './LoadTimeCard';
-import SparkCard from './SparkCard';
-import StartupCard from './StartupCard';
+import { PerfSummary } from './PerfPanel';
 import WakeCard from './WakeCard';
 import { showToast } from '../../lib/toast';
 import { openPackDetail } from '../../lib/playFlow';
@@ -133,11 +131,6 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   return (
     <div className="ov">
       <div className="ov-top">
-        <WakeCard id={inst.id} running={instanceBusy(inst.id, runs)} />
-        <StartupCard id={inst.id} running={instanceBusy(inst.id, runs)} />
-        <MemoryCard id={inst.id} running={instanceBusy(inst.id, runs)} />
-        {inst.loader === 'forge' && <LoadTimeCard id={inst.id} running={instanceBusy(inst.id, runs)} />}
-        <SparkCard id={inst.id} running={instanceBusy(inst.id, runs)} />
         <div className="ov-cards">
           {cards.map((c, n) => (
             <div key={c.label} className="ov-card m-stagger" style={{ '--i': n } as CSSProperties}>
@@ -167,6 +160,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
             </button>
           </div>
         )}
+        <WakeCard id={inst.id} running={instanceBusy(inst.id, runs)} />
         {server && !selected && <p className="versions m-rise">다른 인스턴스로 게임을 하는 중이라 서버 모드 정보는 게임이 끝난 뒤 새로 확인해요.</p>}
       </div>
       <div className="ov-main">
@@ -190,6 +184,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
             ))}
           </section>
         )}
+        <PerfSummary inst={inst} running={instanceBusy(inst.id, runs)} onMore={() => onTab('logs:perf')} />
         {server && (
           <section>
             <div className="ov-head">

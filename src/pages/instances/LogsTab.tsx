@@ -1,4 +1,4 @@
-// 인스턴스 화면의 "로그" 칸: 이 인스턴스의 게임 로그·충돌 보고서와 런처 기록을 골라 본다. 게임이 켜져 있으면 최근 로그를 2초마다 다시 읽는다.
+// 인스턴스 화면의 "로그" 칸: [기록 | 성능]. 기록은 이 인스턴스의 게임 로그·충돌 보고서와 런처 기록을 골라 본다. 성능은 PerfPanel. 게임이 켜져 있으면 최근 로그를 2초마다 다시 읽는다.
 // 파일은 Rust game/instance_logs.rs가 읽는다 (끝부분만, 비밀 글자는 가림).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../components/Dropdown';
@@ -8,6 +8,7 @@ import { newsDate } from '../../lib/newsFeed';
 import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
+import PerfPanel from './PerfPanel';
 import type { Instance } from './types';
 
 interface LogFile {
@@ -44,8 +45,10 @@ function levels(lines: string[]): Level[] {
 
 const listenNothing = () => () => {};
 
-export function LogsTab({ inst, active, start }: { inst: Instance; active: boolean; start: string }) {
+export function LogsTab({ inst, active: shown, start }: { inst: Instance; active: boolean; start: string }) {
   const id = inst.id;
+  const [view, setView] = useState<'log' | 'perf'>(start === 'perf' ? 'perf' : 'log');
+  const active = shown && view === 'log'; // 성능을 볼 때는 로그를 읽지 않는다
   const [files, setFiles] = useState<LogFile[] | null>(null);
   const [picked, setPicked] = useState(start === LAUNCHER ? LAUNCHER : ''); // 비면 가장 알맞은 것
   const [text, setText] = useState<string | null>(null);
@@ -111,9 +114,32 @@ export function LogsTab({ inst, active, start }: { inst: Instance; active: boole
     showToast(ok ? '보이는 로그를 복사했어요.' : '복사하지 못했어요.', !ok);
   };
 
+  const views = (
+    <div className="lg-show lg-views" role="group" aria-label="볼 것">
+      {(
+        [
+          ['log', '게임 기록'],
+          ['perf', '성능'],
+        ] as ['log' | 'perf', string][]
+      ).map(([v, l]) => (
+        <button key={v} type="button" className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
+          {l}
+        </button>
+      ))}
+    </div>
+  );
+  if (view === 'perf')
+    return (
+      <div className="lg">
+        <div className="lg-tool">{views}</div>
+        <PerfPanel inst={inst} />
+      </div>
+    );
+
   return (
     <div className="lg">
       <div className="lg-tool">
+        {views}
         <span id="lg-file" className="sr-only">
           볼 로그
         </span>

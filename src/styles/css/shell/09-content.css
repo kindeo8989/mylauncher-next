@@ -184,6 +184,33 @@
   background: var(--nav-active);
   color: var(--text);
 }
+/* 로그 칸 [게임 기록 | 성능]: 오른쪽 도구와 줄로 나눈다 */
+.lg-views {
+  padding-right: 8px;
+  border-right: 1px solid var(--border);
+}
+.lg-tool > .lg-views:only-child {
+  padding-right: 0;
+  border-right: 0;
+}
+/* 로그 칸 › 성능 (PerfPanel) */
+.perf {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.perf-list {
+  max-width: 1120px;
+  display: grid;
+  gap: 16px;
+}
+.perf > .perf-none {
+  display: none;
+}
+.perf > .perf-list:empty + .perf-none {
+  display: flex;
+}
 .lg-box {
   flex: 1;
   min-height: 0;
@@ -1569,4 +1596,44 @@
 .cmp-list .link-button {
   flex: none;
   font-size: 12px;
+}
+
+/* 친구와 나누기 (ShareDialog): 줄마다 이름·설명 + 버튼 하나 */
+.share-dialog {
+  width: min(520px, calc(100vw - 48px));
+}
+.share-list {
+  display: flex;
+  flex-direction: column;
+}
+.share-row {
+  min-height: 64px;
+  padding: 8px 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+}
+.share-row:last-child {
+  border-bottom: 0;
+}
+.share-text {
+  flex: 1;
+  min-width: 0;
+}
+.share-text strong,
+.share-text small {
+  display: block;
+}
+.share-text strong {
+  font-weight: 500;
+  color: var(--text-title);
+}
+.share-text small {
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.share-row .outline-button {
+  flex: none;
 }

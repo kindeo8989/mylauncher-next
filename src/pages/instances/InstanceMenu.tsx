@@ -1,4 +1,5 @@
-// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 · 타임머신 · 공유 코드·초대 링크 · 친구와 같이 하기 · 비교 · 서버 만들기 · 지우기.
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 친구와 나누기(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | (모드 칸이 없을 때만) 타임머신 · 비교 | 지우기.
+// 모드 칸이 있으면 타임머신·GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있다.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,7 +16,7 @@ import ExportDialog from './ExportDialog';
 import ServerFromDialog from './ServerFromDialog';
 import CompareDialog from './CompareDialog';
 import TimeMachineDialog from './TimeMachineDialog';
-import GithubModDialog from './GithubModDialog';
+import ShareDialog, { type ShareRow } from './ShareDialog';
 import type { AskUser } from './InstanceTabs';
 import type { Instance } from './types';
 
@@ -26,6 +27,7 @@ interface Item {
   run: () => void;
   off?: boolean;
   danger?: boolean;
+  grp?: number; // 묶음 번호(1 관리 · 2 친구와 나누기 · 3 도구 · 4 지우기). 바뀌는 곳에 줄을 긋는다
 }
 
 export default function InstanceMenu({ inst, selected, busy, askUser, onRename, onRemove }: { inst: Instance; selected: boolean; busy: boolean; askUser: AskUser; onRename: () => void; onRemove: () => void }) {
@@ -35,10 +37,11 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const [serving, setServing] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [timeTravel, setTimeTravel] = useState(false);
-  const [github, setGithub] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [e4mc, setE4mc] = useState<E4mcStatus | null>(null);
+  const modsTab = !inst.managed && inst.loader !== 'vanilla';
   const runs = useGameRuns();
-  const [pos, setPos] = useState({ top: 0, right: 0 });
+  const [pos, setPos] = useState({ top: 0, right: 0, maxHeight: 0 }); // 창 아래로 넘치면 메뉴 안에서 스크롤
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
@@ -104,29 +107,40 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     showToast('초대 링크를 복사했어요. 친구가 누르면 MyLauncher가 열려요 (MyLauncher가 설치돼 있어야 해요).');
   };
 
-  const items: Item[] = [
-    { label: '이름 바꾸기', icon: '', run: onRename },
-    { label: '폴더 열기', icon: G.folder, run: () => void invoke('instance_open_folder', { id: inst.id }) },
-    { label: '내보내기', sub: '인스턴스 zip · CurseForge · Modrinth', icon: '', run: () => setExporting(true) },
-    pack
-      ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
-      : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
-    ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider) ? [
-          { label: '공유 코드 복사', sub: '친구가 이 코드로 같은 모드팩을 설치해요', icon: '', run: copyCode },
-          { label: '초대 링크 복사', sub: '디스코드에 붙이면 눌러서 바로 설치해요', icon: '\uE71B', run: copyLink },
-        ] : []),
+  const gameOn = instanceBusy(inst.id, runs);
+  const shareRows: ShareRow[] = [
+    ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider)
+      ? [
+          { key: 'code', title: '공유 코드', sub: '친구가 이 코드로 같은 모드팩을 설치해요', label: '복사', run: () => void copyCode() },
+          { key: 'link', title: '초대 링크', sub: '디스코드에 붙이면 친구가 눌러서 바로 설치해요', label: '복사', run: () => void copyLink() },
+        ]
+      : []),
     ...(e4mc?.supported
       ? [
           e4mc.enabled
-            ? { label: '친구 초대 끄기', sub: 'e4mc를 꺼 둬요 (지우지 않음)', icon: '\uE8FA', run: () => void disableFriendPlay(inst.id), off: instanceBusy(inst.id, runs) }
-            : { label: '친구와 같이 하기', sub: "내 싱글 월드를 'LAN에 열기'로 친구에게 열어요 (e4mc)", icon: '\uE8FA', run: () => void enableFriendPlay(inst.id, askUser), off: instanceBusy(inst.id, runs) },
+            ? { key: 'e4mc', title: '친구와 같이 하기 (켜짐)', sub: "게임에서 ESC › 'LAN에 열기'를 누르면 친구에게 줄 주소를 알려 드려요", label: '끄기', run: () => void disableFriendPlay(inst.id), off: gameOn }
+            : { key: 'e4mc', title: '친구와 같이 하기', sub: "내 싱글 월드를 'LAN에 열기'로 친구에게 열어요 (e4mc)", label: '켜기', run: () => void enableFriendPlay(inst.id, askUser), off: gameOn },
         ]
       : []),
-    ...(!inst.managed && inst.loader !== 'vanilla' ? [{ label: 'GitHub에서 모드 넣기', sub: '릴리스의 jar를 받아 바로 시험해요', icon: G.down, run: () => setGithub(true) }] : []),
-    { label: '타임머신', sub: '모드·설정을 바꾸기 전 상태로 되돌려요', icon: '', run: () => setTimeTravel(true) },
-    { label: '다른 인스턴스와 비교', sub: '버전·모드·팩이 어떻게 다른지 봐요', icon: '\uE8AB', run: () => setComparing(true) },
-    { label: '서버 만들기', sub: '같은 버전·모드로 내 PC에 서버를 만들어요', icon: G.folder, run: () => setServing(true) },
-    { label: '지우기', icon: '', run: onRemove, danger: true },
+    { key: 'server', title: '내 PC에 서버 만들기', sub: '같은 버전·모드로 서버를 만들어요. 월드는 복사하지 않아요', label: '만들기', run: () => setServing(true) },
+  ];
+
+  const items: Item[] = [
+    { label: '이름 바꾸기', icon: '', run: onRename },
+    { label: '폴더 열기', icon: G.folder, run: () => void invoke('instance_open_folder', { id: inst.id }) },
+    { label: '내보내기', sub: 'zip · CurseForge · Modrinth', icon: '', run: () => setExporting(true) },
+    pack
+      ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
+      : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
+    { label: '친구와 나누기', sub: shareRows.length > 1 ? '초대 · 같이 하기 · 서버 만들기' : '내 PC에 서버를 만들어요', grp: 2, icon: '', run: () => setSharing(true) },
+    // 모드 칸이 있는 인스턴스는 타임머신·비교가 모드 칸 도구 줄에 있다 (ModsAddMenu)
+    ...(modsTab
+      ? []
+      : [
+          { label: '타임머신', sub: '바꾸기 전 상태로 되돌려요', grp: 3, icon: '', run: () => setTimeTravel(true) },
+          { label: '다른 인스턴스와 비교', sub: '버전·팩 차이를 봐요', grp: 3, icon: '', run: () => setComparing(true) },
+        ]),
+    { label: '지우기', icon: '', run: onRemove, danger: true, grp: 4 },
   ];
 
   return (
@@ -141,7 +155,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
         aria-expanded={open}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setPos({ top: r.bottom + 4, right: window.innerWidth - r.right });
+          setPos({ top: r.bottom + 4, right: window.innerWidth - r.right, maxHeight: window.innerHeight - r.bottom - 12 });
           setOpen(!open);
         }}
       >
@@ -150,7 +164,8 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       {!pres.hidden &&
         createPortal(
           <div ref={menu} className={`pop-menu play2-menu${pres.closing ? ' closing' : ''}`} role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
-            {items.map((m) => (
+            {items.map((m, i) => [
+              i > 0 && (m.grp ?? 1) !== (items[i - 1].grp ?? 1) && <div key={`sep-${m.label}`} className="pm-sep" role="separator" />,
               <button
                 key={m.label}
                 type="button"
@@ -168,15 +183,15 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
                   {m.label}
                   {m.sub && <small>{m.sub}</small>}
                 </span>
-              </button>
-            ))}
+              </button>,
+            ])}
           </div>,
           document.body,
         )}
       <ExportDialog inst={inst} open={exporting} onClose={() => setExporting(false)} />
       <ServerFromDialog inst={inst} open={serving} onClose={() => setServing(false)} />
       <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} />
-      <GithubModDialog inst={inst} open={github} onClose={() => setGithub(false)} askUser={askUser} />
+      <ShareDialog open={sharing} rows={shareRows} onClose={() => setSharing(false)} />
       <TimeMachineDialog inst={inst} open={timeTravel} onClose={() => setTimeTravel(false)} askUser={askUser} />
     </>
   );

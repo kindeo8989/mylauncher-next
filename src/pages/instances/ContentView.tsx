@@ -20,6 +20,7 @@ import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from './ItemIcon';
 import { useFileDrop } from './useFileDrop';
 import WorldCopyDialog from './WorldCopyDialog';
+import ModsAddMenu from './ModsAddMenu';
 
 const ROWS = 80;
 const DONE_DELETE = '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.';
@@ -542,7 +543,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
             <Ico g={G.plus} />
           </button>
         )}
-        {!isWorlds && !serverShaders && (!isMods || marketOk) && (
+        {isMods && marketOk && !inst.managed && <ModsAddMenu inst={inst} locked={locked} askUser={askUser} onFile={pickAndAdd} />}
+        {!isWorlds && !serverShaders && !isMods && (
           <button type="button" className="fm-sq" title={`파일에서 추가 (이 창으로 끌어다 놓아도 돼요. 같은 이름은 덮어쓰지 않아요)`} aria-label="파일에서 추가" disabled={locked} onClick={pickAndAdd}>
             <Ico g={G.plus} />
           </button>

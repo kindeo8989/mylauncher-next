@@ -2,7 +2,6 @@
 // 만드는 법은 [인스턴스에서 가져오기]. 감도·FOV·언어는 여기서 바로 고칠 수 있다 (키 배치 편집기는 나중).
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
-import { Switch } from '../../components/Switch';
 import { clearGameOptions, fovDegrees, getGameOptions, importGameOptions, setGameOptions, type GameOptionGroup, type GameOptions } from '../../lib/gameOptions';
 import { useInstances } from '../../lib/instancesStore';
 import { inTauri } from '../../lib/tauri';
@@ -59,24 +58,34 @@ export default function GameOptionsCard() {
   return (
     <Fold title="런처 게임 설정 (키 배치·감도)" sum={sum} k="키 배치 단축키 감도 마우스 FOV 시야각 언어 소리 options 맞추기">
       <Row title="인스턴스에서 가져오기" desc="고른 인스턴스의 게임 설정을 저장해요. 그다음부터 인스턴스를 켤 때마다 맞춰요 (인스턴스 설정에서 끌 수 있어요)">
-        <Dropdown value={pick} options={insts.map((i) => ({ value: i.id, label: i.name }))} onChange={setPick} ariaLabel="가져올 인스턴스" disabled={busy || !insts.length} fit />
+        <Dropdown value={pick} options={insts.map((i) => ({ value: i.id, label: i.name }))} onChange={setPick} ariaLabel="가져올 인스턴스" disabled={busy || !insts.length} field={false} fit />
         <button type="button" className="outline-button" disabled={busy || !pick} onClick={() => run(() => importGameOptions(pick), '가져왔어요. 다음에 켜는 인스턴스부터 맞춰요.')}>
           가져오기
         </button>
       </Row>
       {o && total > 0 && (
         <>
-          {GROUPS.map((g) => (
-            <Row key={g.key} title={`${g.title} 맞추기`} desc={`${g.desc} · 저장된 값 ${o.counts[g.key]}개${g.key === 'keys' ? ` · ${o.style === 'legacy' ? '1.12 이하용' : '1.13 이상용'} (모양이 다른 버전에는 맞추지 않아요)` : ''}`}>
-              <Switch
-                id={`gopt-${g.key}`}
-                label={`${g.title} 맞추기`}
-                checked={o.groups[g.key]}
-                disabled={busy}
-                onChange={(v) => run(() => setGameOptions({ groups: { [g.key]: v } }), `${g.title} 맞추기: ${onOff(v)}`)}
-              />
-            </Row>
-          ))}
+          {/* 묶음 5개는 스위치 줄 5개 대신 칩 한 줄로 (설명은 칩에 마우스를 올리면) */}
+          <Row
+            title="켤 때마다 맞출 것"
+            desc={`키 배치는 ${o.style === 'legacy' ? '1.12 이하용' : '1.13 이상용'}이라 모양이 다른 버전에는 맞추지 않아요`}
+            col
+          >
+            <div className="sp-seg" role="group" aria-label="맞출 것">
+              {GROUPS.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  aria-pressed={o.groups[g.key]}
+                  title={`${g.desc} · 저장된 값 ${o.counts[g.key]}개`}
+                  disabled={busy}
+                  onClick={() => run(() => setGameOptions({ groups: { [g.key]: !o.groups[g.key] } }), `${g.title} 맞추기: ${onOff(!o.groups[g.key])}`)}
+                >
+                  {g.title}
+                </button>
+              ))}
+            </div>
+          </Row>
           <Row title="마우스 감도" desc="게임 안 '감도'와 같아요 (100%가 기본)">
             <NumField label="마우스 감도" value={o.sensitivity === null ? undefined : Math.round(o.sensitivity * 200)} min={0} max={200} unit="%" onSave={(v) => void run(() => setGameOptions({ sensitivity: v / 200 }), `마우스 감도: ${v}%`)} />
           </Row>
@@ -90,6 +99,7 @@ export default function GameOptionsCard() {
               onChange={(v) => void run(() => setGameOptions({ lang: v }), '게임 언어를 바꿨어요.')}
               ariaLabel="게임 언어"
               disabled={busy}
+              field={false}
               fit
             />
           </Row>

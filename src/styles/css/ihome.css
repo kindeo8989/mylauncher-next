@@ -738,6 +738,17 @@ button.ichip.cv-upd {
 .pop-menu.play2-menu {
   min-width: 0;
   box-sizing: border-box;
+  overflow-y: auto; /* 인스턴스 ⋯ 메뉴: 창이 낮으면 안에서 스크롤 (maxHeight는 InstanceMenu가 정함) */
+}
+.pop-menu.play2-menu > button {
+  flex: none; /* 스크롤될 때 줄이 눌려 작아지지 않게 */
+}
+/* 메뉴 묶음 사이 줄 */
+.pop-menu .pm-sep {
+  flex: none;
+  height: 1px;
+  margin: 4px 8px;
+  background: var(--border);
 }
 
 /* ---- 다른 런처에서 가져오기 (components/ImportLocal) ---- */
