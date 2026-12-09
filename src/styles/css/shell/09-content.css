@@ -774,10 +774,21 @@
 .ov-hint {
   margin-left: auto;
   flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
   color: var(--text-muted);
   font-size: 14px;
   line-height: 1;
-  cursor: help;
+}
+.ov-hint[aria-expanded='true'] {
+  background: var(--nav-active);
+  color: var(--text);
 }
 .ov-hint:hover,
 .ov-hint:focus-visible {

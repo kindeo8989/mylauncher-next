@@ -41,7 +41,9 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
   const [e4mc, setE4mc] = useState<E4mcStatus | null>(null);
   const modsTab = !inst.managed && inst.loader !== 'vanilla';
   const runs = useGameRuns();
-  const [pos, setPos] = useState({ top: 0, right: 0, maxHeight: 0 }); // 창 아래로 넘치면 메뉴 안에서 스크롤
+  // 아래 자리가 모자라면(320px 미만이고 위가 더 넓으면) 위로 연다. 그래도 넘치면 메뉴 안에서 스크롤
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; maxHeight: number }>({ top: 0, right: 0, maxHeight: 0 });
+  const up = pos.bottom !== undefined;
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
@@ -155,7 +157,10 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
         aria-expanded={open}
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect();
-          setPos({ top: r.bottom + 4, right: window.innerWidth - r.right, maxHeight: window.innerHeight - r.bottom - 12 });
+          const below = window.innerHeight - r.bottom - 12;
+          const above = r.top - 12;
+          const right = window.innerWidth - r.right;
+          setPos(below < 320 && above > below ? { bottom: window.innerHeight - r.top + 4, right, maxHeight: above } : { top: r.bottom + 4, right, maxHeight: below });
           setOpen(!open);
         }}
       >
@@ -163,7 +168,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       </button>
       {!pres.hidden &&
         createPortal(
-          <div ref={menu} className={`pop-menu play2-menu${pres.closing ? ' closing' : ''}`} role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
+          <div ref={menu} className={`pop-menu play2-menu${up ? ' up' : ''}${pres.closing ? ' closing' : ''}`} role="menu" style={{ ...pos, width: 296 }} onKeyDown={onMenuKeyDown}>
             {items.map((m, i) => [
               i > 0 && (m.grp ?? 1) !== (items[i - 1].grp ?? 1) && <div key={`sep-${m.label}`} className="pm-sep" role="separator" />,
               <button

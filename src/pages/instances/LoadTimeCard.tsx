@@ -13,6 +13,7 @@ const SHOW = 5; // 처음엔 5개만, [모두 보기]로 10개
 export default function LoadTimeCard({ id, running }: { id: string; running: boolean }) {
   const [r, setR] = useState<LoadTimes | null>(null);
   const [all, setAll] = useState(false);
+  const [why, setWhy] = useState(false); // ⓘ를 누르면 아래에 설명 (마우스 말풍선만으로는 키보드로 못 본다)
   useEffect(() => {
     if (!inTauri || running) return;
     let stop = false;
@@ -33,9 +34,9 @@ export default function LoadTimeCard({ id, running }: { id: string; running: boo
         <small>
           모드 {r.count}개{r.when ? ` · ${ago(r.when)} 실행` : ''}
         </small>
-        <span className="ov-hint" tabIndex={0} title={note} aria-label={note}>
+        <button type="button" className="ov-hint" title={note} aria-label="이 값은 대략이에요: 설명 보기" aria-expanded={why} onClick={() => setWhy(!why)}>
           <Ico g={''} />
-        </span>
+        </button>
       </div>
       <ul className="ov-load-list">
         {top.map((m, n) => (
@@ -46,6 +47,7 @@ export default function LoadTimeCard({ id, running }: { id: string; running: boo
           </li>
         ))}
       </ul>
+      {why && <small className="ov-mem-legend">{note}</small>}
       {r.top.length > SHOW && (
         <button type="button" className="link-button ov-more-rows" onClick={() => setAll(!all)}>
           {all ? '접기' : `모두 보기 (${r.top.length}개)`}

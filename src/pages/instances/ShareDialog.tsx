@@ -27,6 +27,7 @@ export default function ShareDialog({ open, rows, onClose }: { open: boolean; ro
               <button
                 type="button"
                 className="outline-button"
+                aria-label={`${r.title} ${r.label}`}
                 disabled={r.off}
                 onClick={() => {
                   onClose();
