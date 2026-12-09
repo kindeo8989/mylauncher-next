@@ -30,9 +30,19 @@ export function sameProject(a: Found, b: Found): boolean {
 // 받은 수 (두 곳에 있으면 더한 값)
 export const totalDownloads = (h: Found) => (h.downloads ?? 0) + (h.alt?.downloads ?? 0);
 
+// 움직이는 그림일 수 있는 주소: .gif, 또는 CurseForge 큰 그림(.webp, 작은 그림 thumbnails는 멈춘 그림)
+export function maybeAnimated(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const path = url.split(/[?#]/)[0].toLowerCase();
+  if (path.endsWith('.gif')) return true;
+  return path.startsWith('https://media.forgecdn.net/avatars/') && !path.includes('/thumbnails/') && path.endsWith('.webp');
+}
+
 function combine(a: Found, b: Found): Found {
   const [main, other] = a.provider === 'modrinth' ? [a, b] : [b, a];
-  return { ...main, alt: { provider: other.provider as Site, id: other.id, downloads: other.downloads ?? 0 } };
+  // 그림은 Modrinth 것을 쓰되, 다른 쪽만 움직이는 그림이면 그쪽 (예: Prominence II는 CurseForge 로고만 움직인다)
+  const icon = !maybeAnimated(main.icon) && maybeAnimated(other.icon) ? other.icon : main.icon;
+  return { ...main, icon, alt: { provider: other.provider as Site, id: other.id, downloads: other.downloads ?? 0 } };
 }
 
 // base 뒤에 incoming을 붙인다. 이미 있는 것과 같은 것이면 그 자리에서 합친다 (목록 순서는 처음 나온 자리).

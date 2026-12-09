@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeHits, mergeVersions, sameProject, totalDownloads, versionCore } from '../src/pages/find/merge.ts';
+import { maybeAnimated, mergeHits, mergeVersions, sameProject, totalDownloads, versionCore } from '../src/pages/find/merge.ts';
 
 const hit = (provider: string, id: string, title: string, author: string, downloads = 0, description = '') => ({ provider, id, title, author, downloads, description, icon: null }) as never;
 
@@ -24,6 +24,17 @@ test('합치면 Modrinth가 남고 CurseForge는 alt, 자리는 처음 나온 �
   assert.equal(list[0].id, 'c');
   assert.deepEqual(list[0].alt, { provider: 'curseforge', id: '1', downloads: 100 });
   assert.equal(totalDownloads(list[0]), 130);
+});
+test('합칠 때 다른 쪽만 움직이는 그림이면 그 그림을 쓴다', () => {
+  const withIcon = (h: object, icon: string | null) => ({ ...h, icon }) as never;
+  const mr = withIcon(hit('modrinth', 'a', 'Prominence II', 'ElocinDev'), 'https://cdn.modrinth.com/data/a/icon.webp');
+  const cf = withIcon(hit('curseforge', '1', 'Prominence II', 'ElocinDev'), 'https://media.forgecdn.net/avatars/1969/863/639217114177376898.webp');
+  assert.equal(mergeHits([], [mr, cf])[0].icon, 'https://media.forgecdn.net/avatars/1969/863/639217114177376898.webp');
+  const cfThumb = withIcon(hit('curseforge', '1', 'Prominence II', 'ElocinDev'), 'https://media.forgecdn.net/avatars/thumbnails/1/2/256/256/x.png');
+  assert.equal(mergeHits([], [mr, cfThumb])[0].icon, 'https://cdn.modrinth.com/data/a/icon.webp');
+  const mrGif = withIcon(hit('modrinth', 'a', 'Prominence II', 'ElocinDev'), 'https://cdn.modrinth.com/data/a/icon.gif');
+  assert.equal(mergeHits([], [cf, mrGif])[0].icon, 'https://cdn.modrinth.com/data/a/icon.gif');
+  assert.equal(maybeAnimated('https://media.forgecdn.net/avatars/thumbnails/1/2/256/256/x.webp'), false);
 });
 test('이어 받은 쪽에 이미 합친 것이 또 와도 두 번 넣지 않는다', () => {
   const once = mergeHits([], [hit('modrinth', 'c', 'Create', 'simibubi'), hit('curseforge', '1', 'Create', 'simibubi')]);
