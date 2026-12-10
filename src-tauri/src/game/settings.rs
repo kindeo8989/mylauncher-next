@@ -366,6 +366,8 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
     merge(&mut out, normalize_home_bg(s));
     merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed"), "modCheck": on("modCheck"), "gameOptionsSync": on("gameOptionsSync"), "timeMachine": on("timeMachine") })); // modCheck: 실행 전 모드 확인 (mods/conflicts.rs)
     // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
+    // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (게임 기본값과 같으면 넣지 않는다. game/mod.rs first_option_lines)
+    merge(&mut out, json!({ "optMouseSens": clamp_int(&g("optMouseSens"), 0, 200, 100), "optInvertMouse": t("optInvertMouse"), "optFov": clamp_int(&g("optFov"), 30, 110, 70), "optGuiScale": clamp_int(&g("optGuiScale"), 0, 4, 0) }));
     merge(&mut out, json!({ "dedupNew": on("dedupNew"), "multiGame": on("multiGame") })); // multiGame: 다른 인스턴스 게임 같이 켜기 (game/mod.rs) // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/dedup.rs)
     out
 }

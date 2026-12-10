@@ -1672,9 +1672,19 @@
   font-size: 12px;
 }
 
-/* 친구와 나누기 (ShareDialog): 줄마다 이름·설명 + 버튼 하나 */
+/* 공유·멀티플레이 (ShareDialog): 묶음 제목(모드팩 공유·같이 플레이) 아래 줄마다 이름·설명 + 버튼 하나 */
 .share-dialog {
   width: min(520px, calc(100vw - 48px));
+}
+.share-group + .share-group {
+  margin-top: 16px;
+}
+.share-group-title {
+  margin: 0;
+  padding-bottom: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
 }
 .share-list {
   display: flex;

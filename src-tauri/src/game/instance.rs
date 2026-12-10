@@ -139,6 +139,10 @@ pub struct Instance {
     // 이 PC에만 있는 그림이라 내보내기·공유 코드에 담지 않는다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    // 처음 켤 때 설정의 "새 인스턴스 기본 옵션"(감도·FOV 등)을 한 번 넣어야 한다 (game/mod.rs apply_first_options).
+    // 직접 만들기·모드팩 설치만 켠다. 이 값이 없던 예전 인스턴스와 복제·가져오기는 false라서 건드리지 않는다.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub first_options: bool,
 }
 
 static ACTIVE: Mutex<Option<String>> = Mutex::new(None);
@@ -369,7 +373,10 @@ pub async fn instances_list() -> Value {
 
 #[tauri::command]
 pub fn instance_create(name: String, mc_version: String, loader: String, loader_version: String, icon: Option<String>) -> Value {
-    match create(&name, &mc_version, &loader, &loader_version, None, icon) {
+    match create(&name, &mc_version, &loader, &loader_version, None, icon).and_then(|mut i| {
+        i.first_options = true; // 직접 만든 인스턴스: 처음 켤 때 기본 옵션을 넣는다
+        write(&i).map(|_| i)
+    }) {
         Ok(i) => {
             let mut v = view_all();
             v["created"] = i.id.into();

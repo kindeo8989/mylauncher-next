@@ -1,4 +1,4 @@
-// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 친구와 나누기(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | (모드 칸이 없을 때만) 타임머신 · 비교 | 지우기.
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 공유·멀티플레이(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | (모드 칸이 없을 때만) 타임머신 · 비교 | 지우기.
 // 모드 칸이 있으면 타임머신·GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있다.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -27,7 +27,7 @@ interface Item {
   run: () => void;
   off?: boolean;
   danger?: boolean;
-  grp?: number; // 묶음 번호(1 관리 · 2 친구와 나누기 · 3 도구 · 4 지우기). 바뀌는 곳에 줄을 긋는다
+  grp?: number; // 묶음 번호(1 관리 · 2 공유·멀티플레이 · 3 도구 · 4 지우기). 바뀌는 곳에 줄을 긋는다
 }
 
 export default function InstanceMenu({ inst, selected, busy, askUser, onRename, onRemove }: { inst: Instance; selected: boolean; busy: boolean; askUser: AskUser; onRename: () => void; onRemove: () => void }) {
@@ -134,7 +134,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     pack
       ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
       : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
-    { label: '친구와 나누기', sub: shareRows.length > 1 ? '초대 · 같이 하기 · 서버 만들기' : '내 PC에 서버를 만들어요', grp: 2, icon: '', run: () => setSharing(true) },
+    { label: '공유·멀티플레이', sub: shareRows.length > 1 ? '초대 · 같이 하기 · 서버 만들기' : '내 PC에 서버를 만들어요', grp: 2, icon: '', run: () => setSharing(true) },
     // 모드 칸이 있는 인스턴스는 타임머신·비교가 모드 칸 도구 줄에 있다 (ModsAddMenu)
     ...(modsTab
       ? []

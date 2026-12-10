@@ -267,6 +267,54 @@ pub fn ensure_default_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&
     }
 }
 
+// 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (설정 "새 인스턴스 기본 옵션", 화면 GameSection과 같이 고친다).
+// options.txt 줄 값으로 바꾼다. 게임 기본값과 같은 것은 넣지 않는다 (모드팩이 정해 둔 값을 괜히 덮지 않게).
+pub fn first_option_lines(s: &serde_json::Value) -> Vec<(String, String)> {
+    let int = |k: &str, min: i64, max: i64, def: i64| s[k].as_i64().unwrap_or(def).clamp(min, max);
+    let mut out = Vec::new();
+    let sens = int("optMouseSens", 0, 200, 100); // 게임 화면의 %: options.txt에는 0~1 (0.5 = 100%)
+    if sens != 100 {
+        out.push(("mouseSensitivity".to_string(), format!("{}", sens as f64 / 200.0)));
+    }
+    if s["optInvertMouse"] == true {
+        out.push(("invertYMouse".to_string(), "true".to_string()));
+    }
+    let fov = int("optFov", 30, 110, 70); // options.txt에는 (fov - 70) / 40
+    if fov != 70 {
+        out.push(("fov".to_string(), format!("{}", (fov - 70) as f64 / 40.0)));
+    }
+    let gui = int("optGuiScale", 0, 4, 0); // 0 = 자동
+    if gui != 0 {
+        out.push(("guiScale".to_string(), gui.to_string()));
+    }
+    out
+}
+
+// 처음 켜는 새 인스턴스(Instance.first_options)면 위 값을 options.txt에 한 번 넣는다. 줄 순서·나머지 값은 그대로.
+// 돌려주는 값: 넣은 줄 수
+pub fn apply_first_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str)) -> usize {
+    let want = first_option_lines(s);
+    if want.is_empty() {
+        return 0;
+    }
+    let path = game.join("options.txt");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let (out, changed) = game_options::merge(&text, &want);
+    if changed == 0 {
+        return 0;
+    }
+    match std::fs::write(&path, out) {
+        Ok(()) => {
+            log(&format!("새 인스턴스 기본 옵션(감도·FOV 등)을 넣었어요. ({changed}줄)"));
+            changed
+        }
+        Err(e) => {
+            log(&format!("새 인스턴스 기본 옵션을 넣지 못했어요. ({e})"));
+            0
+        }
+    }
+}
+
 // 런처 화면 언어 (지금은 한국어 하나뿐)
 const LAUNCHER_LANG: &str = "ko_kr";
 
@@ -534,6 +582,15 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     }
     log("다 받았어요. 게임을 켜요.");
     ensure_default_options(&game, &s, log);
+    // 새로 만든 인스턴스는 처음 한 번만 감도·FOV 등을 넣고 표시를 지운다 (그다음부터 게임 안에서 바꾼 값을 건드리지 않는다)
+    if inst.first_options {
+        apply_first_options(&game, &s, log);
+        inst.first_options = false;
+        if let Some(mut saved) = instance::read(&inst.id) {
+            saved.first_options = false;
+            let _ = instance::write(&saved);
+        }
+    }
     if s["syncGameLanguage"] == true {
         sync_language(&game, LAUNCHER_LANG, log);
     }
@@ -1020,5 +1077,39 @@ mod sync_language_tests {
         assert!(second_warnings(&others, 4096, Some("other:25565"), 32768).is_empty());
         // 켜진 게임이 없으면 없음
         assert!(second_warnings(&[], 99999, None, 1024).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod first_options_tests {
+    use super::*;
+
+    #[test]
+    fn default_values_write_nothing() {
+        // 아무것도 안 바꿨으면(게임 기본값) 모드팩 값을 덮지 않는다
+        assert!(first_option_lines(&json!({})).is_empty());
+        assert!(first_option_lines(&json!({ "optMouseSens": 100, "optFov": 70, "optGuiScale": 0, "optInvertMouse": false })).is_empty());
+    }
+
+    #[test]
+    fn values_become_options_txt_lines() {
+        let lines = first_option_lines(&json!({ "optMouseSens": 150, "optInvertMouse": true, "optFov": 90, "optGuiScale": 3 }));
+        let got: Vec<(&str, &str)> = lines.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        assert_eq!(got, vec![("mouseSensitivity", "0.75"), ("invertYMouse", "true"), ("fov", "0.5"), ("guiScale", "3")]);
+        // 범위 밖은 끝값으로
+        let lines = first_option_lines(&json!({ "optFov": 200, "optMouseSens": -5 }));
+        assert_eq!(lines, vec![("mouseSensitivity".to_string(), "0".to_string()), ("fov".to_string(), "1".to_string())]);
+    }
+
+    #[test]
+    fn apply_keeps_other_lines() {
+        let d = std::env::temp_dir().join(format!("mlw-firstopt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("options.txt"), "version:3465\r\nfov:0.25\r\nkey_key.jump:key.keyboard.space\r\n").unwrap();
+        let n = apply_first_options(&d, &json!({ "optFov": 90, "optGuiScale": 2 }), &|_| {});
+        assert_eq!(n, 2);
+        assert_eq!(std::fs::read_to_string(d.join("options.txt")).unwrap(), "version:3465\r\nfov:0.5\r\nkey_key.jump:key.keyboard.space\r\nguiScale:2\r\n");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

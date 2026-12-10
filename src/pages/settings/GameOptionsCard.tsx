@@ -10,7 +10,7 @@ import { Fold, NumField, Row, onOff } from './sheet';
 
 const GROUPS: { key: GameOptionGroup; title: string; desc: string }[] = [
   { key: 'keys', title: '키 배치', desc: '모드 키도 같이 맞춰요. 그 인스턴스에만 있는 모드 키는 건드리지 않아요' },
-  { key: 'mouse', title: '마우스', desc: '감도·마우스 뒤집기·원시 입력' },
+  { key: 'mouse', title: '마우스', desc: '감도·마우스 반전·원시 입력' },
   { key: 'view', title: '화면', desc: 'FOV·GUI 크기 (그래픽 품질·시야 거리·전체 화면은 맞추지 않아요)' },
   { key: 'lang', title: '언어', desc: '"게임 언어를 런처에 맞추기"보다 이 값이 먼저예요' },
   { key: 'sound', title: '소리', desc: '소리 종류별 크기' },

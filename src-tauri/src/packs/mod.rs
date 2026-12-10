@@ -340,7 +340,9 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
         None => {
             let name = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| plan.name.clone());
-            (instance::create(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone())?, true)
+            let mut made = instance::create(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone())?;
+            made.first_options = true; // 새로 설치한 모드팩: 처음 켤 때 기본 옵션(감도·FOV 등)을 한 번 넣는다
+            (made, true)
         }
     };
     let dir = instance::dir_of(&inst.id);

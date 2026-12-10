@@ -1,6 +1,6 @@
 // 내 인스턴스 화면 왼쪽의 계정 칸: 스킨 얼굴 · 이름 · 로그인/로그아웃 · 계정 설정.
 // (예전에는 홈 하단 플레이 바의 계정 칩 메뉴에 있던 일)
-// 계정 여러 개(J): 저장된 다른 계정을 눌러 바꾸고, [계정 더하기]로 새 계정을 로그인한다 (최대 5개).
+// 계정 여러 개(J): 저장된 다른 계정을 눌러 바꾸고, [계정 추가]로 새 계정을 로그인한다 (최대 5개).
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
 import { FaceBox } from './FaceBox';
@@ -69,7 +69,7 @@ export default function AccountCard() {
             </button>
             {accounts.length < MAX_ACCOUNTS && (
               <button type="button" className="outline-button" disabled={loginRunning} onClick={doLogin}>
-                계정 더하기
+                계정 추가
               </button>
             )}
             <button type="button" className="outline-button" onClick={() => requestLogout()}>

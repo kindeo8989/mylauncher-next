@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
 import BackButton from '../components/BackButton';
-import { doLogin, getAccount, requestLogout, requestSkinChange, subscribeAccount, updateSkin } from '../lib/accountStore';
+import { MAX_ACCOUNTS, doLogin, getAccount, requestLogout, requestSkinChange, subscribeAccount, updateSkin } from '../lib/accountStore';
 import { openInstanceManage } from '../lib/playFlow';
 import { drawSkin } from '../lib/skin';
 import { getSettings, getSettingsData, loadSettingsData, subscribeSettings } from '../lib/settingsStore';
@@ -142,7 +142,7 @@ function runSearch(sheet: HTMLElement, raw: string) {
 
 // ---- 계정 ----
 function AccountSection() {
-  const { name, uuid, skin, loginRunning } = useSyncExternalStore(subscribeAccount, getAccount);
+  const { name, uuid, skin, accounts, loginRunning } = useSyncExternalStore(subscribeAccount, getAccount);
   const draw = (canvas: HTMLCanvasElement | null) => {
     if (canvas && skin) drawSkin(canvas, skin.img, skin.slim);
   };
@@ -155,10 +155,15 @@ function AccountSection() {
               {skin ? <canvas width="16" height="32" ref={draw} /> : <I g={''} />}
             </span>
             <button type="button" className="sp-b" onClick={requestSkinChange}>
-              스킨 바꾸기…
+              스킨 바꾸기
             </button>
+            {accounts.length < MAX_ACCOUNTS && (
+              <button type="button" className="sp-b" disabled={loginRunning} onClick={doLogin}>
+                계정 추가
+              </button>
+            )}
             <button type="button" className="sp-b" onClick={() => requestLogout()}>
-              로그아웃…
+              로그아웃
             </button>
           </Row>
         ) : (

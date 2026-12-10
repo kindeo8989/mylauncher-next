@@ -12,7 +12,7 @@ import GameOptionsCard from './GameOptionsCard';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
-export const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLanguage', 'optVolume', 'optMusic', 'optTutorialOff', 'optAutoJumpOff', 'optSkipMpWarning', 'optNarratorOff', 'backupWorlds', 'backupKeep'];
+export const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLanguage', 'optVolume', 'optMusic', 'optTutorialOff', 'optAutoJumpOff', 'optSkipMpWarning', 'optNarratorOff', 'optMouseSens', 'optInvertMouse', 'optFov', 'optGuiScale', 'backupWorlds', 'backupKeep'];
 
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 
@@ -50,19 +50,23 @@ interface Backup {
 const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 서버 모드 ${b.from} → ${b.to} 업데이트 전`);
 
-// 소리 크기 한 줄 (0~100, 놓을 때 저장)
-function VolumeRow({ settings, k, title, fallback }: { settings: Settings | null; k: 'optVolume' | 'optMusic'; title: string; fallback: number }) {
+// 슬라이더 한 줄 (놓을 때 저장): 소리 크기·감도·FOV
+type SliderKey = 'optVolume' | 'optMusic' | 'optMouseSens' | 'optFov';
+function SliderRow({ settings, k, title, desc, keywords, fallback, min = 0, max = 100, step = 5, unit = '%' }: { settings: Settings | null; k: SliderKey; title: string; desc?: string; keywords: string; fallback: number; min?: number; max?: number; step?: number; unit?: string }) {
   const saved = settings?.[k] ?? fallback;
   const [value, setValue] = useState(saved);
   useEffect(() => setValue(saved), [saved]);
   const commit = () => {
-    if (value !== saved) saveSettings({ [k]: value }, { label: `${title}: ${value}%` });
+    if (value !== saved) saveSettings({ [k]: value }, { label: `${title}: ${value}${unit}` });
   };
   return (
-    <Row title={title} k={k === 'optVolume' ? '볼륨 소리' : '볼륨 음악 bgm'}>
+    <Row title={title} desc={desc} k={keywords}>
       <span className="sp-vol">
-        <input type="range" aria-label={title} aria-valuetext={`${value}%`} min={0} max={100} step={5} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-        <span className="sp-val">{value}%</span>
+        <input type="range" aria-label={title} aria-valuetext={`${value}${unit}`} min={min} max={max} step={step} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+        <span className="sp-val">
+          {value}
+          {unit}
+        </span>
       </span>
     </Row>
   );
@@ -272,9 +276,25 @@ export default function GameSection({ settings: s, data: m, inst, folderMissing,
           <Switch id="set-multi" label="게임 여러 개 같이 켜기" checked={s?.multiGame ?? true} onChange={(v) => saveSettings({ multiGame: v }, { label: `게임 여러 개 같이 켜기: ${onOff(v)}` })} />
         </Row>
         <GameOptionsCard />
-        <Fold title="새 인스턴스 기본 옵션" sum="새로 만든 인스턴스를 처음 켤 때만 넣어요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 옵션">
-          <VolumeRow settings={s} k="optVolume" title="전체 소리 크기" fallback={100} />
-          <VolumeRow settings={s} k="optMusic" title="배경 음악 크기" fallback={0} />
+        <Fold title="새 인스턴스 기본 옵션" sum="새로 만든 인스턴스를 처음 켤 때만 넣어요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 감도 마우스 fov 시야각 gui 옵션">
+          <SliderRow settings={s} k="optVolume" title="전체 소리 크기" keywords="볼륨 소리" fallback={100} />
+          <SliderRow settings={s} k="optMusic" title="배경 음악 크기" keywords="볼륨 음악 bgm" fallback={0} />
+          {/* 아래 네 개는 모드팩에도 들어간다: 직접 만들거나 모드팩으로 새로 설치한 인스턴스를 처음 켤 때 한 번. 게임 기본값이면 넣지 않는다 */}
+          <SliderRow settings={s} k="optMouseSens" title="마우스 감도" desc="게임 기본 100%" keywords="감도 마우스 sensitivity" fallback={100} max={200} />
+          <Row title="마우스 반전" desc="마우스를 위로 밀면 아래를 봐요" k="마우스 반전 뒤집기 invert">
+            <Switch id="set-optInvertMouse" label="마우스 반전" checked={s?.optInvertMouse ?? false} onChange={(v) => saveSettings({ optInvertMouse: v }, { label: `마우스 반전: ${onOff(v)}` })} />
+          </Row>
+          <SliderRow settings={s} k="optFov" title="시야각 (FOV)" desc="게임 기본 70" keywords="fov 시야각 시야" fallback={70} min={30} max={110} step={1} unit="" />
+          <Row title="GUI 크기" desc="메뉴·글자 크기" k="gui 크기 인터페이스 글자">
+            <Dropdown
+              value={String(s?.optGuiScale ?? 0)}
+              onChange={(v) => saveSettings({ optGuiScale: Number(v) }, { label: `GUI 크기: ${v === '0' ? '자동' : v}` })}
+              ariaLabel="GUI 크기"
+              field={false}
+              fit
+              options={['0', '1', '2', '3', '4'].map((n) => ({ value: n, label: n === '0' ? '자동' : n }))}
+            />
+          </Row>
           {DEFAULT_OPTIONS.map(({ key, title, desc }) => (
             <Row key={key} title={title} desc={desc}>
               <Switch id={`set-${key}`} label={title} checked={s?.[key] ?? true} onChange={(v) => saveSettings({ [key]: v }, { label: `${title}: ${onOff(v)}` })} />

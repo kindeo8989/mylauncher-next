@@ -33,6 +33,11 @@ export interface Settings {
   optAutoJumpOff: boolean;
   optSkipMpWarning: boolean;
   optNarratorOff: boolean;
+  // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (Rust game/mod.rs first_option_lines, 게임 기본값이면 넣지 않음)
+  optMouseSens: number; // 감도 0~200 (%), 기본 100
+  optInvertMouse: boolean; // 마우스 반전, 기본 꺼짐
+  optFov: number; // 시야각 30~110, 기본 70
+  optGuiScale: number; // GUI 크기 0(자동)~4
   playAfterUpdate: boolean;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;
