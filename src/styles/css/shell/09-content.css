@@ -423,6 +423,10 @@
 .ct-table tbody > tr:not(.ct-more):hover > td {
   background: var(--nav-hover);
 }
+/* 눌러도 펼쳐지지 않는 줄 (월드) */
+.ct-table tbody > tr.ct-static {
+  cursor: default;
+}
 .ct-table tr.sel > td {
   border-bottom-color: transparent;
   background: var(--nav-active);
@@ -486,17 +490,17 @@
 }
 .ct-table .ct-more > td {
   height: auto;
-  padding: 8px 12px 20px 64px;
+  padding: 12px 12px 24px 64px;
   background: var(--nav-active);
   white-space: normal;
 }
 .ct-more > td > div {
   display: grid;
   justify-items: start;
-  gap: 16px;
+  gap: 20px;
 }
 .ct-more .cv-info {
-  row-gap: 8px;
+  row-gap: 12px;
 }
 .ct-more .cv-desc {
   max-width: 720px;

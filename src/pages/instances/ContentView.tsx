@@ -319,12 +319,13 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     </th>
   );
   const row = (it: Item, n: number) => {
-    const open = selKey === it.key;
+    // 월드는 펼쳐도 "파일 = 월드 이름" 한 줄뿐이라 펼치지 않는다
+    const open = !isWorlds && selKey === it.key;
     const o = onlineOf(online, it.key);
     const text = isMods ? (it.raw as InstMod).description || o?.text : '';
     return (
       <Fragment key={it.key}>
-        <tr className={`${open || picked.has(it.key) ? 'sel' : ''}${it.enabled === false ? ' off' : ''}${n < 8 ? ' m-stagger' : ''}`} style={n < 8 ? ({ '--i': n } as CSSProperties) : undefined} onClick={() => setSelKey(open ? null : it.key)}>
+        <tr className={`${open || picked.has(it.key) ? 'sel' : ''}${it.enabled === false ? ' off' : ''}${n < 8 ? ' m-stagger' : ''}${isWorlds ? ' ct-static' : ''}`} style={n < 8 ? ({ '--i': n } as CSSProperties) : undefined} onClick={isWorlds ? undefined : () => setSelKey(open ? null : it.key)}>
           {isMods && (
             <td className="ct-pick" onClick={(e) => e.stopPropagation()}>
               <label>
