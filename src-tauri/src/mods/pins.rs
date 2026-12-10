@@ -181,6 +181,63 @@ mod tests {
         assert!(!g.covers("config/jei-client.toml")); // mods 밖은 건드리지 않는다
     }
 
+    #[test]
+    fn stem_key_ignores_version_and_toggle() {
+        // modId를 못 읽은 모드: 버전·로더·꺼짐 표시가 달라도 같은 열쇠
+        assert_eq!(key_of(&e("oldmod-1.0.jar", None)), "stem:oldmod");
+        assert_eq!(key_of(&e("OldMod-forge-2.3.1.jar.disabled", None)), "stem:oldmod");
+        assert_eq!(key_of(&e("oldmod_mc1.20.1_v3.jar", None)), "stem:oldmod");
+        // 이름이 비슷한 다른 모드와는 다르다
+        assert_ne!(key_of(&e("oldmod-addon-1.0.jar", None)), key_of(&e("oldmod-1.0.jar", None)));
+        assert_eq!(key_of(&e("x.jar", Some("jei"))), "id:jei");
+    }
+
+    #[test]
+    fn pack_guard_edges() {
+        let g = PackGuard { stems: HashSet::from(["create".to_string()]), rels: HashSet::from(["mods/create-0.5.jar".to_string()]), names: vec![] };
+        assert!(g.covers("mods\\create-0.5.jar")); // 윈도우 경로
+        assert!(g.covers("mods/create-0.5.jar.disabled"));
+        assert!(!g.covers("mods/create-addon-1.0.jar")); // 이름 앞부분이 같은 다른 모드는 아님
+        assert!(!g.covers("resourcepacks/create-0.5.zip"));
+        let empty = PackGuard { stems: HashSet::new(), rels: HashSet::new(), names: vec![] };
+        assert!(!empty.covers("mods/create-0.5.jar"));
+    }
+
+    #[test]
+    fn quick_list_does_not_prune() {
+        // modId를 아직 못 읽은 빠른 목록에서는 고정을 지우지 않는다
+        let dir = std::env::temp_dir().join(format!("mlw-pins-quick-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        save(&dir, &[Pin { key: "id:jei".into(), name: "JEI".into() }]).unwrap();
+        let mut list = vec![json!({ "file": "jei-15.jar" })];
+        mark_list(&dir, &mut list, |_| None, false);
+        assert_eq!(list[0]["pinned"].as_bool(), Some(false));
+        assert_eq!(load(&dir).len(), 1);
+        // modId 대소문자는 무시, 이상한 modId는 쓰지 않고 파일 이름 앞부분으로
+        let mut list = vec![json!({ "file": "jei-15.jar" })];
+        mark_list(&dir, &mut list, |_| Some("JEI".into()), true);
+        assert_eq!(list[0]["pinned"].as_bool(), Some(true));
+        save(&dir, &[Pin { key: "stem:weird".into(), name: "x".into() }]).unwrap();
+        let mut list = vec![json!({ "file": "weird-1.0.jar" })];
+        mark_list(&dir, &mut list, |_| Some("../bad id".into()), true);
+        assert_eq!(list[0]["pinned"].as_bool(), Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn broken_or_missing_file_means_no_pins() {
+        let dir = std::env::temp_dir().join(format!("mlw-pins-broken-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(load(&dir).is_empty());
+        assert!(save(&dir, &[]).is_ok()); // 없는 파일을 지우려 해도 괜찮다
+        std::fs::write(file_of(&dir), "{ 깨진").unwrap();
+        assert!(load(&dir).is_empty());
+        let mut list = vec![json!({ "file": "a.jar" })];
+        mark_list(&dir, &mut list, |_| None, true);
+        assert!(list[0].get("pinned").is_none()); // 고정이 없으면 표시도 하지 않는다
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn list_ids(f: &str) -> Option<String> {
         Some(if f.starts_with("jei") { "jei" } else { "create" }.to_string())
     }
