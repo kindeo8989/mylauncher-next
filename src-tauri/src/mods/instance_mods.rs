@@ -183,7 +183,20 @@ pub fn add_files(mods: &Path, sources: &[PathBuf]) -> (Vec<String>, Vec<String>)
 async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value {
     crate::game::timemachine::auto(&id, "모드 넣기 전").await;
     let d = dir.clone();
-    let (added, skipped) = tauri::async_runtime::spawn_blocking(move || add_files(&d, &sources)).await.unwrap_or_default();
+    let (added, skipped, found) = tauri::async_runtime::spawn_blocking(move || {
+        // 넣기 전에 악성코드 흔적 검사 (T): 흔적이 있는 jar는 넣지 않는다 (고른 원본 파일은 건드리지 않는다)
+        let jars: Vec<PathBuf> = sources.iter().take(MAX_ADD).filter(|p| p.is_file()).cloned().collect();
+        let (found, _) = crate::mods::malware::check_many(&jars);
+        let bad: Vec<&PathBuf> = found.iter().map(|f| &f.0).collect();
+        let ok: Vec<PathBuf> = sources.iter().filter(|p| !bad.contains(p)).cloned().collect();
+        let (added, mut skipped) = add_files(&d, &ok);
+        let found: Vec<(String, String, bool)> = found.into_iter().map(|(p, why)| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), why, false)).collect();
+        skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 넣지 않았어요.", f.0)));
+        (added, skipped, found)
+    })
+    .await
+    .unwrap_or_default();
+    crate::mods::malware::notify(&id, &found);
     let mut v = view_async(id, dir).await;
     v["added"] = json!(added);
     v["skipped"] = json!(skipped);

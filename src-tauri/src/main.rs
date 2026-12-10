@@ -131,6 +131,7 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            mods::malware::set_app(handle.clone());
             // 초대 링크로 켜졌으면 기억해 둔다 (화면이 준비되면 invite_take로 가져간다)
             packs::invite::receive(None, std::env::args().skip(1));
             // 예상 못 한 오류(panic)는 기록만 하고 런처는 끄지 않는다: 모드나 게임 파일을 받는 도중에 꺼지면 더 곤란해서다.
@@ -282,6 +283,7 @@ fn main() {
             mods::bisect::bisect_answer,
             mods::bisect::bisect_retry,
             mods::bisect::bisect_stop,
+            mods::malware::malware_scan,
             mods::github_mods::gh_releases,
             mods::github_mods::gh_install,
             mods::github_mods::gh_check,

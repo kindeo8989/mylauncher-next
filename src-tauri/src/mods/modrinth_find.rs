@@ -674,6 +674,12 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
             return fail(e);
         }
     }
+    // 받은 jar 악성코드 흔적 검사 (T): 있으면 휴지통으로
+    let paths: Vec<std::path::PathBuf> = names.iter().map(|n| dir.join(n)).collect();
+    let found = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::quarantine(crate::mods::malware::check_many(&paths).0)).await.unwrap_or_default();
+    crate::mods::malware::notify(&id, &found);
+    names.retain(|n| !found.iter().any(|f| &f.0 == n));
+    skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 휴지통으로 옮겼어요", f.0)));
     let mut r = view_async(id, dir).await;
     r["added"] = json!(names);
     missing.extend(skipped);

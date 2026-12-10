@@ -217,6 +217,13 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
         let _ = std::fs::remove_file(&part);
         return Err("이 jar에는 모드 정보(mods.toml·fabric.mod.json 등)가 없어요. 모드가 아니라서 넣지 않았어요.".into());
     }
+    // 악성코드 흔적 검사 (T): 있으면 넣지 않고 받은 파일은 휴지통으로
+    let p3 = part.clone();
+    if let Some(why) = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::check_many(&[p3]).0.into_iter().next().map(|f| f.1)).await.unwrap_or(None) {
+        let _ = crate::core::system::move_to_trash(&part);
+        crate::mods::malware::notify(id, &[(name.clone(), why, true)]);
+        return Err("이 파일에서 악성코드 흔적을 찾아서 넣지 않았어요.".into());
+    }
     let got = Got { owner: owner.into(), repo: repo.into(), release: release["id"].as_u64().unwrap_or(0), tag: release["tag"].as_str().unwrap_or("").into(), asset: name.clone(), file: name.clone(), sha1 };
     let mut list = read_record(&dir);
     let changed = changed_since(&list, &got);

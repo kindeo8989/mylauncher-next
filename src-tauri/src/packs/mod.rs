@@ -587,6 +587,10 @@ fn start(app: AppHandle, req: Request) -> Value {
         crate::game::end_task(&app);
         match r {
             Ok(v) => {
+                // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T, 뒤에서)
+                if let Some(id) = who.lock().unwrap().0.clone() {
+                    crate::mods::malware::check_instance_later(id);
+                }
                 let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
             }
             Err(e) => {
