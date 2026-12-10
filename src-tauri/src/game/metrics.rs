@@ -27,6 +27,15 @@ pub fn gc_log_arg(java_major: u32, user_args: &[String]) -> Option<String> {
     (java_major >= 9 && !own).then(|| format!("-Xlog:gc:file={GC_LOG}:uptime,level,tags:filecount=2,filesize=10m"))
 }
 
+// GC 로그를 쓸 폴더(<게임 폴더>/logs)를 미리 만든다. 없으면 Java가 -Xlog를 열지 못해 켜지지도 않는다 (새 인스턴스).
+// 만들 수 없으면 false: 그때는 GC 로그 인자를 넣지 않는다.
+pub fn prepare_gc_log_dir(game: &Path) -> bool {
+    match Path::new(GC_LOG).parent() {
+        Some(p) => std::fs::create_dir_all(game.join(p)).is_ok(),
+        None => true,
+    }
+}
+
 // GC 한 번: (게임이 켜진 뒤 초, GC 뒤 heap MB, 잡아 둔 heap MB)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gc {
@@ -297,6 +306,21 @@ mod tests {
         assert_eq!(gc_log_arg(21, &["-Xlog:gc*:file=my.log".into()]), None);
         assert_eq!(gc_log_arg(21, &["-verbose:gc".into()]), None);
         assert!(gc_log_arg(21, &["-XX:+UseG1GC".into()]).is_some());
+    }
+
+    #[test]
+    fn gc_log_dir_made_for_new_instance() {
+        let game = std::env::temp_dir().join(format!("mylauncher-gclog-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        std::fs::create_dir_all(&game).unwrap(); // logs 폴더가 없는 새 인스턴스
+        assert!(prepare_gc_log_dir(&game));
+        assert!(game.join("logs").is_dir());
+        assert!(prepare_gc_log_dir(&game)); // 이미 있어도 괜찮다
+        // 폴더 대신 파일이 있으면 만들 수 없다 → false (인자를 넣지 않는다)
+        let bad = game.join("file-game");
+        std::fs::write(&bad, "x").unwrap();
+        assert!(!prepare_gc_log_dir(&bad));
+        let _ = std::fs::remove_dir_all(&game);
     }
 
     #[test]

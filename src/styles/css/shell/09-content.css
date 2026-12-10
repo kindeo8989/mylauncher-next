@@ -486,14 +486,17 @@
 }
 .ct-table .ct-more > td {
   height: auto;
-  padding: 0 12px 16px 64px;
+  padding: 8px 12px 20px 64px;
   background: var(--nav-active);
   white-space: normal;
 }
 .ct-more > td > div {
   display: grid;
   justify-items: start;
-  gap: 12px;
+  gap: 16px;
+}
+.ct-more .cv-info {
+  row-gap: 8px;
 }
 .ct-more .cv-desc {
   max-width: 720px;

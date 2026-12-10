@@ -602,7 +602,8 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
     // 메모리 그래프용 GC 로그 (Java 9 이상, 사용자가 직접 정하지 않았을 때만. game/metrics.rs)
-    let gc_log = metrics::gc_log_arg(choice.major, &extra).map(|a| extra.push(a)).is_some();
+    // logs 폴더가 없으면 Java가 켜지지 않으니 먼저 만들고, 못 만들면 인자를 넣지 않는다
+    let gc_log = metrics::gc_log_arg(choice.major, &extra).filter(|_| metrics::prepare_gc_log_dir(&game)).map(|a| extra.push(a)).is_some();
     let (min_mem, max_mem) = (s["minRam"].as_i64().unwrap_or(1024), s["maxRam"].as_i64().unwrap_or(4096));
     let server = crate::update::config::server_address();
     instance::mark_played(&inst.id);
