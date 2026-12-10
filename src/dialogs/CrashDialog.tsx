@@ -6,6 +6,7 @@ import { closeDialog } from '../lib/ui';
 import { openRestoreServer, playInstance } from '../lib/playFlow';
 import { josa } from '../lib/josa';
 import { invoke } from '../lib/tauri';
+import { startBisect } from '../lib/bisect';
 
 interface Cause {
   id: string;
@@ -14,6 +15,8 @@ interface Cause {
 }
 // 같은 원인으로 튕긴 묶음 (O, Rust game/crash_groups.rs on_crash)
 interface Group {
+  fp: string; // 튕김 지문 (튕기는 모드 찾기가 같은 이유인지 본다)
+  title: string; // 원인 줄
   count: number; // 이번 것까지 같은 원인으로 튕긴 수
   fixes: string[]; // 지난번에 고친 방법 (최근 것 먼저)
   mods: { file: string; name: string }[]; // 이 인스턴스에 있는 관련 모드 (끄고 다시 시작)
@@ -39,7 +42,7 @@ export default function CrashDialog() {
       window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server, id, group }: { code: number | null; crashReport?: string | null; reportSaved?: boolean; causes?: Cause[]; server?: boolean; id?: string; group?: Group }) => {
         setCrash({
           id: typeof id === 'string' ? id : '',
-          group: group && typeof group.count === 'number' ? { count: group.count, fixes: Array.isArray(group.fixes) ? group.fixes.map(String) : [], mods: Array.isArray(group.mods) ? group.mods : [] } : null,
+          group: group && typeof group.count === 'number' ? { fp: typeof group.fp === 'string' ? group.fp : '', title: typeof group.title === 'string' ? group.title : '', count: group.count, fixes: Array.isArray(group.fixes) ? group.fixes.map(String) : [], mods: Array.isArray(group.mods) ? group.mods : [] } : null,
           server: server === true,
           code,
           hasReport: Boolean(crashReport),
@@ -85,6 +88,16 @@ export default function CrashDialog() {
     const err = await playInstance(crash.id);
     if (err) setStatus(err);
   };
+  // [튕기는 모드 찾기] (S): 모드를 절반씩 꺼 가며 여러 번 켜서 범인을 찾는다 (dialogs/BisectDialog)
+  const findCulprit = async () => {
+    setBusy(true);
+    setStatus('모드 정보를 읽는 중…');
+    const err = await startBisect(crash.id, crash.group?.fp || null, crash.group?.title ?? '');
+    setBusy(false);
+    if (err) return setStatus(err);
+    setStatus('');
+    await closeDialog(dialog.current!);
+  };
   const g = crash.group;
 
   return (
@@ -122,6 +135,11 @@ export default function CrashDialog() {
                 {m.name} 끄고 다시 시작
               </button>
             ))}
+          {!crash.server && crash.id && (
+            <button className="outline-button" type="button" disabled={busy} title="모드를 절반씩 꺼 가며 여러 번 켜서 문제를 일으키는 모드를 찾아요" onClick={() => void findCulprit()}>
+              튕기는 모드 찾기
+            </button>
+          )}
           <button className="outline-button" id="crash-copy" type="button" onClick={copy}>
             <span className="icon" aria-hidden="true">{''}</span>
             <span id="crash-copy-label">{crash.hasReport ? '오류 보고서 복사' : '게임 로그 복사'}</span>

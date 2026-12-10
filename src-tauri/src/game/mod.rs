@@ -829,7 +829,12 @@ fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, la
     with_state(|s| s.last_instance = Some(id.to_string()));
     let id = id.to_string();
     instance::add_play_time(&id, started.elapsed().map(|d| d.as_secs()).unwrap_or(0));
-    { let id = id.clone(); std::thread::spawn(move || startup_time::record(&id)); } // 로딩 시간 기록 (P)
+    // 튕기는 모드 찾기(S) 중이면 모드 절반이 꺼진 판이라 로딩 시간·튕김 묶음·고친 방법에 넣지 않는다
+    let bisecting = crate::mods::bisect::active(&id);
+    if !bisecting {
+        let id = id.clone();
+        std::thread::spawn(move || startup_time::record(&id)); // 로딩 시간 기록 (P)
+    }
     let game = instance::dir_of(&id);
     // 게임 안에서 맞춰 둔 키·감도를 바꿨으면 화면이 런처 설정에도 저장할지 묻는다
     if let Some(inst) = instance::read(&id) {
@@ -841,6 +846,29 @@ fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: SystemTime, la
     }
     let crash = report::find_crash_files(&game, started);
     with_state(|s| s.last_exit = Some((code, system::now_ko())));
+    if bisecting {
+        let crashed = report::is_abnormal_exit(code, &crash);
+        let cause = if crashed {
+            let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+            let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
+            let gl = report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES);
+            crash_groups::cause_of(cr.as_deref(), jv.as_deref(), gl.as_deref(), code)
+        } else {
+            Default::default()
+        };
+        if crashed {
+            with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
+        }
+        if crate::mods::bisect::on_exit(app, &id, crashed, &cause.fp, &cause.title) {
+            if !last {
+                for w in app.webview_windows().into_values() {
+                    let _ = w.show();
+                    let _ = w.unminimize();
+                }
+            }
+            return;
+        }
+    }
     if !report::is_abnormal_exit(code, &crash) {
         // 전에 튕긴 인스턴스가 1분 넘게 잘 돌았으면 그 사이 바꾼 것을 "고친 방법"으로 (O)
         if started.elapsed().is_ok_and(|d| d.as_secs() >= 60) {

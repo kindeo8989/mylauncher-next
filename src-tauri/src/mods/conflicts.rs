@@ -397,6 +397,12 @@ fn target(id: &str) -> Result<Target, String> {
     Ok(Target { dir: content::mods_dir(id), cache: paths::user_data().join("mod-deps").join(format!("{}.json", id.replace('.', "_"))), mc: inst.mc_version, loader: inst.loader, server })
 }
 
+// 인스턴스 mods 폴더의 jar 정보 (켜 둔 것·꺼 둔 것, 튕기는 모드 찾기가 의존을 읽는다)
+pub fn jar_infos(id: &str) -> Result<BTreeMap<String, JarInfo>, String> {
+    let t = target(id)?;
+    Ok(scan(&t.dir, &t.cache, &t.mc, &t.loader))
+}
+
 fn check(id: &str) -> Result<(Vec<Problem>, BTreeMap<String, JarInfo>, Target), String> {
     let t = target(id)?;
     let jars = scan(&t.dir, &t.cache, &t.mc, &t.loader);

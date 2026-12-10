@@ -241,7 +241,7 @@ pub fn on_crash(inst_id: &str, inst_name: &str, crash_report: Option<&str>, jvm:
             .map(|e| json!({ "file": e.file, "name": e.name }))
             .collect()
     };
-    json!({ "fp": g.fp, "count": g.count, "fixes": g.fixes, "mods": here })
+    json!({ "fp": g.fp, "title": g.title, "count": g.count, "fixes": g.fixes, "mods": here })
 }
 
 // 잘 끝났을 때 (1분 넘게 돌았다)

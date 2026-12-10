@@ -378,7 +378,7 @@ pub async fn mods_move_duplicate(file_name: String) -> Value {
         r["moveError"] = "모드 목록을 불러오지 못해서 옮길 수 없어요.".into();
         return r;
     }
-    if crate::game::is_busy(&crate::game::instance::active_id()) {
+    if crate::game::is_busy(&crate::game::instance::active_id()) || crate::mods::bisect::active(&crate::game::instance::active_id()) {
         r["moveError"] = "게임이 켜져 있어서 옮길 수 없어요. 게임을 끈 뒤 다시 해 주세요.".into();
         return r;
     }
@@ -429,7 +429,7 @@ pub async fn mods_set_enabled(file_name: String, enabled: bool) -> Value {
     if crate::game::instance::is_managed_active() {
         return json!({ "ok": false, "error": "서버 모드는 여기서 켜고 끌 수 없어요." });
     }
-    if crate::game::is_busy(&crate::game::instance::active_id()) {
+    if crate::game::is_busy(&crate::game::instance::active_id()) || crate::mods::bisect::active(&crate::game::instance::active_id()) {
         return local_fail(&game, "게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.");
     }
     let target = match rename_local_mod(&game, &file_name, enabled) {
@@ -448,7 +448,7 @@ pub async fn mods_delete(file_name: String) -> Value {
     if crate::game::instance::is_managed_active() {
         return json!({ "ok": false, "error": "서버 모드는 여기서 지울 수 없어요." });
     }
-    if crate::game::is_busy(&crate::game::instance::active_id()) {
+    if crate::game::is_busy(&crate::game::instance::active_id()) || crate::mods::bisect::active(&crate::game::instance::active_id()) {
         return local_fail(&game, "게임이 켜져 있거나 받는 중에는 지울 수 없어요.");
     }
     if local_mod_name(&file_name).is_none() {

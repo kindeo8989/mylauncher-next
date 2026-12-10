@@ -34,6 +34,7 @@ import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
 import CrashDialog from './dialogs/CrashDialog';
+import BisectDialog from './dialogs/BisectDialog';
 import ConflictDialog from './dialogs/ConflictDialog';
 import SkinDialog from './dialogs/SkinDialog';
 import FirstRamDialog from './dialogs/FirstRamDialog';
@@ -246,6 +247,7 @@ export default function App() {
       <SkinDialog />
       <BackupDialog />
       <CrashDialog />
+      <BisectDialog />
       <ImportDialog ready={askImport} />
       <RestoreDialog />
       <ShareCodeDialog />
