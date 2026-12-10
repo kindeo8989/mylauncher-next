@@ -1,6 +1,6 @@
 // 타임머신 창 (L, Rust game/timemachine.rs): 모드·설정이 바뀌기 전에 남긴 기록 목록 → 고르면 "지금과 다른 점" → [이때로 되돌리기].
 // 되돌리기 전 상태도 기록되므로 되돌리기를 다시 되돌릴 수 있다. 월드(saves)는 담지 않는다 (월드 백업이 맡는다).
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { reloadInstances } from '../../lib/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
@@ -28,6 +28,7 @@ interface Preview {
   ok: boolean;
   error?: string;
   mods?: { added: CompareMod[]; removed: CompareMod[]; updated: { key: string; name: string; before: CompareMod; after: CompareMod }[]; same: number };
+  toggled?: { key: string; name: string; before: CompareMod; after: CompareMod }[]; // 켜짐·꺼짐만 다른 모드 (after = 되돌린 뒤)
   files?: { changed: number; added: number; removed: number };
 }
 type Done = { ok: boolean; error?: string; skipped?: string; restored?: number; removed?: number };
@@ -112,6 +113,9 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   const chosen = items.find((i) => i.time === pick);
   const m = prev?.mods;
   const f = prev?.files;
+  const turnOn = prev?.toggled?.filter((t) => t.after.enabled) ?? [];
+  const turnOff = prev?.toggled?.filter((t) => !t.after.enabled) ?? [];
+  const flips = turnOn.length + turnOff.length; // 켜고 끈 모드는 파일 하나가 생기고 하나가 빠지므로 파일 수에서 뺀다
   const nothing = m && f && !m.added.length && !m.removed.length && !m.updated.length && !f.changed && !f.added && !f.removed;
 
   return (
@@ -161,8 +165,28 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
                 <p className="versions">
                   {nothing
                     ? '지금과 같아요.'
-                    : [m.added.length || m.removed.length || m.updated.length ? `모드 ${diffText(m.added.length, m.removed.length, m.updated.length)}` : '', f.changed ? `파일 바뀜 ${f.changed}` : '', f.added ? `되살림 ${f.added}` : '', f.removed ? `휴지통으로 ${f.removed}` : ''].filter(Boolean).join(' · ')}
+                    : [m.added.length || m.removed.length || m.updated.length ? `모드 ${diffText(m.added.length, m.removed.length, m.updated.length)}` : '', turnOn.length ? `켜짐 ${turnOn.length}` : '', turnOff.length ? `꺼짐 ${turnOff.length}` : '', f.changed ? `파일 바뀜 ${f.changed}` : '', f.added > flips ? `되살림 ${f.added - flips}` : '', f.removed > flips ? `휴지통으로 ${f.removed - flips}` : ''].filter(Boolean).join(' · ')}
                 </p>
+                {(
+                  [
+                    ['다시 켜지는 모드', turnOn],
+                    ['꺼지는 모드', turnOff],
+                  ] as const
+                ).map(
+                  ([title, items]) =>
+                    items.length > 0 && (
+                      <Fragment key={title}>
+                        <h4>{title}</h4>
+                        <ul className="cmp-list">
+                          {items.map((t) => (
+                            <li key={t.key}>
+                              <span title={t.after.file}>{label(t.after)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </Fragment>
+                    ),
+                )}
                 {m.added.length > 0 && (
                   <>
                     <h4>다시 생기는 모드</h4>

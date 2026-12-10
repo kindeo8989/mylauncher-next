@@ -707,9 +707,25 @@ button.ichip.cv-upd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* 받는 중 취소: 테두리 없는 작은 X, 마우스를 올리면 빨갛게 */
 .task-top .icon-button {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color 0.15s, color 0.15s;
+}
+.task-top .icon-button:hover:not(:disabled) {
+  background: var(--hover-strong);
+  color: var(--danger);
+}
+.task-top .icon-button:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 .task-bar {
   height: 4px;
@@ -795,6 +811,9 @@ button.ichip.cv-upd {
   animation: spin var(--motion-spin) linear infinite;
 }
 .task-top .icon-button .icon {
+  display: block;
+  width: 12px;
+  height: 12px;
   font-size: 12px;
 }
 /* 플레이 메뉴 줄의 아이콘 */

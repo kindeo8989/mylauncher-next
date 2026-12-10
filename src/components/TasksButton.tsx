@@ -1,12 +1,12 @@
 // 위쪽 줄의 ↓ 버튼과 창: 지금 받는 중인 것(게임·모드팩·런처)과 받을 수 있는 업데이트(서버 모드·모드팩·런처)를 한곳에서 본다.
 // 받는 중이면 개수와 움직이는 아이콘, 받을 게 있으면 빨간 점.
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
 import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/playStore';
-import { getPackDone, getPackTask, subscribePackTask } from '../lib/packTaskStore';
+import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/packTaskStore';
 import { getExportDone, getExportTask, subscribeExport } from '../lib/exportStore';
 import { loadModList } from '../lib/modsStore';
-import { openInstanceManage, selectInstance } from '../lib/playFlow';
+import { selectInstance } from '../lib/playFlow';
 import { useInstances } from '../lib/instancesStore';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { formatSize } from '../lib/format';
@@ -35,12 +35,13 @@ export default function TasksButton() {
   const { list } = useInstances();
   const { updates, failed, checking, checkedAt } = useUpdates();
   const d = useDrop();
+  const [starting, setStarting] = useState(false); // [업데이트]를 누르고 진행이 오기 전 (두 번 누르지 않게)
 
   // ---- 받는 중 ----
   const tasks: Task[] = [];
   // 모드팩 설치는 게임 받기와 같은 진행을 쓰므로, 설치 중에는 모드팩 한 줄만 보인다 (같은 일이 두 줄로 나오지 않게)
   if (view?.busy && !view.playing && !pack) tasks.push({ key: 'game', title: view.title, sub: view.sub, percent: view.progress, cancel: view.cancellable ? () => getPlayActions().cancel() : undefined });
-  if (pack) tasks.push({ key: 'pack', title: `${pack.name} 설치`, sub: [pack.text, pack.detail].filter(Boolean).join(' · '), percent: pack.percent, cancel: () => invoke('game_cancel') });
+  if (pack) tasks.push({ key: 'pack', title: `${pack.name} ${pack.update ? '업데이트' : '설치'}`, sub: [pack.text, pack.detail].filter(Boolean).join(' · '), percent: pack.percent, cancel: () => invoke('game_cancel') });
   if (exporting) tasks.push({ key: 'export', title: `${exporting.name} 내보내기`, sub: exporting.text, percent: exporting.percent });
   if (launcher.status === 'downloading') tasks.push({ key: 'launcher', title: `런처 ${launcher.version ?? ''} 받는 중`, sub: '다 받으면 다시 시작할 때 설치해요', percent: launcher.percent ?? null });
   const playing = Boolean(view?.playing);
@@ -79,11 +80,17 @@ export default function TasksButton() {
     if (err) showToast(err, true);
     else window.dispatchEvent(new Event('mylauncher:start-update'));
   };
+  // 모드팩 [업데이트]: 묻지 않고 바로 시작한다 (월드는 그대로 둔다). 진행은 이 창의 "받는 중"에 보인다.
   const updatePack = async (i: Instance, versionId: string) => {
-    d.close();
-    const err = await openInstanceManage(i.id, 'overview');
-    if (err) return showToast(err, true);
-    window.dispatchEvent(new CustomEvent('mylauncher:pack-update', { detail: { id: i.id, versionId } }));
+    if (starting) return;
+    setStarting(true);
+    markPackUpdate(i.id);
+    const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId }).catch(() => null);
+    if (!r?.ok) {
+      markPackUpdate(null);
+      showToast(r?.error ?? '업데이트를 시작하지 못했어요.', true);
+    }
+    setStarting(false);
   };
 
   const launcherLine =
@@ -160,7 +167,7 @@ export default function TasksButton() {
                     받기
                   </button>
                 ) : (
-                  <button type="button" className="outline-button" disabled={Boolean(view?.busy) || Boolean(pack)} onClick={() => updatePack(i, u.latest!.id)}>
+                  <button type="button" className="outline-button" disabled={Boolean(view?.busy) || Boolean(pack) || starting} onClick={() => updatePack(i, u.latest!.id)}>
                     업데이트
                   </button>
                 )}

@@ -490,8 +490,10 @@ pub async fn tm_preview(id: String, time: i64) -> Value {
         let changed = want.iter().filter(|(p, s)| cur.get(*p).is_some_and(|c| c != *s)).count();
         let added = want.keys().filter(|p| !cur.contains_key(*p)).count();
         let removed = cur.keys().filter(|p| !want.contains_key(*p)).count();
-        let mods = diff::diff(&mods_of(&id, &dir), &rec.mods);
-        Ok::<Value, String>(json!({ "ok": true, "mods": mods, "files": { "changed": changed, "added": added, "removed": removed } }))
+        let now = mods_of(&id, &dir);
+        let mods = diff::diff(&now, &rec.mods);
+        let toggled = diff::toggled(&now, &rec.mods);
+        Ok::<Value, String>(json!({ "ok": true, "mods": mods, "toggled": toggled, "files": { "changed": changed, "added": added, "removed": removed } }))
     })
     .await;
     match r {

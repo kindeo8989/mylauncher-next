@@ -19,6 +19,7 @@ import InstancePane from './instances/InstancePane';
 import ContentMarket from './instances/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
+import { markPackUpdate } from '../lib/packTaskStore';
 
 type Sort = 'recent' | 'time' | 'name';
 const SORT: [Sort, string][] = [
@@ -220,22 +221,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
     const changes = p?.ok && p.known ? ` 이번 업데이트로 바뀌는 모드: 추가 ${p.added} · 업데이트 ${p.updated} · 삭제 ${p.removed}.` : '';
     const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: `모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.${changes}`, okLabel: '바꾸기' });
     if (ok === null) return;
+    markPackUpdate(i.id);
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
-    if (!r.ok) setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 왼쪽 목록에 보인다
+    if (!r.ok) {
+      markPackUpdate(null);
+      setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 왼쪽 목록에 보인다
+    }
   };
-  // 위쪽 ↓ 창의 [업데이트]: 이 화면에서 묻고 시작한다
-  const updateRef = useRef(updatePack);
-  updateRef.current = updatePack;
-  useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; versionId: string }>).detail;
-      const i = list.find((x) => x.id === d.id);
-      setTab((t) => t.replace(':market', ''));
-      if (i) updateRef.current(i, d.versionId);
-    };
-    window.addEventListener('mylauncher:pack-update', on);
-    return () => window.removeEventListener('mylauncher:pack-update', on);
-  }, [list]);
   const pickTimer = useRef<number | undefined>(undefined);
   const pick = async (id: string) => {
     // 새로 설치하는 중인 것을 누르면 설치하는 모습을 보인다

@@ -80,6 +80,8 @@ export default function CompareDialog({ inst, open, onClose }: { inst: Instance;
   const ok = res?.ok && res.a && res.b && res.mods && res.resourcepacks && res.shaderpacks ? (res as Required<CompareResult>) : null;
   const a = ok?.a;
   const b = ok?.b;
+  // 버전이나 로더가 다르면 한쪽 모드를 다른 쪽에 넣어도 대개 켜지지 않는다 (복사할 때도 한 번 더 묻는다)
+  const mismatch = a && b ? a.mcVersion !== b.mcVersion || a.loader !== b.loader : false;
   const rows: { label: string; a: string; b: string }[] =
     a && b
       ? [
@@ -157,6 +159,11 @@ export default function CompareDialog({ inst, open, onClose }: { inst: Instance;
                 같음 {ok.mods.same}개 · 버전 다름 {ok.mods.different.length}개 · 한쪽에만 {ok.mods.onlyA.length + ok.mods.onlyB.length}개
               </small>
             </h3>
+            {mismatch && (
+              <p className="versions cmp-warn" role="note">
+                마인크래프트 버전이나 모드 로더가 달라서, 복사한 모드는 대부분 켜지지 않아요.
+              </p>
+            )}
             {ok.mods.different.length > 0 && (
               <>
                 <h4>버전이 달라요</h4>

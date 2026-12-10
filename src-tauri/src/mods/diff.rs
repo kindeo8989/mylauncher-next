@@ -96,6 +96,17 @@ pub fn diff(before: &[ModEntry], after: &[ModEntry]) -> Changes {
     out
 }
 
+// 둘 다 있는 모드 중 켜짐·꺼짐만 다른 것 (타임머신 "다른 점"에 이름을 보이려고). diff는 이것을 같은 것으로 센다.
+pub fn toggled(before: &[ModEntry], after: &[ModEntry]) -> Vec<Updated> {
+    let (a, b) = (by_key(before), by_key(after));
+    let mut out: Vec<Updated> = a
+        .iter()
+        .filter_map(|(k, x)| b.get(k).filter(|y| y.enabled != x.enabled).map(|y| Updated { key: k.clone(), name: y.name.clone(), before: (*x).clone(), after: (*y).clone() }))
+        .collect();
+    out.sort_by(|x, y| x.name.to_lowercase().cmp(&y.name.to_lowercase()));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,5 +146,13 @@ mod tests {
         assert_eq!(c.updated.len(), 1);
         let c = diff(&[e("a-1.jar", Some("a"), Some("${file.jarVersion}"))], &[e("a-1.jar", Some("a"), Some("${file.jarVersion}"))]);
         assert_eq!(c.same, 1);
+    }
+
+    #[test]
+    fn toggled_lists_only_on_off_changes() {
+        let now = vec![e("apple.jar.disabled", Some("appleskin"), Some("2.5")), e("jei.jar", Some("jei"), Some("15")), e("weird.jar", None, None)];
+        let then = vec![e("apple.jar", Some("appleskin"), Some("2.5")), e("jei.jar", Some("jei"), Some("15")), e("weird.jar.disabled", None, None), e("new.jar", Some("new"), None)];
+        let t = toggled(&now, &then);
+        assert_eq!(t.iter().map(|u| (u.key.as_str(), u.after.enabled)).collect::<Vec<_>>(), vec![("id:appleskin", true), ("file:weird.jar", false)]);
     }
 }

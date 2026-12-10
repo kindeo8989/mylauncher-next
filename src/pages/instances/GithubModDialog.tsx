@@ -7,6 +7,7 @@ import { formatBytes } from '../../lib/format';
 import { reloadInstances } from '../../lib/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
+import { jarFitWarning } from '../../lib/jarFit';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';
 import type { AskUser } from './InstanceTabs';
@@ -188,6 +189,11 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
                 </label>
               ))}
             </fieldset>
+            {/* 이름으로 짐작한 버전·로더가 이 인스턴스와 다르면 넣기 전에 알린다 (막지는 않는다) */}
+            {(() => {
+              const warn = asset ? jarFitWarning(`${release.name} ${release.tag} ${asset}`, inst.mcVersion, inst.loader) : null;
+              return warn && <p className="versions cmp-warn" role="note">{warn}</p>;
+            })()}
           </div>
         )}
         <div className="logout-foot">

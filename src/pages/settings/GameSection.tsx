@@ -245,7 +245,7 @@ export default function GameSection({ settings: s, data: m, inst, folderMissing,
             label="게임 창 크기"
             off={full}
             value={custom ? 'custom' : size}
-            options={[...SIZE_PRESETS.map((p) => ({ value: p, label: p.replace('x', ' × ') })), { value: 'custom', label: '직접…' }]}
+            options={[...SIZE_PRESETS.map((p) => ({ value: p, label: p.replace('x', ' × ') })), { value: 'custom', label: '직접 입력' }]}
             onPick={(v) => {
               if (v === 'custom') return setCustomOpen(true);
               setCustomOpen(false);

@@ -1637,6 +1637,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
 }
+/* 버전·로더가 다를 때 모드 칸 위의 한 줄 */
+.cmp-warn {
+  margin: 0 0 8px;
+  color: var(--warn);
+}
 .cmp-list {
   margin: 0;
   padding: 0;

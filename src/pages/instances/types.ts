@@ -256,6 +256,7 @@ export interface Installing {
   text: string;
   percent: number | null;
   detail: string;
+  update?: boolean; // 런처 화면이 붙이는 값: 새로 설치가 아니라 모드팩 업데이트
 }
 
 export interface UpdateInfo {
