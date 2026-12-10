@@ -442,3 +442,32 @@ export interface PatchNotes {
   first?: boolean; // inst_export_notes: 처음 내보내기
   since?: string; // inst_export_notes: 지난번 내보낸 버전
 }
+
+// 모드팩 섞기 (V, Rust mods/merge.rs): 두 인스턴스의 모드 한 줄
+export interface MergeRow {
+  key: string; // id:<modId> 또는 file:<파일 이름>
+  name: string;
+  a: CompareMod | null;
+  b: CompareMod | null;
+  kind: 'same' | 'differ' | 'onlyA' | 'onlyB';
+  pick: 'a' | 'b'; // 기본 고르기 (버전이 다르면 새 쪽)
+}
+export type MergePick = 'a' | 'b' | 'none';
+export interface MergePreview {
+  ok: boolean;
+  error?: string;
+  a?: { id: string; name: string; loaderVersion: string };
+  b?: { id: string; name: string; loaderVersion: string };
+  rows?: MergeRow[];
+  count?: number; // 고른 모드 수
+  clash?: string[]; // 파일 이름이 겹쳐서 빠지는 B 쪽 파일
+  problems?: { kind: 'duplicate' | 'missing' | 'loader' | 'version'; title: string; files: string[] }[];
+}
+export interface MergeCreated {
+  ok: boolean;
+  error?: string;
+  id?: string;
+  name?: string;
+  mods?: number;
+  clash?: string[];
+}

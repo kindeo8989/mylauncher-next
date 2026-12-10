@@ -285,6 +285,8 @@ fn main() {
             mods::bisect::bisect_stop,
             mods::malware::malware_scan,
             mods::pins::inst_mod_pin,
+            mods::merge::inst_merge_preview,
+            mods::merge::inst_merge_create,
             mods::github_mods::gh_releases,
             mods::github_mods::gh_install,
             mods::github_mods::gh_check,

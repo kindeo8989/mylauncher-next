@@ -12,6 +12,7 @@ pub mod instance_packs;
 pub mod list;
 pub mod malware;
 pub mod manifest;
+pub mod merge;
 pub mod meta;
 pub mod modrinth_find;
 pub mod online;

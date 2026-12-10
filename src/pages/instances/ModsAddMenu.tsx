@@ -1,4 +1,4 @@
-// 모드 칸 도구 줄의 [+]: 파일에서 추가 · GitHub 릴리스에서 넣기 · 다른 인스턴스와 비교(한쪽에만 있는 모드 가져오기) · 악성코드 검사(dialogs/MalwareDialog). 옆의 타임머신 버튼도 여기서 그린다.
+// 모드 칸 도구 줄의 [+]: 파일에서 추가 · GitHub 릴리스에서 넣기 · 다른 인스턴스와 비교(한쪽에만 있는 모드 가져오기) · 섞기(MergeDialog) · 악성코드 검사(dialogs/MalwareDialog). 옆의 타임머신 버튼도 여기서 그린다.
 // (예전엔 둘 다 인스턴스 ⋯ 메뉴에 있었다. 모드를 바꾸는 일이라 모드 칸으로 옮김)
 import { useEffect, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
@@ -7,6 +7,7 @@ import { useDrop } from '../../lib/useDrop';
 import { scanMalware } from '../../lib/malware';
 import CompareDialog from './CompareDialog';
 import GithubModDialog from './GithubModDialog';
+import MergeDialog from './MergeDialog';
 import TimeMachineDialog from './TimeMachineDialog';
 import type { AskUser } from './InstanceTabs';
 import type { Instance } from './types';
@@ -17,6 +18,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
   const [github, setGithub] = useState(false);
   const [timeTravel, setTimeTravel] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [merging, setMerging] = useState(false);
   useEffect(() => {
     if (d.open) focusFirstItem(menu.current);
   }, [d.open]);
@@ -56,6 +58,10 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
               <Ico g={''} />
               다른 인스턴스와 비교
             </button>
+            <button type="button" role="menuitem" title="두 인스턴스의 모드를 합친 새 인스턴스를 만들어요. 원래 둘은 그대로 둬요" onClick={go(() => setMerging(true))}>
+              <Ico g={''} />
+              다른 인스턴스와 섞기
+            </button>
             <button type="button" role="menuitem" title="알려진 악성코드(2023 fractureiser 등) 흔적이 있는지 이 인스턴스의 모드를 살펴봐요" onClick={go(() => void scanMalware(inst.id, inst.name))}>
               <Ico g={''} />
               악성코드 검사
@@ -64,6 +70,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
         )}
       </span>
       <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} />
+      <MergeDialog inst={inst} open={merging} onClose={() => setMerging(false)} />
       <GithubModDialog inst={inst} open={github} onClose={() => setGithub(false)} askUser={askUser} />
       <TimeMachineDialog inst={inst} open={timeTravel} onClose={() => setTimeTravel(false)} askUser={askUser} />
     </>
