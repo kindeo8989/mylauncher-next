@@ -346,6 +346,19 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         }
     };
     let dir = instance::dir_of(&inst.id);
+    // 버전을 고정한 모드(U): 그 파일은 지우지도 바꾸지도 않고, 새 모드팩의 같은 모드 파일도 받지 않는다
+    let guard = if created {
+        None
+    } else {
+        let id = inst.id.clone();
+        Some(crate::core::system::blocking(move || crate::mods::pins::pack_guard(&id))).filter(|g| !g.stems.is_empty())
+    };
+    if let Some(g) = &guard {
+        plan.files.retain(|f| !g.covers(&f.rel));
+        plan.extra.retain(|e| !g.covers(&e.file.rel));
+        log(&format!("버전을 고정한 모드 {}개는 그대로 둬요: {}", g.names.len(), g.names.join(", ")));
+    }
+    let pinned_rel = |rel: &str| guard.as_ref().is_some_and(|g| g.covers(rel));
     if !created {
         let id = inst.id.clone();
         crate::core::system::blocking(move || crate::game::timemachine::auto_blocking(&id, "모드팩 업데이트 전"));
@@ -417,12 +430,15 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         };
         // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
         let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).collect();
-        for gone in old.iter().filter(|o| !now.contains(o.as_str())) {
+        for gone in old.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
             if let Some(rel) = safe_rel(gone) {
                 let _ = std::fs::remove_file(dir.join(rel));
             }
         }
-        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": plan.files.iter().map(|f| &f.rel).collect::<Vec<_>>() }), false)?;
+        // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
+        let kept = old.iter().filter(|o| !now.contains(o.as_str()) && pinned_rel(o));
+        let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(kept).collect();
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked }), false)?;
         Ok(extracted)
     };
     // 게임 받기는 따로 받은 인스턴스 사본으로 한다 (끝난 뒤 로더 정보만 가져온다)
@@ -881,9 +897,17 @@ pub async fn packs_update_preview(id: String, version_id: String) -> Value {
     };
     match plan.await {
         Ok(plan) => {
-            let old = read_tracked(&instance::dir_of(&id));
-            let new: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
+            let mut old = read_tracked(&instance::dir_of(&id));
+            let mut new: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
+            // 버전을 고정한 모드(U)는 바뀌지 않으므로 비교에서 빼고 이름만 알린다
+            let id2 = id.clone();
+            let guard = tauri::async_runtime::spawn_blocking(move || crate::mods::pins::pack_guard(&id2)).await.ok();
+            if let Some(g) = &guard {
+                old.retain(|r| !g.covers(r));
+                new.retain(|r| !g.covers(r));
+            }
             let mut v = crate::mods::patchnotes::summary(&crate::mods::patchnotes::pack_changes(&old, &new));
+            v["pinned"] = json!(guard.map(|g| g.names).unwrap_or_default());
             v["ok"] = json!(true);
             v["known"] = json!(!old.is_empty()); // 예전 목록이 없으면(아주 옛 설치) 모두 "추가"로 보여 비교가 맞지 않는다
             v

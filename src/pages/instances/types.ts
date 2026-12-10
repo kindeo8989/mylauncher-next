@@ -324,6 +324,7 @@ export interface ModUpdate {
   number: string;
   type: string; // release | beta | alpha
   size: number | null;
+  pinned: boolean; // 버전을 고정한 모드 (새 버전이 있다는 것만 알린다)
 }
 
 // 관리 화면 "모드" 탭의 모드 한 줄 (Rust mods/instance_mods.rs가 보낸다). 이름·버전 등은 jar 안에서 읽은 값이라 없을 수 있다.
@@ -331,6 +332,7 @@ export interface InstMod {
   file: string;
   size: number;
   enabled: boolean;
+  pinned?: boolean; // 버전 고정 (Rust mods/pins.rs)
   name?: string | null;
   version?: string | null;
   description?: string | null;
@@ -436,6 +438,7 @@ export interface PatchNotes {
   same?: number;
   markdown?: string; // ## 추가 / ## 업데이트 / ## 삭제 초안
   known?: boolean; // packs_update_preview: 지금 모드팩 파일 목록을 알고 있음
+  pinned?: string[]; // packs_update_preview: 버전을 고정해서 그대로 둘 모드 이름
   first?: boolean; // inst_export_notes: 처음 내보내기
   since?: string; // inst_export_notes: 지난번 내보낸 버전
 }

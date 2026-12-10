@@ -218,7 +218,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
     setNote('바뀌는 것을 확인하는 중…');
     const p = await invoke<PatchNotes>('packs_update_preview', { id: i.id, versionId }).catch(() => null);
     setNote('');
-    const changes = p?.ok && p.known ? ` 이번 업데이트로 바뀌는 모드: 추가 ${p.added} · 업데이트 ${p.updated} · 삭제 ${p.removed}.` : '';
+    const pinned = p?.ok && p.pinned?.length ? ` 버전을 고정한 모드 ${p.pinned.length}개(${p.pinned.slice(0, 3).join(', ')}${p.pinned.length > 3 ? ' 등' : ''})는 그대로 둬요.` : '';
+    const changes = (p?.ok && p.known ? ` 이번 업데이트로 바뀌는 모드: 추가 ${p.added} · 업데이트 ${p.updated} · 삭제 ${p.removed}.` : '') + pinned;
     const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: `모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.${changes}`, okLabel: '바꾸기' });
     if (ok === null) return;
     markPackUpdate(i.id);

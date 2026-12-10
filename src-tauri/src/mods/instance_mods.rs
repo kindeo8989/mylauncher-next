@@ -36,7 +36,7 @@ fn editable_dir(id: &str) -> Result<PathBuf, String> {
 fn view(id: &str, mods: &Path, quick: bool) -> Value {
     let cache = paths::user_data().join("mod-meta").join(format!("{id}.json"));
     let (meta, pending) = if quick { cached_mod_meta(mods, &cache) } else { (load_mod_meta(mods, &cache), false) };
-    let mods_list: Vec<Value> = list_local_mods(mods)
+    let mut mods_list: Vec<Value> = list_local_mods(mods)
         .into_iter()
         .map(|mut item| {
             if let Some(m) = item["file"].as_str().and_then(|f| meta.get(f)) {
@@ -47,6 +47,10 @@ fn view(id: &str, mods: &Path, quick: bool) -> Value {
             item
         })
         .collect();
+    // 버전 고정 표시 (U)
+    if let Some(inst_dir) = mods.parent() {
+        super::pins::mark_list(inst_dir, &mut mods_list, |f| meta[f]["modId"].as_str().map(String::from), !quick && !pending);
+    }
     json!({ "ok": true, "managed": false, "pending": pending, "mods": mods_list })
 }
 

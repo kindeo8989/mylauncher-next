@@ -248,6 +248,16 @@ button.ichip.cv-upd {
   color: var(--warn);
   font-weight: 400;
 }
+/* 버전을 고정한 모드 (U): 자물쇠, 새 버전은 흐리게만 */
+span.ichip.cv-upd {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.cv-pin {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 .cv-empty {
   padding: 48px 24px;
   display: flex;

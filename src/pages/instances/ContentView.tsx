@@ -211,8 +211,10 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       if (!r.ok) return setNote(r.error ?? '확인하지 못했어요.');
       const list = r.updates ?? [];
       setUpdates(Object.fromEntries(list.map((u) => [u.file, u])));
-      setNote(list.length ? `${list.length}개 모드에 새 버전이 있어요.` : '모두 최신이에요. (Modrinth에 없는 모드는 확인하지 못해요)');
-      if (list.length) setView('upd');
+      const free = list.filter((u) => !u.pinned).length;
+      const pinNote = list.length > free ? ` (버전을 고정한 ${list.length - free}개는 빼고)` : '';
+      setNote(free ? `${free}개 모드에 새 버전이 있어요.${pinNote}` : list.length ? '버전을 고정한 모드에만 새 버전이 있어요.' : '모두 최신이에요. (Modrinth에 없는 모드는 확인하지 못해요)');
+      if (free) setView('upd');
     } catch (e) {
       setNote(String(e));
     } finally {
@@ -230,7 +232,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
   const updateAll = async () => {
     let done = 0;
-    for (const u of Object.values(updates)) {
+    for (const u of Object.values(updates).filter((x) => !x.pinned)) {
       if (!(await run('inst_mod_update', { fileName: u.file, versionId: u.versionId }))) return;
       setUpdates((cur) => {
         const { [u.file]: _gone, ...rest } = cur;
@@ -257,7 +259,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     invoke(kind === 'mods' ? 'inst_mods_open_folder' : kind === 'worlds' ? 'inst_worlds_open_folder' : 'inst_packs_open_folder', { id, kind });
 
   const q = query.trim().toLowerCase();
-  const updCount = Object.keys(updates).length;
+  const updCount = Object.values(updates).filter((u) => !u.pinned).length;
   const shown = useMemo(() => {
     const list = (items ?? []).filter((it) => !q || it.name.toLowerCase().includes(q) || it.key.toLowerCase().includes(q) || it.author.toLowerCase().includes(q));
     const viewed = list.filter((it) => view === 'all' || (view === 'on' ? it.enabled !== false : view === 'off' ? it.enabled === false : Boolean(updates[it.key])));
@@ -340,7 +342,17 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                 <strong>{it.name}</strong>
                 <span>{isMods ? it.key : it.sub}</span>
               </button>
-              {updates[it.key] && (
+              {isMods && (it.raw as InstMod).pinned && (
+                <span className="icon cv-pin" title="버전을 고정한 모드예요. 업데이트하지 않아요." aria-label="버전 고정">
+                  {''}
+                </span>
+              )}
+              {updates[it.key]?.pinned && (
+                <span className="ichip cv-upd" aria-disabled="true" title="버전을 고정해서 업데이트하지 않아요. 펼친 줄에서 고정을 풀 수 있어요.">
+                  새 버전 {updates[it.key].number} · 고정됨
+                </span>
+              )}
+              {updates[it.key] && !updates[it.key].pinned && (
                 <button
                   type="button"
                   className="ichip cv-upd"
@@ -403,6 +415,19 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                   )}
                 </dl>
                 {it.locked && <p className="versions">{it.locked}</p>}
+                {isMods && (
+                  <div className="cv-links">
+                    <button
+                      type="button"
+                      className="outline-button"
+                      disabled={working}
+                      title="고정하면 모드 업데이트·모드팩 업데이트가 이 모드를 바꾸지 않아요. 끄기·지우기는 그대로 돼요."
+                      onClick={() => run('inst_mod_pin', { fileName: it.key, pinned: !(it.raw as InstMod).pinned }, (it.raw as InstMod).pinned ? '버전 고정을 풀었어요.' : '버전을 고정했어요. 업데이트할 때 이 모드는 그대로 둬요.')}
+                    >
+                      {(it.raw as InstMod).pinned ? '버전 고정 풀기' : '버전 고정'}
+                    </button>
+                  </div>
+                )}
                 {isMods && (o?.url || o?.links) && (
                   <div className="cv-links">
                     {o?.url && (

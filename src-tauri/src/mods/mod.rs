@@ -16,6 +16,7 @@ pub mod meta;
 pub mod modrinth_find;
 pub mod online;
 pub mod patchnotes;
+pub mod pins;
 pub mod restore;
 pub mod shaders;
 pub mod state;

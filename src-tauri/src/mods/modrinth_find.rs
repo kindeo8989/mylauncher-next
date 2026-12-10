@@ -448,6 +448,7 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
         Err(e) => return fail(e),
     };
     let mut updates = vec![];
+    let pinned = { let id = id.clone(); tauri::async_runtime::spawn_blocking(move || super::pins::pinned_files(&id)).await.unwrap_or_default() };
     for (file, hash) in &hashed {
         let Some(v) = latest.get(hash) else { continue };
         let files = v["files"].as_array().cloned().unwrap_or_default();
@@ -457,7 +458,8 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
             continue;
         }
         let Some(vid) = v["id"].as_str().filter(|s| safe_mid(s)) else { continue };
-        updates.push(json!({ "file": file, "versionId": vid, "number": v["version_number"], "type": v["version_type"], "size": f["size"] }));
+        // 고정한 모드는 새 버전이 있다는 것만 알린다 (화면이 흐리게 보이고 [모두 업데이트]에서 뺀다)
+        updates.push(json!({ "file": file, "versionId": vid, "number": v["version_number"], "type": v["version_type"], "size": f["size"], "pinned": pinned.contains(file) }));
     }
     json!({ "ok": true, "updates": updates })
 }
@@ -478,6 +480,10 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
     let old_path = dir.join(&file_name);
     if !old_path.is_file() {
         return fail("모드 파일을 찾지 못했어요.");
+    }
+    let (id2, f2) = (id.clone(), file_name.clone());
+    if tauri::async_runtime::spawn_blocking(move || super::pins::pinned_files(&id2).contains(&f2)).await.unwrap_or(false) {
+        return fail("버전을 고정한 모드예요. 업데이트하려면 먼저 고정을 풀어 주세요.");
     }
     let p = old_path.clone();
     let Some(old_hash) = tauri::async_runtime::spawn_blocking(move || download::sha1_file(&p)).await.ok().flatten() else { return fail("모드 파일을 읽지 못했어요.") };
