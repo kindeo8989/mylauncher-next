@@ -8,7 +8,7 @@ import { showToast } from './toast';
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from './updateStore';
 import { hasServer } from './instancesStore';
-import { backupRequests, conflictRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
+import { backupRequests, conflictRequests, dedupOfferRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
 import type { ModListResult } from './modTypes';
 import { loadModList, onModResult, setDownloadState } from './modsStore';
 import { formatSize, patchDate } from './format';
@@ -601,7 +601,7 @@ async function checkWhatsNew(settings: Settings) {
   }
   const current = normalizeVersion(settingsMeta ? settingsMeta.info.launcherVersion : '');
   if (newUser) {
-    saveSettings({ lastSeenVersion: current });
+    saveSettings({ lastSeenVersion: current, dedupOffered: true });
     return;
   }
   let result;
@@ -613,13 +613,36 @@ async function checkWhatsNew(settings: Settings) {
   // 그 사이 게임을 받고 있거나 다른 창이 떠 있으면 방해하지 않는다 (기록하지 않았으니 다음에 다시 보여 준다)
   const decision = decideWhatsNew({ lastSeen: settings.lastSeenVersion, current, result });
   if (decision.action === 'mark') saveSettings({ lastSeenVersion: current });
-  if (decision.action !== 'show' || !decision.entry || play.running || topDialog()) return;
-  saveSettings({ lastSeenVersion: current }); // 보여 주는 순간 기록해서, 어떻게 닫아도 한 번만 뜬다
-  whatsNewRequests.open({
-    version: current,
-    date: typeof decision.entry.date === 'string' && decision.entry.date ? patchDate(decision.entry.date, true) : '',
-    notes: cleanWhatsNewNotes(decision.entry.notes, current),
-  });
+  if (decision.action === 'show' && decision.entry && !play.running && !topDialog()) {
+    saveSettings({ lastSeenVersion: current }); // 보여 주는 순간 기록해서, 어떻게 닫아도 한 번만 뜬다
+    whatsNewRequests.open({
+      version: current,
+      date: typeof decision.entry.date === 'string' && decision.entry.date ? patchDate(decision.entry.date, true) : '',
+      notes: cleanWhatsNewNotes(decision.entry.notes, current),
+    });
+  }
+  void offerDedup(settings);
+}
+
+// ---- 런처 업데이트 뒤 한 번: 같은 파일 합치기 권하기 (dialogs/DedupOfferDialog) ----
+// 예전부터 쓰던 사람만(처음 쓰는 사람은 위에서 dedupOffered를 켠다). "바뀐 점" 창이 닫힌 뒤 찾아보고,
+// 아낄 수 있는 용량이 DEDUP_OFFER_MIN 이상일 때만 띄운다. 띄우거나 아낄 게 적으면 기록해서 다시 묻지 않는다.
+// 게임이 켜져 있거나 다른 창이 떠 있으면 기록하지 않고 다음에 런처를 켤 때 다시 해 본다.
+const DEDUP_OFFER_MIN = 100 * 1024 * 1024;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let dedupOfferStarted = false;
+async function offerDedup(settings: Settings) {
+  if (settings.dedupOffered || dedupOfferStarted) return;
+  dedupOfferStarted = true;
+  await wait(1500);
+  for (let i = 0; i < 600 && topDialog(); i++) await wait(1000); // "바뀐 점" 창을 닫을 때까지 (최대 10분)
+  const busy = () => Boolean(topDialog() || play.running || play.others > 0);
+  if (busy()) return;
+  const r = await invoke<{ ok: boolean; bytes?: number; files?: number }>('dedup_scan').catch(() => null);
+  if (!r?.ok || busy()) return;
+  saveSettings({ dedupOffered: true });
+  if ((r.bytes ?? 0) < DEDUP_OFFER_MIN) return;
+  dedupOfferRequests.open({ bytes: r.bytes ?? 0, files: r.files ?? 0 });
 }
 
 // ---- 시작할 때 한 번 (App.tsx가 화면을 그린 뒤 한 번 부른다) ----

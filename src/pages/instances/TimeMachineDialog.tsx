@@ -121,7 +121,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog cmp-dialog" aria-labelledby="tm-title" onClose={onClose}>
       <div className="notice-dialog-body">
-        <h2 id="tm-title">타임머신</h2>
+        <h2 id="tm-title">예전 상태로 되돌리기</h2>
         <p className="versions">
           모드·팩·버전을 바꾸기 전에 자동으로 기록해요. 고르면 지금과 다른 점을 보여 주고, 그때로 되돌릴 수 있어요.
           {list?.on === false && ' (설정 › 저장 공간에서 자동 기록이 꺼져 있어요)'}

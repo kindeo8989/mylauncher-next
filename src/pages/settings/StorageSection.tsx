@@ -136,7 +136,7 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     setTmBusy(true);
     try {
       const r = await invoke<{ ok: boolean; error?: string; cleaned?: number }>('tm_clear_all');
-      setTmNote(r.ok ? '타임머신 기록을 모두 휴지통으로 보냈어요' : (r.error ?? '지우지 못했어요'));
+      setTmNote(r.ok ? '되돌리기 기록을 모두 휴지통으로 보냈어요' : (r.error ?? '지우지 못했어요'));
       await refreshTm();
     } catch {
       setTmNote('지우지 못했어요');
@@ -311,12 +311,12 @@ export default function StorageSection({ data, library, inst, visible }: { data:
         <Row k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
           <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={data?.settings.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
         </Row>
-        <Row k="타임머신 되돌리기 기록 스냅샷 백업 모드" title="타임머신 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 타임머신에서 되돌려요 (월드는 담지 않아요)">
-          <Switch id="set-time-machine" label="타임머신 자동 기록" checked={data?.settings.timeMachine ?? true} onChange={(v) => saveSettings({ timeMachine: v }, { label: `타임머신 자동 기록: ${onOff(v)}` })} />
+        <Row k="되돌리기 타임머신 기록 스냅샷 백업 모드" title="되돌리기 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 되돌리기에서 되돌려요 (월드는 담지 않아요)">
+          <Switch id="set-time-machine" label="되돌리기 자동 기록" checked={data?.settings.timeMachine ?? true} onChange={(v) => saveSettings({ timeMachine: v }, { label: `되돌리기 자동 기록: ${onOff(v)}` })} />
         </Row>
         <Row
-          k="타임머신 기록 지우기 용량 스냅샷"
-          title="타임머신이 쓰는 공간"
+          k="되돌리기 타임머신 기록 지우기 용량 스냅샷"
+          title="되돌리기 기록이 쓰는 공간"
           desc={tmNote || (!tm ? '계산하는 중…' : `기록 ${tm.records}개 · ${formatBytes(tm.bytes)} (인스턴스와 같은 파일은 공간을 쓰지 않아요) · 인스턴스마다 최근 20개 + 2주 동안 하루 하나만 남겨요`)}
         >
           <button type="button" className="sp-b" {...needs} disabled={missing || tmBusy || !tm?.records} onClick={clearTm}>

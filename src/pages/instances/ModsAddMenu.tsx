@@ -26,7 +26,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
 
   return (
     <>
-      <button type="button" className="fm-sq" title="타임머신: 모드·설정을 바꾸기 전 상태로 되돌려요" aria-label="타임머신" onClick={() => setTimeTravel(true)}>
+      <button type="button" className="fm-sq" title="되돌리기: 모드·설정을 바꾸기 전 상태로 되돌려요" aria-label="되돌리기" onClick={() => setTimeTravel(true)}>
         <Ico g={''} />
       </button>
       <span className="top-wrap" ref={d.wrap}>

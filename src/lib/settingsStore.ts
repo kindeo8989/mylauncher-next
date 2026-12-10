@@ -41,6 +41,7 @@ export interface Settings {
   playAfterUpdate: boolean;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;
+  dedupOffered: boolean; // 런처 업데이트 뒤 같은 파일 합치기를 한 번 권했는지 (playFlow offerDedup)
   previewChannel: boolean;
   maxRam: number;
   minRam: number;

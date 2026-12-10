@@ -74,3 +74,10 @@ export const backupRequests = makeRequestStore<BackupRequest>();
 export const memoryRequests = makeRequestStore<MemoryAdvice>();
 export const firstRamRequests = makeRequestStore<FirstRamAdvice>();
 export const whatsNewRequests = makeRequestStore<WhatsNewRequest>();
+
+// 런처 업데이트 뒤 한 번: 같은 파일 합치기로 아낄 수 있는 용량 (Rust dedup_scan)
+export interface DedupOfferRequest {
+  bytes: number;
+  files: number;
+}
+export const dedupOfferRequests = makeRequestStore<DedupOfferRequest>();

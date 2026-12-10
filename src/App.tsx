@@ -29,6 +29,7 @@ import { startServerWakeWatch } from './lib/serverWake';
 import { startGameOptionsWatch } from './lib/gameOptions';
 import { runNetCheck, startServerStatus } from './lib/statusStores';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
+import DedupOfferDialog from './dialogs/DedupOfferDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
@@ -237,6 +238,7 @@ export default function App() {
         </main>
       </div>
       <WhatsnewDialog />
+      <DedupOfferDialog />
       <LogoutDialog />
       <MemoryDialog />
       <FirstRamDialog />

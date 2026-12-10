@@ -139,7 +139,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     ...(modsTab
       ? []
       : [
-          { label: '타임머신', sub: '바꾸기 전 상태로 되돌려요', grp: 3, icon: '', run: () => setTimeTravel(true) },
+          { label: '되돌리기', sub: '모드·설정을 바꾸기 전 상태로', grp: 3, icon: '', run: () => setTimeTravel(true) },
           { label: '다른 인스턴스와 비교', sub: '버전·팩 차이를 봐요', grp: 3, icon: '', run: () => setComparing(true) },
         ]),
     { label: '지우기', icon: '', run: onRemove, danger: true, grp: 4 },
