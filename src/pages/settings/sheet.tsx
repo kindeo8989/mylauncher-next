@@ -125,6 +125,63 @@ export function Seg<T extends string>({ label, value, options, onPick, off, smal
   );
 }
 
+// 막대 (1씩, 손을 떼면 저장). 오른쪽 숫자를 누르면 직접 입력 (Enter·바깥 누르기 = 저장, Esc = 취소, 범위 밖은 끝 값)
+export function Slider({ label, value: saved, min = 0, max = 100, unit = '%', onSave }: { label: string; value: number; min?: number; max?: number; unit?: string; onSave: (v: number) => void }) {
+  const [value, setValue] = useState(saved);
+  useEffect(() => setValue(saved), [saved]);
+  const [text, setText] = useState<string | null>(null); // 입력 중인 글자 (null = 입력 칸 닫힘)
+  const numButton = useRef<HTMLButtonElement>(null);
+  const byKey = useRef<'Enter' | 'Escape' | null>(null);
+  useEffect(() => {
+    if (text === null && byKey.current) {
+      byKey.current = null;
+      numButton.current?.focus(); // 키보드로 닫았으면 숫자로 돌아간다
+    }
+  }, [text]);
+  const save = (v: number) => {
+    if (v !== saved) onSave(v);
+  };
+  const commit = () => save(value);
+  const finishTyping = () => {
+    const n = parseFloat(text ?? '');
+    setText(null);
+    if (byKey.current === 'Escape' || !Number.isFinite(n)) return;
+    const fixed = Math.min(max, Math.max(min, Math.round(n)));
+    setValue(fixed);
+    save(fixed);
+  };
+  return (
+    <span className="sp-vol">
+      <input type="range" aria-label={label} aria-valuetext={`${value}${unit}`} min={min} max={max} step={1} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
+      {text === null ? (
+        <button type="button" ref={numButton} className="sp-val" aria-label={`${label} ${value}${unit}, 직접 입력`} title="눌러서 직접 입력" onClick={() => setText(String(value))}>
+          {value}
+          {unit}
+        </button>
+      ) : (
+        <input
+          className="sp-field sp-val"
+          type="text"
+          inputMode="numeric"
+          aria-label={`${label} (${min}~${max}${unit})`}
+          autoFocus
+          value={text}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={finishTyping}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            byKey.current = e.key;
+            e.currentTarget.blur();
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
 // 숫자 칸: 칸을 벗어나거나 Enter면 범위로 맞춰 저장하고, 범위를 벗어났으면 다음에 고칠 때까지 빨간 테두리와 "min~max만 돼요"를 남긴다
 export function NumField({ label, value, min, max, unit, hint, onSave }: { label: string; value: number | undefined; min: number; max: number; unit?: string; hint?: string; onSave: (v: number, clamped: boolean) => void }) {
   const [text, setText] = useState('');

@@ -9,7 +9,7 @@ import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, fillSettings, saveSettings, type Sett
 import { closeDialog } from '../../lib/ui';
 import { inTauri, invoke } from '../../lib/tauri';
 import GameOptionsCard from './GameOptionsCard';
-import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
+import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
 export const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLanguage', 'optVolume', 'optMusic', 'optTutorialOff', 'optAutoJumpOff', 'optSkipMpWarning', 'optNarratorOff', 'optMouseSens', 'optInvertMouse', 'optFov', 'optGuiScale', 'backupWorlds', 'backupKeep'];
@@ -50,24 +50,12 @@ interface Backup {
 const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 서버 모드 ${b.from} → ${b.to} 업데이트 전`);
 
-// 슬라이더 한 줄 (놓을 때 저장): 소리 크기·감도·FOV
+// 슬라이더 한 줄: 소리 크기·감도·FOV
 type SliderKey = 'optVolume' | 'optMusic' | 'optMouseSens' | 'optFov';
-function SliderRow({ settings, k, title, desc, keywords, fallback, min = 0, max = 100, step = 5, unit = '%' }: { settings: Settings | null; k: SliderKey; title: string; desc?: string; keywords: string; fallback: number; min?: number; max?: number; step?: number; unit?: string }) {
-  const saved = settings?.[k] ?? fallback;
-  const [value, setValue] = useState(saved);
-  useEffect(() => setValue(saved), [saved]);
-  const commit = () => {
-    if (value !== saved) saveSettings({ [k]: value }, { label: `${title}: ${value}${unit}` });
-  };
+function SliderRow({ settings, k, title, desc, keywords, fallback, min, max, unit = '%' }: { settings: Settings | null; k: SliderKey; title: string; desc?: string; keywords: string; fallback: number; min?: number; max?: number; unit?: string }) {
   return (
     <Row title={title} desc={desc} k={keywords}>
-      <span className="sp-vol">
-        <input type="range" aria-label={title} aria-valuetext={`${value}${unit}`} min={min} max={max} step={step} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-        <span className="sp-val">
-          {value}
-          {unit}
-        </span>
-      </span>
+      <Slider label={title} value={settings?.[k] ?? fallback} min={min} max={max} unit={unit} onSave={(v) => saveSettings({ [k]: v }, { label: `${title}: ${v}${unit}` })} />
     </Row>
   );
 }
@@ -284,7 +272,7 @@ export default function GameSection({ settings: s, data: m, inst, folderMissing,
           <Row title="마우스 반전" desc="마우스를 위로 밀면 아래를 봐요" k="마우스 반전 뒤집기 invert">
             <Switch id="set-optInvertMouse" label="마우스 반전" checked={s?.optInvertMouse ?? false} onChange={(v) => saveSettings({ optInvertMouse: v }, { label: `마우스 반전: ${onOff(v)}` })} />
           </Row>
-          <SliderRow settings={s} k="optFov" title="시야각 (FOV)" desc="게임 기본 70" keywords="fov 시야각 시야" fallback={70} min={30} max={110} step={1} unit="" />
+          <SliderRow settings={s} k="optFov" title="시야각 (FOV)" desc="게임 기본 70" keywords="fov 시야각 시야" fallback={70} min={30} max={110} unit="" />
           <Row title="GUI 크기" desc="메뉴·글자 크기" k="gui 크기 인터페이스 글자">
             <Dropdown
               value={String(s?.optGuiScale ?? 0)}

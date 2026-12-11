@@ -648,15 +648,33 @@ textarea.sp-field {
   width: 280px;
   flex: none;
 }
-.sp-vol input {
+.sp-vol input[type='range'] {
   flex: 1;
+  min-width: 0;
   accent-color: var(--switch-on);
   margin: 0;
   height: 24px;
 }
 .sp-vol .sp-val {
-  width: 40px;
+  width: 48px;
+  flex: none;
   text-align: right;
+}
+/* 누르면 입력 칸이 되는 숫자 */
+.sp .sp-vol button.sp-val {
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: none;
+  font-size: 14px;
+  cursor: text;
+}
+.sp .sp-vol button.sp-val:hover {
+  background: var(--hover-strong);
+}
+.sp-vol input.sp-val {
+  height: 28px;
+  padding: 0 4px;
 }
 
 /* 안내 상자: 인스턴스 안내(중립), 경고, 확인 */
@@ -1072,20 +1090,6 @@ textarea.sp-field {
   flex-wrap: wrap;
   gap: 12px;
 }
-.bg-range {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.bg-range input {
-  width: 160px;
-  accent-color: var(--switch-on);
-}
-.bg-range .sp-m {
-  min-width: 40px;
-  text-align: right;
-}
-
 /* Wallpaper Engine에서 가져오기 창 (dialogs/WallpaperImportDialog.tsx) */
 .we-dialog {
   width: min(760px, 92vw);

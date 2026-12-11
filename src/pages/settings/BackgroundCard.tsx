@@ -12,7 +12,7 @@ import { inTauri } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDrop } from '../../lib/useDrop';
 import { useFileDrop } from '../instances/useFileDrop';
-import { Row, Seg, onOff } from './sheet';
+import { Row, Seg, Slider, onOff } from './sheet';
 
 export const BG_KEYS = ['homeBg', 'homeBgDim', 'homeBgFit', 'homeBgMotion', 'homeBgSound', 'homeBgVolume', 'homeBgAway', 'homeBgBattery'];
 
@@ -21,19 +21,6 @@ const AWAY_OPTIONS = [
   { value: 'mute', label: '소리만 끄기' },
   { value: 'pause', label: '일시정지' },
 ];
-
-// 끌면 숫자만 바꾸고, 손을 떼면 저장한다
-function Range({ label, value, max, onSave }: { label: string; value: number; max: number; onSave: (v: number) => void }) {
-  const [live, setLive] = useState(value);
-  useEffect(() => setLive(value), [value]);
-  const commit = () => live !== value && onSave(live);
-  return (
-    <span className="bg-range">
-      <input type="range" min={0} max={max} step={5} value={live} aria-label={label} onChange={(e) => setLive(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
-      <span className="sp-m">{live}%</span>
-    </span>
-  );
-}
 
 function Tile({ item, on, onPick }: { item: BgItem; on: boolean; onPick: () => void }) {
   const d = useDrop();
@@ -190,7 +177,7 @@ export default function BackgroundCard({ settings: s, active }: { settings: Sett
           </div>
         </Row>
         <Row k="배경 어둡게 밝기 글자" title="배경 어둡게" desc="직접 고른 배경 위의 글자가 잘 보이게 해요">
-          <Range label="배경 어둡게" value={s?.homeBgDim ?? 20} max={60} onSave={(v) => saveSettings({ homeBgDim: v }, { label: `배경 어둡게: ${v}%` })} />
+          <Slider label="배경 어둡게" value={s?.homeBgDim ?? 20} max={60} onSave={(v) => saveSettings({ homeBgDim: v }, { label: `배경 어둡게: ${v}%` })} />
         </Row>
         <Row k="배경 채우기 맞추기 잘림 비율" title="배경 크기" desc="채우기는 가장자리가 잘릴 수 있어요">
           <Seg
@@ -226,7 +213,7 @@ export default function BackgroundCard({ settings: s, active }: { settings: Sett
           <Switch id="set-bg-battery" label="배터리로 쓸 때 멈추기" checked={s?.homeBgBattery ?? true} onChange={(v) => saveSettings({ homeBgBattery: v }, { label: `배터리로 쓸 때 멈추기: ${onOff(v)}` })} />
         </Row>
         <Row k="배경 소리 음량 볼륨 음악" title="배경 소리" desc="동영상 배경의 소리를 홈에서 들려줘요">
-          {sound && <Range label="배경 음량" value={s?.homeBgVolume ?? 30} max={100} onSave={(v) => saveSettings({ homeBgVolume: v }, { label: `배경 음량: ${v}%` })} />}
+          {sound && <Slider label="배경 음량" value={s?.homeBgVolume ?? 30} max={100} onSave={(v) => saveSettings({ homeBgVolume: v }, { label: `배경 음량: ${v}%` })} />}
           <Switch id="set-bg-sound" label="배경 소리" checked={sound} onChange={(v) => saveSettings({ homeBgSound: v }, { label: `배경 소리: ${onOff(v)}` })} />
         </Row>
       </div>
