@@ -24,7 +24,7 @@ pub fn jar_ids(path: &Path) -> Vec<String> {
     let mut ids = vec![];
     for name in ["fabric.mod.json", "quilt.mod.json"] {
         if let Some(t) = read(name) {
-            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) {
+            if let Some(v) = crate::mods::compat::loose_json(t.as_bytes()) {
                 if let Some(id) = v["id"].as_str().or(v["quilt_loader"]["id"].as_str()) {
                     ids.push(id.to_lowercase());
                 }

@@ -50,6 +50,8 @@ export interface Instance {
   installed: boolean;
   locked: boolean;
   manualCount: number;
+  // 모드팩이 따로 받으라고 적어 둔 파일 중 아직 없는 수 (packs/checker.rs)
+  checkerCount: number;
   // 다른 런처에서 가져온 인스턴스의 원본 폴더 (아니면 없음)
   origin?: string;
   // 이 인스턴스만의 홈 배경 id (없으면 전체 설정을 따른다)
@@ -218,6 +220,7 @@ export interface Hit {
   mc?: string[]; // 모드팩 찾기: 지원하는 마인크래프트 버전 (Modrinth·CurseForge)
   tags?: string[]; // 분류 (Modrinth는 영문 id, CurseForge는 영문 이름)
   loaders?: string[]; // 모드 로더 (Modrinth는 분류 이름이 섞여 있어 화면에서 거른다)
+  mark?: 'sponsored' | 'gem' | 'popular' | null; // 모드팩 찾기: CurseForge가 붙인 표시
 }
 
 export interface PackVersion {

@@ -2,6 +2,7 @@
 // 막지는 않는다: 줄마다 [고치기], 아래에 [그래도 시작] [모드 칸 열기] [취소].
 // 같은 문제로 [그래도 시작]을 두 번 고르면, 다음부터 "이 경고 다시 보지 않기" 칸을 보인다 (이 PC에만 기억).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { fetchCheckerFiles } from '../lib/checker';
 import { conflictRequests, type ModProblem } from '../lib/playDialogs';
 import { modCheckIgnored, openFind, openInstanceManage } from '../lib/playFlow';
 import { getPlayActions } from '../lib/playStore';
@@ -33,6 +34,7 @@ export default function ConflictDialog() {
   const [rows, setRows] = useState<ModProblem[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [hide, setHide] = useState(false);
+  const [extra, setExtra] = useState(0); // 모드팩이 따로 받으라고 적어 둔 파일 중 없는 수
   const id = request.data?.instanceId ?? '';
 
   useEffect(() => {
@@ -40,6 +42,8 @@ export default function ConflictDialog() {
     setRows(request.data.problems);
     setHide(false);
     setBusy(null);
+    setExtra(0);
+    void invoke<{ ok: boolean; count?: number }>('packs_checker_count', { id: request.data.instanceId }).then((r) => setExtra(r.count ?? 0));
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [request.seq, request.data]);
 
@@ -66,6 +70,14 @@ export default function ConflictDialog() {
     }
   };
 
+  // 받은 뒤에는 창을 닫는다. 플레이를 다시 누르면 남은 문제를 새로 확인한다
+  const fetchExtra = async () => {
+    setBusy('checker');
+    const ok = await fetchCheckerFiles(id);
+    setBusy(null);
+    if (ok) await closeDialog(dialog.current!);
+  };
+
   const startAnyway = async () => {
     if (rows.length) {
       const c = counts(id);
@@ -87,6 +99,17 @@ export default function ConflictDialog() {
       <div className="notice-dialog-body">
         <h2 id="conflict-title">{rows.length ? '모드에 문제가 있을 수 있어요' : '다 고쳤어요'}</h2>
         <p className="versions">{rows.length ? '이대로 켜면 튕길 수 있어요. 고치거나, 그래도 시작할 수 있어요.' : '이제 시작해도 돼요.'}</p>
+        {extra > 0 && (
+          <div className="mc-row">
+            <div className="mc-text">
+              <span>이 모드팩은 파일 {extra}개를 CurseForge에서 따로 받아야 해요.</span>
+              <small>받은 뒤 플레이를 다시 눌러 주세요.</small>
+            </div>
+            <button type="button" className="outline-button inst-primary" disabled={busy !== null} onClick={fetchExtra}>
+              {busy === 'checker' ? '받는 중…' : '자동으로 받기'}
+            </button>
+          </div>
+        )}
         {rows.length > 0 && (
           <ul className="mc-list">
             {rows.map((p) => (

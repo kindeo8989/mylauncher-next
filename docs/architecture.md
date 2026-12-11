@@ -137,7 +137,7 @@
 - **스킨 바꾸기(K)**: `account/skin_change.rs`. PNG 서명·64×64/64×32·24KB 이하, 팔 모양 classic|slim. 64×64면 오른팔 바깥 두 줄이 투명한지로 얇은 팔을 짐작. `POST api.minecraftservices.com/minecraft/profile/skins`(multipart 본문은 직접 만들어 reqwest 기능을 늘리지 않음), 되돌리기 `DELETE …/skins/active`. 성공하면 `skin::forget`+스킨 캐시 파일 지움. 최근 12개 `<데이터 폴더>skins<sha1>.png`+`recent.json`(이름은 `clean_name`으로 글자만). 기본 스킨 9개(`DEFAULT_SKINS`)는 meta/versions에서 `player/wide/steve.png`가 든 첫 jar를 열어 wide·slim 두 벌을 읽음(받지 않음, 목록에 있는 이름만). 명령 `skin_pick`·`skin_preview(path)`·`skin_apply(source:{path}|{recent}|{default}, variant)`·`skin_reset`·`skin_recent`·`skin_defaults`. 화면 `dialogs/SkinDialog`: 왼쪽 `components/SkinModel`(CSS 3D 상자 6면에 스킨 칸을 붙임, 끌기·←→로 돌리기, 휠로 크게, 앞/뒤/돌리기, 팔 모양), 오른쪽 카드 [PNG 올리기]·지금 스킨·최근·기본 스킨. 고르기만으로는 안 바뀌고 [적용]에서만 보냄. 계정 칸·설정 › 계정의 [스킨 바꾸기]로 연다.
 - **타임머신(L)** (화면 이름 **되돌리기**, 창 제목 "예전 상태로 되돌리기"): `game/timemachine.rs`. 파일 내용은 같은 파일 합치기(R)와 같은 `<게임 폴더>/snapshots/store/<sha1 앞 2자>/<sha1>`, 기록은 `snapshots/records/<id>/<밀리초>.json` `{time, reason, auto, files:[{path,sha1,size,mtime}], mods:[ModEntry]}` (계획의 `snapshots/<id>`는 store와 이름이 겹칠 수 있어 records 밑으로). 담는 것 `DIRS`(mods·config·defaultconfigs·kubejs·resourcepacks·shaderpacks)·`FILES`(options.txt·instance.json), 링크(심볼릭·정션)·임시 파일·1GB 넘는 파일은 건너뜀. **mods·resourcepacks·shaderpacks 바로 안의 jar·zip·disabled만 하드 링크**(안 되면 복사), config 등 게임이 그 자리에서 고쳐 쓰는 파일은 언제나 복사.
   - 자동 기록 `auto(id, reason)`/`auto_blocking`: 모드 켜고 끄기·지우기·넣기·복사·업데이트·받기, 팩 넣기·지우기, 모드 문제 고치기, 버전 바꾸기, 모드팩 업데이트 직전. 1분 안의 자동 기록이 있거나 지난 기록과 같으면 건너뜀. 지난 기록과 크기·고친 시각이 같은 파일은 지문을 다시 계산하지 않는다(큰 모드팩 첫 기록은 50~80초 → 그다음은 약 2초). 그래서 **기록이 하나도 없으면 기다리지 않고 뒤에서 "처음 기록"**을 만든다. 같은 인스턴스를 동시에 두 번 기록하지 않음(`TAKING`). 설정 `timeMachine`(기본 켜짐).
-  - 남기기: 최근 20개 + 그보다 오래된 것은 2주 안에서 하루 하나(`to_keep`). 지운 뒤 `dedup::clean_store(store, referenced)` — **같은 파일 합치기의 store 정리도 기록이 쓰는 지문은 남긴다.** 인스턴스를 지우면 `forget`.
+  - 남기기: 최근 20개 + 그보다 오래된 것은 2주 안에서 하루 하나(`to_keep`). 지운 뒤 `dedup::clean_store(store, referenced)` — **같은 파일 합치기의 store 정리도 기록이 쓰는 지문은 남긴다.** store에 넣고 기록을 다 쓸 때까지 `dedup::store_in_use()`를 쥐어, 그동안 `clean_store`는 기다린다. 인스턴스를 지우면 `forget`. 합치다 꺼져 남은 `.mlswap`은 런처를 켤 때 `dedup::recover_all`이 되돌린다.
   - 되돌리기 `tm_restore(id, time)`: 이 인스턴스 게임·준비 중이면 거부, `begin_task`. 지금 상태를 "되돌리기 전"으로 먼저 기록 → 기록의 모든 경로 `safe_rel`(..·절대 경로·범위 밖 거부) 확인, 필요한 store 파일 지문이 하나라도 안 맞으면 아무것도 안 바꿈 → 기록에 없는 파일은 `snapshots/removed/<시각>`에 모아 한 번에 휴지통 → 다른 파일만 `.mlrestore`로 놓고 바꿔 끼움.
   - 명령 `tm_list`(바로 앞 기록과 모드 +−↑)·`tm_snapshot`·`tm_preview`(지금 → 기록: `mods/diff.rs` + 켜짐·꺼짐만 다른 모드 `diff::toggled` + 파일 수. 화면은 켜고 끈 수만큼 파일 되살림·휴지통 수에서 뺀다)·`tm_restore`·`tm_usage`(기록만 쓰는 store 크기)·`tm_clear_all`. 화면 `pages/instances/TimeMachineDialog`(모드 칸 도구 줄 `ModsAddMenu`, 모드 칸이 없으면 인스턴스 ⋯ 메뉴), 설정 › 저장 공간에 자동 기록 스위치·쓰는 공간·[모두 지우기].
   - 시험: 같은 내용 한 벌·jar 링크/config 복사·되돌린 뒤 지문 같음·링크 실패 시 복사·정션 건너뜀·1분 묶음·남기기 규칙·나쁜 경로와 빠진 store 거부. 실제 인스턴스 읽기만 `cargo test live_timemachine_scan -- --ignored --nocapture`.
@@ -200,7 +200,7 @@
 - 버전 바꾸기(`instance_change_version`)는 `version_id`를 지워 다음 실행 때 새 버전을 받게 한다. 모드·월드 파일은 건드리지 않는다.
 - 찾아서 받기: Modrinth(열쇠 없음)·CurseForge(열쇠 필요, `curseforge_find.rs`). 인스턴스의 마인크래프트 버전·로더에 맞는 것만. 정렬 5가지(relevance·downloads·follows·newest·updated)와 분류 필터(Modrinth는 여러 개, CurseForge는 하나). 모드는 필수 의존 모드도 받는다(최대 25개). 지문(sha1)·정해진 서버(cdn.modrinth.com, forgecdn)만.
   이미 들어 있는 모드는 Modrinth는 파일 지문 조회로, CurseForge는 파일 이름으로만 안다. 모드 업데이트 확인(`inst_mods_check_updates`)은 Modrinth 전용.
-- 모드팩 찾기도 같은 정렬·필터(마인크래프트 버전·로더·분류)를 쓴다 (`packs_search`의 `Filters`). FTB는 정렬·필터 없음.
+- 모드팩 찾기도 같은 정렬·필터(마인크래프트 버전·로더·분류)를 쓴다 (`packs_search`의 `Filters`). FTB는 정렬·필터 없음. CurseForge의 `featuredProjectTag`는 `mark`(화면 글자는 Sponsored·Hidden Gem·Popular)로 넘겨 목록 그림 위에 이름표로 보인다 (`find/list.tsx`).
 - 분류 이름·정렬값 한국어는 `pages/find/labels.ts`의 `CATEGORY_LABEL`·`SORTS`. Rust가 보내는 모양은 `pages/instances/types.ts`와 같이 고친다.
 
 ## 모드 로더 설치 방식
@@ -219,6 +219,7 @@
 - 속도: 모드팩을 설치할 때 아직 없는 모드·리소스 팩·셰이더 팩 중 PC에 똑같은 파일(크기·sha1)이 있으면 받지 않고 복사한다(`blocked::reuse_local`, 이 런처·CurseForge·Modrinth 앱·프리즘). 설정 파일은 여러 개를 동시에 푼다.
   다른 런처에서 가져올 때는 복사하면서 게임·Java·모드 로더도 같이 받는다(게임만 실패하면 인스턴스는 남긴다). 파일 여러 개 동시 처리는 `core::system::par_map`.
 - 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 지문이 맞는 파일을 찾아 복사한다.
+- 모드팩이 따로 받으라고 적은 파일(`packs/checker.rs`): `config/missing_mods_checker.json`(Better MC 등 Modrinth 모드팩)에서 CurseForge 파일 번호만 꺼내 API로 받는다. 설치·업데이트 때 자동, 이미 설치한 인스턴스는 개요와 실행 전 모드 확인 창의 [자동으로 받기](`packs_checker_fetch`·`packs_checker_count`, 화면 `lib/checker.ts`). 넣은 것은 `.mylauncher-pack.json`의 `checker`에 적는다. 못 받은 것은 직접 받을 파일로. CurseForge 열쇠가 필요하다.
 - 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.
 - 모드 정보(`mods/meta.rs`)는 Forge·NeoForge·Fabric·Quilt·옛 Forge(mcmod.info) jar를 읽고, 여러 개를 같이 읽으며, 목록은 기억해 둔 것으로 먼저 보인다(`inst_mods_list`의 quick). 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).
 - CurseForge 열쇠: 빌드할 때 환경 변수 `CURSEFORGE_API_KEY`, 또는 데이터 폴더의 `curseforge-api-key.txt`. 코드·Git·로그에 넣지 않는다. 열쇠가 막혔을 때 바꾸는 순서는 `docs/curseforge-key.md`.

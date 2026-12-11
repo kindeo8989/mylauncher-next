@@ -6,6 +6,7 @@
 //  - 지문(sha1)이 있으면 받은 뒤 확인한다
 // CurseForge는 API 열쇠가 필요하다. 만든 사람이 외부 받기를 막아 둔 파일은 blocked.rs의 방법으로 받고, 안 되면 "직접 받을 파일"로 알려 준다.
 pub mod blocked;
+pub mod checker;
 pub mod curseforge;
 pub mod detail;
 mod ftb;
@@ -176,6 +177,11 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
 
 fn read_tracked(dir: &Path) -> Vec<String> {
     jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
+}
+
+// 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것
+fn read_tracked_checker(dir: &Path) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["checker"].clone()).ok()).unwrap_or_default()
 }
 
 // 모드팩 변경 내역 한 줄: 버전 이름, 날짜(YYYY-MM-DD, 모르면 빈 글자), 적힌 글(마크다운·HTML일 수 있다)
@@ -397,6 +403,7 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
         system::ensure_free_space(&dir, need)?;
         let old = read_tracked(&dir);
+        let old_checker = read_tracked_checker(&dir);
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
         // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
@@ -428,8 +435,20 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
             }
             None => 0,
         };
+        // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다.
+        let mut wants = match &zip {
+            Some((zip_path, _)) => checker::from_zip(zip_path, &plan.overrides),
+            None => vec![],
+        };
+        wants.retain(|w| !pinned_rel(&w.rel()));
+        let checker_rel: Vec<String> = wants.iter().map(checker::Want::rel).collect();
         // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
-        let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).collect();
+        let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).chain(checker_rel.iter().map(String::as_str)).collect();
+        for gone in old_checker.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
+            if let Some(rel) = safe_rel(gone) {
+                let _ = std::fs::remove_file(dir.join(rel));
+            }
+        }
         for gone in old.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
             if let Some(rel) = safe_rel(gone) {
                 let _ = std::fs::remove_file(dir.join(rel));
@@ -438,7 +457,17 @@ async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync
         // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
         let kept = old.iter().filter(|o| !now.contains(o.as_str()) && pinned_rel(o));
         let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(kept).collect();
-        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked }), false)?;
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel }), false)?;
+        if !wants.is_empty() {
+            match checker::fetch(&wants, &dir, control, mods_log).await {
+                Ok((_, by_hand)) => plan.manual.extend(by_hand),
+                Err(e) => {
+                    control.check()?;
+                    log(&format!("경고: 따로 받는 파일을 받지 못했어요. 직접 받을 파일에 적어 둘게요. ({e})"));
+                    plan.manual.extend(checker::all_by_hand(&wants));
+                }
+            }
+        }
         Ok(extracted)
     };
     // 게임 받기는 따로 받은 인스턴스 사본으로 한다 (끝난 뒤 로더 정보만 가져온다)

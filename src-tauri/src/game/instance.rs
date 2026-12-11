@@ -352,6 +352,7 @@ fn to_view(i: &Instance) -> Value {
     v["installed"] = super::install::is_installed(&library::meta_dir(), i).into();
     v["locked"] = false.into();
     v["manualCount"] = crate::packs::manual::pending(&dir_of(&i.id)).len().into();
+    v["checkerCount"] = if i.managed.is_none() { crate::packs::checker::missing(&dir_of(&i.id)).len() } else { 0 }.into();
     // 가져온 모드팩인데 모드팩이 넣은 파일 목록을 모르면(프리즘·Modrinth 앱) 모드팩 칸에서 안내한다
     v["packUntracked"] = (i.origin.is_some() && i.source.is_some() && !dir_of(&i.id).join(crate::packs::TRACK_FILE).exists()).into();
     v

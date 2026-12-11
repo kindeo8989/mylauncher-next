@@ -17,4 +17,5 @@ export const serverAsInstance = (server: Server): Instance => ({
   installed: server.installed,
   locked: false,
   manualCount: 0,
+  checkerCount: 0,
 });

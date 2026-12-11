@@ -144,14 +144,14 @@ fn toml_side(text: &str) -> Side {
 fn jar_side(path: &Path) -> Side {
     let Ok(f) = std::fs::File::open(path) else { return Side::Both };
     let Ok(mut zip) = zip::ZipArchive::new(f) else { return Side::Both };
-    if let Some(v) = read_text(&mut zip, "fabric.mod.json").and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+    if let Some(v) = read_text(&mut zip, "fabric.mod.json").and_then(|t| crate::mods::compat::loose_json(t.as_bytes())) {
         return match v["environment"].as_str() {
             Some("client") => Side::Client,
             Some("server") => Side::Server,
             _ => Side::Both,
         };
     }
-    if let Some(v) = read_text(&mut zip, "quilt.mod.json").and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+    if let Some(v) = read_text(&mut zip, "quilt.mod.json").and_then(|t| crate::mods::compat::loose_json(t.as_bytes())) {
         return match v["minecraft"]["environment"].as_str() {
             Some("client") => Side::Client,
             Some("dedicated_server") => Side::Server,

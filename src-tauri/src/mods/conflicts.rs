@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use std::path::Path;
 
-const CACHE_VERSION: i64 = 3;
+const CACHE_VERSION: i64 = 5;
 const MAX_INFO: u64 = 256 * 1024;
 const MAX_NESTED: u64 = 16 * 1024 * 1024; // jar 안 jar 하나를 메모리로 읽는 상한
 const MAX_NESTED_COUNT: usize = 200;
@@ -154,8 +154,7 @@ pub fn quilt_json(v: &Value) -> (Vec<String>, Option<String>, Vec<String>) {
 }
 
 fn mcmod_ids(bytes: &[u8]) -> Vec<String> {
-    let text: String = String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}').chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let v = compat::loose_json(bytes).unwrap_or(Value::Null);
     let list = if v.is_array() { v.as_array() } else { v["modList"].as_array() };
     list.into_iter().flatten().filter_map(|m| m["modid"].as_str().and_then(clean_id)).collect()
 }
@@ -194,9 +193,9 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
     }
     let parsed = if let Some(t) = from_toml {
         Some(t)
-    } else if let Some(v) = entry(zip, "fabric.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+    } else if let Some(v) = entry(zip, "fabric.mod.json", MAX_INFO).and_then(|b| compat::loose_json(&b)) {
         Some(fabric_json(&v))
-    } else if let Some(v) = entry(zip, "quilt.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+    } else if let Some(v) = entry(zip, "quilt.mod.json", MAX_INFO).and_then(|b| compat::loose_json(&b)) {
         Some(quilt_json(&v))
     } else {
         entry(zip, "mcmod.info", MAX_INFO).map(|b| (mcmod_ids(&b), None, vec![])).or_else(|| if forge_first { None } else { toml(zip) })
@@ -539,6 +538,12 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reads_json_with_raw_newlines() {
+        let v = compat::loose_json(b"\xef\xbb\xbf{\"id\":\"betterend\",\"description\":\"a\nb\tc\"}").unwrap();
+        assert_eq!(fabric_json(&v).0, vec!["betterend".to_string()]);
     }
 
     #[test]

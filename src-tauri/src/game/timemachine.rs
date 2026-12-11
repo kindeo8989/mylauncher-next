@@ -217,6 +217,7 @@ pub fn take(root: &Path, id: &str, dir: &Path, reason: &str, auto: bool, mods: V
         return Ok(Taken::Skipped("바뀐 것이 없어요"));
     }
     let store = dedup::store_dir(root);
+    let storing = dedup::store_in_use(); // 기록을 다 쓸 때까지 정리가 이 파일들을 치우지 않게
     let mut kept = Vec::with_capacity(files.len());
     for (f, p) in &cur {
         // 담는 사이에 바뀐 파일은 빼 둔다 (다음 기록에 들어간다)
@@ -232,6 +233,7 @@ pub fn take(root: &Path, id: &str, dir: &Path, reason: &str, auto: bool, mods: V
     let rd = records_dir(root, id);
     std::fs::create_dir_all(&rd).map_err(|e| e.to_string())?;
     crate::core::jsonfile::write_json(&rd.join(format!("{time}.json")), &rec, false)?;
+    drop(storing); // prune의 정리가 기다리지 않게 먼저 놓는다
     prune(root, id, now_ms());
     Ok(Taken::Made(rec))
 }
@@ -267,7 +269,7 @@ fn prune(root: &Path, id: &str, now: i64) {
         removed |= std::fs::remove_file(records_dir(root, id).join(format!("{}.json", r.time))).is_ok();
     }
     if removed {
-        dedup::clean_store(&dedup::store_dir(root), &referenced(root));
+        dedup::clean_store(&dedup::store_dir(root), || referenced(root));
     }
 }
 
@@ -417,7 +419,7 @@ pub fn forget(id: &str) {
     let (root, id) = (library::root(), id.to_string());
     std::thread::spawn(move || {
         if std::fs::remove_dir_all(records_dir(&root, &id)).is_ok() {
-            dedup::clean_store(&dedup::store_dir(&root), &referenced(&root));
+            dedup::clean_store(&dedup::store_dir(&root), || referenced(&root));
         }
     });
 }
@@ -566,7 +568,7 @@ pub async fn tm_clear_all(app: tauri::AppHandle) -> Value {
         if rd.exists() {
             move_to_trash(&rd)?;
         }
-        Ok::<usize, String>(dedup::clean_store(&dedup::store_dir(&root), &HashSet::new()))
+        Ok::<usize, String>(dedup::clean_store(&dedup::store_dir(&root), || referenced(&root)))
     })
     .await;
     crate::game::end_task(&app);

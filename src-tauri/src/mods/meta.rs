@@ -16,7 +16,7 @@ const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
 const MAX_URL: usize = 300;
-const CACHE_VERSION: i64 = 6; // 6: modId를 더함 (두 인스턴스 비교·바뀐 점 정리)
+const CACHE_VERSION: i64 = 7; // 6: modId를 더함 (두 인스턴스 비교·바뀐 점 정리), 7: 줄바꿈이 든 모드 정보도 읽음
 const NEOFORGE_TOML: &str = "META-INF/neoforge.mods.toml";
 const MAX_JSON_BYTES: u64 = 256 * 1024;
 const ICON_SIZE: u32 = 64;
@@ -323,7 +323,7 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let t = if let Some(b) = read_entry(&mut zip, MODS_TOML, MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, NEOFORGE_TOML, MAX_TOML_BYTES)) {
         parse_mods_toml(&String::from_utf8_lossy(&b))
     } else if let Some(b) = read_entry(&mut zip, "fabric.mod.json", MAX_JSON_BYTES).or_else(|| read_entry(&mut zip, "quilt.mod.json", MAX_JSON_BYTES)) {
-        parse_mod_json(&serde_json::from_slice(&b).ok()?)
+        parse_mod_json(&super::compat::loose_json(&b)?)
     } else if let Some(b) = read_entry(&mut zip, "paper-plugin.yml", MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, "plugin.yml", MAX_TOML_BYTES)) {
         parse_plugin_yml(&String::from_utf8_lossy(&b))
     } else {

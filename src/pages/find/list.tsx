@@ -9,6 +9,14 @@ import { sortsFor, categoryLabel, hitTags } from './labels';
 import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
 const MAX_TAGS = 3;
+const MARK_NAME = { sponsored: 'Sponsored', gem: 'Hidden Gem', popular: 'Popular' };
+// 그림 위에 표시 탭을 얹는다
+const art = (h: Found) => (
+  <span className={`f-art${h.mark ? ' marked' : ''}`}>
+    <InstIcon icon={h.icon} name={h.title} />
+    {h.mark && <span className="f-mark">{MARK_NAME[h.mark]}</span>}
+  </span>
+);
 
 // 받은 수를 사이트마다 (두 곳에 다 있으면 두 줄, 많은 쪽이 위)
 const sitesOf = (h: Found) => [{ provider: h.provider, downloads: h.downloads ?? 0 }, ...(h.alt ? [h.alt] : [])].sort((a, b) => b.downloads - a.downloads);
@@ -239,7 +247,7 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
                 <button type="button" className="fd-open" onClick={() => onOpen(h)} title={h.description}>
                   <span className="fd-art" aria-hidden="true">
                     {h.icon && <img className="fd-blur" src={h.icon} alt="" loading="lazy" />}
-                    <InstIcon icon={h.icon} name={h.title} />
+                    {art(h)}
                   </span>
                   <strong>{h.title}</strong>
                   <span className="fd-desc">{h.description}</span>
@@ -268,7 +276,7 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
             <li key={keyOf(h)} className={`fr ${enter}${g.busy ? ' busy' : ''}${g.done ? ' done' : ''}`} style={at}>
               {h.icon && <img className="fr-blur" src={h.icon} alt="" loading="lazy" aria-hidden="true" draggable={false} />}
               <button type="button" className="fr-open" onClick={() => onOpen(h)} title={h.description}>
-                <InstIcon icon={h.icon} name={h.title} />
+                {art(h)}
                 <span className="fr-text">
                   <strong>{h.title}</strong>
                   <span className="fr-desc">{h.description}</span>

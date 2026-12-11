@@ -319,6 +319,38 @@
   place-items: center;
   font-size: 32px;
 }
+.f-art {
+  position: relative;
+  flex: none;
+  display: flex;
+}
+/* CurseForge 표시 (Popular·Hidden Gem·Sponsored): 커스포지처럼 왼쪽 끝에 붙은 탭. 줄은 그림 위 여백(16px)에 얹어 줄 높이는 그대로다 */
+.f-mark {
+  position: absolute;
+  bottom: 100%;
+  left: -16px; /* .fr-open의 안쪽 여백만큼 나가 줄 왼쪽 끝에 닿는다 */
+  z-index: 1;
+  padding: 0 8px;
+  border-radius: 0 4px 0 0;
+  background: color-mix(in srgb, var(--text) 18%, var(--card-bg));
+  color: var(--text);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.fr-open .f-art.marked .inst-icon {
+  border-top-left-radius: 0;
+}
+/* 카드 보기: 그림 칸의 왼쪽 위에 (f-art를 풀어 그림 칸을 기준으로 놓는다) */
+.fd-art .f-art {
+  position: static;
+}
+.fd-art .f-mark {
+  top: 8px;
+  bottom: auto;
+  left: 0;
+  border-radius: 0 4px 4px 0;
+}
 .fr-text {
   flex: 1;
   min-width: 0;

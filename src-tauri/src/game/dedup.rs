@@ -6,8 +6,9 @@
 use crate::game::download::sha1_file;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{PoisonError, RwLock, RwLockReadGuard};
 use tauri::AppHandle;
 
 pub const SUBDIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
@@ -229,6 +230,11 @@ fn recover(instances: &[PathBuf]) {
     }
 }
 
+// 런처를 켤 때: 합치다가 꺼져서 .mlswap 이름으로 남은 파일을 되돌린다 (안 그러면 그 모드 없이 게임이 켜진다)
+pub fn recover_all() {
+    recover(&instance_dirs());
+}
+
 // store에 한 벌을 둔다 (없으면 src를 하드 링크로). 지문이 맞는지 확인한다.
 fn ensure_store(store: &Path, sha1: &str, size: u64, src: &Path) -> Result<(PathBuf, FileId), String> {
     let sp = store_path(store, sha1);
@@ -284,9 +290,19 @@ fn link_one(sp: &Path, sp_id: FileId, it: &Item) -> Result<bool, String> {
     }
 }
 
+// 타임머신이 store에 넣은 파일은 기록을 다 쓰기 전까지 "아무도 안 쓰는" 것처럼 보인다.
+// 그래서 넣는 동안(store_in_use를 쥔 동안)에는 정리(clean_store)가 기다린다.
+static STORE_LOCK: RwLock<()> = RwLock::new(());
+
+pub fn store_in_use() -> RwLockReadGuard<'static, ()> {
+    STORE_LOCK.read().unwrap_or_else(PoisonError::into_inner)
+}
+
 // 어느 인스턴스도 쓰지 않는(링크 수 1) store 파일을 휴지통으로 보낸다. 보낸 수.
-// keep: 타임머신(L) 기록이 쓰는 지문 — 인스턴스가 안 써도 남긴다.
-pub fn clean_store(store: &Path, keep: &std::collections::HashSet<String>) -> usize {
+// keep: 타임머신(L) 기록이 쓰는 지문 — 인스턴스가 안 써도 남긴다. 넣는 중인 것이 끝난 뒤에 알아내도록 함수로 받는다.
+pub fn clean_store(store: &Path, keep: impl FnOnce() -> HashSet<String>) -> usize {
+    let _only = STORE_LOCK.write().unwrap_or_else(PoisonError::into_inner);
+    let keep = keep();
     let mut n = 0;
     let Ok(rd) = std::fs::read_dir(store) else { return 0 };
     for d in rd.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
@@ -341,7 +357,7 @@ pub fn run(store: &Path, instances: &[PathBuf], cache_file: &Path) -> Report {
             }
         }
     }
-    r.cleaned = clean_store(store, &crate::game::timemachine::referenced(store.parent().and_then(Path::parent).unwrap_or(store)));
+    r.cleaned = clean_store(store, || crate::game::timemachine::referenced(store.parent().and_then(Path::parent).unwrap_or(store)));
     r
 }
 
@@ -522,8 +538,27 @@ mod tests {
         assert!(link_one(&sp, id, &it).unwrap_err().contains("바뀌어서"));
         assert_eq!(file_info(&i.join("mods/a.jar")).unwrap().1, 1);
         // store 한 벌만 남으면(링크 수 1) 정리 때 치운다. src도 링크라 지금은 2다.
-        assert_eq!(clean_store(&store, &Default::default()), 0);
+        assert_eq!(clean_store(&store, Default::default), 0);
         assert!(sp.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn clean_waits_until_stored_files_are_recorded() {
+        let d = tmp("wait");
+        let store = store_dir(&d);
+        let sha = "a".repeat(40);
+        let record = d.join("record");
+        let storing = store_in_use();
+        put(&store_path(&store, &sha), &body(7)); // 넣었지만 아직 기록 전 (링크 수 1)
+        let (s2, r2) = (store.clone(), record.clone());
+        let cleaning = std::thread::spawn(move || clean_store(&s2, || std::fs::read_to_string(&r2).into_iter().collect()));
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!cleaning.is_finished() && store_path(&store, &sha).exists());
+        std::fs::write(&record, &sha).unwrap();
+        drop(storing);
+        assert_eq!(cleaning.join().unwrap(), 0);
+        assert!(store_path(&store, &sha).exists());
         let _ = std::fs::remove_dir_all(d);
     }
 

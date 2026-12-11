@@ -15,6 +15,7 @@ import { PerfSummary } from './PerfPanel';
 import WakeCard from './WakeCard';
 import { showToast } from '../../lib/toast';
 import { openPackDetail } from '../../lib/playFlow';
+import { fetchCheckerFiles } from '../../lib/checker';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
 
 interface Counts {
@@ -85,9 +86,17 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
   const fresh = !inst.installed;
   const canEnter = canEnterWorld(inst.mcVersion) && !view?.busy && worldsReady;
 
+  const [fetching, setFetching] = useState(false);
+  const fetchFiles = async () => {
+    setFetching(true);
+    await fetchCheckerFiles(inst.id);
+    setFetching(false);
+  };
+
   const todo: { icon: string; title: string; sub: string; label: string; run: () => void; more?: { label: string; run: () => void }; off?: boolean }[] = [];
   if (pending) todo.push({ icon: G.down, title: `${fresh ? '받을' : '새'} 서버 모드 ${pending}개`, sub: '플레이하면 알아서 받아요', label: '보기', run: () => onTab('mods') });
   if (pack) todo.push({ icon: G.down, title: `모드팩 ${pack} 버전이 나왔어요`, sub: `지금 ${inst.source?.versionName ?? ''}`, label: `${josa(pack, '으로/로')} 업데이트`, run: () => onUpdatePack(update!.latest!.id), more: { label: '바뀐 점', run: () => onTab('changes') }, off: busy || Boolean(view?.busy) });
+  if (inst.checkerCount > 0) todo.push({ icon: G.down, title: `따로 받아야 하는 파일 ${inst.checkerCount}개`, sub: '모드팩이 CurseForge에서 받으라고 적어 둔 파일이에요', label: fetching ? '받는 중…' : '자동으로 받기', run: fetchFiles, off: fetching || busy || Boolean(view?.busy) });
   if (inst.manualCount > 0) todo.push({ icon: G.file, title: `직접 받을 파일 ${inst.manualCount}개`, sub: '만든 사람이 런처에서 받는 것을 막아 둔 파일이에요', label: '받으러 가기', run: onManual });
   if (fresh && !pending) todo.push({ icon: G.down, title: '아직 게임 파일을 받지 않았어요', sub: '처음 플레이할 때 받아요', label: '', run: () => {} });
 

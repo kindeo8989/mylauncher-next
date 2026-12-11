@@ -189,6 +189,12 @@ fn mentions_family(range: &str, mc: &str) -> bool {
     range.match_indices(&base).any(|(i, _)| !range[i + base.len()..].starts_with(|c: char| c.is_ascii_digit()) && !range[..i].ends_with(|c: char| c.is_ascii_digit() || c == '.'))
 }
 
+// 모드 정보 JSON은 글 안에 줄바꿈이 그대로 든 것이 있다 (BetterEnd·Euphoria Patcher 등, 게임은 읽는다): 제어 문자를 빈칸으로 바꿔 읽는다
+pub fn loose_json(bytes: &[u8]) -> Option<Value> {
+    let text: String = String::from_utf8_lossy(bytes).trim_start_matches('\u{feff}').chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    serde_json::from_str(&text).ok()
+}
+
 // lenient: 실행 전 확인(mods/conflicts.rs)용. 같은 마인크래프트 줄(1.21 ↔ 1.21.1)을 적은 범위는 문제로 보지 않는다
 // (모드가 범위를 좁게 적어도 실제로는 켜지는 경우가 많아서 거짓 경고가 된다)
 pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: bool) -> Option<String> {
@@ -197,8 +203,8 @@ pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: boo
     let legacy_forge = is_legacy_forge(inst_loader, inst_mc);
     let toml = if legacy_forge { None } else { read_entry(&mut zip, "META-INF/mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string()) };
     let ntoml = read_entry(&mut zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| String::from_utf8_lossy(&b).to_string());
-    let fabric: Option<Value> = read_entry(&mut zip, "fabric.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
-    let quilt: Option<Value> = read_entry(&mut zip, "quilt.mod.json", MAX_INFO).and_then(|b| serde_json::from_slice(&b).ok());
+    let fabric: Option<Value> = read_entry(&mut zip, "fabric.mod.json", MAX_INFO).and_then(|b| loose_json(&b));
+    let quilt: Option<Value> = read_entry(&mut zip, "quilt.mod.json", MAX_INFO).and_then(|b| loose_json(&b));
     let legacy = read_entry(&mut zip, "mcmod.info", MAX_INFO).is_some();
     let kinds = JarKinds { forge: toml.is_some() || (legacy && (legacy_forge || (ntoml.is_none() && fabric.is_none() && quilt.is_none()))), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
     if !(kinds.forge || kinds.neoforge || kinds.fabric || kinds.quilt) {
@@ -306,6 +312,14 @@ mod tests {
         let t = "modLoader=\"javafml\"\n[[mods]]\nmodId=\"x\"\n[[dependencies.x]]\n    modId=\"forge\"\n    versionRange=\"[47,)\"\n[[dependencies.x]]\n    modId=\"minecraft\"\n    mandatory=true\n    versionRange=\"[1.20,1.21)\"\n    side=\"BOTH\"\n";
         assert_eq!(toml_minecraft_range(t).as_deref(), Some("[1.20,1.21)"));
         assert_eq!(toml_minecraft_range("[[dependencies.x]]\nmodId=\"forge\"\nversionRange=\"[47,)\"\n"), None);
+    }
+
+    #[test]
+    fn raw_newline_does_not_hide_fabric_info() {
+        let d = temp("rawnl");
+        let p = jar(&d, "e.jar", &[("fabric.mod.json", "{\"id\":\"e\",\"description\":\"a\nb\"}"), ("META-INF/neoforge.mods.toml", "")]);
+        assert_eq!(check_jar_with(&p, "1.20.1", "fabric", true), None);
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

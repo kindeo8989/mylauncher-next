@@ -168,6 +168,8 @@ fn main() {
             if let Err(e) = game::instance::init() {
                 crash_log::write(&handle, "instance-init", &e);
             }
+            // 같은 파일 합치기를 하다 꺼졌으면 남은 파일을 되돌린다 (게임을 켜기 전에)
+            game::dedup::recover_all();
             let settings = game::settings::load();
             game::server::sleep::start(handle.clone()); // 친구가 켤 수 있는 서버: 꺼져 있으면 포트를 지키고, 비면 10분 뒤 끈다 (Q)
             // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
@@ -408,6 +410,8 @@ fn main() {
             packs::import_local::import_fix_icons,
             packs::manual::packs_manual_list,
             packs::manual::packs_manual_import,
+            packs::checker::packs_checker_fetch,
+            packs::checker::packs_checker_count,
             packs::manual::packs_manual_open_all,
             // 3단계: 모드
             mods::list::mods_list,

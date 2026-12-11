@@ -95,6 +95,16 @@ pub fn logo_url(logo: &Value) -> Value {
     ["thumbnailUrl", "url"].iter().find_map(|k| logo[*k].as_str().filter(|u| !u.trim().is_empty())).map_or(Value::Null, |u| json!(u))
 }
 
+// CurseForge가 카드에 붙이는 표시 (featuredProjectTag: 1 광고, 2 숨은 명작, 3 인기, 0·없음은 표시 없음)
+fn mark(h: &Value) -> Option<&'static str> {
+    match h["featuredProjectTag"].as_u64() {
+        Some(1) => Some("sponsored"),
+        Some(2) => Some("gem"),
+        Some(3) => Some("popular"),
+        _ => None,
+    }
+}
+
 pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Value, String> {
     let mut params: Vec<(&str, String)> = vec![
         ("gameId", GAME_MINECRAFT.into()),
@@ -124,7 +134,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .map(|h| {
             let (mc, loaders) = hit_versions(h);
             let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
-            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags })
+            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags, "mark": mark(h) })
         })
         .collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
@@ -289,6 +299,22 @@ fn folder_of(class_id: Option<u64>) -> &'static str {
     }
 }
 
+// 파일 하나를 받을 목록에 넣는다. 받는 주소가 없는(막힌) 파일은 manual에, CDN 주소는 cdn에 적는다. folder·file_name은 검사한 것만.
+pub(super) fn push_file(plan: &mut Plan, cdn: &mut HashMap<String, String>, f: &Value, info: Option<&Value>, folder: &str, file_name: &str) {
+    match f["downloadUrl"].as_str().filter(|u| https_host_in(u, &DOWNLOAD_HOSTS)) {
+        Some(url) => plan.files.push(PackFile { rel: format!("{folder}/{file_name}"), url: url.into(), sha1: hash_of(f), size: f["fileLength"].as_u64() }),
+        None => {
+            if let (Some(h), Some(u)) = (hash_of(f), super::blocked::cdn_url(f)) {
+                cdn.insert(h, u);
+            }
+            let page = info.and_then(|x| x["links"]["websiteUrl"].as_str()).filter(|u| https_host_in(u, &["www.curseforge.com"]));
+            let source = info.and_then(|x| x["links"]["sourceUrl"].as_str()).filter(|u| u.len() <= 300);
+            let url = page.zip(f["id"].as_u64()).map(|(p, id)| format!("{}/download/{id}", p.trim_end_matches('/')));
+            plan.manual.push(json!({ "name": file_name, "folder": folder, "url": url, "sha1": hash_of(f), "size": f["fileLength"].as_u64(), "sourceUrl": source }));
+        }
+    }
+}
+
 // manifest.json → 받을 것 목록. 파일마다 받는 주소·지문은 API에 물어본다.
 pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String> {
     let (name, mc, loader, lv, overrides) = parse_manifest(m)?;
@@ -316,19 +342,7 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
         if file_name.contains(['/', '\\']) || safe_rel(&rel).is_none() {
             return Err(format!("모드팩에 안전하지 않은 파일 이름이 있어요: {file_name}"));
         }
-        match f["downloadUrl"].as_str().filter(|u| https_host_in(u, &DOWNLOAD_HOSTS)) {
-            Some(url) => plan.files.push(PackFile { rel, url: url.into(), sha1: hash_of(f), size: f["fileLength"].as_u64() }),
-            None => {
-                if let (Some(h), Some(u)) = (hash_of(f), super::blocked::cdn_url(f)) {
-                    cdn.insert(h, u);
-                }
-                let page = info.get(&mod_id).and_then(|x| x["links"]["websiteUrl"].as_str()).filter(|u| https_host_in(u, &["www.curseforge.com"]));
-                let source = info.get(&mod_id).and_then(|x| x["links"]["sourceUrl"].as_str()).filter(|u| u.len() <= 300);
-                plan.manual.push(
-                    json!({ "name": file_name, "folder": folder, "url": page.map(|p| format!("{}/download/{file_id}", p.trim_end_matches('/'))), "sha1": hash_of(f), "size": f["fileLength"].as_u64(), "sourceUrl": source }),
-                );
-            }
-        }
+        push_file(&mut plan, &mut cdn, f, info.get(&mod_id).copied(), folder, file_name);
     }
     resolve_blocked(&mut plan, &cdn, log).await;
     Ok(plan)
@@ -336,7 +350,7 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
 
 // 받기가 막힌 파일 중 Modrinth에 지문이 똑같은 파일이 있으면 그쪽에서 받는다 (정식 API, cdn.modrinth.com만).
 // 못 찾은 파일은 내 PC·CDN에서 받아 볼 목록(extra)에 넣고, 지문을 모르는 파일만 바로 "직접 받을 파일"에 남긴다.
-async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, String>, log: &(dyn Fn(&str) + Sync)) {
+pub(super) async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, String>, log: &(dyn Fn(&str) + Sync)) {
     let hashes: Vec<String> = plan.manual.iter().filter_map(|m| m["sha1"].as_str().map(String::from)).collect();
     if hashes.is_empty() {
         return;
@@ -433,6 +447,9 @@ mod tests {
         let r = search("", 0, &crate::packs::Filters::default()).await.unwrap();
         let first = &r["hits"][0];
         println!("total {}, first {} ({})", r["total"], first["title"], first["id"]);
+        for h in r["hits"].as_array().into_iter().flatten() {
+            println!("  mark {} {}", h["mark"], h["title"]);
+        }
         let vs = versions(first["id"].as_str().unwrap()).await.unwrap();
         println!("files {}, newest {} mc {} loaders {}", vs.len(), vs[0]["name"], vs[0]["mc"], vs[0]["loaders"]);
     }

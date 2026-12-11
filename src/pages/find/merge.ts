@@ -42,7 +42,7 @@ function combine(a: Found, b: Found): Found {
   const [main, other] = a.provider === 'modrinth' ? [a, b] : [b, a];
   // 그림은 Modrinth 것을 쓰되, 다른 쪽만 움직이는 그림이면 그쪽 (예: Prominence II는 CurseForge 로고만 움직인다)
   const icon = !maybeAnimated(main.icon) && maybeAnimated(other.icon) ? other.icon : main.icon;
-  return { ...main, icon, alt: { provider: other.provider as Site, id: other.id, downloads: other.downloads ?? 0 } };
+  return { ...main, icon, mark: main.mark ?? other.mark, alt: { provider: other.provider as Site, id: other.id, downloads: other.downloads ?? 0 } };
 }
 
 // base 뒤에 incoming을 붙인다. 이미 있는 것과 같은 것이면 그 자리에서 합친다 (목록 순서는 처음 나온 자리).
