@@ -281,6 +281,103 @@ mod tests {
     }
 
     #[test]
+    fn rows_without_versions_compare_file_names() {
+        // 버전을 모르면 파일 이름(꺼짐 표시 빼고, 대소문자 무시)으로 같음을 본다
+        let a = vec![e("Foo.jar", Some("foo"), None), e("bar-1.jar", Some("bar"), None), e("baz.jar", Some("baz"), Some("2.0"))];
+        let b = vec![e("foo.jar.disabled", Some("foo"), None), e("bar-2.jar", Some("bar"), None), e("baz-x.jar", Some("baz"), None)];
+        let r = rows(&a, &b);
+        let get = |k: &str| r.iter().find(|x| x.key == k).unwrap();
+        assert_eq!(get("id:foo").kind, "same");
+        assert_eq!((get("id:bar").kind, get("id:bar").pick), ("differ", "a")); // 어느 쪽이 새것인지 모르면 A
+        assert_eq!((get("id:baz").kind, get("id:baz").pick), ("differ", "a"));
+        // 한쪽에 같은 modId가 둘이면 첫 것만 줄로
+        let a2 = vec![e("jei-1.jar", Some("jei"), Some("1")), e("jei-2.jar", Some("jei"), Some("2"))];
+        let r2 = rows(&a2, &[]);
+        assert_eq!(r2.len(), 1);
+        assert_eq!(r2[0].a.as_ref().unwrap().file, "jei-1.jar");
+    }
+
+    #[test]
+    fn rows_sorted_by_name() {
+        let mk = |f: &str, id: &str, name: &str| ModEntry { name: name.into(), ..e(f, Some(id), Some("1")) };
+        let r = rows(&[mk("z.jar", "z", "zeta"), mk("a.jar", "a", "Alpha")], &[mk("m.jar", "m", "mid")]);
+        assert_eq!(r.iter().map(|x| x.name.as_str()).collect::<Vec<_>>(), vec!["Alpha", "mid", "zeta"]);
+    }
+
+    #[test]
+    fn picks_that_do_not_fit_are_ignored() {
+        let a = vec![e("onlya.jar", Some("onlya"), Some("1"))];
+        let b = vec![e("onlyb.jar", Some("onlyb"), Some("1"))];
+        let r = rows(&a, &b);
+        // A에만 있는 줄에서 B를 고르면 넣을 것이 없다, 모르는 열쇠는 무시
+        let (files, _) = chosen(&r, &[Pick { key: "id:onlya".into(), pick: "b".into() }, Pick { key: "id:nothing".into(), pick: "a".into() }]);
+        assert_eq!(files, vec![('b', "onlyb.jar".to_string())]);
+        // 모두 빼면 빈 목록
+        let (files, clash) = chosen(&r, &[Pick { key: "id:onlya".into(), pick: "none".into() }, Pick { key: "id:onlyb".into(), pick: "none".into() }]);
+        assert!(files.is_empty() && clash.is_empty());
+    }
+
+    #[test]
+    fn copy_budget_and_case_insensitive_skip() {
+        let tmp = std::env::temp_dir().join(format!("mlw-merge-budget-{}", std::process::id()));
+        let (a, to) = (tmp.join("a"), tmp.join("to"));
+        std::fs::create_dir_all(a.join("Saves/w")).unwrap();
+        std::fs::create_dir_all(a.join("Logs")).unwrap();
+        std::fs::create_dir_all(a.join("config/saves")).unwrap();
+        std::fs::write(a.join("Saves/w/level.dat"), "w").unwrap();
+        std::fs::write(a.join("Logs/latest.log"), "l").unwrap();
+        std::fs::write(a.join("INSTANCE.JSON"), "{}").unwrap();
+        std::fs::write(a.join("config/saves/x.toml"), "12345").unwrap(); // 맨 위가 아니면 같은 이름도 가져온다
+        let mut budget = COPY_BUDGET;
+        copy_missing(&a, &to, &mut budget, true).unwrap();
+        assert!(!to.join("Saves").exists() && !to.join("Logs").exists() && !to.join("INSTANCE.JSON").exists());
+        assert!(to.join("config/saves/x.toml").is_file());
+        assert_eq!(budget, COPY_BUDGET - 5);
+        // 상한을 넘으면 멈추고 알린다
+        let mut small = 3;
+        assert!(copy_missing(&a, &tmp.join("to2"), &mut small, true).is_err());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_skips_links() {
+        // 링크는 따라가지 않는다 (인스턴스 밖 파일을 가져오지 않게)
+        let tmp = std::env::temp_dir().join(format!("mlw-merge-link-{}", std::process::id()));
+        let (a, outside, to) = (tmp.join("a"), tmp.join("outside"), tmp.join("to"));
+        std::fs::create_dir_all(a.join("config")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "s").unwrap();
+        std::os::unix::fs::symlink(&outside, a.join("config/linked")).unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), a.join("config/file-link.txt")).unwrap();
+        let mut budget = COPY_BUDGET;
+        copy_missing(&a, &to, &mut budget, true).unwrap();
+        assert!(to.join("config").is_dir());
+        assert!(!to.join("config/linked").exists() && !to.join("config/file-link.txt").exists());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn row_matches_ui_shape() {
+        // 화면 pages/instances/types.ts MergeRow·CompareMod와 칸 이름이 같아야 한다
+        let r = rows(&[e("a.jar", Some("a"), Some("1"))], &[]);
+        let v = serde_json::to_value(&r[0]).unwrap();
+        let ts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/pages/instances/types.ts")).unwrap();
+        let block = |name: &str| {
+            let s = &ts[ts.find(&format!("interface {name} ")).unwrap()..];
+            s[..s.find("\n}").unwrap()].to_string()
+        };
+        let (row, cm) = (block("MergeRow"), block("CompareMod"));
+        for k in v.as_object().unwrap().keys() {
+            assert!(row.contains(&format!("  {k}:")), "MergeRow에 {k} 칸이 없어요");
+        }
+        for k in v["a"].as_object().unwrap().keys() {
+            assert!(cm.contains(&format!("  {k}:")), "CompareMod에 {k} 칸이 없어요");
+        }
+        assert_eq!(v["b"], Value::Null);
+    }
+
+    #[test]
     fn copies_settings_a_first_and_skips_worlds() {
         let tmp = std::env::temp_dir().join(format!("mlw-merge-{}", std::process::id()));
         let (a, b, to) = (tmp.join("a"), tmp.join("b"), tmp.join("to"));

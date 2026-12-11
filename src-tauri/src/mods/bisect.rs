@@ -32,7 +32,7 @@ pub struct Round {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct State {
-    pub fp: Option<String>, // 원래 튕김 지문 (없으면 매번 사람이 판단)
+    pub fp: Option<String>, // 원래 튕김 지문 (없으면 튕기기만 하면 문제 있음으로 본다)
     pub title: String,      // 원래 튕김 원인 줄
     pub started: String,
     pub original: Vec<String>,        // 시작할 때 켜져 있던 jar (끝의 .disabled 없는 이름)
@@ -280,26 +280,43 @@ fn advance(id: &str, s: &mut State, bad: bool, result: &str) -> Result<(), Strin
     arrange(&dir, s, &off)
 }
 
+// 게임이 꺼졌을 때 이번 판을 어떻게 볼지 (파일을 건드리지 않는 판단)
+#[derive(Debug, PartialEq)]
+pub enum Exit {
+    Ignore,      // 볼 차례가 아님
+    Bad,         // 원래와 같은 이유로 튕김: 바로 다음 판
+    Ask(String), // 사람에게 묻기 (다른 이유로 튕겼으면 그 원인 줄, 아니면 빈 글자)
+}
+
+pub fn exit_outcome(s: &State, crashed: bool, fp: &str, title: &str) -> Exit {
+    if s.phase != "test" {
+        return Exit::Ignore;
+    }
+    match (&s.fp, crashed) {
+        // 원래 지문과 같은 이유로 튕김
+        (Some(f), true) if f == fp => Exit::Bad,
+        // 지문 없이 시작했으면 (튕김 창에서 묶지 못한 튕김) 튕기기만 하면 문제 있음 (architecture.md)
+        (None, true) => Exit::Bad,
+        // 다른 이유로 튕김: 원래 문제가 났는지 모르니 그 줄을 보여 주고 사람이 고르게 한다
+        (Some(_), true) => Exit::Ask(title.chars().take(200).collect()),
+        // 정상 종료는 묻는다 (월드에 들어가야 나는 문제가 있어서)
+        (_, false) => Exit::Ask(String::new()),
+    }
+}
+
 // game/mod.rs on_exit가 부른다: 찾는 중인 인스턴스면 결과를 넣고 화면에 알린다 (참이면 보통 튕김 안내를 띄우지 않는다)
 pub fn on_exit(app: &tauri::AppHandle, id: &str, crashed: bool, fp: &str, title: &str) -> bool {
     use tauri::Emitter;
     let _g = LOCK.lock().unwrap();
     let Some(mut s) = load(id) else { return false };
-    if s.phase != "test" {
-        return true; // 이미 물었거나 끝났는데 게임을 켠 것: 결과로 치지 않는다
-    }
-    let same = s.fp.as_deref().is_none_or(|f| f == fp);
-    let r = if crashed && same {
-        advance(id, &mut s, true, "bad")
-    } else if crashed && !s.off.is_empty() && s.fp.is_some() {
-        // 다른 이유로 튕김: 원래 문제는 안 났다고 보고 진행하되, 그 줄을 보여 주고 사람이 고를 수 있게 묻는다
-        s.phase = "ask".into();
-        s.other = title.chars().take(200).collect();
-        save(id, &s)
-    } else {
-        s.phase = "ask".into();
-        s.other.clear();
-        save(id, &s)
+    let r = match exit_outcome(&s, crashed, fp, title) {
+        Exit::Ignore => return true, // 이미 물었거나 끝났는데 게임을 켠 것: 결과로 치지 않는다
+        Exit::Bad => advance(id, &mut s, true, "bad"),
+        Exit::Ask(other) => {
+            s.phase = "ask".into();
+            s.other = other;
+            save(id, &s)
+        }
     };
     let mut v = view(id, &s);
     if let Err(e) = r {
@@ -484,6 +501,118 @@ mod tests {
         let mut s = st(&[("a", &["b"]), ("b", &["a"])]);
         next_round(&mut s);
         assert_eq!((s.phase.as_str(), s.culprit.is_none()), ("done", true));
+    }
+
+    #[test]
+    fn exit_outcome_by_fingerprint() {
+        let mut s = st(&[("a", &[]), ("b", &[]), ("c", &[])]);
+        next_round(&mut s);
+        s.fp = Some("0123456789abcdef".into());
+        // 같은 이유로 튕김 → 바로 다음 판
+        assert_eq!(exit_outcome(&s, true, "0123456789abcdef", "원인"), Exit::Bad);
+        // 다른 이유로 튕김 → 그 원인 줄을 보여 주며 묻기 (200자까지)
+        let long = "가".repeat(300);
+        assert_eq!(exit_outcome(&s, true, "ffffffffffffffff", &long), Exit::Ask("가".repeat(200)));
+        // 정상 종료 → 묻기
+        assert_eq!(exit_outcome(&s, false, "", ""), Exit::Ask(String::new()));
+        // 지문 없이 시작했으면 튕기기만 하면 문제 있음, 정상 종료는 묻기
+        s.fp = None;
+        assert_eq!(exit_outcome(&s, true, "", "원인"), Exit::Bad);
+        assert_eq!(exit_outcome(&s, true, "0123456789abcdef", "원인"), Exit::Bad);
+        assert_eq!(exit_outcome(&s, false, "", ""), Exit::Ask(String::new()));
+        // 물어보는 중이거나 끝났으면 결과로 치지 않는다
+        for phase in ["ask", "done"] {
+            s.phase = phase.into();
+            assert_eq!(exit_outcome(&s, true, "0123456789abcdef", ""), Exit::Ignore);
+        }
+    }
+
+    #[test]
+    fn rounds_are_recorded_and_counted() {
+        let names: Vec<String> = (0..16).map(|i| format!("m{i:02}")).collect();
+        let refs: Vec<(&str, &[&str])> = names.iter().map(|n| (n.as_str(), &[][..])).collect();
+        let mut s = st(&refs);
+        next_round(&mut s);
+        assert_eq!((s.phase.as_str(), s.off.len(), rounds_left(&s)), ("test", 8, 4));
+        // 문제 없음 → 꺼 둔 쪽만 후보로 남는다
+        let off = s.off.clone();
+        apply(&mut s, false, "good");
+        let mut sus = s.suspects.clone();
+        sus.sort();
+        assert_eq!(sus, off);
+        assert_eq!(s.rounds, vec![Round { off: 8, suspects: 16, result: "good".into() }]);
+        assert_eq!(rounds_left(&s), 3);
+        // 문제 있음 → 켜 둔 쪽만 남는다
+        let off: BTreeSet<String> = s.off.iter().cloned().collect();
+        let before = s.suspects.clone();
+        apply(&mut s, true, "bad");
+        assert!(s.suspects.iter().all(|m| !off.contains(m) && before.contains(m)));
+        assert_eq!(s.suspects.len(), 4);
+        // 끝나면 남은 판 0
+        while s.phase == "test" {
+            apply(&mut s, true, "bad");
+        }
+        assert_eq!((s.phase.as_str(), rounds_left(&s), s.rounds.len()), ("done", 0, 4));
+        assert!(s.culprit.is_some());
+    }
+
+    #[test]
+    fn finds_one_of_two_mods_that_crash_together() {
+        // 두 모드가 같이 켜져 있어야만 튕기는 경우: 범인이 아닌 것으로 밝혀진 모드는 켜 두므로 둘 중 하나를 찾는다
+        let names: Vec<String> = (0..20).map(|i| format!("m{i:02}")).collect();
+        let refs: Vec<(&str, &[&str])> = names.iter().map(|n| (n.as_str(), &[][..])).collect();
+        for (x, y) in [("m00.jar", "m19.jar"), ("m03.jar", "m04.jar"), ("m07.jar", "m12.jar")] {
+            let mut s = st(&refs);
+            next_round(&mut s);
+            let mut n = 0;
+            while s.phase == "test" {
+                let bad = !s.off.iter().any(|m| m == x || m == y);
+                apply(&mut s, bad, if bad { "bad" } else { "good" });
+                n += 1;
+                assert!(n < 20);
+            }
+            let c = s.culprit.clone().unwrap();
+            assert!(c == x || c == y, "{c}");
+        }
+    }
+
+    #[test]
+    fn view_matches_ui_shape() {
+        // 화면 lib/bisect.ts BisectState와 칸 이름이 같아야 한다 (두 곳 같이 고칠 것)
+        let mut s = st(&[("a", &[]), ("b", &[]), ("c", &[])]);
+        next_round(&mut s);
+        let v = view("no-such-instance", &s);
+        let ts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bisect.ts")).unwrap();
+        let body = &ts[ts.find("interface BisectState").unwrap()..];
+        let body = &body[..body.find("\n}").unwrap()];
+        for k in v.as_object().unwrap().keys() {
+            assert!(body.contains(&format!("  {k}:")), "BisectState에 {k} 칸이 없어요");
+        }
+        assert_eq!(v["phase"], "test");
+        assert_eq!((v["total"].as_u64(), v["suspects"].as_u64(), v["round"].as_u64()), (Some(3), Some(3), Some(1)));
+        // 끝났는데 하나로 못 좁혔으면 후보를 보여 준다
+        let mut s = st(&[("a", &["b"]), ("b", &["a"])]);
+        next_round(&mut s);
+        let v = view("no-such-instance", &s);
+        assert_eq!((v["culprit"].is_null(), v["candidates"].as_array().map(Vec::len)), (true, Some(2)));
+        // 범인을 끄면 같이 꺼야 하는 모드
+        let mut s = st(&[("lib", &[]), ("addon", &["lib"]), ("x", &[])]);
+        s.culprit = Some("lib.jar".into());
+        s.phase = "done".into();
+        assert_eq!(view("no-such-instance", &s)["dependents"], json!(["addon"]));
+    }
+
+    #[test]
+    fn arrange_skips_missing_files() {
+        // 찾는 중에 사라진 파일은 건너뛰고 나머지는 맞춘다
+        let tmp = std::env::temp_dir().join(format!("mlw-bisect-missing-{}", std::process::id()));
+        let mods = tmp.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("b.jar"), b"x").unwrap();
+        let s = st(&[("a", &[]), ("b", &[])]);
+        arrange(&tmp, &s, &BTreeSet::from(["a.jar".to_string(), "b.jar".to_string()])).unwrap();
+        assert!(mods.join("b.jar.disabled").is_file() && !mods.join("a.jar").exists() && !mods.join("a.jar.disabled").exists());
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
