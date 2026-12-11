@@ -2687,7 +2687,7 @@ dependencies = [
 
 [[package]]
 name = "mylauncher-next"
-version = "2.4.1"
+version = "2.4.2"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
