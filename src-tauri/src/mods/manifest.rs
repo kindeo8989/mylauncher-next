@@ -90,6 +90,10 @@ pub fn entry_kind(p: &str) -> Option<Kind> {
 
 // 받을 수 있는 주소인지: https이고, 모드 저장소 릴리스·커밋 파일, Modrinth, CurseForge 공식 서버만.
 pub fn is_allowed_url(v: &str) -> bool {
+    // 서명된 원격 설정이 가리키는 집 서버의 파일 주소 (https + 인증서 지문 확인, home.rs)
+    if super::home::is_home_url(v) {
+        return true;
+    }
     let Ok(u) = url::Url::parse(v) else { return false };
     if u.scheme() != "https" || !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
         return false;
@@ -363,6 +367,20 @@ async fn get_manifest_from(url: &str, cancel: &CancellationToken) -> Result<Valu
 pub async fn fetch_manifest(preview: bool, cancel: &CancellationToken) -> Result<Value, String> {
     let wrap = |e: String| format!("모드 목록을 가져오지 못했어요: {e}");
     let mut preview_missing = false;
+    // 집 서버가 있으면 먼저 본다 (정식 목록만). 못 받으면 이유를 붙여 GitHub 목록으로 돌아간다.
+    let mut home_error = None;
+    if !preview {
+        match super::home::fetch(cancel).await {
+            Some(Ok(mut v)) => {
+                v["channel"] = "stable".into();
+                v["source"] = "home".into();
+                return Ok(v);
+            }
+            Some(Err(_)) if cancel.is_cancelled() => return Err(crate::game::control::CANCELLED.into()),
+            Some(Err(e)) => home_error = Some(e),
+            None => {}
+        }
+    }
     if preview {
         match get_manifest_from(PREVIEW_MANIFEST_URL, cancel).await {
             Ok(mut v) => {
@@ -377,6 +395,9 @@ pub async fn fetch_manifest(preview: bool, cancel: &CancellationToken) -> Result
     v["channel"] = "stable".into();
     if preview_missing {
         v["previewMissing"] = true.into();
+    }
+    if let Some(e) = home_error {
+        v["homeError"] = e.into();
     }
     Ok(v)
 }

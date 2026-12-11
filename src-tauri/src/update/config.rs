@@ -35,6 +35,16 @@ pub struct Config {
     pub server: Option<(String, u16)>,
     pub mods: Vec<ModInfo>,
     pub curseforge_cdn_off: bool, // CurseForge에서 막힌 파일을 CDN에서 받는 것을 끈다
+    pub home_server: Option<HomeServer>, // 집 서버(홈 서버 컨트롤의 런처 배포)에서 모드 목록을 받는다
+}
+
+// 집 서버: 목록 주소(https, /manifest.json), 목록 서명 공개키, 그 서버 인증서의 SHA-256 지문.
+// 집 서버 인증서는 스스로 만든 것이라 인증 기관 대신 이 지문만 믿는다. 셋 다 서명된 설정 안에 있어서 바꿔치기할 수 없다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HomeServer {
+    pub url: url::Url,
+    pub public_key: String,
+    pub cert_sha256: String,
 }
 
 static CURRENT: Mutex<Option<Config>> = Mutex::new(None);
@@ -42,6 +52,30 @@ static CURRENT: Mutex<Option<Config>> = Mutex::new(None);
 // 지금 쓸 서버 주소 (원격 설정이 있으면 그것, 없으면 기본값)
 pub fn server_address() -> (String, u16) {
     CURRENT.lock().unwrap().as_ref().and_then(|c| c.server.clone()).unwrap_or((DEFAULT_SERVER.0.to_string(), DEFAULT_SERVER.1))
+}
+
+// 집 서버 설정 (원격 설정에 없으면 None → GitHub 목록만 쓴다)
+pub fn home_server() -> Option<HomeServer> {
+    CURRENT.lock().unwrap().as_ref().and_then(|c| c.home_server.clone())
+}
+
+// 집 서버 항목 읽기. 하나라도 이상하면 통째로 무시한다.
+pub fn parse_home_server(v: &Value) -> Option<HomeServer> {
+    let url = url::Url::parse(v["url"].as_str()?).ok()?;
+    let host_ok = url.host_str().is_some_and(valid_host);
+    let shape_ok = url.scheme() == "https" && url.username().is_empty() && url.password().is_none() && url.query().is_none() && url.fragment().is_none();
+    if !(host_ok && shape_ok && url.path() == "/manifest.json") {
+        return None;
+    }
+    let public_key = v["publicKey"].as_str().filter(|k| crate::re!(r"^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=$").is_match(k))?.to_string();
+    let cert_sha256 = v["certSha256"].as_str().filter(|c| crate::re!(r"^[0-9a-f]{64}$").is_match(c))?.to_string();
+    Some(HomeServer { url, public_key, cert_sha256 })
+}
+
+// 집 서버 목록 서명 확인. 서명할 글: "MyLauncher-Web home-pack\n<목록의 SHA-512>" (원격 설정·업데이트 서명과 머리말이 다르다).
+pub const HOME_PACK_PREFIX: &str = "MyLauncher-Web home-pack";
+pub fn verify_home_pack(body: &[u8], sig: &str, public_key: &str) -> bool {
+    verify_prefixed(HOME_PACK_PREFIX, body, sig, &[public_key])
 }
 
 // CurseForge에서 막힌 파일을 CDN에서 받지 않기로 했는지 (원격 설정이 없으면 받는다)
@@ -83,7 +117,7 @@ pub fn parse_config(bytes: &[u8]) -> Result<Config, String> {
         }
         mods.push(ModInfo { id: id.into(), name, desc: text(&i["desc"], 200).unwrap_or_default(), own: i["own"] == true, author: text(&i["author"], 40).unwrap_or_default() });
     }
-    Ok(Config { seq, server, mods, curseforge_cdn_off: v["curseforgeCdn"] == false })
+    Ok(Config { seq, server, mods, curseforge_cdn_off: v["curseforgeCdn"] == false, home_server: parse_home_server(&v["homeServer"]) })
 }
 
 // 설정을 받을 곳들: GitHub 고정 릴리스, 예비로 Supabase 버킷. 서명이 맞는 것 중 번호가 가장 큰 것을 쓴다.

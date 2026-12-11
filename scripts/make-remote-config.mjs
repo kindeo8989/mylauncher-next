@@ -42,6 +42,23 @@ if ((source.mods || []).length > 100) throw new Error('모드는 100개까지예
 
 if (source.curseforgeCdn !== undefined && typeof source.curseforgeCdn !== 'boolean') throw new Error('curseforgeCdn은 true나 false여야 해요.');
 
+// 집 서버(홈 서버 컨트롤의 런처 배포): 컨트롤 앱 "런처 배포" 탭의 목록 주소·공개키·인증서 지문을 그대로 넣는다. 없으면 GitHub 목록만 쓴다.
+// 앱(update/config.rs parse_home_server)과 같은 규칙. 하나라도 틀리면 앱이 몰래 무시하므로 여기서 멈춘다.
+if (source.homeServer !== undefined) {
+  const h = source.homeServer;
+  let u;
+  try {
+    u = new URL(String(h.url));
+  } catch {
+    throw new Error('homeServer.url이 주소 모양이 아니에요.');
+  }
+  if (u.protocol !== 'https:' || u.pathname !== '/manifest.json' || u.search || u.hash || u.username || u.password || !hostRe.test(u.hostname)) {
+    throw new Error('homeServer.url은 https://집주소:포트/manifest.json 모양이어야 해요.');
+  }
+  if (!/^MCowBQYDK2VwAyEA[A-Za-z0-9+/]{43}=$/.test(String(h.publicKey))) throw new Error('homeServer.publicKey가 올바르지 않아요 (컨트롤 앱에서 복사한 값).');
+  if (!/^[0-9a-f]{64}$/.test(String(h.certSha256))) throw new Error('homeServer.certSha256이 올바르지 않아요 (64자, 소문자 16진수).');
+}
+
 let baseSeq = 0;
 if (/^https:/.test(BASE_URL)) {
   const res = await fetch(BASE_URL);
@@ -53,6 +70,7 @@ if (/^https:/.test(BASE_URL)) {
 }
 
 const config = { schema: 1, seq: baseSeq + 1, server: source.server, mods: source.mods || [], curseforgeCdn: source.curseforgeCdn !== false };
+if (source.homeServer) config.homeServer = { url: source.homeServer.url, publicKey: source.homeServer.publicKey, certSha256: source.homeServer.certSha256 };
 const body = Buffer.from(`${JSON.stringify(config, null, 2)}\n`, 'utf8');
 const message = Buffer.from(`MyLauncher-Web config\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
@@ -64,5 +82,6 @@ fs.mkdirSync(distDir, { recursive: true });
 fs.writeFileSync(path.join(distDir, 'config.json'), body);
 fs.writeFileSync(path.join(distDir, 'config.json.sig'), `${signature.toString('base64')}\n`);
 console.log(`config.json 만듦: 번호 ${config.seq}, 서버 ${config.server?.host}:${config.server?.port}, 모드 설명 ${config.mods.length}개. 막힌 파일 CDN 받기 ${config.curseforgeCdn ? '켜짐' : '꺼짐'}. 서명 확인 완료.`);
+if (config.homeServer) console.log(`집 서버 모드 목록: ${config.homeServer.url} (없거나 닿지 않으면 GitHub 목록)`);
 console.log(`GitHub에 올리기: gh release upload update-manifest dist-release/config.json dist-release/config.json.sig --clobber -R ${REPO}`);
 console.log('Supabase 버킷 releases에도 올리세요: config.json, config.json.sig');

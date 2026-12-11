@@ -85,6 +85,7 @@
   - `home/`: 소식·패치노트·서버 상태, 홈 배경(`background.rs`), Wallpaper Engine 가져오기(`wallpaper_engine.rs`)
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
   - 저장 파일 `core/jsonfile.rs`: 쓰기는 임시 파일 → 디스크 기록(sync) → 이름 바꾸기. 중요한 파일(전체 설정·`instance.json`·`server.json`)은 `write_json_protected`/`read_json_protected`: 바로 전 것을 `.bak`로 두고, 깨졌으면 `.bak`로 되살리고, 둘 다 안 되면 `.broken`으로 보관한 뒤 `logsauncher.log`에 남긴다(`crash_log::write_plain`). 모드팩 파일은 이 이름들(`packs::safe_rel`)과 8.3 짧은 이름 모양을 덮어쓰지 못한다.
+  - **집 서버 목록(`mods/home.rs`)**: 서명된 원격 설정에 `homeServer {url, publicKey, certSha256}`가 있으면 정식 목록은 집 서버(홈 서버 컨트롤의 "런처 배포", 기본 포트 7481)에서 먼저 받는다. https인데 인증서는 스스로 만든 것이라 인증 기관 대신 `certSha256`(인증서 SHA-256)만 믿고, 프록시·넘어가기는 쓰지 않는다. 목록 서명 머리말 `MyLauncher-Web home-pack`(`update/config.rs` `verify_home_pack`), 번호 `seq`가 지난번(`<데이터 폴더>home-pack-seq.json`, 공개키가 바뀌면 처음부터)보다 작으면 거부. 파일 주소 `files/<sha256>`는 목록 주소 기준으로 바꾸고, 그 호스트·포트의 `/files/<64자>`만 `is_allowed_url`이 허용한다. 받지 못하면 이유(`homeError`)를 로그에 남기고 GitHub 목록으로. 시험판 목록(preview)은 GitHub만. 형식: 홈 서버 컨트롤 저장소 `docs/launcher-distribution.md`.
   - 서버 모드 동기화가 GitHub 목록을 받지 못하면, 지난번에 끝까지 맞춘 목록(`<인스턴스>/mylauncher-last-manifest.json`)과 기록·파일(크기·sha256)이 모두 맞을 때만 그대로 켜고 "알림: 모드 목록을 확인하지 못해 지난번 모드로 켜요."를 띄운다(`mods/sync.rs` `last_sync_still_ok`, 무결성 검사 때는 안 함).
 - `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
 - `installer/`: 처음 설치용 **설치 프로그램** `MyLauncher-Setup.exe`(따로 만든 작은 Tauri 앱, 창 640×420). 런처를 품지 않고, 서명된 목록(latest.json)에서
@@ -221,7 +222,7 @@
 - 인스턴스별 설정(`instance.rs`의 Overrides): 메모리·창 크기·Java·JVM 인자·서버 자동 접속 주소(서버 인스턴스가 아닌 인스턴스용, 마인크래프트 1.20+). 적어 둔 항목만 전체 설정을 덮어쓰고, 검사는 전체 설정과 같은 규칙(`settings::normalize`)을 쓴다.
 - 모드 정보(`mods/meta.rs`)는 Forge·NeoForge·Fabric·Quilt·옛 Forge(mcmod.info) jar를 읽고, 여러 개를 같이 읽으며, 목록은 기억해 둔 것으로 먼저 보인다(`inst_mods_list`의 quick). 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).
 - CurseForge 열쇠: 빌드할 때 환경 변수 `CURSEFORGE_API_KEY`, 또는 데이터 폴더의 `curseforge-api-key.txt`. 코드·Git·로그에 넣지 않는다. 열쇠가 막혔을 때 바꾸는 순서는 `docs/curseforge-key.md`.
-- 받는 주소는 https의 정해진 서버만, 파일 경로는 인스턴스 폴더 밖으로 못 나간다, 지문(sha1) 확인.
+- 받는 주소는 https의 정해진 서버만, 파일 경로는 인스턴스 폴더 밖으로 못 나간다, 지문(sha1) 확인. 예외 하나: 서명된 원격 설정이 가리키는 집 서버(https + 인증서 지문 고정, 서버 모드 목록만, 위 `mods/home.rs`).
 - CurseForge에서 만든 사람이 외부 받기를 막은 파일(API에 받는 주소가 없음): Modrinth(지문) → GitHub → 내 PC의 같은 파일 → CDN 주소를 만들어 받기(`packs/blocked.rs`) → "직접 받을 파일" 순서.
   지문(sha1)을 아는 파일만, 파일마다 한 번만 받아 보고, 못 받아도 나머지 설치는 계속한다. 막힌 파일에는 API 열쇠를 보내지 않고(열쇠는 API가 주소를 준 파일을 edge.forgecdn.net에서 받을 때만), 런처 이름(User-Agent)은 숨기거나 바꾸지 않는다.
   끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).

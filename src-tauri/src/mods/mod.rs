@@ -7,6 +7,7 @@ pub mod curseforge_find;
 pub mod diff;
 pub mod e4mc;
 pub mod github_mods;
+pub mod home;
 pub mod instance_mods;
 pub mod instance_packs;
 pub mod list;

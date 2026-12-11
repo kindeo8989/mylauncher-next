@@ -164,6 +164,13 @@ async fn download_one(client: &reqwest::Client, job: &Job, received: &AtomicU64,
     if let Some(p) = job.temp.parent() {
         std::fs::create_dir_all(p).map_err(|e| fail(false, e.to_string()))?;
     }
+    // 집 서버 파일은 그 서버 인증서 지문을 확인하는 연결로 받는다 (home.rs)
+    let home_client = match super::home::client_for(&it.url) {
+        Some(Ok(c)) => Some(c),
+        Some(Err(e)) => return Err(fail(false, e)),
+        None => None,
+    };
+    let client = home_client.as_ref().unwrap_or(client);
     let result: Result<(), (bool, String)> = async {
         let res = manifest::fetch_checked(client, &it.url, Duration::from_secs(120), cancel).await.map_err(|e| (e.contains("시간 초과") || e.contains("연결"), e))?;
         let s = res.status().as_u16();
@@ -331,6 +338,11 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
     }
     let version = m["version"].as_str().unwrap_or("");
     log(&format!("모드 목록 {} {version} 확인", m["pack"].as_str().unwrap_or("")));
+    if m["source"] == "home" {
+        log(&format!("집 서버에서 받은 모드 목록이에요. (번호 {})", m["seq"]));
+    } else if let Some(e) = m["homeError"].as_str() {
+        log(&format!("경고: 집 서버에서 모드 목록을 받지 못해 GitHub 목록을 써요. ({e})"));
+    }
     if m["channel"] == "preview" {
         log("먼저 받아 보기: 시험판 모드 목록을 쓰고 있어요. 문제가 생기면 설정에서 끌 수 있어요.");
     } else if m["previewMissing"] == true {
