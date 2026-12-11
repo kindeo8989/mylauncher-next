@@ -330,4 +330,29 @@ mod live {
             println!("  문제: {}", p["title"]);
         }
     }
+
+    // 임시 게임 폴더(MLW_GAME_ROOT)의 첫 두 인스턴스로 실제로 섞어 본다. 실제 데이터 폴더에는 쓰지 않는다.
+    #[test]
+    #[ignore]
+    fn live_merge_create() {
+        let root = std::path::PathBuf::from(std::env::var("MLW_GAME_ROOT").expect("MLW_GAME_ROOT를 임시 폴더로 정해 주세요"));
+        assert!(root.starts_with(std::env::temp_dir()), "임시 폴더만");
+        crate::game::library::set_root_for_test(&root);
+        let list = instance::list();
+        let (a, b) = (&list[0], &list[1]);
+        let r = rows(&entries(&a.id), &entries(&b.id));
+        for x in &r {
+            println!("  {:<10} {:<6} 기본 {}", x.name, x.kind, x.pick);
+        }
+        println!("문제: {:?}", problems(&a.id, &b.id, &chosen(&r, &[]).0).iter().map(|p| p["title"].to_string()).collect::<Vec<_>>());
+        let picks = [Pick { key: "id:needcurios".into(), pick: "none".into() }];
+        let (made, n, clash) = make(&a.id, &b.id, &picks, "").unwrap();
+        let dir = instance::dir_of(&made.id);
+        let mut files: Vec<String> = std::fs::read_dir(dir.join("mods")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        files.sort();
+        println!("만듦: {} ({}) 모드 {}개 {:?} 겹침 {:?}", made.name, made.id, n, files, clash);
+        let mut cfg: Vec<String> = std::fs::read_dir(dir.join("config")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        cfg.sort();
+        println!("config: {:?}, source: {:?}", cfg, instance::read(&made.id).unwrap().source.is_some());
+    }
 }

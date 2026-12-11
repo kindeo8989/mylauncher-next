@@ -226,7 +226,8 @@
   opacity: 0.4;
   pointer-events: none;
 }
-.sp-dot {
+/* 설정 목차의 알림 점. 첫 설정 화면의 단계 점(.sp-dot, setup.css)과 이름이 같아서 목차 안으로 좁혀 둔다 */
+.sp-side .sp-dot {
   width: 8px;
   height: 8px;
   border-radius: 4px;

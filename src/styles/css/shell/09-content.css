@@ -1472,6 +1472,17 @@
   flex: none;
   margin: 0;
 }
+/* 긴 인스턴스 이름이 잘리지 않게 남는 폭을 다 쓴다 */
+.cmp-pick .dd.dd-field {
+  flex: 1;
+}
+/* 섞기 창: 목록 아래의 새 이름 칸과 안내 글이 붙지 않게 */
+.cmp-body > .inst-field {
+  margin-top: 16px;
+}
+.cmp-body > .inst-field + p {
+  margin-top: 8px;
+}
 .cmp-body h3 {
   margin: 24px 0 8px;
   font-size: 16px;
