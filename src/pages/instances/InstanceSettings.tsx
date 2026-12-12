@@ -116,6 +116,13 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
       const saved = r.overrides ?? next;
       setOv(saved);
       if (next.autoConnect && !saved.autoConnect) return showToast('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
+      if (next.jvmArgs !== undefined && saved.jvmArgs !== next.jvmArgs) {
+        // Rust가 안전하지 않은 옵션(-D…·메모리 등)을 빼고 저장했다: 칸도 저장된 글로 맞추고 무엇이 빠졌는지 알린다
+        setJvm(saved.jvmArgs ?? g?.jvmArgs ?? '');
+        const kept = new Set((saved.jvmArgs ?? '').split(/\s+/));
+        const dropped = next.jvmArgs.split(/\s+/).filter((a) => a && !kept.has(a));
+        if (dropped.length) return showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
+      }
       showToast(done);
     } catch (e) {
       showToast(String(e), true);
