@@ -93,6 +93,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
       setPick(null);
       load();
       void reloadInstances(); // 버전을 되돌렸으면 instance.json이 바뀐다
+      window.dispatchEvent(new CustomEvent<string>('mylauncher:inst-files', { detail: inst.id })); // 모드·리소스 팩 목록도 다시 읽는다
     } finally {
       setBusy(false);
     }
