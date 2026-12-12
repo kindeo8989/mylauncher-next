@@ -16,7 +16,7 @@ const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
 const MAX_URL: usize = 300;
-const CACHE_VERSION: i64 = 7; // 6: modId를 더함 (두 인스턴스 비교·바뀐 점 정리), 7: 줄바꿈이 든 모드 정보도 읽음
+const CACHE_VERSION: i64 = 8; // 6: modId를 더함 (두 인스턴스 비교·바뀐 점 정리), 7: 줄바꿈이 든 모드 정보도 읽음, 8: 한 줄 표로 적은 mods 칸도 읽음
 const NEOFORGE_TOML: &str = "META-INF/neoforge.mods.toml";
 const MAX_JSON_BYTES: u64 = 256 * 1024;
 const ICON_SIZE: u32 = 64;
@@ -61,7 +61,7 @@ fn parse_quoted(t: &str) -> Option<String> {
 
 // TOML 전체는 읽지 않고 필요한 문자열만: 첫 [[mods]]의 displayName·description·logoFile·authors, 맨 위의 authors·license 등.
 pub fn parse_mods_toml(text: &str) -> HashMap<&'static str, String> {
-    let text = jsonfile::strip_bom(text).replace("\r\n", "\n");
+    let text = super::conflicts::expand_inline_mods(&jsonfile::strip_bom(text).replace("\r\n", "\n"));
     let lines: Vec<&str> = text.split('\n').collect();
     let mut root: HashMap<String, String> = HashMap::new();
     let mut mods: Option<HashMap<String, String>> = None;

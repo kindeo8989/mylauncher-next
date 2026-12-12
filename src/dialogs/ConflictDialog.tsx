@@ -62,7 +62,9 @@ export default function ConflictDialog() {
       if (!r.ok) return showToast(r.error ?? '고치지 못했어요.', true);
       showToast(r.message ?? '고쳤어요.');
       window.dispatchEvent(new CustomEvent('mylauncher:inst-files', { detail: id }));
-      setRows((list) => list.filter((x) => x.key !== p.key));
+      // 모드를 끈 경우: 그 파일 때문에 뜬 다른 줄("필요한 모드가 없어요" 등)도 더는 해당 없다
+      const off = p.fix === 'disable' ? new Set(p.files) : null;
+      setRows((list) => list.filter((x) => x.key !== p.key && !(off && x.files.length > 0 && x.files.every((f) => off.has(f)))));
     } catch {
       showToast('고치지 못했어요.', true);
     } finally {

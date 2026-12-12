@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use std::path::Path;
 
-const CACHE_VERSION: i64 = 5;
+const CACHE_VERSION: i64 = 6;
 const MAX_INFO: u64 = 256 * 1024;
 const MAX_NESTED: u64 = 16 * 1024 * 1024; // jar 안 jar 하나를 메모리로 읽는 상한
 const MAX_NESTED_COUNT: usize = 200;
@@ -61,9 +61,102 @@ fn clean_id(id: &str) -> Option<String> {
     super::meta::safe_mod_id(&id).then_some(id)
 }
 
+// mods.toml에서 `mods = [ { modId = "a", ... } ]` 처럼 표로 적은 모드 칸을 `[[mods]]` 칸으로 풀어 쓴다.
+// (lowcodefml 모드들이 이렇게 적는다. 로더는 둘 다 읽는데 줄 단위로 읽는 우리 코드는 못 읽었다)
+pub fn expand_inline_mods(text: &str) -> String {
+    let start = crate::re!(r"^\s*mods\s*=\s*\[");
+    let lines: Vec<&str> = text.lines().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < lines.len() {
+        let line = lines[i];
+        i += 1;
+        let Some(m) = start.find(line) else {
+            out.push_str(line);
+            out.push('\n');
+            continue;
+        };
+        let mut buf = line[m.end()..].to_string();
+        let items = loop {
+            if let Some(items) = scan_inline_items(&buf) {
+                break Some(items);
+            }
+            if i >= lines.len() {
+                break None;
+            }
+            buf.push('\n');
+            buf.push_str(lines[i]);
+            i += 1;
+        };
+        match items {
+            Some(items) => {
+                for pairs in items {
+                    out.push_str("[[mods]]\n");
+                    for p in pairs {
+                        out.push_str(&p);
+                        out.push('\n');
+                    }
+                }
+            }
+            None => {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
+// `[` 뒤부터 짝이 맞는 `]`까지: { 키 = 값, ... } 칸마다 "키 = 값" 줄들. 아직 안 닫혔으면 None
+fn scan_inline_items(buf: &str) -> Option<Vec<Vec<String>>> {
+    let (mut items, mut pairs, mut cur) = (vec![], vec![], String::new());
+    let (mut quote, mut brace, mut comment) = (None::<char>, false, false);
+    let mut chars = buf.chars();
+    while let Some(c) = chars.next() {
+        if comment {
+            comment = c != '\n';
+            continue;
+        }
+        if let Some(q) = quote {
+            cur.push(c);
+            if c == '\\' && q == '"' {
+                cur.extend(chars.next());
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' if brace => {
+                quote = Some(c);
+                cur.push(c);
+            }
+            '{' if !brace => {
+                brace = true;
+                cur.clear();
+            }
+            ',' | '}' if brace => {
+                if !cur.trim().is_empty() {
+                    pairs.push(cur.trim().to_string());
+                }
+                cur.clear();
+                if c == '}' {
+                    brace = false;
+                    items.push(std::mem::take(&mut pairs));
+                }
+            }
+            ']' if !brace => return Some(items),
+            '#' if !brace => comment = true,
+            _ if brace => cur.push(c),
+            _ => {}
+        }
+    }
+    None
+}
+
 // mods.toml(Forge·NeoForge): [[mods]]의 modId 전부, 첫 모드의 version, 필수 의존 modId들
 pub fn forge_toml(text: &str, neoforge: bool) -> (Vec<String>, Option<String>, Vec<String>) {
-    let text = jsonfile::strip_bom(text).replace("\r\n", "\n");
+    let text = expand_inline_mods(&jsonfile::strip_bom(text).replace("\r\n", "\n"));
     let header = crate::re!(r"^\[\[?\s*([^\]]+?)\s*\]\]?\s*(?:#.*)?$");
     let pair = crate::re!(r#"^([A-Za-z0-9_.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([A-Za-z0-9_.-]+))"#);
     let (mut ids, mut version, mut deps) = (vec![], None, vec![]);
@@ -154,7 +247,11 @@ pub fn quilt_json(v: &Value) -> (Vec<String>, Option<String>, Vec<String>) {
 }
 
 fn mcmod_ids(bytes: &[u8]) -> Vec<String> {
-    let v = compat::loose_json(bytes).unwrap_or(Value::Null);
+    let Some(v) = compat::loose_json(bytes) else {
+        // JSON이 깨져 있어도(예: 따옴표 없는 값) Forge는 읽는다: modid 칸만 건져 낸다
+        let text = String::from_utf8_lossy(bytes);
+        return crate::re!(r#""modid"\s*:\s*"([^"]+)""#).captures_iter(&text).filter_map(|m| clean_id(&m[1])).collect();
+    };
     let list = if v.is_array() { v.as_array() } else { v["modList"].as_array() };
     list.into_iter().flatten().filter_map(|m| m["modid"].as_str().and_then(clean_id)).collect()
 }
@@ -538,6 +635,26 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reads_inline_mods_table() {
+        let t = "modLoader = 'lowcodefml'\nmods = [\n\t{ modId = 'mr_a', version = '1.2', displayName = 'A, with comma ] and brace }', description = \"x\\\"y\" },\n\t{ modId = 'mr_b' }\n]\nissueTrackerURL = 'u'\n";
+        let (ids, version, _) = forge_toml(t, false);
+        assert_eq!(ids, vec!["mr_a", "mr_b"]);
+        assert_eq!(version.as_deref(), Some("1.2"));
+        let one = forge_toml("mods = [ { modId = 'solo', version = '3' } ]\n[[dependencies.solo]]\nmodId='dep1'\nmandatory=true\n", false);
+        assert_eq!((one.0, one.2), (vec!["solo".to_string()], vec!["dep1".to_string()]));
+        // 닫히지 않은 표는 건드리지 않고 넘어간다
+        assert!(forge_toml("mods = [\n { modId = 'x'", false).0.is_empty());
+        let meta = crate::mods::meta::parse_mods_toml("mods = [\n { modId = 'm', displayName = 'Nice Name', version = '1' }\n]\n");
+        assert_eq!(meta.get("name").map(String::as_str), Some("Nice Name"));
+    }
+
+    #[test]
+    fn broken_mcmod_info_still_gives_modid() {
+        let b = b"[\n{\n \"modid\": \"switchbow\",\n \"name\": \"S\",\n \"dependencies\": [mod_minecraftForge]\n}\n]";
+        assert_eq!(mcmod_ids(b), vec!["switchbow"]);
     }
 
     #[test]
