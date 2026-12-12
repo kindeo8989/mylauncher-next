@@ -18,6 +18,8 @@ export interface BisectState {
   other: string; // ask: 다른 이유로 튕겼으면 그 원인 줄
   otherRounds: number; // 다른 이유로 튕긴 판 수 (결과가 틀릴 수 있음)
   culprit: { file: string; name: string } | null;
+  verifying: boolean; // 마지막 확인 판 (범인 후보를 끄고 켜 봄)
+  notMod: boolean; // 확인에서 범인을 꺼도 튕김: 모드 때문이 아님
   candidates: { file: string; name: string }[];
   dependents: string[]; // 범인을 끄면 같이 꺼야 하는 모드 이름
   error?: string;

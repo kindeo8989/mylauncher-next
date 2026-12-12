@@ -1,6 +1,7 @@
 // 튕기는 모드 자동으로 찾기 (S): 모드를 절반씩 꺼 가며 게임을 여러 번 켜서 문제를 일으키는 모드 하나를 찾는다.
 //  - 후보(suspects) = 시작할 때 켜져 있던 모드. 판마다 후보 절반쯤을 끄고(D) 켠다.
-//    문제가 그대로 나면 범인은 켜 둔 후보에, 안 나면 꺼 둔 후보에 있다. 후보가 1개가 되면 끝.
+//    문제가 그대로 나면 범인은 켜 둔 후보에, 안 나면 꺼 둔 후보에 있다. 후보가 1개가 되면 그 모드를 끄고 마지막 확인 판을 한다
+//    (그래도 튕기면 모드 때문이 아니라고 알린다).
 //  - 끈 모드를 꼭 필요로 하는 모드(필수 의존, jar 안 jar 포함)도 같이 끈다. 아니면 "모드가 빠졌다"는 다른 이유로 튕긴다.
 //  - 이미 범인이 아닌 것으로 밝혀진 모드는 켜 둔다 (두 모드가 같이 있어야 나는 문제도 한쪽은 찾게).
 //  - 문제 판단: 시작할 때 받은 튕김 지문(crash_groups)과 같은 이유로 튕기면 "문제 있음", 다른 이유로 튕기면 "문제 없음"으로 보고 기록에 남긴다.
@@ -45,6 +46,8 @@ pub struct State {
     pub other: String,    // ask일 때: 다른 이유로 튕겼으면 그 원인 줄 (비면 정상 종료)
     pub rounds: Vec<Round>,
     pub culprit: Option<String>,
+    pub verify: bool, // 후보가 하나로 좁혀져, 그 모드를 끈 채로 마지막 확인을 하는 판
+    pub not_mod: bool, // 확인에서 범인을 꺼도 그대로 튕김: 모드 때문이 아님
 }
 
 fn file_of(id: &str) -> PathBuf {
@@ -131,6 +134,21 @@ pub fn split(s: &State) -> Option<BTreeSet<String>> {
 pub fn apply(s: &mut State, bad: bool, result: &str) {
     let off: BTreeSet<String> = s.off.iter().cloned().collect();
     s.rounds.push(Round { off: s.suspects.iter().filter(|m| off.contains(*m)).count(), suspects: s.suspects.len(), result: result.into() });
+    if s.verify {
+        // 마지막 확인: 범인을 끄고도 같은 문제가 나면 모드 때문이 아니다
+        s.verify = false;
+        s.off.clear();
+        s.other.clear();
+        if bad {
+            s.not_mod = true;
+            s.suspects.clear();
+            s.culprit = None;
+        } else {
+            s.culprit = s.suspects.first().cloned();
+        }
+        s.phase = "done".into();
+        return;
+    }
     // 문제가 그대로 났으면 범인은 켜 둔 후보에, 안 났으면 꺼 둔 후보에
     s.suspects.retain(|m| off.contains(m) != bad);
     s.off.clear();
@@ -139,8 +157,15 @@ pub fn apply(s: &mut State, bad: bool, result: &str) {
 }
 
 fn next_round(s: &mut State) {
-    if s.suspects.len() <= 1 {
-        s.culprit = s.suspects.first().cloned();
+    if s.suspects.len() == 1 {
+        // 범인 후보를 (필요로 하는 모드와 함께) 끄고 한 번 더 켜 본다. 그래도 튕기면 모드 때문이 아니다.
+        let d = closure(s, &BTreeSet::from([s.suspects[0].clone()]));
+        s.off = d.into_iter().collect();
+        s.verify = true;
+        s.phase = "test".into();
+        return;
+    }
+    if s.suspects.is_empty() {
         s.phase = "done".into();
         return;
     }
@@ -199,6 +224,8 @@ fn view(id: &str, s: &State) -> Value {
         "other": s.other,
         "otherRounds": s.rounds.iter().filter(|r| r.result == "other").count(),
         "culprit": s.culprit.as_ref().map(|m| json!({ "file": m, "name": name(m) })),
+        "verifying": s.verify,
+        "notMod": s.not_mod,
         // 끝났는데 하나로 못 좁혔으면 남은 후보 (최대 20)
         "candidates": if s.phase == "done" && s.culprit.is_none() { s.suspects.iter().take(20).map(|m| json!({ "file": m, "name": name(m) })).collect::<Vec<_>>() } else { vec![] },
         // 범인을 끄면 같이 꺼야 하는 모드 (그 모드를 꼭 필요로 하는 것)
@@ -454,7 +481,7 @@ mod tests {
             let mut s = st(&refs);
             let n = run_until_done(&mut s, target);
             assert_eq!(s.culprit.as_deref(), Some(target));
-            assert!(n <= 9, "{n}판");
+            assert!(n <= 10, "{n}판"); // 마지막 확인 1판 포함
         }
     }
 
@@ -548,12 +575,17 @@ mod tests {
         apply(&mut s, true, "bad");
         assert!(s.suspects.iter().all(|m| !off.contains(m) && before.contains(m)));
         assert_eq!(s.suspects.len(), 4);
-        // 끝나면 남은 판 0
-        while s.phase == "test" {
+        // 하나로 좁혀지면 범인을 끄고 마지막 확인 판 (그래도 튕기면 모드 때문이 아님)
+        while s.phase == "test" && !s.verify {
             apply(&mut s, true, "bad");
         }
-        assert_eq!((s.phase.as_str(), rounds_left(&s), s.rounds.len()), ("done", 0, 4));
-        assert!(s.culprit.is_some());
+        assert!(s.verify && s.suspects.len() == 1 && s.off.contains(&s.suspects[0]));
+        let mut ok = s.clone();
+        apply(&mut ok, false, "good");
+        assert_eq!((ok.phase.as_str(), rounds_left(&ok), ok.rounds.len()), ("done", 0, 5));
+        assert!(ok.culprit.is_some() && !ok.not_mod);
+        apply(&mut s, true, "bad");
+        assert_eq!((s.phase.as_str(), s.culprit.is_none(), s.not_mod), ("done", true, true));
     }
 
     #[test]

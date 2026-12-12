@@ -84,7 +84,7 @@ export default function BisectDialog() {
     <dialog ref={dialog} id="bisect-dialog" className="notice-dialog crash-dialog" aria-labelledby="bisect-title" data-busy={s && s.phase !== 'done' ? 'true' : undefined}>
       {s && (
         <div className="notice-dialog-body">
-          <h2 id="bisect-title">{s.phase === 'done' ? (culprit ? '튕기는 모드를 찾았어요' : '하나로 좁히지 못했어요') : '튕기는 모드 찾는 중'}</h2>
+          <h2 id="bisect-title">{s.phase === 'done' ? (culprit ? '튕기는 모드를 찾았어요' : s.notMod ? '모드 때문이 아닌 것 같아요' : '하나로 좁히지 못했어요') : '튕기는 모드 찾는 중'}</h2>
           <p className="versions">
             {s.instance} · 모드 {s.total}개 중 후보 {s.suspects}개
             {s.phase !== 'done' && ` · ${s.round}번째 판 (남은 판 약 ${s.left}번)`}
@@ -94,7 +94,7 @@ export default function BisectDialog() {
           {s.phase === 'test' && (
             <>
               <p className="versions">
-                이번 판에는 후보 {s.offSuspects}개를 꺼 두었어요{s.off > s.offSuspects && ` (그 모드가 꼭 필요로 하는 모드까지 ${s.off}개)`}.
+                {s.verifying ? '마지막 확인이에요. 범인으로 좁혀진 모드를 꺼 두었어요' : `이번 판에는 후보 ${s.offSuspects}개를 꺼 두었어요`}{s.off > s.offSuspects && ` (그 모드가 꼭 필요로 하는 모드까지 ${s.off}개)`}.
                 {!instanceBusy(s.id, runs) && ' 게임이 켜지지 않았으면 [게임 켜기]를 눌러 주세요.'}
                 {' 게임이 켜지면 평소에 문제가 나던 대로 해 보고 게임을 꺼 주세요.'}
               </p>
@@ -122,7 +122,9 @@ export default function BisectDialog() {
           )}
           {s.phase === 'done' && !culprit && (
             <p className="versions">
-              {s.candidates.length > 0
+              {s.notMod
+                ? '범인으로 좁혀진 모드를 꺼도 같은 문제가 났어요. 모드 때문이 아닐 수 있어요. 메모리·Java·JVM 옵션·그래픽 드라이버를 살펴 보세요. 모드는 모두 찾기 전 모양으로 되돌려요.'
+                : s.candidates.length > 0
                 ? `이 모드들이 서로 꼭 필요로 해서 더 나눌 수 없었어요: ${s.candidates.map((c) => c.name).join(', ')}`
                 : '모든 판에서 문제가 나지 않았어요. 모드 하나 때문이 아니거나, 두 모드가 같이 있어야 나는 문제일 수 있어요.'}
             </p>
