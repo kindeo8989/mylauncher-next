@@ -138,7 +138,9 @@ export function markdownToHtml(source: string): string {
     if (!para.length) para.push(lines[i++]);
     const body = inline(para.join('\n'));
     // HTML 덩어리로 시작하면 문단으로 감싸지 않는다
-    out.push(/^\s*<\/?(div|center|p|h\d|table|ul|ol|li|img|details|summary|br|hr|blockquote|tr|td|tbody|thead)\b/i.test(body) ? body : `<p>${body}</p>`);
+    // (마크다운 사진 ![](…)는 <img>로 바뀌어도 문단으로 감싼다 — 안 감싸면 사진끼리 줄 사이 간격 없이 붙는다)
+    const mdImage = /^\s*!\[/.test(para.join('\n'));
+    out.push(!mdImage && /^\s*<\/?(div|center|p|h\d|table|ul|ol|li|img|details|summary|br|hr|blockquote|tr|td|tbody|thead)\b/i.test(body) ? body : `<p>${body}</p>`);
   }
   return out.join('\n');
 }

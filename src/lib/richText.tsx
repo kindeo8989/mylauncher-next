@@ -4,6 +4,7 @@
 // 유튜브 영상 프레임은 미리보기 카드로 바꾼다 (누르면 브라우저에서 연다).
 import { createElement, useMemo, useState, type ReactNode } from 'react';
 import { invoke } from './tauri';
+import { isDiscordHost, isDiscordWidget } from './discordWidget';
 import { markdownToHtml } from './markdown';
 import { showToast } from './toast';
 
@@ -11,8 +12,6 @@ const ALLOWED = new Set(['p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 'del', 
 const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'svg', 'math', 'video', 'audio', 'link', 'meta', 'base', 'title', 'head', 'noscript', 'template']);
 // tauri.conf.json의 img-src와 같은 목록
 const IMAGE_HOSTS = new Set(['cdn.modrinth.com', 'media.forgecdn.net', 'cdn.feed-the-beast.com', 'i.imgur.com', 'raw.githubusercontent.com', 'user-images.githubusercontent.com', 'i.ibb.co', 'wsrv.nl', 'i.postimg.cc', 'img.shields.io', 'cdn.jsdelivr.net', 'bisecthosting.com', 'www.bisecthosting.com', 'launchercontent.mojang.com', 'i.ytimg.com']);
-// Rust packs/types.rs LINK_HOSTS와 같다: 묻지 않고 여는 곳. 다른 https 사이트는 packs_open_web_link가 한 번 묻고 연다
-const LINK_HOSTS = new Set(['www.curseforge.com', 'legacy.curseforge.com', 'modrinth.com', 'github.com', 'www.youtube.com']);
 const YOUTUBE_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com']);
 
 // 끼워 넣은 유튜브 영상(iframe)의 영상 번호. 유튜브가 아니면 null
@@ -40,6 +39,8 @@ function imageUrl(raw: string | null): string | null {
   // GitHub의 파일 화면 주소는 그림 주소로 바꾼다
   const blob = u.hostname === 'github.com' && /^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/.exec(u.pathname);
   if (blob) u = new URL(`https://raw.githubusercontent.com/${blob[1]}/${blob[2]}/${blob[3]}`);
+  // 디스코드는 서버 소개 위젯 사진(/api/guilds/숫자/widget.png)만 허용한다
+  if (isDiscordHost(u.hostname)) return isDiscordWidget(u) ? u.href : null;
   return IMAGE_HOSTS.has(u.hostname) ? u.href : null;
 }
 
@@ -76,7 +77,8 @@ interface WebLinkResult {
 }
 
 // 정해진 곳은 바로 열고, 처음 보는 사이트는 한 번 묻는다 (광고·가짜 사이트로 바로 가지 않게)
-async function openWebLink(url: string, confirmed = false) {
+// (사용자 요청으로 묻지 않고 바로 연다. 주소 모양 검사(https·이름 있는 서버만)는 Rust에서 그대로 한다)
+export async function openWebLink(url: string, confirmed = true) {
   const r = await invoke<WebLinkResult>('packs_open_web_link', { url, confirmed }).catch(() => null);
   if (r?.needConfirm) return showToast(`${r.host} 사이트를 브라우저로 열어요.`, false, { label: '열기', run: () => void openWebLink(url, true) });
   if (!r?.ok) showToast(r?.error ?? '링크를 열지 못했어요.', true);
@@ -86,7 +88,7 @@ function Link({ url, children }: { url: URL; children: ReactNode }) {
   return (
     <a
       href={url.href}
-      title={LINK_HOSTS.has(url.hostname) ? url.href : `${url.href} (처음 보는 사이트는 한 번 물어봐요)`}
+      title={url.href}
       onClick={(e) => {
         e.preventDefault();
         void openWebLink(url.href);
@@ -147,6 +149,17 @@ function build(html: string): ReactNode {
     return createElement(tag === 'center' ? 'div' : tag, { key, className: center ? 'rt-center' : undefined }, ...kids());
   };
   return Array.from(doc.body.childNodes, (c, i) => walk(c, i));
+}
+
+// 글 안의 링크 주소 모음 (CurseForge의 /linkout 포장은 풀어서). 소셜 아이콘 줄이 쓴다
+export function hrefsOf(text: string, format: 'md' | 'html'): string[] {
+  const doc = new DOMParser().parseFromString(format === 'md' ? markdownToHtml(text) : text, 'text/html');
+  const out: string[] = [];
+  for (const a of Array.from(doc.querySelectorAll('a[href]')).slice(0, 300)) {
+    const u = linkUrl(a.getAttribute('href'));
+    if (u) out.push(u.href);
+  }
+  return out;
 }
 
 export default function RichText({ text, format }: { text: string; format: 'md' | 'html' }) {

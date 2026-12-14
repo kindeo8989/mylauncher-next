@@ -9,6 +9,7 @@ import { showToast } from '../../lib/toast';
 import BackgroundCard, { BG_KEYS } from './BackgroundCard';
 import { PALETTES, THEMES } from './LookPanel';
 import { Fold, I, NumField, ResetButton, Row, Sec, Seg, TextField, onOff, resetKeys, sameAsDefault, saveNumber } from './sheet';
+import TranslateKeyRow from './TranslateKeyRow';
 import { VersionInstallList } from './VersionInstallCard';
 
 // ---------------- 런처 동작 ----------------
@@ -275,6 +276,7 @@ export function NetSection({ settings: s }: { settings: Settings | null }) {
         <Row k="다운로드 속도 느림" title="받기 속도 제한" desc="기본은 제한 없음">
           <LimitField label="받기 속도 제한" value={s?.downloadLimitMB} min={1} max={1000} unit="MB/s" fallback={10} onSave={(v, c) => saveSettings({ downloadLimitMB: v }, { label: v === 0 ? '받기 속도 제한: 제한 없음' : c ? `받기 속도 제한: 1~1000 사이로 맞춰 ${v}MB/s로 저장했어요` : `받기 속도 제한: ${v}MB/s` })} />
         </Row>
+        <TranslateKeyRow />
       </div>
     </Sec>
   );

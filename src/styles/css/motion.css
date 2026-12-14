@@ -408,6 +408,30 @@ button:active:not(:disabled) {
   animation-name: m-up-out;
 }
 
+/* 모드팩 상세 ⋯ 메뉴의 하위 메뉴(링크): 메뉴 옆에서 왼쪽으로 펼쳐진다 */
+@keyframes m-sub-out {
+  to {
+    opacity: 0;
+    transform: translateX(8px) scale(0.97);
+  }
+}
+
+@keyframes m-sub-in {
+  from {
+    opacity: 0;
+    transform: translateX(8px) scale(0.97);
+  }
+}
+
+.pd-sub {
+  animation: m-sub-in var(--motion-soft) var(--ease-enter);
+  transform-origin: top right;
+}
+
+.pd-sub.closing {
+  animation: m-sub-out var(--motion-soft-exit) var(--ease-exit) forwards;
+}
+
 /* E. 불러오는 중 → 내용: 내용이 새로 그려질 때 흐림만 ("불러오는 중" 글이 있던 자리에 오는 내용에 붙인다) */
 .m-load {
   animation: fade-in var(--motion-soft) var(--ease-enter) backwards;

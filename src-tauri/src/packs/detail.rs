@@ -29,6 +29,11 @@ fn image(v: &Value) -> Option<String> {
     v.as_str().filter(|u| https_host_in(u, &IMAGE_HOSTS)).map(String::from)
 }
 
+// ⋯ 메뉴의 [링크]: 이름과 주소. 열 수 있는 https 주소만 담는다 (처음 보는 사이트는 열 때 화면이 한 번 묻는다)
+fn link_list(items: &[(&str, &Value)]) -> Vec<Value> {
+    items.iter().filter_map(|(name, u)| u.as_str().filter(|u| super::web_link_trust(u).is_some()).map(|u| json!({ "name": name, "url": u }))).collect()
+}
+
 async fn modrinth_detail(id: &str) -> Result<Value, String> {
     let p = modrinth::get(&format!("{}/project/{id}", modrinth::API)).await?;
     let mut gallery: Vec<&Value> = p["gallery"].as_array().into_iter().flatten().collect();
@@ -44,7 +49,7 @@ async fn modrinth_detail(id: &str) -> Result<Value, String> {
     let slug = p["slug"].as_str().filter(|s| s.chars().all(|c| c.is_ascii_alphanumeric() || "!@$()`.+,\"-_'".contains(c))).unwrap_or(id);
     let kind = p["project_type"].as_str().filter(|k| ["mod", "resourcepack", "shader"].contains(k)).unwrap_or("modpack");
     Ok(
-        json!({ "body": cut(&p["body"]), "format": "md", "gallery": shots, "page": format!("https://modrinth.com/{kind}/{slug}"), "created": p["published"], "updated": p["updated"], "tags": p["categories"], "follows": p["followers"], "mc": p["game_versions"], "loaders": p["loaders"] }),
+        json!({ "body": cut(&p["body"]), "format": "md", "gallery": shots, "page": format!("https://modrinth.com/{kind}/{slug}"), "links": link_list(&[("위키", &p["wiki_url"]), ("이슈 알리기", &p["issues_url"]), ("소스 코드", &p["source_url"]), ("디스코드", &p["discord_url"])]), "created": p["published"], "updated": p["updated"], "tags": p["categories"], "follows": p["followers"], "mc": p["game_versions"], "loaders": p["loaders"] }),
     )
 }
 
@@ -67,7 +72,7 @@ async fn curseforge_detail(id: &str) -> Result<Value, String> {
     // 지원하는 마인크래프트 버전·로더: 최신 파일 목록(버전·로더·종류마다 하나)에서 모은다 (버전 칸의 고르기 칸에 있는 버전만 보이려고)
     let (mc, loaders) = curseforge::hit_versions(&p);
     let mc: Vec<String> = mc.into_iter().filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
-    Ok(json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags, "mc": mc, "loaders": loaders }))
+    Ok(json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "links": link_list(&[("위키", &p["links"]["wikiUrl"]), ("이슈 알리기", &p["links"]["issuesUrl"]), ("소스 코드", &p["links"]["sourceUrl"])]), "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags, "mc": mc, "loaders": loaders }))
 }
 
 async fn curse_text(url: &str) -> Result<String, String> {

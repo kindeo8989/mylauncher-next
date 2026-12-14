@@ -10,17 +10,19 @@ import { openServers } from '../../lib/play/serverFlow';
 import { reloadServers } from '../../lib/play/serverStore';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
-import RichText from '../../lib/richText';
+import TranslatableText from '../../components/TranslatableText';
+import SocialRow from './SocialRow';
 import { showToast } from '../../lib/toast';
 import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
-import { TYPE_LABEL, categoryLabel, hitTags, hitVersionLine } from './labels';
+import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
 import { Pager } from './list';
 import { PROVIDER_NAME, type Found } from './useFindSearch';
 import TabIndicator from '../../components/TabIndicator';
 import { DetailTab, ContentTarget, Detail, TABS, SHOW, PAGE, VersionPage, VerSort, TYPE_RANK, mcDesc, day, versionName } from './detailTypes';
 import { Contents } from './PackContents';
 import { Changes, LogDialog } from './PackChanges';
+import PackMenu from './PackMenu';
 export type { DetailTab } from './detailTypes';
 
 // 찾기 화면에서 모드·리소스 팩·셰이더 팩을 볼 때 (인스턴스를 아직 안 정함): 찾기 화면의 필터에 맞는 버전을 보이고, [받기]는 넣을 곳 고르기 창(pick)을 연다
@@ -31,7 +33,13 @@ export interface FindTarget {
   pick: (version?: PackVersion) => void;
 }
 
-export default function PackDetail({ active, hit, start, content, find }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget; find?: FindTarget }) {
+// 찾기 화면에서 열었을 때만: 분류 이름을 누르면 그 분류로 찾기(can이 맞다고 한 것만 눌린다), 제작자 이름을 누르면 제작자 페이지(없으면 그냥 글자)
+export interface Jump {
+  tag: { can: (tag: string) => boolean; pick: (tag: string) => void };
+  author?: () => void;
+}
+
+export default function PackDetail({ active, hit, start, content, find, jump }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget; find?: FindTarget; jump?: Jump }) {
   const word = content || find ? '받기' : '설치';
   const [relax, setRelax] = useState(false); // 필터에 맞는 것만 보이다가 모든 버전을 본다 (찾기 화면)
   const [tab, setTab] = useState<DetailTab>(start);
@@ -187,7 +195,20 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   );
   const gallery = detail?.gallery ?? [];
   const banner = detail?.banner ?? gallery[0]?.url ?? null;
-  const tags = useMemo(() => (detail?.tags?.length ? detail.tags.map(categoryLabel) : hitTags(hit)), [detail, hit]);
+  const tags = useMemo(() => (detail?.tags?.length ? detail.tags : rawTags(hit.tags)), [detail, hit]);
+  const tagsEl = tags.length > 0 && (
+    <p className="fr-tags">
+      {tags.map((t) =>
+        jump?.tag.can(t) ? (
+          <button key={t} type="button" title={`'${categoryLabel(t)}' 분류로 찾기`} onClick={() => jump.tag.pick(t)}>
+            {categoryLabel(t)}
+          </button>
+        ) : (
+          <span key={t}>{categoryLabel(t)}</span>
+        ),
+      )}
+    </p>
+  );
 
   const install = async (v: PackVersion | undefined) => {
     if (!v) return;
@@ -239,7 +260,23 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   };
   const step = (n: number) => setBig((b) => (b === null ? b : (b + n + gallery.length) % gallery.length));
 
-  const meta = [hit.author && `만든 사람 ${hit.author}`, PROVIDER_NAME[hit.provider], hit.downloads ? `받은 수 ${count(hit.downloads)}` : '', content || find ? '' : hitVersionLine(hit), detail?.updated && `업데이트 ${day(detail.updated)}`].filter(Boolean);
+  const meta = [
+    hit.author &&
+      (jump?.author ? (
+        <>
+          만든 사람{' '}
+          <button type="button" className="pd-author" title={`${hit.author}의 모드팩 보기`} onClick={jump.author}>
+            {hit.author}
+          </button>
+        </>
+      ) : (
+        `만든 사람 ${hit.author}`
+      )),
+    PROVIDER_NAME[hit.provider],
+    hit.downloads ? `받은 수 ${count(hit.downloads)}` : '',
+    content || find ? '' : hitVersionLine(hit),
+    detail?.updated && `업데이트 ${day(detail.updated)}`,
+  ].filter(Boolean);
 
   return (
     <section className="page pd" data-page={pageName} hidden={!active} ref={scroller}>
@@ -247,19 +284,18 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
         {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />
         {detail?.page && (
-          <button type="button" className="pd-out" title="홈페이지 열기" aria-label="홈페이지 열기" onClick={() => invoke('packs_open_link', { url: detail.page })}>
-            <Ico g={''} />
-          </button>
+          <PackMenu page={detail.page} links={detail.links ?? []} word={word} canInstall={Boolean(latest) && starting === '' && !content?.state && !(content?.have && !content.state)} onInstall={() => (find ? find.pick() : install(latest))} />
         )}
         <div className="pd-title">
           <InstIcon icon={hit.icon} name={hit.title} />
           <div className="pd-who">
             <h1 title={hit.title}>{hit.title}</h1>
             <p>
-              {meta.map((m) => (
-                <span key={String(m)}>{m}</span>
+              {meta.map((m, n) => (
+                <span key={n}>{m}</span>
               ))}
             </p>
+            {tagsEl}
           </div>
           {content?.have && !content.state ? (
             <span className="pd-have">
@@ -273,7 +309,7 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
               {!content && !find ? (
-                <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 다운: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 다운" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
+                <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 받기: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 받기" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
                   <ServerIco />
                 </button>
               ) : (
@@ -303,14 +339,8 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
         {tab === 'intro' && (
           <div className="pd-intro">
             <p className="pd-sum">{hit.description}</p>
-            {tags.length > 0 && (
-              <p className="fr-tags">
-                {tags.map((t) => (
-                  <span key={t}>{t}</span>
-                ))}
-              </p>
-            )}
-            {detail ? detail.body.trim() ? <div className="m-load"><RichText text={detail.body} format={detail.format} /></div> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
+            {detail && <SocialRow body={detail.body} format={detail.format} links={detail.links} />}
+            {detail ? detail.body.trim() ? <div className="m-load"><TranslatableText text={detail.body} format={detail.format} /></div> : null : <p className="versions">{error || '소개를 불러오는 중…'}</p>}
           </div>
         )}
         {tab === 'contents' && <Contents hit={hit} versions={known} version={version} setVersion={setVersion} />}

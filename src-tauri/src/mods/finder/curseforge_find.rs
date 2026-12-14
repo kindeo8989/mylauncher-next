@@ -143,7 +143,7 @@ pub(in crate::mods) async fn search_run(kind: Kind, query: &str, offset: u32, so
                 .flatten()
                 .filter_map(|h| {
                     let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
-                    Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "tags": tags, "updated": h["dateModified"] }))
+                    Some(json!({ "id": h["id"].as_u64()?.to_string(), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "authorId": h["authors"][0]["id"].as_u64().map(|i| i.to_string()), "tags": tags, "updated": h["dateModified"] }))
                 })
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["pagination"]["totalCount"] })

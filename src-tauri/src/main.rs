@@ -387,6 +387,7 @@ fn main() {
             packs::packs_providers,
             packs::packs_search,
             packs::packs_categories,
+            packs::packs_by_author,
             packs::detail::packs_detail,
             packs::detail::packs_changelog,
             core::translate::translate_texts,

@@ -17,5 +17,6 @@ pub mod logbus;
 pub mod paths;
 pub mod speed;
 pub mod system;
+pub mod translate;
 pub mod tray;
 pub mod version;

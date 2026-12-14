@@ -32,6 +32,7 @@ export interface Detail {
   gallery: Shot[];
   banner?: string | null;
   page: string | null;
+  links?: { name: string; url: string }[]; // ⋯ 메뉴의 [링크] 칸: 위키·이슈·소스 코드·디스코드 중 있는 것
   created?: string | null;
   updated?: string | null;
   tags?: string[];

@@ -46,6 +46,36 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
     Ok(json!({ "hits": hits, "total": v["total_hits"] }))
 }
 
+// project_type → 화면의 종류 이름
+fn kind_of_type(t: &str) -> Option<&'static str> {
+    match t {
+        "modpack" => Some("modpacks"),
+        "mod" => Some("mods"),
+        "plugin" => Some("plugins"),
+        "resourcepack" => Some("resourcepacks"),
+        "shader" => Some("shaderpacks"),
+        "datapack" => Some("datapacks"),
+        _ => None,
+    }
+}
+
+// 이 제작자(Modrinth 이름)의 모든 종류 목록. 많이 받은 순, 최대 100개
+pub async fn by_author(name: &str) -> Result<Value, String> {
+    let v = get(&format!("{API}/user/{name}/projects")).await?;
+    let mut list: Vec<&Value> = v.as_array().into_iter().flatten().filter(|p| p["project_type"].as_str().and_then(kind_of_type).is_some()).collect();
+    list.sort_by_key(|p| std::cmp::Reverse(p["downloads"].as_u64().unwrap_or(0)));
+    let hits: Vec<Value> = list
+        .into_iter()
+        .take(100)
+        .map(|p| json!({ "id": p["id"], "title": p["title"], "description": p["description"], "icon": p["icon_url"], "downloads": p["downloads"], "author": name, "loaders": p["categories"], "tags": p["display_categories"], "kind": p["project_type"].as_str().and_then(kind_of_type), "updated": p["updated"], "mc": p["game_versions"] }))
+        .collect();
+    let total = hits.len();
+    // 사진·가입한 날 (못 받아도 목록은 보인다). 사진은 화면이 허용한 주소(cdn.modrinth.com)만
+    let user = get(&format!("{API}/user/{name}")).await.unwrap_or(Value::Null);
+    let icon = user["avatar_url"].as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com"]));
+    Ok(json!({ "hits": hits, "total": total, "profile": { "icon": icon, "created": user["created"] } }))
+}
+
 // 모드팩 분류 목록 (이름만)
 pub async fn categories() -> Result<Vec<Value>, String> {
     let v = get(&format!("{API}/tag/category")).await?;
@@ -238,5 +268,17 @@ mod tests {
         let a = archive(vs[0]["id"].as_str().unwrap(), Path::new("x")).await.unwrap();
         println!("archive {} size {:?} sha1 {}", a.file.url, a.file.size, a.file.sha1.is_some());
         assert!(a.file.sha1.is_some());
+    }
+
+    // 실제 서버 확인: 제작자의 모드팩 목록. cargo test live_modrinth_author -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_modrinth_author() {
+        let r = search("", 0, &crate::packs::Filters::default()).await.unwrap();
+        let who = r["hits"][0]["author"].as_str().unwrap().to_string();
+        let a = by_author(&who).await.unwrap();
+        println!("{who}: {} modpacks, first {}, profile {}", a["total"], a["hits"][0]["title"], a["profile"]);
+        assert!(a["total"].as_u64().unwrap() >= 1);
+        assert!(a["profile"]["created"].is_string());
     }
 }

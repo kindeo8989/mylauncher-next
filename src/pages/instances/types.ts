@@ -215,6 +215,8 @@ export interface Hit {
   icon: string | null;
   downloads: number;
   author: string | null;
+  kind?: string; // 제작자 페이지: 종류 (modpacks·mods·plugins·shaderpacks·resourcepacks·datapacks·worlds)
+  authorId?: string | null; // CurseForge 제작자 숫자 id (제작자 페이지로 가는 데 쓴다. Modrinth는 이름으로 찾아서 없다)
   follows?: number; // 팔로워 수 (찾아서 받기 창)
   updated?: string; // 마지막으로 바뀐 때 (인스턴스의 받기 화면)
   mc?: string[]; // 모드팩 찾기: 지원하는 마인크래프트 버전 (Modrinth·CurseForge)

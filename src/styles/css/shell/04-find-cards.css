@@ -74,6 +74,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* 카드의 "by 제작자" (이름 아래 한 줄) */
+.fd-by {
+  margin: 0 12px;
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .fd-desc {
   overflow: hidden;
   color: var(--text-muted);

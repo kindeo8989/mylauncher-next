@@ -88,6 +88,34 @@ pub async fn packs_search(provider: String, query: String, offset: u32, sort: Op
     }
 }
 
+// 제작자 이름(Modrinth)·숫자 id(CurseForge)로 안전한지 본다. 주소에 넣기 전에 검사
+pub(super) fn safe_author(provider: &str, who: &str) -> bool {
+    match provider {
+        "curseforge" => !who.is_empty() && who.len() <= 12 && who.chars().all(|c| c.is_ascii_digit()),
+        "modrinth" => !who.is_empty() && who.len() <= 40 && who.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+        _ => false,
+    }
+}
+
+// 제작자 페이지: 그 제작자의 모든 종류(모드팩·모드·…, 각 줄의 kind) 전부(최대 100). { ok, hits, total, profile: { icon, created } }. who는 Modrinth는 이름, CurseForge는 숫자 id. FTB는 없다.
+#[tauri::command]
+pub async fn packs_by_author(provider: String, who: String) -> Value {
+    if !safe_author(&provider, &who) {
+        return fail("제작자를 다시 골라 주세요.");
+    }
+    let r = match provider.as_str() {
+        "modrinth" => modrinth::by_author(&who).await,
+        _ => curseforge::by_author(&who).await,
+    };
+    match r {
+        Ok(mut v) => {
+            v["ok"] = true.into();
+            v
+        }
+        Err(e) => fail(e),
+    }
+}
+
 #[tauri::command]
 pub async fn packs_versions(provider: String, project_id: String, mc: Option<String>, loader: Option<String>, page: Option<u32>) -> Value {
     if !safe_api_id(&project_id) {

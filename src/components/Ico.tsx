@@ -46,6 +46,15 @@ export const ServerIco = () => (
   </span>
 );
 
+// 번역 아이콘 (글꼴에 없어서 직접 그린다). 24칸 그림을 18px로 줄여 그리므로 선 2는 실제로 1.5
+export const TranslateIco = () => (
+  <span className="icon" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 5h8M8 3v2M6 5c.5 3 2.5 5.5 5.5 7M11 5c-.5 3-3 6-7 8M13 21l4-10 4 10M14.5 18h5" />
+    </svg>
+  </span>
+);
+
 // 바뀐 점 아이콘 (글꼴에 마땅한 것이 없어서 직접 그린다). 귀퉁이가 접힌 종이 + 위의 굵은 줄 + 글줄들
 export const ChangelogIco = () => (
   <span className="icon" aria-hidden="true">

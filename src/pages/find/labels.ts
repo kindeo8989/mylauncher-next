@@ -152,7 +152,8 @@ const CF_LABEL: Record<string, string> = {
 };
 export const categoryLabel = (c: string) => CATEGORY_LABEL[c] ?? CF_LABEL[c] ?? c;
 // 검색 결과 줄의 분류 꼬리표 (모드 로더·셰이더 로더 이름은 뺀다)
-export const hitTags = (h: Hit) => (h.tags ?? []).filter((t) => !LOADER_IDS.has(t) && !OTHER_LOADERS.has(t)).map(categoryLabel);
+export const rawTags = (tags: string[] | undefined) => (tags ?? []).filter((t) => !LOADER_IDS.has(t) && !OTHER_LOADERS.has(t));
+export const hitTags = (h: Hit) => rawTags(h.tags).map(categoryLabel);
 
 const LOADER_IDS = new Set<string>(LOADERS.map((l) => l.id).filter((id) => id !== 'vanilla'));
 const OTHER_LOADERS = new Set(['babric', 'bta-babric', 'java-agent', 'legacy-fabric', 'liteloader', 'modloader', 'nilloader', 'ornithe', 'rift', 'minecraft', 'datapack', 'iris', 'optifine', 'canvas', 'vanilla', 'mrpack', 'paper', 'purpur', 'folia', 'spigot', 'bukkit', 'sponge', 'velocity', 'bungeecord', 'waterfall']);

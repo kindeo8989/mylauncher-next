@@ -193,15 +193,26 @@ interface ResultsProps {
   grid: boolean;
   top?: ReactNode;
   onOpen: (h: Found) => void;
+  authorLink?: (h: Found) => (() => void) | undefined; // 제작자 페이지로 갈 수 있으면 그 동작 (없으면 글자만)
   onVersions: (h: Found) => void;
   onGet: (h: Found) => void;
-  onServer?: (h: Found) => void; // 있으면 [버전 고르기] 자리에 [서버 파일 다운]
+  onServer?: (h: Found) => void; // 있으면 [버전 고르기] 자리에 [서버 파일 받기]
   get: (h: Found) => RowGet;
   info: (h: Found) => string;
   noneTitle?: string; // 결과가 하나도 없을 때
   onClear?: () => void; // 찾는 말과 필터를 모두 지운다
 }
-export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServer, get, info, noneTitle, onClear }: ResultsProps) {
+// "by 제작자": 줄·카드 전체가 버튼이라 안에 버튼을 못 넣어 링크 모양 글자로 둔다 (누르면 줄이 열리지 않고 제작자 화면으로)
+function ByAuthor({ name, go }: { name: string; go?: () => void }) {
+  if (!go) return <small title={`만든 사람: ${name}`}>by {name}</small>;
+  const run = (e: { stopPropagation: () => void; preventDefault: () => void }) => (e.stopPropagation(), e.preventDefault(), go());
+  return (
+    <small className="by-link" role="link" tabIndex={0} title={`${name}의 다른 작품 보기`} onClick={run} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && run(e)}>
+      by {name}
+    </small>
+  );
+}
+export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, onGet, onServer, get, info, noneTitle, onClear }: ResultsProps) {
   const { hits, note, total, loading, canMore, scroller, end } = find;
   const none = !hits.length && !loading && note !== '' && note === noneTitle;
   const failed = !hits.length && !loading && note !== '' && !none;
@@ -250,6 +261,11 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
                     {art(h)}
                   </span>
                   <strong>{h.title}</strong>
+                  {h.author && (
+                    <span className="fd-by">
+                      <ByAuthor name={h.author} go={authorLink?.(h)} />
+                    </span>
+                  )}
                   <span className="fd-desc">{h.description}</span>
                 </button>
                 <div className="fd-foot">
@@ -278,7 +294,10 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
               <button type="button" className="fr-open" onClick={() => onOpen(h)} title={h.description}>
                 {art(h)}
                 <span className="fr-text">
-                  <strong>{h.title}</strong>
+                  <span className="fr-name">
+                    <strong>{h.title}</strong>
+                    {h.author && <ByAuthor name={h.author} go={authorLink?.(h)} />}
+                  </span>
                   <span className="fr-desc">{h.description}</span>
                   <span className="fr-tags">
                     {tags.slice(0, MAX_TAGS).map((t) => (
@@ -308,7 +327,7 @@ export function FindResults({ find, grid, top, onOpen, onVersions, onGet, onServ
                     {g.label}
                   </button>
                   {onServer && h.provider !== 'ftb' ? (
-                    <button type="button" className="fr-ver fr-server" title="서버 파일 다운: 가장 새 정식 버전을 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요." aria-label={`${h.title} 서버 파일 다운`} disabled={g.disabled} onClick={() => onServer(h)}>
+                    <button type="button" className="fr-ver fr-server" title="서버 파일 받기: 가장 새 정식 버전을 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요." aria-label={`${h.title} 서버 파일 받기`} disabled={g.disabled} onClick={() => onServer(h)}>
                       <ServerIco />
                     </button>
                   ) : (

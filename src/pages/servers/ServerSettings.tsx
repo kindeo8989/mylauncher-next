@@ -288,7 +288,7 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
       </Sec>
 
       <Sec id="sv-manage" icon={''} title="관리">
-        <Row title="폴더 열기" desc="월드와 설정 파일이 있는 폴더예요.">
+        <Row title="폴더 열기" desc="월드와 설정 파일이 있는 폴더예요">
           <button type="button" className="outline-button" onClick={onFolder}>
             폴더 열기
           </button>

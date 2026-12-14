@@ -1022,7 +1022,7 @@ span.ichip.cv-upd {
   gap: 12px;
   align-items: center;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
 .pv-head {

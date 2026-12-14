@@ -27,9 +27,11 @@ interface Props {
   liveKeys?: boolean;
   /** 항목이 많은 목록: 스크롤 없이 보이도록 높이 제한을 넉넉하게 (남은 자리까지만) */
   tall?: boolean;
+  /** 여럿을 고르는 목록 (제작자 페이지의 종류 거르기): 고른 것에 체크가 붙고, 눌러도 닫히지 않는다. 버튼에는 value 대신 label이 보인다 */
+  multi?: { values: string[]; onToggle: (value: string) => void; label: string };
 }
 
-export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className, field = true, fit = false, liveKeys = false, tall = false }: Props) {
+export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaLabel, className, field = true, fit = false, liveKeys = false, tall = false, multi }: Props) {
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
   const [pos, setPos] = useState<{ left?: number; right?: number; width?: number; minWidth?: number; maxWidth?: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
@@ -41,7 +43,7 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
   const { hidden, closing } = usePresence(open, list);
 
   const selected = options.findIndex((o) => o.value === value);
-  const label = options[selected]?.label ?? '';
+  const label = multi ? multi.label : (options[selected]?.label ?? '');
 
   const openList = () => {
     if (disabled) return;
@@ -120,6 +122,10 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
 
   const choose = (index: number) => {
     const option = options[index];
+    if (multi) {
+      if (option) multi.onToggle(option.value);
+      return; // 여럿 고르기는 열어 둔다
+    }
     if (option && option.value !== value) onChange(option.value);
     setOpen(false);
     button.current?.focus();
@@ -169,6 +175,7 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
       <ul
         ref={list}
         popover="manual"
+        aria-multiselectable={multi ? true : undefined}
         className={`dd-list dd-scroll${closing ? ' closing' : ''}`}
         role="listbox"
         hidden={hidden}
@@ -194,7 +201,7 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
             id={`${id}-${i}`}
             className={i === active && open ? 'dd-item kb' : 'dd-item'}
             role="option"
-            aria-selected={i === selected}
+            aria-selected={multi ? multi.values.includes(o.value) : i === selected}
             onClick={() => choose(i)}
           >
             {o.icon ? (

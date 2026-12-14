@@ -127,17 +127,87 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
     }
     let url = url::Url::parse_with_params(&format!("{API}/mods/search"), &params).map_err(|e| e.to_string())?;
     let v = request(url.as_str(), None).await?;
-    let hits: Vec<Value> = v["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|h| {
-            let (mc, loaders) = hit_versions(h);
-            let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
-            json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "mc": mc, "loaders": loaders, "tags": tags, "mark": mark(h) })
-        })
-        .collect();
+    let hits: Vec<Value> = v["data"].as_array().into_iter().flatten().map(hit_json).collect();
     Ok(json!({ "hits": hits, "total": v["pagination"]["totalCount"] }))
+}
+
+// 검색 결과 한 줄 (찾기 목록·제작자 페이지가 같이 쓴다). authorId는 제작자 페이지로 가는 데 쓴다
+fn hit_json(h: &Value) -> Value {
+    let (mc, loaders) = hit_versions(h);
+    let tags: Vec<&str> = h["categories"].as_array().into_iter().flatten().filter_map(|c| c["name"].as_str()).collect();
+    json!({ "id": h["id"].as_u64().map(|i| i.to_string()), "title": h["name"], "description": h["summary"], "icon": logo_url(&h["logo"]), "downloads": h["downloadCount"], "author": h["authors"][0]["name"], "authorId": h["authors"][0]["id"].as_u64().map(|i| i.to_string()), "kind": kind_of_class(h["classId"].as_u64()), "updated": h["dateModified"], "mc": mc, "loaders": loaders, "tags": tags, "mark": mark(h) })
+}
+
+// classId → 화면의 종류 이름 (모르는 종류는 None)
+fn kind_of_class(class: Option<u64>) -> Option<&'static str> {
+    match class? {
+        4471 => Some("modpacks"),
+        6 => Some("mods"),
+        5 => Some("plugins"),
+        12 => Some("resourcepacks"),
+        6552 => Some("shaderpacks"),
+        6945 => Some("datapacks"),
+        17 => Some("worlds"),
+        _ => None,
+    }
+}
+
+// 제작자 사진 주소로 받아도 되는 서버 (CurseForge 제작자 사진은 트위치·디스코드 등에서 온다)
+const AVATAR_HOSTS: [&str; 6] = ["static-cdn.jtvnw.net", "media.forgecdn.net", "cdn.discordapp.com", "avatars.githubusercontent.com", "www.gravatar.com", "cdn.modrinth.com"];
+
+// 제작자 사진을 받아 data: 주소로 (화면의 img-src를 넓히지 않으려고). 정해진 서버의 작은 그림(png·jpg·webp·gif)만, 못 받으면 None
+async fn avatar_data(url: &str) -> Option<String> {
+    if !https_host_in(url, &AVATAR_HOSTS) {
+        return None;
+    }
+    let bytes = http::get_limited(&http::client_no_redirect(), url, 300_000, Duration::from_secs(10), &[]).await.ok()?;
+    let mime = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else {
+        return None;
+    };
+    use base64::Engine;
+    Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+// 이 제작자(숫자 id)의 모든 종류(모드팩·모드·…) 목록. 많이 받은 순. 50개씩 최대 2번(100개)까지 한 번에 모아 준다.
+// 사진은 API가 주는 avatarUrl (가입일·팔로워 수는 안 준다)
+pub async fn by_author(author_id: &str) -> Result<Value, String> {
+    let mut hits: Vec<Value> = vec![];
+    let mut avatar: Option<String> = None;
+    for page in 0..2u32 {
+        let params: Vec<(&str, String)> = vec![
+            ("gameId", GAME_MINECRAFT.into()),
+            ("authorId", author_id.into()),
+            ("sortField", "6".into()),
+            ("sortOrder", "desc".into()),
+            ("pageSize", "50".into()),
+            ("index", (page * 50).to_string()),
+        ];
+        let url = url::Url::parse_with_params(&format!("{API}/mods/search"), &params).map_err(|e| e.to_string())?;
+        let v = request(url.as_str(), None).await?;
+        if avatar.is_none() {
+            avatar = v["data"].as_array().into_iter().flatten().flat_map(|h| h["authors"].as_array().into_iter().flatten()).find(|a| a["id"].as_u64().map(|i| i.to_string()).as_deref() == Some(author_id)).and_then(|a| a["avatarUrl"].as_str().map(String::from));
+        }
+        let got: Vec<Value> = v["data"].as_array().into_iter().flatten().filter(|h| kind_of_class(h["classId"].as_u64()).is_some()).map(hit_json).collect();
+        let more = v["pagination"]["totalCount"].as_u64().unwrap_or(0) > (page as u64 + 1) * 50;
+        hits.extend(got);
+        if !more {
+            break;
+        }
+    }
+    let icon = match avatar {
+        Some(u) => avatar_data(&u).await,
+        None => None,
+    };
+    let total = hits.len();
+    Ok(json!({ "hits": hits, "total": total, "profile": { "icon": icon, "created": Value::Null } }))
 }
 
 // 모드팩 분류 목록 (id와 이름)
@@ -452,5 +522,27 @@ mod tests {
         }
         let vs = versions(first["id"].as_str().unwrap()).await.unwrap();
         println!("files {}, newest {} mc {} loaders {}", vs.len(), vs[0]["name"], vs[0]["mc"], vs[0]["loaders"]);
+    }
+
+    // 실제 서버 확인 (열쇠 필요): 검색 결과의 제작자 id로 그 제작자의 모드팩만 오는지. cargo test live_curseforge_author -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_curseforge_author() {
+        if key().is_none() {
+            println!("열쇠가 없어 건너뜀");
+            return;
+        }
+        let r = search("", 0, &crate::packs::Filters::default()).await.unwrap();
+        let first = &r["hits"][0];
+        let (name, id) = (first["author"].as_str().unwrap(), first["authorId"].as_str().expect("검색 결과에 authorId가 없어요"));
+        let a = by_author(id).await.unwrap();
+        println!("{name} ({id}): {} modpacks", a["total"]);
+        assert!(a["total"].as_u64().unwrap() >= 1);
+        println!("avatar {}", a["profile"]["icon"].as_str().map_or("none".into(), |u| u.chars().take(30).collect::<String>()));
+        for h in a["hits"].as_array().unwrap() {
+            println!("  {} by {}", h["title"], h["author"]);
+        }
+        // 함께 만든 모드팩은 첫 제작자가 다를 수 있어서, 이 제작자가 첫 제작자인 것이 하나라도 있으면 된다
+        assert!(a["hits"].as_array().unwrap().iter().any(|h| h["author"] == name && h["authorId"] == id));
     }
 }

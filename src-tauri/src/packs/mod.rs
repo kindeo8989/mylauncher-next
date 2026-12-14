@@ -54,6 +54,15 @@ mod tests {
     }
 
     #[test]
+    fn author_names_are_checked() {
+        assert!(browse::safe_author("curseforge", "102312345"));
+        assert!(browse::safe_author("modrinth", "hihihih-565_x"));
+        for (p, who) in [("curseforge", "12a"), ("curseforge", ""), ("curseforge", "1234567890123"), ("modrinth", "a/b"), ("modrinth", "a?b=c"), ("modrinth", ".."), ("modrinth", ""), ("ftb", "1")] {
+            assert!(!browse::safe_author(p, who), "{p} {who}");
+        }
+    }
+
+    #[test]
     fn version_pages_filter_then_slice() {
         let list: Vec<Value> = (0..120).map(|i| json!({ "id": i.to_string(), "mc": [if i % 2 == 0 { "1.20.1" } else { "26.3" }], "loaders": ["Fabric"] })).collect();
         let (p0, total) = page_rows(list.clone(), "", "", 0);

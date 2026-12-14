@@ -14,9 +14,10 @@ import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, 
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { josa } from '../lib/josa';
-import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus } from './find/list';
+import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus, type RowGet } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
+import AuthorPage, { type AuthorRef } from './find/AuthorPage';
 import TargetDialog from './find/TargetDialog';
 import VersionPickDialog, { type PickQuery, type PickSite } from './find/VersionPickDialog';
 import type { FindKind } from './instances/content';
@@ -51,6 +52,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [catCache, setCatCache] = useState<Record<string, Cat[]>>({}); // 종류+받을 곳마다 따로 기억 (종류를 오갈 때 다시 받지 않게)
   const [cats, setCats] = useState(NO_CATS);
   const [chosen, setChosen] = useState<Found | null>(null);
+  const [author, setAuthor] = useState<AuthorRef | null>(null); // 상세의 [만든 사람]을 눌러 연 제작자 페이지 (그 위에 상세를 또 열 수 있다)
   const [startTab, setStartTab] = useState<DetailTab>('intro');
   const [starting, setStarting] = useState(''); // [설치]를 눌러 시작하는 중인 모드팩
   const [target, setTarget] = useState<{ hit: Found; version?: PackVersion } | null>(null); // 넣을 곳 고르기 창 (모드·팩·월드)
@@ -78,7 +80,7 @@ export default function FindPage({ active }: { active: boolean }) {
 
   const find = useFindSearch({
     active,
-    paused: Boolean(chosen),
+    paused: Boolean(chosen || author),
     from: source === 'all' ? sortFrom(effSort, sourcesFor(catSources, cats)) : [source],
     byDownloads: effSort === 'downloads',
     blocked: cfBlocked ? (kind === 'worlds' ? '월드는 CurseForge에서만 받을 수 있는데, 지금은 CurseForge를 쓸 수 없어요.' : 'CurseForge는 아직 쓸 수 없어요. 다른 곳에서 찾아보세요.') : '',
@@ -95,6 +97,7 @@ export default function FindPage({ active }: { active: boolean }) {
     const onFind = (e: Event) => {
       fromInstance.current = false;
       setChosen(null);
+      setAuthor(null);
       // 종류를 정해서 열었으면 그 종류로 (모드·셰이더 팩·리소스 팩은 인스턴스를 못 정했을 때만 이 화면으로 온다)
       const d = (e as CustomEvent<{ kind?: string; query?: string } | undefined>).detail;
       if (d?.query !== undefined) setQuery(d.query);
@@ -120,15 +123,26 @@ export default function FindPage({ active }: { active: boolean }) {
       fromInstance.current = true;
       setKind('modpacks'); // 인스턴스 개요의 [보기]는 모드팩 상세다
       setStartTab('intro');
+      setAuthor(null);
       setChosen((e as CustomEvent<Found>).detail);
     };
     window.addEventListener('mylauncher:find-pack', onPack);
     return () => window.removeEventListener('mylauncher:find-pack', onPack);
   }, []);
 
+  // 다른 탭으로 나가면 열려 있던 상세·제작자 페이지는 닫는다 (돌아오면 찾기 목록이 보인다. 필터·검색은 그대로)
+  useEffect(() => {
+    if (active) return;
+    fromInstance.current = false;
+    setChosen(null);
+    setAuthor(null);
+  }, [active]);
+
   // 상세를 보는 중에 뒤로 가면 목록으로
   // 인스턴스 개요의 [보기]로 열었으면 목록이 아니라 그 인스턴스 화면으로 돌아간다
-  usePageBack(Boolean(chosen), 'find', (fromHistory) => {
+  // 제작자 페이지에서 연 상세는 뒤로 가면 제작자 페이지로, 제작자 페이지에서 뒤로 가면 목록으로
+  usePageBack(Boolean(chosen || author), 'find', (fromHistory) => {
+    if (!chosen) return setAuthor(null);
     const toInstance = fromInstance.current;
     fromInstance.current = false;
     setChosen(null);
@@ -136,7 +150,7 @@ export default function FindPage({ active }: { active: boolean }) {
     if (fromHistory) return false; // 앞 화면(인스턴스)으로 기록을 따라 돌아간다
     backToInstances();
   });
-  useReturnFocus(Boolean(chosen));
+  useReturnFocus(Boolean(chosen || author));
 
   useEffect(() => {
     if (!active || !inTauri) return;
@@ -191,6 +205,44 @@ export default function FindPage({ active }: { active: boolean }) {
     setChosen(h);
   };
 
+  // 상세의 분류 꼬리표 → 그 분류의 id (받아 둔 분류 목록에 있는 것만. CurseForge는 이름, Modrinth는 id가 이름과 같다)
+  const catOf = (h: Found, tag: string): string | null => {
+    if (h.provider === 'ftb') return null;
+    const list = catCache[`${kind}:${h.provider}`] ?? [];
+    return (h.provider === 'curseforge' ? list.find((c) => c.name === tag) : list.find((c) => c.id === tag))?.id ?? null;
+  };
+  const pickTag = (h: Found, tag: string) => {
+    const id = catOf(h, tag);
+    if (!id) return;
+    fromInstance.current = false;
+    setChosen(null);
+    setAuthor(null);
+    setQuery('');
+    setMcFilter('');
+    setLoaderFilter('');
+    setCats({ ...NO_CATS, [h.provider]: [id] });
+    setSource((s) => (s === 'all' || s === h.provider ? s : (h.provider as Source)));
+  };
+  // 제작자 페이지로 갈 수 있는 모드팩인지 (Modrinth는 이름, CurseForge는 검색 결과의 제작자 id가 있어야 한다. FTB는 없다)
+  const authorOf = (h: Found): AuthorRef | null => {
+    if (!h.author) return null;
+    if (h.provider === 'modrinth') return /^[A-Za-z0-9_-]{1,40}$/.test(h.author) ? { provider: 'modrinth', who: h.author, name: h.author } : null;
+    if (h.provider === 'curseforge') return h.authorId && /^\d{1,12}$/.test(h.authorId) ? { provider: 'curseforge', who: h.authorId, name: h.author } : null;
+    return null;
+  };
+  // 제작자 페이지의 카드: 다른 종류(모드 등)면 찾기 화면의 종류도 그것으로 바꿔서 연다 (받기 방식이 종류마다 달라서)
+  const openFromAuthor = (h: Found) => {
+    if (h.kind && h.kind !== kind) pickKind(kindOf(h.kind));
+    choose(h);
+  };
+  const openAuthor = (h: Found) => {
+    const a = authorOf(h);
+    if (!a) return;
+    fromInstance.current = false;
+    setChosen(null);
+    setAuthor(a);
+  };
+
   // 줄의 [설치]: 가장 새 정식 버전을 바로 설치한다 (버전을 고르려면 줄을 눌러 상세에서)
   const quickInstall = async (h: Found) => {
     if (h.alt) return setPicker(h); // 두 사이트에 같이 있으면 버전과 받을 곳을 고르게 한다
@@ -218,7 +270,7 @@ export default function FindPage({ active }: { active: boolean }) {
     }
   };
 
-  // 줄의 [서버 파일 다운]: 필터에 맞는 가장 새 정식 버전을 내 PC의 서버로 만든다
+  // 줄의 [서버 파일 받기]: 필터에 맞는 가장 새 정식 버전을 내 PC의 서버로 만든다
   const quickServer = async (h: Found) => {
     setStarting(keyOf(h));
     try {
@@ -239,6 +291,11 @@ export default function FindPage({ active }: { active: boolean }) {
   };
 
   const filterCount = (mcFilter ? 1 : 0) + (plugins ? (loaderFilter ? 1 : 0) : loaderValue ? 1 : 0) + cats.modrinth.length + cats.curseforge.length;
+
+  const rowGet = (h: Found): RowGet =>
+    packs
+      ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: h.alt ? 'Modrinth·CurseForge 중에서 버전을 골라 새 인스턴스로 설치해요' : '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
+      : { label: '받기', title: plugins ? '넣을 플러그인 서버를 골라 받아요' : '넣을 인스턴스를 골라 받아요', disabled: false };
 
   const getInto = (h: Found, version?: PackVersion) => (h.alt && !version ? setPicker(h) : setTarget({ hit: h, version }));
 
@@ -270,7 +327,19 @@ export default function FindPage({ active }: { active: boolean }) {
 
   return (
     <>
-      {chosen && <PackDetail key={keyOf(chosen)} active={active} hit={chosen} start={startTab} find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }} />}
+      {author && (
+        <AuthorPage key={`${author.provider}:${author.who}`} active={active} hidden={Boolean(chosen)} author={author} onOpen={openFromAuthor} />
+      )}
+      {chosen && (
+        <PackDetail
+          key={keyOf(chosen)}
+          active={active}
+          hit={chosen}
+          start={startTab}
+          find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }}
+          jump={{ tag: { can: (t) => catOf(chosen, t) !== null, pick: (t) => pickTag(chosen, t) }, author: authorOf(chosen) ? () => openAuthor(chosen) : undefined }}
+        />
+      )}
       {picker && (
         <VersionPickDialog<ModVersion>
           key={keyOf(picker)}
@@ -284,7 +353,7 @@ export default function FindPage({ active }: { active: boolean }) {
         />
       )}
       {target && packs === false && <TargetDialog hit={target.hit} kind={rustKind as FindKind} plugin={plugins} version={target.version} onClose={() => setTarget(null)} />}
-      <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen)}>
+      <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen || author)}>
         {side && (
           <aside className="fs" aria-label="필터">
             <FilterHead count={filterCount} onReset={reset} />
@@ -358,14 +427,11 @@ export default function FindPage({ active }: { active: boolean }) {
             find={find}
             grid={grid}
             onOpen={(h) => choose(h)}
+            authorLink={(h) => (authorOf(h) ? () => openAuthor(h) : undefined)}
             onVersions={(h) => choose(h, 'versions')}
             onGet={packs ? quickInstall : (h) => getInto(h)}
             onServer={packs ? quickServer : undefined}
-            get={(h) =>
-              packs
-                ? { label: starting === keyOf(h) ? '시작하는 중…' : '설치', title: h.alt ? 'Modrinth·CurseForge 중에서 버전을 골라 새 인스턴스로 설치해요' : '가장 새 정식 버전을 새 인스턴스로 설치해요', disabled: starting !== '', busy: starting === keyOf(h) }
-                : { label: '받기', title: plugins ? '넣을 플러그인 서버를 골라 받아요' : '넣을 인스턴스를 골라 받아요', disabled: false }
-            }
+            get={rowGet}
             info={hitVersionLine}
             noneTitle={noneTitle}
             onClear={query || filterCount ? () => (setQuery(''), reset()) : undefined}
