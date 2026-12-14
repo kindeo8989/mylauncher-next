@@ -89,6 +89,14 @@ pub fn ensure_free_space(dir: &Path, need: u64) -> Result<(), String> {
 // 파일·폴더를 기본 프로그램(탐색기·메모장)으로 연다. 성공하면 빈 글자, 못 열면 이유 (기존 shell.openPath와 같은 약속).
 pub fn open_path(app: &AppHandle, path: &Path) -> String {
     use tauri_plugin_opener::OpenerExt;
+    // 폴더는 explorer.exe를 직접 켠다 (ShellExecute로 열면 탐색기 제목 줄이 검게 그려지는 일이 있었음)
+    #[cfg(windows)]
+    if path.is_dir() {
+        let p = path.to_string_lossy().replace('/', "\\");
+        if std::process::Command::new("explorer.exe").arg(p).spawn().is_ok() {
+            return String::new();
+        }
+    }
     match app.opener().open_path(path.to_string_lossy(), None::<&str>) {
         Ok(()) => String::new(),
         Err(e) => format!("열지 못했어요. ({e})"),
