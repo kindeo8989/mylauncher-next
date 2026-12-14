@@ -1046,6 +1046,10 @@ span.ichip.cv-upd {
   text-align: right;
 }
 .pv-act em {
+  display: inline-flex;
+  align-items: center;
+  height: 40px; /* [이 버전으로] 버튼(.outline-button)과 같은 높이 */
+  padding: 0 21px; /* 버튼 안쪽 여백(20px)+테두리(1px)와 같게 해서 글자 끝이 버튼 글자 끝과 맞는다 */
   font-style: normal;
   opacity: 0.75;
 }

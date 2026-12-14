@@ -103,11 +103,6 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
   const [logOf, setLogOf] = useState<PackVersion | null>(null); // 바뀐 점 창으로 보는 버전
   const backTo = useRef<number | null>(null); // 돌아갈 버전 칸의 스크롤 위치
   const restoreTop = useRef<number | null>(null);
-  const fromVersions = (id: string, to: DetailTab) => {
-    backTo.current = scroller.current?.scrollTop ?? 0;
-    setVersion(id);
-    setTab(to);
-  };
   const pageName = content ? (content.page ?? 'instances') : 'find';
   useEffect(() => {
     if (!active) return;
@@ -416,25 +411,15 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
                       <td className="pd-mid">{day(v.date)}</td>
                       {shown.some((x) => x.downloads) && <td className="pd-mid">{v.downloads ? count(v.downloads) : ''}</td>}
                       <td className="pd-act">
-                        {content || find ? (
-                          <button
-                            type="button"
-                            className="pd-log"
-                            title="바뀐 점"
-                            aria-label={`${versionName(v)} 바뀐 점`}
-                            onClick={() => setLogOf(v)}
-                          >
-                            <ChangelogIco />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="link-button"
-                            onClick={() => fromVersions(v.id, 'contents')}
-                          >
-                            들어 있는 것
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className="pd-log"
+                          title="바뀐 점"
+                          aria-label={`${versionName(v)} 바뀐 점`}
+                          onClick={() => setLogOf(v)}
+                        >
+                          <ChangelogIco />
+                        </button>
                         <button type="button" className="outline-button" disabled={starting !== '' || Boolean(content?.state)} onClick={() => install(v)}>
                           <Ico g={G.down} />
                           {starting === v.id ? (content ? content.state || '받는 중…' : '시작하는 중…') : word}

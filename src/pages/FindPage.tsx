@@ -14,7 +14,7 @@ import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, 
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
 import { josa } from '../lib/josa';
-import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from './find/list';
+import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 import TargetDialog from './find/TargetDialog';
@@ -38,7 +38,7 @@ type Kind = (typeof KINDS)[number]['id'];
 const kindOf = (id: string): Kind => KINDS.find((k) => k.id === id)?.id ?? 'modpacks';
 
 export default function FindPage({ active }: { active: boolean }) {
-  const [kind, setKind] = useState<Kind>(() => kindOf(saved('findKind', 'modpacks')));
+  const [kind, setKind] = useState<Kind>('modpacks');
   const [pickedSource, setSource] = useState<Source>('all');
   const [cfReady, setCfReady] = useState(true);
   const [query, setQuery] = useState('');
@@ -103,7 +103,6 @@ export default function FindPage({ active }: { active: boolean }) {
       const next = kindOf(k);
       setKind((old) => {
         if (old === next) return old;
-        keep('findKind', next);
         setCats(NO_CATS);
         sortTouched.current = false;
         setSort('relevance');
@@ -168,7 +167,6 @@ export default function FindPage({ active }: { active: boolean }) {
   const pickKind = (k: Kind) => {
     if (k === kind) return;
     setKind(k);
-    keep('findKind', k);
     setCats(NO_CATS);
     sortTouched.current = false;
     setSort('relevance');
