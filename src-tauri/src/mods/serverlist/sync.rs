@@ -1,8 +1,8 @@
 // 모드 자동 동기화 본체 (기존 game/mods.js의 syncMods): 서버 목록과 mods·config·리소스팩·셰이더팩 폴더를 맞춘다.
 // 1) 받을 파일을 가려내고 2) 임시 폴더(mylauncher-staging)에 여러 개씩 받은 뒤 3) 전부 성공하면 기록(journal)을 남기며 한꺼번에 옮긴다.
 // 옮기다 실패하면 모두 원래대로 되돌린다. 지난번에 옮기다 끊겼다면(전원 꺼짐) 다음 시작 때 먼저 되돌린다.
-use super::manifest::{self, Item, Kind};
-use super::state::{self, HashCache};
+use crate::mods::manifest::{self, Item, Kind};
+use crate::mods::state::{self, HashCache};
 use crate::core::speed::SpeedMeter;
 use crate::core::{http, system};
 use crate::game::control::CANCELLED;
@@ -165,7 +165,7 @@ async fn download_one(client: &reqwest::Client, job: &Job, received: &AtomicU64,
         std::fs::create_dir_all(p).map_err(|e| fail(false, e.to_string()))?;
     }
     // 집 서버 파일은 그 서버 인증서 지문을 확인하는 연결로 받는다 (home.rs)
-    let home_client = match super::home::client_for(&it.url) {
+    let home_client = match crate::mods::home::client_for(&it.url) {
         Some(Ok(c)) => Some(c),
         Some(Err(e)) => return Err(fail(false, e)),
         None => None,

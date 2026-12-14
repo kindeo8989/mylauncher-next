@@ -1,6 +1,6 @@
 // RPG 서버 인스턴스의 셰이더 팩 칸.
 // 셰이더를 쓰려면 Oculus(셰이더 모드)와 Embeddium(Oculus가 필요로 하는 성능 모드)이 켜져 있어야 한다. 둘 다 서버 목록의 선택 모드다.
-// 셰이더 팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/shaders.rs).
+// 셰이더 팩은 게임 폴더의 shaderpacks에 있는 zip(또는 압축을 푼 폴더)이고, 고른 팩은 Oculus 설정 파일에 적힌다 (Rust mods/local/shaders.rs).
 import { Switch as ToggleSwitch } from '../../components/Switch';
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';

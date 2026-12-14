@@ -2,8 +2,8 @@
 //  - 열쇠는 modId("id:…"), 못 읽으면 파일 이름 앞부분("stem:…", patchnotes::stem). 그래서 껐다 켜거나 파일 이름이 바뀌어도 풀리지 않는다.
 //  - 막는 것: 모드 업데이트 확인·업데이트(modrinth_find), 모드팩 업데이트(packs/mod.rs run: 고정한 모드 파일은 지우지도 받지도 않음).
 //  - 막지 않는 것: 끄기·지우기·되돌리기 (사람이 직접 하는 일). 들어 있지 않은 모드의 고정은 목록을 읽을 때 지운다.
-use super::diff::ModEntry;
-use super::patchnotes::stem;
+use crate::mods::diff::ModEntry;
+use crate::mods::patchnotes::stem;
 use crate::core::jsonfile;
 use crate::game::instance;
 use serde::{Deserialize, Serialize};
@@ -56,7 +56,7 @@ pub fn pinned_entries<'a>(pins: &[Pin], mods: &'a [ModEntry]) -> Vec<&'a ModEntr
 }
 
 fn entries(id: &str) -> Vec<ModEntry> {
-    super::compare::mod_entries(id, &instance::dir_of(id).join("mods"))
+    crate::mods::compare::mod_entries(id, &instance::dir_of(id).join("mods"))
 }
 
 // 고정한 모드의 지금 파일 이름들 (모드 업데이트에서 건너뛸 것)
@@ -77,7 +77,7 @@ pub fn mark_list(dir: &Path, list: &mut [Value], mod_id_of: impl Fn(&str) -> Opt
     let mut seen: HashSet<String> = HashSet::new();
     for item in list.iter_mut() {
         let Some(file) = item["file"].as_str() else { continue };
-        let e = ModEntry { file: file.to_string(), mod_id: mod_id_of(file).filter(|s| super::meta::safe_mod_id(s)).map(|s| s.to_lowercase()), name: String::new(), version: None, enabled: true };
+        let e = ModEntry { file: file.to_string(), mod_id: mod_id_of(file).filter(|s| crate::mods::meta::safe_mod_id(s)).map(|s| s.to_lowercase()), name: String::new(), version: None, enabled: true };
         let k = key_of(&e);
         let on = pins.iter().any(|p| p.key == k);
         if on {
@@ -149,7 +149,7 @@ pub async fn inst_mod_pin(id: String, file_name: String, pinned: bool) -> Value 
     match r {
         Ok(Ok(_)) => {
             let mods = instance::dir_of(&id2).join("mods");
-            super::instance_mods::view_async(id2, mods).await
+            crate::mods::instance_mods::view_async(id2, mods).await
         }
         Ok(Err(e)) => fail(e),
         Err(_) => fail("저장하지 못했어요."),

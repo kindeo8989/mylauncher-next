@@ -1,8 +1,8 @@
 // 인스턴스 관리 화면의 "모드" 탭: 고른 인스턴스와 상관없이 id로 지정한 인스턴스의 mods 폴더를 다룬다.
 // 서버 모드로 관리하는 인스턴스(기본 인스턴스)는 서버 목록이 정하므로 여기서 바꾸지 않는다 (모드 화면에서 본다).
 // 켜기·끄기는 파일 이름 끝의 .disabled, 지우기는 휴지통, 추가는 jar 복사. 게임이 켜져 있는 동안에는 바꾸지 않는다.
-use super::list::{list_local_mods, local_mod_name, rename_local_mod};
-use super::meta::{cached_mod_meta, load_mod_meta};
+use crate::mods::list::{list_local_mods, local_mod_name, rename_local_mod};
+use crate::mods::meta::{cached_mod_meta, load_mod_meta};
 use crate::core::{paths, system};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -49,12 +49,12 @@ fn view(id: &str, mods: &Path, quick: bool) -> Value {
         .collect();
     // 버전 고정 표시 (U)
     if let Some(inst_dir) = mods.parent() {
-        super::pins::mark_list(inst_dir, &mut mods_list, |f| meta[f]["modId"].as_str().map(String::from), !quick && !pending);
+        crate::mods::pins::mark_list(inst_dir, &mut mods_list, |f| meta[f]["modId"].as_str().map(String::from), !quick && !pending);
     }
     json!({ "ok": true, "managed": false, "pending": pending, "mods": mods_list })
 }
 
-pub(super) async fn view_async(id: String, mods: PathBuf) -> Value {
+pub(in crate::mods) async fn view_async(id: String, mods: PathBuf) -> Value {
     tauri::async_runtime::spawn_blocking(move || view(&id, &mods, false)).await.unwrap_or_else(|_| fail("모드 목록을 읽지 못했어요."))
 }
 

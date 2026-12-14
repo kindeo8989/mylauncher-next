@@ -2,8 +2,8 @@
 // API 열쇠가 필요하다 (packs/curseforge.rs의 열쇠를 같이 쓴다. 열쇠가 없으면 안내만 한다). 받는 주소는 forgecdn(https)만, 지문(sha1)을 확인한다.
 // 만든 사람이 외부 받기를 막은 파일은 Modrinth → 내 PC → CDN(packs/blocked.rs) 순서로 받아 보고, 안 되면 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
 // 이미 들어 있는지는 파일 이름으로만 본다 (CurseForge에는 Modrinth 같은 지문 조회를 쓰지 않는다).
-use super::instance_mods::view_async;
-use super::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
+use crate::mods::instance_mods::view_async;
+use crate::mods::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
 use crate::packs::curseforge::{hash_of, logo_url, request, API, DOWNLOAD_HOSTS};
@@ -73,7 +73,7 @@ fn need_key() -> Option<Value> {
     crate::packs::curseforge::key().is_none().then(|| fail("지금은 CurseForge를 쓸 수 없어요. 새 런처를 받거나 런처를 준 사람에게 알려 주세요."))
 }
 
-pub(super) async fn categories(kind: Kind, plugin: bool) -> Value {
+pub(in crate::mods) async fn categories(kind: Kind, plugin: bool) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -89,7 +89,7 @@ pub(super) async fn categories(kind: Kind, plugin: bool) -> Value {
     }
 }
 
-pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort: &str, categories: &[String]) -> Value {
+pub(in crate::mods) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort: &str, categories: &[String]) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -101,7 +101,7 @@ pub(super) async fn search(id: &str, kind: Kind, query: &str, offset: u32, sort:
 }
 
 // 마인크래프트 버전(mc)·모드 로더(loader)로 찾는다. 빈 값은 그 조건을 쓰지 않는다. 로더는 모드만 쓴다.
-pub(super) async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loader: &str, categories: &[String]) -> Value {
+pub(in crate::mods) async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, loader: &str, categories: &[String]) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -163,7 +163,7 @@ fn file_compatible(f: &Value, inst: &Instance, kind: Kind) -> bool {
 }
 
 // 마인크래프트 버전과 (모드는) 모드 로더가 맞는지. 빈 값은 그 조건을 보지 않는다.
-pub(super) fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
+pub(in crate::mods) fn file_matches(f: &Value, mc_version: &str, loader: &str, kind: Kind) -> bool {
     let mc = mc_version.is_empty() || f["gameVersions"].as_array().is_some_and(|g| g.iter().any(|v| v == mc_version));
     // 플러그인(Bukkit) 파일은 로더 이름이 없고 마인크래프트 버전만 맞으면 된다
     if kind != Kind::Mod || loader.is_empty() || is_plugin(kind, loader) {
@@ -194,7 +194,7 @@ async fn compatible_files(project_id: &str, inst: &Instance, kind: Kind, page: u
 }
 
 // 마인크래프트 버전·로더로 거른 파일 목록 (최신 순). 빈 값은 거르지 않는다. page쪽(50개씩)과 사이트가 알려 준 전체 수
-pub(super) async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, page: u32, keep: impl Fn(&Value) -> bool) -> Result<(Vec<Value>, u64), String> {
+pub(in crate::mods) async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Kind, page: u32, keep: impl Fn(&Value) -> bool) -> Result<(Vec<Value>, u64), String> {
     let mut url = format!("{API}/mods/{project_id}/files?pageSize={}&index={}", crate::packs::VERSION_PAGE, crate::packs::page_index(page));
     if !mc.is_empty() {
         url.push_str(&format!("&gameVersion={mc}"));
@@ -211,7 +211,7 @@ pub(super) async fn files_for(project_id: &str, mc: &str, loader: &str, kind: Ki
     Ok((list, total))
 }
 
-pub(super) async fn versions(id: &str, kind: Kind, project_id: &str, page: u32) -> Value {
+pub(in crate::mods) async fn versions(id: &str, kind: Kind, project_id: &str, page: u32) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -226,7 +226,7 @@ pub(super) async fn versions(id: &str, kind: Kind, project_id: &str, page: u32) 
 }
 
 // 인스턴스 없이 버전 목록 (찾기 화면)
-pub(super) async fn versions_run(kind: Kind, project_id: &str, mc: &str, loader: &str, page: u32) -> Value {
+pub(in crate::mods) async fn versions_run(kind: Kind, project_id: &str, mc: &str, loader: &str, page: u32) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -254,12 +254,12 @@ fn versions_out(files: Result<(Vec<Value>, u64), String>) -> Value {
 }
 
 // 파일 하나에서 받을 것: (파일 이름, 받기 정보). 만든 사람이 외부 받기를 막은 파일(downloadUrl 없음)은 Blocked.
-pub(super) enum Pick {
+pub(in crate::mods) enum Pick {
     Blocked,
     Bad(String),
 }
 
-pub(super) fn pick_file(f: &Value, dir: &Path, kind: Kind) -> Result<(String, DlFile), Pick> {
+pub(in crate::mods) fn pick_file(f: &Value, dir: &Path, kind: Kind) -> Result<(String, DlFile), Pick> {
     let name = f["fileName"].as_str().unwrap_or("");
     if !file_name_ok(kind, name) {
         return Err(Pick::Bad(format!("{} 파일이 아니에요: {name}", kind.label())));
@@ -317,13 +317,13 @@ async fn blocked_fail(project_id: &str) -> Value {
 }
 
 // 파일에 적힌 마인크래프트 버전들 중 가장 새 것 (정식 버전 모양만 본다. 못 알아내면 None)
-pub(super) fn world_mc(f: &Value) -> Option<String> {
+pub(in crate::mods) fn world_mc(f: &Value) -> Option<String> {
     use crate::core::version::{compare_versions, parse_version_text};
     f["gameVersions"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).filter_map(parse_version_text).max_by(|a, b| compare_versions(a, b))
 }
 
 // 월드의 버전 규칙: 인스턴스가 같거나 더 새 버전이면 넣을 수 있다 (더 새 버전은 화면이 먼저 확인을 받는다). 더 옛 버전은 거부. 버전을 모르면 넣을 수 있다.
-pub(super) fn world_version_ok(world: Option<&str>, inst_mc: &str) -> Result<(), String> {
+pub(in crate::mods) fn world_version_ok(world: Option<&str>, inst_mc: &str) -> Result<(), String> {
     use crate::core::version::{compare_versions, parse_version_text};
     let (Some(w), Some(i)) = (world, parse_version_text(inst_mc)) else { return Ok(()) };
     if compare_versions(&i, w) == std::cmp::Ordering::Less {
@@ -332,7 +332,7 @@ pub(super) fn world_version_ok(world: Option<&str>, inst_mc: &str) -> Result<(),
     Ok(())
 }
 
-// 월드 받기: zip을 임시 폴더에 받아 풀고 검사한 뒤 saves로 옮긴다 (mods/world_zip.rs). 같은 이름의 월드는 덮어쓰지 않고 `이름 (2)`로.
+// 월드 받기: zip을 임시 폴더에 받아 풀고 검사한 뒤 saves로 옮긴다 (mods/finder/world_zip.rs). 같은 이름의 월드는 덮어쓰지 않고 `이름 (2)`로.
 async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
     let (inst, _, saves) = match editable(id, Kind::World) {
         Ok(t) => t,
@@ -377,7 +377,7 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
     }
     let (zip, stem, t2) = (tmp.join(&name), name.trim_end_matches(".zip").to_string(), tmp.clone());
     let saves2 = saves.clone();
-    let placed = tauri::async_runtime::spawn_blocking(move || super::world_zip::install_zip(&zip, &stem, &saves, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
+    let placed = tauri::async_runtime::spawn_blocking(move || crate::mods::world_zip::install_zip(&zip, &stem, &saves, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
     clean(&tmp);
     match placed {
         Err(e) => fail(e),
@@ -401,7 +401,7 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
     }
 }
 
-pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str, world: Option<&str>) -> Value {
+pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str, world: Option<&str>) -> Value {
     if let Some(e) = need_key() {
         return e;
     }
@@ -526,7 +526,7 @@ pub(super) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &st
     if kind == Kind::Data {
         return json!({ "ok": true, "added": names, "skipped": notes });
     }
-    let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { super::instance_packs::view(&dir) };
+    let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { crate::mods::instance_packs::view(&dir) };
     r["added"] = json!(names);
     r["skipped"] = json!(notes);
     r

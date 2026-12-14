@@ -1,8 +1,8 @@
 // 인스턴스 관리 화면의 "모드 찾기": Modrinth에서 이 인스턴스(마인크래프트 버전 + 모드 로더)에 맞는 모드를 찾아 받는다. API 열쇠가 필요 없다.
 // 받는 주소는 cdn.modrinth.com(https)만, 파일은 지문(sha1)을 확인하고, 파일 이름은 .jar만 받는다. 꼭 필요한 다른 모드(의존 모드)도 같이 받는다.
 // 이미 들어 있는 모드는 파일 지문으로 Modrinth에 물어서 알아내 중복해서 받지 않는다. 서버 인스턴스·바닐라 인스턴스·게임 실행 중에는 쓰지 않는다.
-use super::instance_mods::view_async;
-use super::list::local_mod_name;
+use crate::mods::instance_mods::view_async;
+use crate::mods::list::local_mod_name;
 use crate::core::http;
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
@@ -18,7 +18,7 @@ const MAX_MOD_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_MODS_PER_INSTALL: usize = 25; // 의존 모드를 따라가다 한없이 늘어나지 않게
 const MAX_HASHED_JARS: usize = 1000;
 
-pub(super) fn fail(e: impl Into<String>) -> Value {
+pub(in crate::mods) fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
 }
 
@@ -50,7 +50,7 @@ fn safe_mid(s: &str) -> bool {
 
 // 받을 것의 종류: 모드·리소스 팩·셰이더 팩 (Modrinth의 project_type과 받을 폴더가 다르다)
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Kind {
+pub(in crate::mods) enum Kind {
     Mod,
     Resource,
     Shader,
@@ -59,7 +59,7 @@ pub(super) enum Kind {
 }
 
 impl Kind {
-    pub(super) fn parse(s: &str) -> Option<Kind> {
+    pub(in crate::mods) fn parse(s: &str) -> Option<Kind> {
         match s {
             "mods" => Some(Kind::Mod),
             "resourcepacks" => Some(Kind::Resource),
@@ -69,7 +69,7 @@ impl Kind {
             _ => None,
         }
     }
-    pub(super) fn project_type(self) -> &'static str {
+    pub(in crate::mods) fn project_type(self) -> &'static str {
         match self {
             Kind::Mod => "mod",
             Kind::Resource => "resourcepack",
@@ -79,7 +79,7 @@ impl Kind {
         }
     }
     // 인스턴스 폴더 안의 받을 폴더. 데이터 팩은 월드마다 달라서 saves까지만 (월드는 datapack_dir가 정한다)
-    pub(super) fn dir_name(self) -> &'static str {
+    pub(in crate::mods) fn dir_name(self) -> &'static str {
         match self {
             Kind::Mod => "mods",
             Kind::Resource => "resourcepacks",
@@ -87,7 +87,7 @@ impl Kind {
             Kind::Data | Kind::World => "saves",
         }
     }
-    pub(super) fn label(self) -> &'static str {
+    pub(in crate::mods) fn label(self) -> &'static str {
         match self {
             Kind::Mod => "모드",
             Kind::Resource => "리소스 팩",
@@ -96,7 +96,7 @@ impl Kind {
             Kind::World => "월드",
         }
     }
-    pub(super) fn max_bytes(self) -> u64 {
+    pub(in crate::mods) fn max_bytes(self) -> u64 {
         match self {
             Kind::Mod => MAX_MOD_BYTES,
             Kind::Resource | Kind::Data => 1024 * 1024 * 1024,
@@ -105,7 +105,7 @@ impl Kind {
         }
     }
     // Modrinth 파일·버전의 로더 이름: 모드는 모드 로더, 데이터 팩은 `datapack`(모드로도 나오는 파일은 받지 않는다), 나머지는 없다
-    pub(super) fn version_loaders(self, loader: &str) -> Vec<&'static str> {
+    pub(in crate::mods) fn version_loaders(self, loader: &str) -> Vec<&'static str> {
         match self {
             Kind::Mod => loaders_of(loader).unwrap_or_default(),
             Kind::Data => vec!["datapack"],
@@ -115,13 +115,13 @@ impl Kind {
 }
 
 // 월드는 CurseForge에만 있다 (Modrinth에는 월드 종류가 없다)
-pub(super) fn curseforge_only(kind: Kind, provider: &str) -> Option<Value> {
+pub(in crate::mods) fn curseforge_only(kind: Kind, provider: &str) -> Option<Value> {
     (kind == Kind::World && provider != "curseforge").then(|| fail("월드는 CurseForge에서만 받을 수 있어요."))
 }
 
 // 데이터 팩을 넣을 폴더: 이 인스턴스의 saves 안에 실제로 있는 월드의 datapacks 폴더 (화면에서 온 월드 이름은 목록에 있는 것만 믿는다)
 // 서버는 월드를 고르지 않으면 지금 쓰는 월드(level-name)에 넣고, 아직 만들어지기 전이어도 그 월드 폴더에 넣는다 (처음 켤 때 쓰인다)
-pub(super) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, String> {
+pub(in crate::mods) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, String> {
     use crate::game::server::content;
     let active = content::level_name(id);
     let world = world.filter(|w| !w.is_empty()).map(String::from).or_else(|| active.clone()).ok_or("데이터 팩을 넣을 월드를 골라 주세요.")?;
@@ -134,7 +134,7 @@ pub(super) fn datapack_dir(id: &str, world: Option<&str>) -> Result<PathBuf, Str
 }
 
 // 인스턴스와 로더 이름들, 받을 폴더. 안 되는 인스턴스는 이유를 오류로. 로더 이름은 모드만 쓴다 (팩은 빈 목록).
-pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
+pub(in crate::mods) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
     let inst = crate::game::server::content::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
     // 서버 인스턴스는 모드를 서버 목록이 정한다. 리소스 팩·셰이더 팩은 내가 넣을 수 있다.
     if inst.managed.is_some() && kind == Kind::Mod {
@@ -154,7 +154,7 @@ pub(super) fn target(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str
     Ok((inst, loaders, dir))
 }
 
-pub(super) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
+pub(in crate::mods) fn editable(id: &str, kind: Kind) -> Result<(Instance, Vec<&'static str>, PathBuf), String> {
     let t = target(id, kind)?;
     if let Some(why) = crate::game::server::content::blocked(id) {
         return Err(why);
@@ -172,7 +172,7 @@ fn version_row(x: &Value) -> Value {
 const SORTS: [&str; 5] = ["relevance", "downloads", "follows", "newest", "updated"];
 
 // 분류 이름은 영문 소문자·숫자·-·+만 (주소 조건에 넣기 전에 검사)
-pub(super) fn safe_category(s: &str) -> bool {
+pub(in crate::mods) fn safe_category(s: &str) -> bool {
     !s.is_empty() && s.len() <= 32 && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '+')
 }
 
@@ -184,7 +184,7 @@ pub async fn inst_find_categories(provider: String, kind: String, plugin: Option
         return e;
     }
     if provider == "curseforge" {
-        return super::curseforge_find::categories(kind, plugin.unwrap_or(false)).await;
+        return crate::mods::curseforge_find::categories(kind, plugin.unwrap_or(false)).await;
     }
     match get(&format!("{API}/tag/category")).await {
         Err(e) => fail(e),
@@ -211,7 +211,7 @@ pub async fn inst_find_search(provider: String, id: String, kind: String, query:
         return e;
     }
     if provider == "curseforge" {
-        return super::curseforge_find::search(&id, kind, &query, offset, &sort, &categories).await;
+        return crate::mods::curseforge_find::search(&id, kind, &query, offset, &sort, &categories).await;
     }
     let (inst, loaders, _) = match target(&id, kind) {
         Ok(t) => t,
@@ -234,7 +234,7 @@ pub async fn find_search(provider: String, kind: String, query: String, offset: 
         Err(e) => return fail(e),
     };
     if provider == "curseforge" {
-        return super::curseforge_find::search_run(kind, &query, offset, &f.sort, &f.mc, &f.loader, &f.categories).await;
+        return crate::mods::curseforge_find::search_run(kind, &query, offset, &f.sort, &f.mc, &f.loader, &f.categories).await;
     }
     let loaders = if kind == Kind::Mod { loaders_of(&f.loader).unwrap_or_default() } else { vec![] };
     // 플러그인 서버용 로더(paper 등)면 내 PC(클라이언트)용이 아니라 서버용 파일을 찾는다
@@ -302,7 +302,7 @@ async fn compatible_versions(project_id: &str, inst: &Instance, loaders: &[&str]
 }
 
 // 마인크래프트 버전·로더 이름으로 거른 버전들 (최신 순). 로더 이름은 모드만 쓴다 (리소스 팩·셰이더 팩은 마인크래프트 버전만 본다). 빈 값은 거르지 않는다.
-pub(super) async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Vec<Value>, String> {
+pub(in crate::mods) async fn versions_for(project_id: &str, mc: &str, loaders: &[&str]) -> Result<Vec<Value>, String> {
     let mut params: Vec<(&str, String)> = vec![];
     if !mc.is_empty() {
         params.push(("game_versions", json!([mc]).to_string()));
@@ -327,7 +327,7 @@ pub async fn find_versions(provider: String, kind: String, project_id: String, m
         Err(e) => return fail(e),
     };
     if provider == "curseforge" {
-        return super::curseforge_find::versions_run(kind, &project_id, &f.mc, &f.loader, page).await;
+        return crate::mods::curseforge_find::versions_run(kind, &project_id, &f.mc, &f.loader, page).await;
     }
     if !safe_mid(&project_id) {
         return fail("모드 정보가 올바르지 않아요.");
@@ -353,7 +353,7 @@ pub async fn inst_find_versions(provider: String, id: String, kind: String, proj
         return e;
     }
     if provider == "curseforge" {
-        return super::curseforge_find::versions(&id, kind, &project_id, page).await;
+        return crate::mods::curseforge_find::versions(&id, kind, &project_id, page).await;
     }
     let (inst, loaders, _) = match target(&id, kind) {
         Ok(t) => t,
@@ -369,15 +369,15 @@ pub async fn inst_find_versions(provider: String, id: String, kind: String, proj
 }
 
 // 모드는 .jar, 리소스 팩·셰이더 팩은 .zip 파일만 받는다
-pub(super) fn file_name_ok(kind: Kind, name: &str) -> bool {
+pub(in crate::mods) fn file_name_ok(kind: Kind, name: &str) -> bool {
     match kind {
         Kind::Mod => matches!(local_mod_name(name), Some((base, false)) if base == name),
-        _ => super::instance_packs::safe_name(name) && super::instance_packs::is_zip(name),
+        _ => crate::mods::instance_packs::safe_name(name) && crate::mods::instance_packs::is_zip(name),
     }
 }
 
 // 버전 하나에서 받을 파일: (파일 이름, 받기 정보)
-pub(super) fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, DlFile), String> {
+pub(in crate::mods) fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<(String, DlFile), String> {
     let files = v["files"].as_array().ok_or("받을 파일 정보가 없어요.")?;
     let f = files.iter().find(|f| f["primary"] == true).or(files.first()).ok_or("받을 파일 정보가 없어요.")?;
     let name = f["filename"].as_str().unwrap_or("");
@@ -394,7 +394,7 @@ pub(super) fn pick_file(v: &Value, dir: &std::path::Path, kind: Kind) -> Result<
     Ok((name.clone(), DlFile { url: url.into(), path: dir.join(&name), sha1: Some(sha1.to_lowercase()), size }))
 }
 
-pub(super) async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
+pub(in crate::mods) async fn post_json(path: &str, body: &Value) -> Result<Value, String> {
     let r = http::client().post(format!("{API}/{path}")).json(body).timeout(Duration::from_secs(30)).send().await.map_err(|e| format!("Modrinth에서 받지 못했어요. ({})", http::short_error(&e)))?;
     if !r.status().is_success() {
         return Err(format!("Modrinth에서 받지 못했어요. (HTTP {})", r.status().as_u16()));
@@ -413,7 +413,7 @@ fn compatible(v: &Value, inst: &Instance, loaders: &[&str]) -> bool {
 }
 
 // mods 폴더의 모든 모드 파일(켜 둔 것·꺼 둔 것)의 (파일 이름, sha1)
-pub(super) async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
+pub(in crate::mods) async fn hash_jars(dir: PathBuf) -> Vec<(String, String)> {
     tauri::async_runtime::spawn_blocking(move || {
         let Ok(rd) = std::fs::read_dir(&dir) else { return vec![] };
         let jars: Vec<_> = rd
@@ -448,7 +448,7 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
         Err(e) => return fail(e),
     };
     let mut updates = vec![];
-    let pinned = { let id = id.clone(); tauri::async_runtime::spawn_blocking(move || super::pins::pinned_files(&id)).await.unwrap_or_default() };
+    let pinned = { let id = id.clone(); tauri::async_runtime::spawn_blocking(move || crate::mods::pins::pinned_files(&id)).await.unwrap_or_default() };
     for (file, hash) in &hashed {
         let Some(v) = latest.get(hash) else { continue };
         let files = v["files"].as_array().cloned().unwrap_or_default();
@@ -482,7 +482,7 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
         return fail("모드 파일을 찾지 못했어요.");
     }
     let (id2, f2) = (id.clone(), file_name.clone());
-    if tauri::async_runtime::spawn_blocking(move || super::pins::pinned_files(&id2).contains(&f2)).await.unwrap_or(false) {
+    if tauri::async_runtime::spawn_blocking(move || crate::mods::pins::pinned_files(&id2).contains(&f2)).await.unwrap_or(false) {
         return fail("버전을 고정한 모드예요. 업데이트하려면 먼저 고정을 풀어 주세요.");
     }
     let p = old_path.clone();
@@ -515,7 +515,7 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
         note = format!("새 버전은 받았지만 옛 파일({file_name})을 휴지통으로 보내지 못했어요. 직접 지워 주세요.");
     }
     if was_disabled {
-        if let Err(e) = super::list::rename_local_mod(dir.parent().unwrap_or(&dir), &new_name, false) {
+        if let Err(e) = crate::mods::list::rename_local_mod(dir.parent().unwrap_or(&dir), &new_name, false) {
             note = format!("{note} 꺼 둔 상태로 두지 못했어요: {e}");
         }
     }
@@ -577,7 +577,7 @@ async fn install_pack(id: String, kind: Kind, project_id: String, version_id: St
     if kind == Kind::Data {
         return json!({ "ok": true, "added": [name] });
     }
-    let mut r = super::instance_packs::view(&dir);
+    let mut r = crate::mods::instance_packs::view(&dir);
     r["added"] = json!([name]);
     r
 }
@@ -588,7 +588,7 @@ pub async fn inst_find_install(provider: String, id: String, kind: String, proje
     crate::game::timemachine::auto(&id, "받기 전").await;
     if provider == "curseforge" {
         return match Kind::parse(&kind) {
-            Some(k) => super::curseforge_find::install(&id, k, &project_id, &version_id, world.as_deref()).await,
+            Some(k) => crate::mods::curseforge_find::install(&id, k, &project_id, &version_id, world.as_deref()).await,
             None => fail("알 수 없는 종류예요."),
         };
     }

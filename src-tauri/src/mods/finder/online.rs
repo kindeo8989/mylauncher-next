@@ -1,7 +1,7 @@
 // 인스턴스 모드 칸의 그림·이름·페이지를 인터넷에서 찾는다 (모드 파일 안에 그림이 없거나 이름이 없는 모드가 많다).
 // 파일 지문으로 Modrinth(sha1)와 CurseForge(murmur2, 열쇠가 있을 때)에 물어보고, 결과는 인스턴스마다 기억한다 (mod-online/<id>.json).
 // 파일이 바뀌지 않았으면 다시 묻지 않는다. 못 찾은 것은 일주일 뒤에 다시 물어본다. 파일 내용은 보내지 않는다.
-use super::list::local_mod_name;
+use crate::mods::list::local_mod_name;
 use crate::core::{http, jsonfile, paths};
 use crate::game::download;
 use crate::packs::{curseforge, https_host_in, modrinth, MAX_API_BYTES};
@@ -82,7 +82,7 @@ fn hash(dir: &Path, wanted: Vec<(String, u64, u64)>) -> Vec<Jar> {
 }
 
 // CurseForge 지문을 여러 개 같이 낸다 (파일을 통째로 읽어야 해서 모드가 많으면 오래 걸린다)
-pub(super) fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
+pub(in crate::mods) fn prints(dir: &Path, files: &[String]) -> HashMap<String, u32> {
     let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
     std::thread::scope(|s| {
         let jobs: Vec<_> = files
@@ -97,7 +97,7 @@ pub const LINK_KINDS: [&str; 3] = ["wiki", "issues", "source"];
 
 // 모드의 위키·이슈·소스 주소 (AC). https 주소만, 없는 것은 칸을 뺀다.
 fn links_of(wiki: &Value, issues: &Value, source: &Value) -> Value {
-    let pick = |v: &Value| v.as_str().and_then(super::meta::safe_https_url);
+    let pick = |v: &Value| v.as_str().and_then(crate::mods::meta::safe_https_url);
     let mut m = Map::new();
     for (k, v) in LINK_KINDS.iter().zip([wiki, issues, source]) {
         if let Some(u) = pick(v) {
@@ -117,7 +117,7 @@ pub fn find_link(cache: &Value, file: &str, kind: &str) -> Option<(String, bool)
     // 켜고 끄면 파일 이름 끝에 .disabled가 붙었다 떨어진다: 화면처럼 둘 다 찾아본다
     let base = file.strip_suffix(".disabled").unwrap_or(file);
     let entry = [file.to_string(), base.to_string(), format!("{base}.disabled")].into_iter().map(|k| &entries[k.as_str()]).find(|e| !e.is_null())?;
-    let url = entry["info"]["links"][kind].as_str().and_then(super::meta::safe_https_url)?;
+    let url = entry["info"]["links"][kind].as_str().and_then(crate::mods::meta::safe_https_url)?;
     let trusted = https_host_in(&url, crate::packs::LINK_HOSTS);
     Some((url, trusted))
 }
@@ -282,10 +282,10 @@ pub async fn inst_mods_online(id: String) -> Value {
 // 리소스 팩·셰이더 팩(zip)의 그림·이름·페이지. 팩 안에 pack.png가 없는 것(셰이더는 대부분)을 채운다. 폴더 팩은 지문을 낼 수 없어 건너뛴다.
 #[tauri::command]
 pub async fn inst_packs_online(id: String, kind: String) -> Value {
-    let Some(dir) = super::instance_packs::dir_for_online(&id, &kind) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
+    let Some(dir) = crate::mods::instance_packs::dir_for_online(&id, &kind) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
     let _guard = RUNNING.lock().await;
     let cache = paths::user_data().join("mod-online").join(format!("{id}-{kind}.json"));
-    json!({ "ok": true, "mods": lookup(dir, cache, super::instance_packs::is_zip).await })
+    json!({ "ok": true, "mods": lookup(dir, cache, crate::mods::instance_packs::is_zip).await })
 }
 
 #[cfg(test)]

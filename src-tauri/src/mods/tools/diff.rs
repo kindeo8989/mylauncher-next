@@ -47,7 +47,7 @@ pub fn entry(file: &str, meta: &Value) -> ModEntry {
     let name = meta["name"].as_str().filter(|n| !n.is_empty()).map(String::from).unwrap_or_else(|| base.trim_end_matches(".jar").to_string());
     ModEntry {
         file: file.to_string(),
-        mod_id: meta["modId"].as_str().filter(|id| super::meta::safe_mod_id(id)).map(|id| id.to_lowercase()),
+        mod_id: meta["modId"].as_str().filter(|id| crate::mods::meta::safe_mod_id(id)).map(|id| id.to_lowercase()),
         name,
         version: known_version(meta["version"].as_str()),
         enabled: !file.ends_with(".disabled"),

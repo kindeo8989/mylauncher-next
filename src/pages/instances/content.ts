@@ -51,7 +51,7 @@ export const versionFits = (v: { mc: string[]; loaders?: string[] }, inst: Insta
 export type FindKind = MarketKind | 'datapacks' | 'worlds';
 export const findNoun = (kind: FindKind) => (kind === 'datapacks' ? '데이터 팩' : WORD[kind].noun);
 
-// ---- 월드 받기의 버전 규칙 (Rust mods/curseforge_find.rs의 world_version_ok와 같은 규칙) ----
+// ---- 월드 받기의 버전 규칙 (Rust mods/finder/curseforge_find.rs의 world_version_ok와 같은 규칙) ----
 // 월드의 마인크래프트 버전 = 파일에 적힌 버전 중 가장 새 정식 버전. 모르면 null.
 export const worldMcOf = (mc: string[]): string | null =>
   mc

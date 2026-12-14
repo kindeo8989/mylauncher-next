@@ -1,4 +1,4 @@
-// 튕기는 모드 자동으로 찾기 창 (S). 판마다 Rust(mods/bisect.rs)가 모드 절반쯤을 꺼 두고, 이 창이 게임을 켠다.
+// 튕기는 모드 자동으로 찾기 창 (S). 판마다 Rust(mods/check/bisect.rs)가 모드 절반쯤을 꺼 두고, 이 창이 게임을 켠다.
 // 게임이 꺼지면 Rust가 bisect:update로 결과를 알린다: 같은 이유로 튕기면 바로 다음 판, 아니면 사람에게 묻는다.
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';

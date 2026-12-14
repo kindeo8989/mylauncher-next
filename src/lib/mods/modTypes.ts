@@ -1,4 +1,4 @@
-// 모드 목록 결과의 모양. Rust(src-tauri/src/mods/list.rs의 build·result)가 json!으로 만들어 보내므로, 거기에 맞춰 여기에 적어 둔다.
+// 모드 목록 결과의 모양. Rust(src-tauri/src/mods/local/list.rs의 build·result)가 json!으로 만들어 보내므로, 거기에 맞춰 여기에 적어 둔다.
 // 둘 중 하나가 바뀌면 같이 고친다.
 
 // 받아야 하는 상태: installed(최신) / changed(파일이 다름) / update(옛 이름의 파일이 있음) / missing(없음)
@@ -92,7 +92,7 @@ export interface ModListFailed {
 
 export type ModListResult = ModListOk | ModListFailed;
 
-// 모드 jar 안에서 읽은 정보 (mods/meta.rs)
+// 모드 jar 안에서 읽은 정보 (mods/local/meta.rs)
 export interface ModMeta {
   name?: string;
   description?: string;
@@ -107,7 +107,7 @@ export interface ModMeta {
 export type LocalModRow = Omit<ModRow, 'status' | 'optional' | 'own' | 'pending'> & { status?: undefined; optional?: undefined; own?: undefined; pending?: undefined; enabled: boolean; local: true };
 
 
-// 셰이더팩 목록 결과 (mods/shaders.rs의 list_result). 서버 모드로 관리하지 않는 인스턴스는 설치된 셰이더 모드(engine)를 보여 준다.
+// 셰이더팩 목록 결과 (mods/local/shaders.rs의 list_result). 서버 모드로 관리하지 않는 인스턴스는 설치된 셰이더 모드(engine)를 보여 준다.
 export interface ShaderPack {
   name: string;
   size: number;

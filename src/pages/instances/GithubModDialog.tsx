@@ -1,4 +1,4 @@
-// GitHub에서 모드 넣기 창 (N, Rust mods/github_mods.rs): 저장소 주소 → 릴리스 → jar 고르기 → [이 인스턴스에 넣기] 또는 [시험 인스턴스 만들어 넣기].
+// GitHub에서 모드 넣기 창 (N, Rust mods/finder/github_mods.rs): 저장소 주소 → 릴리스 → jar 고르기 → [이 인스턴스에 넣기] 또는 [시험 인스턴스 만들어 넣기].
 // 처음 받는 저장소면 한 번 묻는다 (검사되지 않은 곳이라서). 저장소 주인 이름을 크게 보인다.
 // 이 인스턴스에 GitHub에서 넣은 모드가 있으면 새 릴리스가 있는지 위에 보인다.
 import { useEffect, useState } from 'react';

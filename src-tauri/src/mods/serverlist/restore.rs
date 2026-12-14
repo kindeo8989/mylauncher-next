@@ -4,7 +4,7 @@
 //  - 꺼 둔 필수 서버 모드는 다시 켜기
 //  - 없거나 내용이 다른 서버 모드는 다시 받기 (동기화를 무결성 검사로 돌린다)
 // 골라 쓰는 모드(optional)의 켜기·끄기 선택은 그대로 둔다. config 폴더는 건드리지 않는다 (이번 범위 밖).
-use super::{manifest, state, sync};
+use crate::mods::{manifest, state, sync};
 use crate::core::{logbus, system};
 use crate::game::instance;
 use serde_json::{json, Value};

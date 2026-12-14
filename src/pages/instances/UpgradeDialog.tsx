@@ -1,5 +1,5 @@
 // 버전 올리기 도우미 (T): 고른 버전으로 옮기면 모드마다 새 버전이 있는지 먼저 보여 주고,
-// [복제해서 옮기기]를 누르면 Rust(mods/upgrade.rs)가 새 인스턴스를 만든다. 원본 인스턴스는 그대로 둔다.
+// [복제해서 옮기기]를 누르면 Rust(mods/tools/upgrade.rs)가 새 인스턴스를 만든다. 원본 인스턴스는 그대로 둔다.
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { josa } from '../../lib/josa';

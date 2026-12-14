@@ -188,7 +188,7 @@ async fn fetch_from(home: &HomeServer, cancel: &CancellationToken) -> Result<Val
     let file = seq_file();
     check_seq(&jsonfile::read_json_value(&file).unwrap_or(Value::Null), &home.public_key, seq)?;
     resolve_urls(home, &mut m)?;
-    super::manifest::validate(&m)?;
+    crate::mods::manifest::validate(&m)?;
     let _ = jsonfile::write_json(&file, &json!({ "publicKey": home.public_key, "seq": seq }), false);
     Ok(m)
 }

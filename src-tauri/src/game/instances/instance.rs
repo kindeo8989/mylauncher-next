@@ -60,7 +60,7 @@ pub struct Overrides {
     pub wrapper_cmd: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub env_vars: Option<String>,
-    // 실행 전 모드 확인 (mods/conflicts.rs). 없으면 전체 설정을 따른다
+    // 실행 전 모드 확인 (mods/check/conflicts.rs). 없으면 전체 설정을 따른다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_check: Option<bool>,
     // 런처 게임 설정(키 배치·감도 등, game/play/game_options.rs) 따르기. 없으면 따른다

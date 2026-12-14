@@ -2,9 +2,9 @@
 // 모드마다 새 버전에 맞는 파일을 Modrinth에서 먼저 찾고, 없으면 CurseForge(열쇠가 있을 때만)에서 찾는다.
 // 찾은 모드는 새로 받고(sha1 확인), 못 찾은 모드는 지우지 않고 꺼 둔 채(.disabled)로 복사한다. 월드·설정도 복사한다.
 // 새 버전이 따로 필요로 하는 의존 모드는 아직 더하지 않는다 (첫 버전).
-use super::curseforge_find as cf;
-use super::list::local_mod_name;
-use super::modrinth_find::{self as mr, fail, Kind};
+use crate::mods::curseforge_find as cf;
+use crate::mods::list::local_mod_name;
+use crate::mods::modrinth_find::{self as mr, fail, Kind};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::{self, Instance};
 use futures_util::StreamExt;
@@ -131,7 +131,7 @@ async fn curseforge_pass(rows: &mut [Row], src: &Path, mc: &str, loader: &str, d
         return;
     }
     let src2 = src.to_path_buf();
-    let prints = tauri::async_runtime::spawn_blocking(move || super::online::prints(&src2, &todo)).await.unwrap_or_default();
+    let prints = tauri::async_runtime::spawn_blocking(move || crate::mods::online::prints(&src2, &todo)).await.unwrap_or_default();
     let mut mod_of: HashMap<u32, u64> = HashMap::new();
     let list: Vec<u32> = prints.values().copied().collect();
     for part in list.chunks(CHUNK) {

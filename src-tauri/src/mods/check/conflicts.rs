@@ -1,11 +1,11 @@
 // 실행 전 모드 충돌 미리 경고 (H): 게임을 켜기 직전에 mods 폴더를 살펴 문제를 쉬운 말로 알려 준다. 막지는 않는다.
 //  - 같은 모드 두 개 (modId가 같은 jar 2개 이상)
 //  - 빠진 필수 모드 (Forge·NeoForge mods.toml의 필수 의존, Fabric depends, Quilt depends)
-//  - 로더가 다른 jar · 마인크래프트 버전이 안 맞는 jar (E의 mods/compat.rs를 그대로 쓴다)
+//  - 로더가 다른 jar · 마인크래프트 버전이 안 맞는 jar (E의 mods/check/compat.rs를 그대로 쓴다)
 // jar 안 jar(META-INF/jarjar, META-INF/jars)에 든 모드도 "있는 것"으로 센다 (아니면 거짓 경고가 많이 난다).
 // 한 번 읽은 jar는 크기·수정 시각과 함께 기억해 두고(mod-deps/<id>.json) 같으면 다시 열지 않는다.
-use super::compat;
-use super::list::local_mod_name;
+use crate::mods::compat;
+use crate::mods::list::local_mod_name;
 use crate::core::{jsonfile, paths, version::compare_versions};
 use crate::game::server::content;
 use serde::{Deserialize, Serialize};
@@ -58,7 +58,7 @@ fn entry<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str, max: u64) -> 
 
 fn clean_id(id: &str) -> Option<String> {
     let id = id.trim().to_lowercase();
-    super::meta::safe_mod_id(&id).then_some(id)
+    crate::mods::meta::safe_mod_id(&id).then_some(id)
 }
 
 // mods.toml에서 `mods = [ { modId = "a", ... } ]` 처럼 표로 적은 모드 칸을 `[[mods]]` 칸으로 풀어 쓴다.
@@ -301,7 +301,7 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
         if top {
             info.main = ids.first().cloned();
             let version = version.filter(|v| !v.contains("${") && !v.trim().is_empty()).or_else(|| manifest_version(zip));
-            info.version = version.and_then(|v| super::meta::clean_text(&v, 40, false));
+            info.version = version.and_then(|v| crate::mods::meta::clean_text(&v, 40, false));
             info.requires = deps.into_iter().filter(|d| !BUILTIN.contains(&d.as_str())).collect();
         }
         for id in ids {
@@ -489,7 +489,7 @@ fn target(id: &str) -> Result<Target, String> {
         return Err("모드 로더가 있는 인스턴스만 살펴봐요.".into());
     }
     let managed = inst.managed.as_deref() == Some(crate::game::instance::MANAGED_RPG);
-    let server = if managed { super::state::read_state(&content::dir_of(id)).into_iter().collect() } else { BTreeSet::new() };
+    let server = if managed { crate::mods::state::read_state(&content::dir_of(id)).into_iter().collect() } else { BTreeSet::new() };
     Ok(Target { dir: content::mods_dir(id), cache: paths::user_data().join("mod-deps").join(format!("{}.json", id.replace('.', "_"))), mc: inst.mc_version, loader: inst.loader, server })
 }
 

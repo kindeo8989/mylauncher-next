@@ -10,7 +10,7 @@ const MAX_ENTRIES: usize = 50_000;
 const MAX_TOTAL_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
 // zip 안에서 월드가 놓인 폴더("" 또는 "이름/")와 그 이름
-pub(super) struct Found {
+pub(in crate::mods) struct Found {
     pub root: String,
     pub name: String,
 }
@@ -20,7 +20,7 @@ fn norm(name: &str) -> String {
 }
 
 // 월드 폴더 이름으로 쓸 수 있게 다듬는다 (윈도우에서 못 쓰는 글자는 _로)
-pub(super) fn clean_name(raw: &str) -> String {
+pub(in crate::mods) fn clean_name(raw: &str) -> String {
     let s: String = raw.chars().map(|c| if c.is_control() || "\\/:*?\"<>|".contains(c) { '_' } else { c }).collect();
     let s: String = s.trim().trim_end_matches('.').trim().chars().take(100).collect();
     if is_safe_world_name(&s) {
@@ -31,7 +31,7 @@ pub(super) fn clean_name(raw: &str) -> String {
 }
 
 // level.dat이 있는 폴더 찾기: 맨 위 또는 한 단계 안. 한 단계 안에 여럿이면 어느 월드인지 알 수 없어 실패한다.
-pub(super) fn find_world<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, zip_stem: &str) -> Result<Found, String> {
+pub(in crate::mods) fn find_world<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, zip_stem: &str) -> Result<Found, String> {
     if zip.len() > MAX_ENTRIES {
         return Err("월드 파일 안에 파일이 너무 많아요.".into());
     }
@@ -58,7 +58,7 @@ pub(super) fn find_world<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, 
 }
 
 // root 폴더 안의 파일을 dest에 푼다 (root는 떼고). 경로·크기·링크를 검사한다.
-pub(super) fn extract<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, root: &str, dest: &Path) -> Result<(), String> {
+pub(in crate::mods) fn extract<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, root: &str, dest: &Path) -> Result<(), String> {
     let mut total = 0u64;
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i).map_err(|e| e.to_string())?;
@@ -110,7 +110,7 @@ pub(crate) fn free_name(saves: &Path, name: &str) -> String {
 }
 
 // zip 하나를 월드로 넣는다. 돌려주는 값: 넣은 월드 이름. 임시 폴더(tmp)는 늘 지운다.
-pub(super) fn install_zip(zip_path: &Path, zip_stem: &str, saves: &Path, tmp: &Path) -> Result<String, String> {
+pub(in crate::mods) fn install_zip(zip_path: &Path, zip_stem: &str, saves: &Path, tmp: &Path) -> Result<String, String> {
     let result = (|| {
         let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("월드 파일을 열지 못했어요. ({e})"))?;

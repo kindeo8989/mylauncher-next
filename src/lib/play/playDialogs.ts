@@ -55,7 +55,7 @@ export interface WhatsNewRequest {
   notes: string[];
 }
 
-// 실행 전 모드 확인 (Rust mods/conflicts.rs의 Problem과 같은 모양)
+// 실행 전 모드 확인 (Rust mods/check/conflicts.rs의 Problem과 같은 모양)
 export interface ModProblem {
   kind: 'duplicate' | 'missing' | 'loader' | 'version';
   key: string;

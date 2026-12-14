@@ -3,7 +3,7 @@
 //  - 로더: jar 안의 정보 파일로 안다 (Forge mods.toml, NeoForge neoforge.mods.toml, Fabric fabric.mod.json, Quilt quilt.mod.json, 옛 Forge mcmod.info)
 //  - 버전: Forge·NeoForge는 minecraft 의존성의 versionRange, Fabric은 depends.minecraft, Quilt는 depends의 minecraft versions
 // 알 수 없으면(정보 파일이 없거나 모양이 낯설면) 경고하지 않는다.
-use super::meta::read_entry;
+use crate::mods::meta::read_entry;
 use crate::core::version::compare_versions;
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -195,7 +195,7 @@ pub fn loose_json(bytes: &[u8]) -> Option<Value> {
     serde_json::from_str(&text).ok()
 }
 
-// lenient: 실행 전 확인(mods/conflicts.rs)용. 같은 마인크래프트 줄(1.21 ↔ 1.21.1)을 적은 범위는 문제로 보지 않는다
+// lenient: 실행 전 확인(mods/check/conflicts.rs)용. 같은 마인크래프트 줄(1.21 ↔ 1.21.1)을 적은 범위는 문제로 보지 않는다
 // (모드가 범위를 좁게 적어도 실제로는 켜지는 경우가 많아서 거짓 경고가 된다)
 pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: bool) -> Option<String> {
     let f = std::fs::File::open(jar).ok()?;

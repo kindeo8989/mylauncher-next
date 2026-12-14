@@ -1,7 +1,7 @@
 // 셰이더팩(게임 폴더의 shaderpacks)을 목록으로 만들고, 추가·휴지통 보내기·고르기를 한다 (기존 game/shaders.js + ipc/mods.js 셰이더 부분).
 // 고른 팩은 셰이더 모드 Oculus의 설정 파일(config/oculus.properties)에 적어서, 게임을 켜면 바로 적용되게 한다.
-use super::manifest::Kind;
-use super::state;
+use crate::mods::manifest::Kind;
+use crate::mods::state;
 use crate::core::{jsonfile, system};
 use crate::game::library;
 use regex::Regex;
@@ -55,7 +55,7 @@ impl Engine {
 
 // 모드 파일 이름이 셰이더 모드인지 (iris-…, oculus-…, OptiFine_…). 호환용 보조 모드(…-compat, flywheel)는 뺀다.
 pub fn engine_of(file: &str) -> Option<Engine> {
-    let (base, _) = super::list::local_mod_name(file)?;
+    let (base, _) = crate::mods::list::local_mod_name(file)?;
     let lower = base.to_lowercase();
     if lower.contains("compat") || lower.contains("flywheel") {
         return None;
@@ -70,7 +70,7 @@ pub fn engine_of(file: &str) -> Option<Engine> {
 
 // 이 인스턴스의 셰이더 모드: (종류, 모드 파일들, 하나라도 켜져 있는지). 없으면 None. 여럿이면 Iris → Oculus → OptiFine 순.
 pub fn detect(game: &Path) -> Option<(Engine, Vec<String>, bool)> {
-    let mods = super::list::list_local_mods(&game.join("mods"));
+    let mods = crate::mods::list::list_local_mods(&game.join("mods"));
     [Engine::Iris, Engine::Oculus, Engine::OptiFine].into_iter().find_map(|e| {
         let mine: Vec<&Value> = mods.iter().filter(|m| m["file"].as_str().and_then(engine_of) == Some(e)).collect();
         (!mine.is_empty()).then(|| (e, mine.iter().filter_map(|m| m["file"].as_str().map(String::from)).collect(), mine.iter().any(|m| m["enabled"] == true)))
@@ -269,7 +269,7 @@ pub fn shaders_set_engine(enabled: bool) -> Value {
     }
     let Some((_, files, _)) = detect(&game) else { return list_result(Some("이 인스턴스에 셰이더 모드가 없어요.")) };
     for f in files {
-        if let Err(msg) = super::list::rename_local_mod(&game, &f, enabled) {
+        if let Err(msg) = crate::mods::list::rename_local_mod(&game, &f, enabled) {
             return list_result(Some(msg));
         }
     }

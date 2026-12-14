@@ -1,4 +1,4 @@
-// 실행 전 모드 확인 창 (H): 플레이를 누르면 게임을 켜기 직전에 mods 폴더를 살펴(Rust mods/conflicts.rs) 문제가 있을 때만 뜬다.
+// 실행 전 모드 확인 창 (H): 플레이를 누르면 게임을 켜기 직전에 mods 폴더를 살펴(Rust mods/check/conflicts.rs) 문제가 있을 때만 뜬다.
 // 막지는 않는다: 줄마다 [고치기], 아래에 [그래도 시작] [모드 칸 열기] [취소].
 // 같은 문제로 [그래도 시작]을 두 번 고르면, 다음부터 "이 경고 다시 보지 않기" 칸을 보인다 (이 PC에만 기억).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';

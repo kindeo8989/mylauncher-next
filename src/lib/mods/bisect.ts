@@ -1,4 +1,4 @@
-// 튕기는 모드 자동으로 찾기 (S, Rust mods/bisect.rs). 창은 dialogs/BisectDialog.
+// 튕기는 모드 자동으로 찾기 (S, Rust mods/check/bisect.rs). 창은 dialogs/BisectDialog.
 // 여는 곳: 튕김 안내 창의 [튕기는 모드 찾기], 런처를 켤 때 찾다가 만 인스턴스가 있으면.
 import { invoke } from '../tauri';
 

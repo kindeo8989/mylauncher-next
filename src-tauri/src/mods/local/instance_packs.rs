@@ -43,11 +43,11 @@ fn fail(e: impl Into<String>) -> Value {
 }
 
 // 팩 이름 검사: 폴더·위쪽 폴더·윈도우가 못 쓰는 글자는 거부한다.
-pub(super) fn safe_name(name: &str) -> bool {
+pub(in crate::mods) fn safe_name(name: &str) -> bool {
     !name.is_empty() && name.len() <= 200 && name == name.trim() && !name.contains("..") && !name.chars().any(|c| c.is_control() || "<>:\"|?*/\\".contains(c))
 }
 
-pub(super) fn is_zip(name: &str) -> bool {
+pub(in crate::mods) fn is_zip(name: &str) -> bool {
     name.len() > 4 && name.to_lowercase().ends_with(".zip")
 }
 
@@ -89,25 +89,25 @@ pub fn list_packs(dir: &Path) -> Vec<Value> {
 // 서버 목록이 받은 팩의 이름들 (서버 인스턴스만 있다. 상태 파일에 적혀 있다)
 fn server_packs(dir: &Path) -> Vec<String> {
     let kind = match dir.file_name().and_then(|n| n.to_str()) {
-        Some("resourcepacks") => super::manifest::Kind::ResourcePack,
-        Some("shaderpacks") => super::manifest::Kind::ShaderPack,
+        Some("resourcepacks") => crate::mods::manifest::Kind::ResourcePack,
+        Some("shaderpacks") => crate::mods::manifest::Kind::ShaderPack,
         _ => return vec![],
     };
-    dir.parent().map(|game| super::state::read_pack_state(game, kind)).unwrap_or_default()
+    dir.parent().map(|game| crate::mods::state::read_pack_state(game, kind)).unwrap_or_default()
 }
 
 // 팩 안의 그림(pack.png): zip 안이나 폴더 안에서 읽어 작은 PNG data URL로. 없으면 null (그러면 화면이 인터넷에서 찾는다).
 fn local_icon(dir: &Path, name: &str, folder: bool) -> Value {
     let icon = if folder {
         let p = dir.join(name).join("pack.png");
-        std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() <= super::meta::MAX_LOGO_BYTES).and_then(|_| std::fs::read(&p).ok())
+        std::fs::metadata(&p).ok().filter(|m| m.is_file() && m.len() <= crate::mods::meta::MAX_LOGO_BYTES).and_then(|_| std::fs::read(&p).ok())
     } else {
-        std::fs::File::open(dir.join(name)).ok().and_then(|f| zip::ZipArchive::new(f).ok()).and_then(|mut z| super::meta::read_entry(&mut z, "pack.png", super::meta::MAX_LOGO_BYTES))
+        std::fs::File::open(dir.join(name)).ok().and_then(|f| zip::ZipArchive::new(f).ok()).and_then(|mut z| crate::mods::meta::read_entry(&mut z, "pack.png", crate::mods::meta::MAX_LOGO_BYTES))
     };
-    icon.and_then(|b| super::meta::to_icon(&b)).map(Value::from).unwrap_or(Value::Null)
+    icon.and_then(|b| crate::mods::meta::to_icon(&b)).map(Value::from).unwrap_or(Value::Null)
 }
 
-pub(super) fn view(dir: &Path) -> Value {
+pub(in crate::mods) fn view(dir: &Path) -> Value {
     let server = server_packs(dir);
     let mut packs = list_packs(dir);
     for p in &mut packs {
@@ -176,7 +176,7 @@ async fn add_and_view(dir: PathBuf, max_bytes: u64, sources: Vec<PathBuf>) -> Va
 }
 
 // 팩 폴더 안의 그림을 찾을 때 쓰는 폴더 (인터넷 조회용)
-pub(super) fn dir_for_online(id: &str, kind: &str) -> Option<PathBuf> {
+pub(in crate::mods) fn dir_for_online(id: &str, kind: &str) -> Option<PathBuf> {
     dir_of(id, kind).ok().map(|x| x.1)
 }
 

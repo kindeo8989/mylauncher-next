@@ -4,8 +4,8 @@
 //  - 고른 결과로 빠진 필수 모드·같은 모드 두 개를 미리 찾는다 (conflicts::find_problems).
 //  - 설정 파일 등은 A 것을 먼저, B에만 있는 파일을 더한다. 월드·스크린샷·로그·백업·런처 기록 파일(.mylauncher-*)은 가져오지 않는다.
 //  - 새 인스턴스에는 모드팩 정보를 넣지 않는다 (모드팩 업데이트가 섞은 결과를 덮어쓰지 않게). 만든 뒤 악성코드 흔적 검사.
-use super::conflicts::{find_problems, JarInfo};
-use super::diff::{key_of, ModEntry};
+use crate::mods::conflicts::{find_problems, JarInfo};
+use crate::mods::diff::{key_of, ModEntry};
 use crate::core::version::compare_versions;
 use crate::game::instance::{self, Instance};
 use serde::{Deserialize, Serialize};
@@ -131,12 +131,12 @@ fn read_pair(a: &str, b: &str) -> Result<(Instance, Instance), String> {
 }
 
 fn entries(id: &str) -> Vec<ModEntry> {
-    super::compare::mod_entries(id, &instance::dir_of(id).join("mods"))
+    crate::mods::compare::mod_entries(id, &instance::dir_of(id).join("mods"))
 }
 
 // 고른 결과로 생길 문제 (빠진 필수 모드·같은 모드 두 개·맞지 않는 jar)
 fn problems(a: &str, b: &str, files: &[(char, String)]) -> Vec<Value> {
-    let (ja, jb) = (super::conflicts::jar_infos(a).unwrap_or_default(), super::conflicts::jar_infos(b).unwrap_or_default());
+    let (ja, jb) = (crate::mods::conflicts::jar_infos(a).unwrap_or_default(), crate::mods::conflicts::jar_infos(b).unwrap_or_default());
     let jars: BTreeMap<String, JarInfo> = files.iter().filter_map(|(s, f)| (if *s == 'a' { &ja } else { &jb }).get(f).map(|i| (f.clone(), i.clone()))).collect();
     find_problems(&jars, &BTreeSet::new()).into_iter().map(|p| json!({ "kind": p.kind, "title": p.title, "files": p.files })).collect()
 }
@@ -212,7 +212,7 @@ fn make(a: &str, b: &str, picks: &[Pick], name: &str) -> Result<(Instance, usize
         std::fs::create_dir_all(&mods).map_err(|e| e.to_string())?;
         for (side, f) in &files {
             // 목록에 있던 이름만 (local_mod_name 검사를 거친 이름)
-            if super::list::local_mod_name(f).is_none() {
+            if crate::mods::list::local_mod_name(f).is_none() {
                 continue;
             }
             let src = (if *side == 'a' { &da } else { &db }).join("mods").join(f);
@@ -233,8 +233,8 @@ pub async fn inst_merge_create(a: String, b: String, picks: Vec<Pick>, name: Str
     match r {
         Ok(Ok((made, n, clash))) => {
             let id = made.id.clone();
-            let (found, _, _) = tauri::async_runtime::spawn_blocking(move || super::malware::check_instance(&id)).await.unwrap_or_default();
-            super::malware::notify(&made.id, &found);
+            let (found, _, _) = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::check_instance(&id)).await.unwrap_or_default();
+            crate::mods::malware::notify(&made.id, &found);
             json!({ "ok": true, "id": made.id, "name": made.name, "mods": n - found.len(), "clash": clash })
         }
         Ok(Err(e)) => fail(e),

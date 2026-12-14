@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 const MODS_TOML: &str = "META-INF/mods.toml";
 const MAX_TOML_BYTES: u64 = 256 * 1024;
-pub(super) const MAX_LOGO_BYTES: u64 = 2 * 1024 * 1024;
+pub(in crate::mods) const MAX_LOGO_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_LOGO_PIXELS: u32 = 4096;
 const MAX_ICON_DATA_URL: usize = 60_000;
 const MAX_JARS: usize = 1000;
@@ -61,7 +61,7 @@ fn parse_quoted(t: &str) -> Option<String> {
 
 // TOML 전체는 읽지 않고 필요한 문자열만: 첫 [[mods]]의 displayName·description·logoFile·authors, 맨 위의 authors·license 등.
 pub fn parse_mods_toml(text: &str) -> HashMap<&'static str, String> {
-    let text = super::conflicts::expand_inline_mods(&jsonfile::strip_bom(text).replace("\r\n", "\n"));
+    let text = crate::mods::conflicts::expand_inline_mods(&jsonfile::strip_bom(text).replace("\r\n", "\n"));
     let lines: Vec<&str> = text.split('\n').collect();
     let mut root: HashMap<String, String> = HashMap::new();
     let mut mods: Option<HashMap<String, String>> = None;
@@ -198,7 +198,7 @@ fn safe_logo_path(v: &str) -> Option<String> {
     name.to_lowercase().ends_with(".png").then(|| name.to_string())
 }
 
-pub(super) fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
+pub(in crate::mods) fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.size() > max || entry.compressed_size() > max {
         return None;
@@ -209,7 +209,7 @@ pub(super) fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, m
 }
 
 // 로고 PNG를 최대 64px의 작은 PNG data URL로 만든다.
-pub(super) fn to_icon(bytes: &[u8]) -> Option<String> {
+pub(in crate::mods) fn to_icon(bytes: &[u8]) -> Option<String> {
     if bytes.len() < 24 || &bytes[..4] != b"\x89PNG" || &bytes[12..16] != b"IHDR" {
         return None;
     }
@@ -323,7 +323,7 @@ pub fn read_jar_meta(jar: &Path) -> Option<Value> {
     let t = if let Some(b) = read_entry(&mut zip, MODS_TOML, MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, NEOFORGE_TOML, MAX_TOML_BYTES)) {
         parse_mods_toml(&String::from_utf8_lossy(&b))
     } else if let Some(b) = read_entry(&mut zip, "fabric.mod.json", MAX_JSON_BYTES).or_else(|| read_entry(&mut zip, "quilt.mod.json", MAX_JSON_BYTES)) {
-        parse_mod_json(&super::compat::loose_json(&b)?)
+        parse_mod_json(&crate::mods::compat::loose_json(&b)?)
     } else if let Some(b) = read_entry(&mut zip, "paper-plugin.yml", MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, "plugin.yml", MAX_TOML_BYTES)) {
         parse_plugin_yml(&String::from_utf8_lossy(&b))
     } else {

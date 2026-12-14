@@ -125,7 +125,7 @@ export interface WorldCopyResult {
   to?: string;
 }
 
-// 버전 올리기 도우미 (Rust mods/upgrade.rs inst_upgrade_check·inst_upgrade_run)
+// 버전 올리기 도우미 (Rust mods/tools/upgrade.rs inst_upgrade_check·inst_upgrade_run)
 export type UpgradeStatus = 'ok' | 'missing' | 'unknown' | 'blocked';
 export interface UpgradeRow {
   file: string; // 지금 mods 폴더의 파일 이름
@@ -156,7 +156,7 @@ export interface UpgradeRunResult {
   summary?: UpgradeSummary;
 }
 
-// 두 인스턴스 비교 (Rust mods/compare.rs inst_compare, mods/diff.rs ModEntry)
+// 두 인스턴스 비교 (Rust mods/tools/compare.rs inst_compare, mods/tools/diff.rs ModEntry)
 export interface CompareMod {
   file: string;
   modId: string | null;
@@ -279,7 +279,7 @@ export const count = (n: number) => (n >= 100_000_000 ? `${trim1(n / 100_000_000
 
 export const PROVIDER_LABEL: Record<string, string> = { modrinth: 'Modrinth', curseforge: 'CurseForge', ftb: 'FTB' };
 
-// 모드 찾기 창에서 고를 수 있는 모드 버전 한 줄 (Rust mods/modrinth_find.rs의 version_row)
+// 모드 찾기 창에서 고를 수 있는 모드 버전 한 줄 (Rust mods/finder/modrinth_find.rs의 version_row)
 export interface ModVersion {
   id: string;
   name: string;
@@ -320,7 +320,7 @@ export interface InstShotsResult {
   shots?: InstShot[];
 }
 
-// 업데이트 확인 결과: 파일 하나의 새 버전 (Rust mods/modrinth_find.rs의 inst_mods_check_updates)
+// 업데이트 확인 결과: 파일 하나의 새 버전 (Rust mods/finder/modrinth_find.rs의 inst_mods_check_updates)
 export interface ModUpdate {
   file: string;
   versionId: string;
@@ -330,12 +330,12 @@ export interface ModUpdate {
   pinned: boolean; // 버전을 고정한 모드 (새 버전이 있다는 것만 알린다)
 }
 
-// 관리 화면 "모드" 탭의 모드 한 줄 (Rust mods/instance_mods.rs가 보낸다). 이름·버전 등은 jar 안에서 읽은 값이라 없을 수 있다.
+// 관리 화면 "모드" 탭의 모드 한 줄 (Rust mods/local/instance_mods.rs가 보낸다). 이름·버전 등은 jar 안에서 읽은 값이라 없을 수 있다.
 export interface InstMod {
   file: string;
   size: number;
   enabled: boolean;
-  pinned?: boolean; // 버전 고정 (Rust mods/pins.rs)
+  pinned?: boolean; // 버전 고정 (Rust mods/local/pins.rs)
   name?: string | null;
   version?: string | null;
   description?: string | null;
@@ -343,7 +343,7 @@ export interface InstMod {
   icon?: string | null;
 }
 
-// 인터넷에서 찾은 모드 정보 (Rust mods/online.rs가 보낸다): 파일 이름 → 이름·그림·페이지
+// 인터넷에서 찾은 모드 정보 (Rust mods/finder/online.rs가 보낸다): 파일 이름 → 이름·그림·페이지
 export interface ModOnline {
   name: string | null;
   text: string | null;
@@ -354,7 +354,7 @@ export interface ModOnline {
   links?: Partial<Record<ModLinkKind, string>>;
 }
 
-export type ModLinkKind = 'wiki' | 'issues' | 'source'; // Rust mods/online.rs LINK_KINDS와 같다
+export type ModLinkKind = 'wiki' | 'issues' | 'source'; // Rust mods/finder/online.rs LINK_KINDS와 같다
 export const MOD_LINK_LABEL: Record<ModLinkKind, string> = { wiki: '위키', issues: '문제 알리기', source: '소스' };
 
 export interface OpenLinkResult {
@@ -368,7 +368,7 @@ export interface OpenLinkResult {
 export type FindKind = 'mods' | PackFolder;
 export type FindResult = InstModsResult & InstPacksResult & { openUrl?: string }; // openUrl: 만든 사람이 받기를 막은 파일의 CurseForge 페이지
 
-// 관리 화면 "리소스 팩"·"셰이더 팩" 탭 (Rust mods/instance_packs.rs가 보낸다). folder는 zip이 아니라 폴더로 둔 팩.
+// 관리 화면 "리소스 팩"·"셰이더 팩" 탭 (Rust mods/local/instance_packs.rs가 보낸다). folder는 zip이 아니라 폴더로 둔 팩.
 export type PackFolder = 'resourcepacks' | 'shaderpacks';
 
 export interface InstPack {
@@ -431,7 +431,7 @@ export interface ImportScan {
 
 export const IMPORT_SOURCE_LABEL: Record<ImportSource, string> = { curseforge: 'CurseForge', modrinth: 'Modrinth 앱', prism: '프리즘' };
 
-// 바뀐 점 정리 (M, Rust mods/patchnotes.rs summary): packs_update_preview · tm_notes · inst_export_notes
+// 바뀐 점 정리 (M, Rust mods/tools/patchnotes.rs summary): packs_update_preview · tm_notes · inst_export_notes
 export interface PatchNotes {
   ok: boolean;
   error?: string;
@@ -446,7 +446,7 @@ export interface PatchNotes {
   since?: string; // inst_export_notes: 지난번 내보낸 버전
 }
 
-// 모드팩 섞기 (V, Rust mods/merge.rs): 두 인스턴스의 모드 한 줄
+// 모드팩 섞기 (V, Rust mods/tools/merge.rs): 두 인스턴스의 모드 한 줄
 export interface MergeRow {
   key: string; // id:<modId> 또는 file:<파일 이름>
   name: string;

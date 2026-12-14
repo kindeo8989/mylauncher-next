@@ -3,7 +3,7 @@
 //     (새 버전의 jar 안은 받기 전이라 못 읽는다 → 파일 이름의 앞부분(stem)으로 같은 모드를 짝짓는다)
 //  2. 타임머신(L): 기록과 바로 앞 기록 비교 → tm_notes
 //  3. 내 모드팩 내보내기: 지난번 내보낸 때와 비교 → inst_export_notes, 내보내면 CHANGELOG.md로 같이 담는다
-use super::diff::{diff, Changes, ModEntry};
+use crate::mods::diff::{diff, Changes, ModEntry};
 use crate::core::{jsonfile, paths};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -148,7 +148,7 @@ pub async fn inst_export_notes(id: String) -> Value {
         return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." });
     }
     tauri::async_runtime::spawn_blocking(move || {
-        let now = super::compare::mod_entries(&id, &crate::game::instance::dir_of(&id).join("mods"));
+        let now = crate::mods::compare::mod_entries(&id, &crate::game::instance::dir_of(&id).join("mods"));
         match last_export(&id) {
             Some((version, before)) => {
                 let mut v = summary(&diff(&before, &now));

@@ -1,7 +1,7 @@
 // 모드 목록 화면 (기존 game/mod-list.js + ipc/mods.js): 서버 목록과 내 폴더를 비교한 상태, 선택 모드·팩 스위치, 내 설정 유지,
 // 중복 모드 옮기기, 모드 폴더·원본 링크 열기. 여기서는 읽기·설정만 하고, 실제 받기·삭제는 게임 시작 때 sync가 한다.
-use super::manifest::{self, entry_kind, mod_id_from_file_name, safe_mod_file_name, safe_pack_file_name, Kind};
-use super::state::{self, HashCache};
+use crate::mods::manifest::{self, entry_kind, mod_id_from_file_name, safe_mod_file_name, safe_pack_file_name, Kind};
+use crate::mods::state::{self, HashCache};
 use crate::core::system;
 use crate::game::library;
 use serde_json::{json, Value};
@@ -84,7 +84,7 @@ pub fn list_local_mods(dir: &Path) -> Vec<Value> {
 }
 
 pub fn clean_text(v: &Value, max: usize) -> Value {
-    match v.as_str().and_then(|s| super::meta::clean_text(s, max, false)) {
+    match v.as_str().and_then(|s| crate::mods::meta::clean_text(s, max, false)) {
         Some(s) => json!(s),
         None => Value::Null,
     }
@@ -131,7 +131,7 @@ fn build(m: &Value, game: &Path) -> Value {
             "own": info.as_ref().is_some_and(|i| i.2),
             "author": info.as_ref().map(|i| i.3.as_str()).unwrap_or(""),
             "license": clean_text(&f["license"], 80),
-            "link": f["source"].as_str().and_then(super::meta::safe_https_url),
+            "link": f["source"].as_str().and_then(crate::mods::meta::safe_https_url),
         });
         if f["optional"] != true {
             required.push(row);
@@ -476,10 +476,10 @@ pub async fn mods_open_link(app: AppHandle, file_name: String) -> String {
             .into_iter()
             .flatten()
             .find(|f| f["path"].as_str().and_then(safe_mod_file_name).as_deref() == Some(file_name.as_str()))
-            .and_then(|f| f["source"].as_str().and_then(super::meta::safe_https_url));
+            .and_then(|f| f["source"].as_str().and_then(crate::mods::meta::safe_https_url));
     }
     if link.is_none() {
-        link = super::meta::last_url(&file_name);
+        link = crate::mods::meta::last_url(&file_name);
     }
     let Some(link) = link else { return "열 수 있는 링크가 없어요.".into() };
     use tauri_plugin_opener::OpenerExt;
