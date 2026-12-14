@@ -207,30 +207,6 @@ async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value 
     v
 }
 
-// "파일 추가" 버튼: 파일 고르기 창에서 jar를 여러 개 고른다.
-#[tauri::command]
-pub async fn inst_mods_add(app: AppHandle, id: String) -> Value {
-    use tauri::Manager;
-    use tauri_plugin_dialog::DialogExt;
-    let dir = match editable_dir(&id) {
-        Ok(d) => d,
-        Err(e) => return fail(e),
-    };
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dlg = app.dialog().file().set_title("추가할 모드 선택 (.jar)").add_filter("모드", &["jar"]);
-    if let Some(w) = app.get_webview_window("main") {
-        dlg = dlg.set_parent(&w);
-    }
-    dlg.pick_files(move |f| {
-        let _ = tx.send(f);
-    });
-    let picked: Vec<PathBuf> = rx.await.ok().flatten().unwrap_or_default().into_iter().filter_map(|f| f.into_path().ok()).collect();
-    if picked.is_empty() {
-        return json!({ "ok": false, "canceled": true });
-    }
-    add_and_view(id, dir, picked).await
-}
-
 // 끌어다 놓기: 화면이 알려 준 경로 중 파일만, 같은 규칙으로 복사한다.
 #[tauri::command]
 pub async fn inst_mods_add_paths(id: String, files: Vec<String>) -> Value {

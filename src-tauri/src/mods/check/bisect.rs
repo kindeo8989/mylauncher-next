@@ -365,14 +365,6 @@ pub async fn bisect_start(id: String, fp: Option<String>, title: Option<String>)
     }
 }
 
-#[tauri::command]
-pub fn bisect_status(id: String) -> Value {
-    match load(&id) {
-        Some(s) => ok_view(&id, &s),
-        None => json!({ "ok": true, "state": null }),
-    }
-}
-
 // 런처를 켤 때: 찾다가 만 인스턴스 (이어서 하거나 되돌리게)
 #[tauri::command]
 pub fn bisect_list() -> Value {

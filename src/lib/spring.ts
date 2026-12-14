@@ -18,17 +18,17 @@ export function reducedMotion() {
 }
 
 // 움직임 줄이기가 켜져 있으면 튕기지 않는 감쇠로 바꿔 쓴다
-export function dampingOf(s: Spring, reduce: boolean) {
+function dampingOf(s: Spring, reduce: boolean) {
   return reduce ? 2 * Math.sqrt(s.k) : s.c;
 }
 
-export function stepSpring(s: Spring, dt: number, reduce: boolean) {
+function stepSpring(s: Spring, dt: number, reduce: boolean) {
   const a = -s.k * (s.x - s.t) - dampingOf(s, reduce) * s.v;
   s.v += a * dt;
   s.x += s.v * dt;
 }
 
-export const atRest = (s: Spring) => Math.abs(s.x - s.t) < 0.0005 && Math.abs(s.v) < 0.005;
+const atRest = (s: Spring) => Math.abs(s.x - s.t) < 0.0005 && Math.abs(s.v) < 0.005;
 
 // 움직일 것이 있는 동안만 프레임을 돌리는 반복기. frame(dt)로 계산하고 render()로 그린 뒤, 모두 멈추면 스스로 끈다.
 export function createLoop(springs: () => Spring[], render: () => void) {

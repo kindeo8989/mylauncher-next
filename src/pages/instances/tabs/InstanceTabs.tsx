@@ -31,7 +31,7 @@ export const TABS: { id: ManageTab; label: string; icon: string }[] = [
 export const fixedVersion = (i: Instance) => i.locked || Boolean(i.managed);
 
 // 모드팩 사이트에서 받은 모드팩 인스턴스 (파일로 불러온 것은 모드팩 업데이트를 못 하므로 뺀다)
-export const isPack = (i: Instance) => Boolean(i.source && i.source.provider !== 'file');
+const isPack = (i: Instance) => Boolean(i.source && i.source.provider !== 'file');
 
 // 위쪽 칸 줄에 보일 칸: 버전·변경내역은 모드팩에만 있다 (직접 만든 것의 마인크래프트 버전·로더 고르기는 설정 칸)
 export const tabsFor = (i: Instance) => TABS.filter((t) => !(t.id === 'version' && !isPack(i)) && !(t.id === 'changes' && !isPack(i)) && !(t.id === 'mods' && i.loader === 'vanilla' && !i.managed));

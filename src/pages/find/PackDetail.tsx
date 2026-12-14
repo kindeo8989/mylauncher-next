@@ -99,28 +99,10 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hit.provider, hit.id, target, findMc, findLoader]);
-  // 버전 줄에서 들어 있는 것으로 갔으면 뒤로(← · Alt+← · Esc)는 찾기 목록 대신 버전 칸 그 자리로 돌아온다
   const [logOf, setLogOf] = useState<PackVersion | null>(null); // 바뀐 점 창으로 보는 버전
-  const backTo = useRef<number | null>(null); // 돌아갈 버전 칸의 스크롤 위치
-  const restoreTop = useRef<number | null>(null);
   const pageName = content ? (content.page ?? 'instances') : 'find';
   useEffect(() => {
-    if (!active) return;
-    const handle = (e: Event) => {
-      if ((e as CustomEvent<string>).detail !== pageName || backTo.current === null) return;
-      e.preventDefault();
-      e.stopImmediatePropagation(); // 목록으로 나가는 처리(FindPage 등)까지 가지 않게
-      restoreTop.current = backTo.current;
-      backTo.current = null;
-      setTab('versions');
-    };
-    window.addEventListener('mylauncher:back', handle, { capture: true });
-    return () => window.removeEventListener('mylauncher:back', handle, { capture: true });
-  }, [active, pageName]);
-  useEffect(() => {
-    const top = tab === 'versions' ? restoreTop.current : null;
-    restoreTop.current = null;
-    scroller.current?.scrollTo({ top: top ?? 0 });
+    scroller.current?.scrollTo({ top: 0 });
   }, [tab]);
 
   // 버전 칸: 한 쪽(50개)씩 받는다. 마인크래프트 버전·로더는 사이트에서 거른다 (모든 쪽에 걸쳐 맞게). 종류·정렬은 그 쪽 안에서
@@ -308,7 +290,6 @@ export default function PackDetail({ active, hit, start, content, find }: { acti
         {headGone && <BackButton className="back-sq pd-tab-back" />}
         {TABS.filter((t) => !(content || find) || t.id !== 'contents').map((t) => (
           <button key={t.id} type="button" className={tab === t.id ? 'on' : ''} aria-current={tab === t.id ? 'page' : undefined} onClick={() => {
-              backTo.current = null;
               setTab(t.id);
             }}>
             {t.label}

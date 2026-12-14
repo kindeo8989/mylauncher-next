@@ -20,7 +20,7 @@ export interface NoticeResult {
   notices: Notice[];
 }
 
-export const NOTICE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+const NOTICE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 // 메인 프로세스가 검사하고 다시 만든 JPEG(data URL)만 사진으로 쓴다. 그 모양이 아니면 사진 없이 보여 준다.
 const PHOTO_PREFIX = 'data:image/jpeg;base64,';

@@ -26,7 +26,7 @@ interface DomainEvent {
 
 type Ask = (a: { title: string; text: string; okLabel: string }) => Promise<string | null>;
 
-export const CONSENT_TEXT = '친구 연결은 e4mc라는 다른 회사의 중계 서버를 거쳐요. 주소를 아는 사람은 누구나 내 월드에 들어올 수 있으니 친구에게만 알려 주세요.';
+const CONSENT_TEXT = '친구 연결은 e4mc라는 다른 회사의 중계 서버를 거쳐요. 주소를 아는 사람은 누구나 내 월드에 들어올 수 있으니 친구에게만 알려 주세요.';
 
 export async function enableFriendPlay(id: string, ask: Ask): Promise<boolean> {
   let r = await invoke<E4mcResult>('inst_e4mc_enable', { id }).catch(() => ({ ok: false, error: '넣지 못했어요.' }) as E4mcResult);

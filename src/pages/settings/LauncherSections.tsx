@@ -12,7 +12,7 @@ import { Fold, I, NumField, ResetButton, Row, Sec, Seg, TextField, onOff, resetK
 import { VersionInstallList } from './VersionInstallCard';
 
 // ---------------- 런처 동작 ----------------
-export const BEHAVE_KEYS = ['closeOnLaunch', 'hideToTray', 'minimizeOnLaunch', 'closeToTray'];
+const BEHAVE_KEYS = ['closeOnLaunch', 'hideToTray', 'minimizeOnLaunch', 'closeToTray'];
 const AFTER = [
   { value: 'keep', label: '그대로 두기', note: '게임을 켜도 런처 창은 그대로 있어요' },
   { value: 'minimize', label: '최소화', note: '게임이 끝나면 런처 창이 다시 나타나요' },
@@ -197,7 +197,7 @@ export function UpdateSection({ settings: s, version }: { settings: Settings | n
 }
 
 // ---------------- 네트워크 ----------------
-export const NET_KEYS = ['proxyEnabled', 'proxyAddress', 'downloadParallel', 'downloadLimitMB'];
+const NET_KEYS = ['proxyEnabled', 'proxyAddress', 'downloadParallel', 'downloadLimitMB'];
 
 // 0이면 제한 없음인 숫자: [제한 없음 | 정하기] + 숫자 칸
 function LimitField({ label, value, min, max, unit, fallback, onSave }: { label: string; value: number | undefined; min: number; max: number; unit: string; fallback: number; onSave: (v: number, clamped: boolean) => void }) {

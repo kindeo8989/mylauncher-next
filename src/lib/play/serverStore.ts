@@ -30,7 +30,7 @@ export async function reloadServers() {
 }
 
 // "서버 파일 받는 중... 42% · 3.4MB/s" 같은 줄에서 단계 이름과 퍼센트를 읽는다
-export function parseInstallLine(line: string, prev?: InstallLine): InstallLine {
+function parseInstallLine(line: string, prev?: InstallLine): InstallLine {
   const stage = line.match(/^단계:\s*(.+)$/);
   if (stage) return { text: stage[1], percent: null, detail: '' };
   const pct = line.match(/^(.+?)\.\.\.\s*(\d{1,3})%(?:\s*·\s*(.+))?$/);

@@ -10,7 +10,7 @@ import type { OpenStatus, Reply, Server } from './types';
 const MAX_LINES = 3000; // 화면에 쥐고 있는 줄 수 (Rust는 5000줄)
 const FIREWALL_TIP = 'svFirewallTip';
 
-export function lineClass(l: string): string {
+function lineClass(l: string): string {
   if (l.startsWith('[런처]')) return 'launcher';
   if (l.startsWith('> ')) return 'cmd';
   if (/\/(ERROR|FATAL)\]/.test(l) || /^\s*(at |Caused by:|Exception|java\.)/.test(l)) return 'err';
@@ -26,7 +26,7 @@ interface Metrics {
   uptimeSecs?: number;
 }
 
-export function uptimeText(secs: number): string {
+function uptimeText(secs: number): string {
   const m = Math.floor(secs / 60);
   if (m < 1) return '1분 미만';
   if (m < 60) return `${m}분`;

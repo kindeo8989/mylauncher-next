@@ -4,7 +4,7 @@ import { Switch as ToggleSwitch } from '../../components/Switch';
 import type { LocalModItem, LocalModRow, ModMeta, ModRow } from '../../lib/mods/modTypes';
 
 // 상태 이름과 색 종류(ok/warn/muted). 색은 CSS(theme.css 변수)에서 정한다.
-export const MOD_STATUS: Record<string, [string, string]> = {
+const MOD_STATUS: Record<string, [string, string]> = {
   installed: ['최신', 'ok'],
   missing: ['받아야 함', 'warn'],
   update: ['업데이트 필요', 'warn'],

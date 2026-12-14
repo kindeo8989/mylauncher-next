@@ -33,7 +33,6 @@ export const gameOn = (id: string, r: GameRuns = runs) => r.games.some((g) => g.
 // 그 인스턴스의 파일을 바꾸면 안 되는 때 (Rust game::is_busy와 같은 규칙)
 export const instanceBusy = (id: string, r: GameRuns = runs) => gameOn(id, r) || (r.prep && (r.prepId === null || r.prepId === id));
 // 하나라도 켜져 있거나 받는 중 (Rust game::is_running)
-export const anyRunning = (r: GameRuns = runs) => r.prep || r.games.length > 0;
 
 // 켤 때 한 번 (playFlow.startPlay). 돌려주는 함수를 부르면 멈춘다.
 export function startGameRuns() {

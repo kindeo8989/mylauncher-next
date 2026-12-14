@@ -8,7 +8,7 @@ import { HOOK_FIELDS, HOOK_WARNING } from './HooksCard';
 import { TimeoutRows } from './LauncherSections';
 import { Fold, I, OwnTag, ResetButton, Row, Sec, TextField, eul, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
-export const ADV_KEYS = ['jvmArgs', 'minRam', 'minRamAuto', 'connectTimeoutSec', 'stallTimeoutSec', 'preLaunchCmd', 'postExitCmd', 'wrapperCmd', 'envVars'];
+const ADV_KEYS = ['jvmArgs', 'minRam', 'minRamAuto', 'connectTimeoutSec', 'stallTimeoutSec', 'preLaunchCmd', 'postExitCmd', 'wrapperCmd', 'envVars'];
 const HOOK_KEYS = HOOK_FIELDS.map((f) => f.key);
 const MIN_RAM_AUTO = 'auto';
 

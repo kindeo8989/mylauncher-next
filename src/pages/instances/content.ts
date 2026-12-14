@@ -5,7 +5,7 @@ import { isPluginLoader, loaderLabel, type InstMod, type Instance } from './type
 export type ContentKind = 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds';
 export type MarketKind = Exclude<ContentKind, 'worlds'>;
 
-export const WORD: Record<FindKind, { noun: string; obj: string; empty: string }> = {
+const WORD: Record<FindKind, { noun: string; obj: string; empty: string }> = {
   mods: { noun: '모드', obj: '모드를', empty: '아직 모드가 없어요' },
   resourcepacks: { noun: '리소스 팩', obj: '리소스 팩을', empty: '아직 리소스 팩이 없어요' },
   shaderpacks: { noun: '셰이더 팩', obj: '셰이더 팩을', empty: '아직 셰이더 팩이 없어요' },

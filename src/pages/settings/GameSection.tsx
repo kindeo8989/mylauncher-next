@@ -12,7 +12,7 @@ import GameOptionsCard from './GameOptionsCard';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
-export const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLanguage', 'optVolume', 'optMusic', 'optTutorialOff', 'optAutoJumpOff', 'optSkipMpWarning', 'optNarratorOff', 'optMouseSens', 'optInvertMouse', 'optFov', 'optGuiScale', 'backupWorlds', 'backupKeep'];
+const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLanguage', 'optVolume', 'optMusic', 'optTutorialOff', 'optAutoJumpOff', 'optSkipMpWarning', 'optNarratorOff', 'optMouseSens', 'optInvertMouse', 'optFov', 'optGuiScale', 'backupWorlds', 'backupKeep'];
 
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 

@@ -49,7 +49,7 @@ function makeStore<S>(initial: S) {
 
 // ---- 서버 상태 ----
 // 메인 프로세스가 실제 서버에 물어본 결과를 보여 주고, 30초마다 다시 확인한다.
-export const SERVER_CHECK_INTERVAL_MS = 30_000;
+const SERVER_CHECK_INTERVAL_MS = 30_000;
 const server = makeStore<{ status: ServerStatus | null }>({ status: null }); // 아직 못 받았으면 null ("서버 확인 중…")
 export const subscribeServer = server.subscribe;
 export const getServer = server.get;

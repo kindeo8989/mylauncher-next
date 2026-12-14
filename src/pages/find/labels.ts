@@ -4,7 +4,7 @@ import { LOADERS, loaderLabel, type Hit } from '../instances/types';
 export const TYPE_LABEL: Record<string, string> = { release: '정식', beta: '베타', alpha: '알파' };
 
 // only: 그 곳에서만 쓸 수 있는 정렬 (CurseForge 앱의 정렬 목록을 따랐다)
-export const SORTS: { value: string; label: string; only?: 'modrinth' | 'curseforge' }[] = [
+const SORTS: { value: string; label: string; only?: 'modrinth' | 'curseforge' }[] = [
   { value: 'relevance', label: '관련 있는 순' },
   { value: 'popularity', label: '인기 순', only: 'curseforge' },
   { value: 'follows', label: '팔로워 많은 순', only: 'modrinth' },

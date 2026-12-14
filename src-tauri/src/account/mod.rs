@@ -45,12 +45,6 @@ pub async fn skin_pick(app: AppHandle) -> Value {
     skin_change::pick(&app).await
 }
 
-// 끌어다 놓은 파일 미리 보기 (PNG 검사만 하고 아무것도 바꾸지 않는다)
-#[tauri::command]
-pub async fn skin_preview(path: String) -> Value {
-    skin_change::preview(std::path::Path::new(&path))
-}
-
 #[tauri::command]
 pub async fn skin_apply(source: Value, variant: String) -> Value {
     skin_change::apply(&source, &variant, &skin_cache()).await

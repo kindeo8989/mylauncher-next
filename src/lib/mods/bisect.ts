@@ -38,7 +38,7 @@ export function onBisectOpen(fn: Listener) {
     listeners.delete(fn);
   };
 }
-export function openBisect(s: BisectState) {
+function openBisect(s: BisectState) {
   listeners.forEach((fn) => fn(s));
 }
 

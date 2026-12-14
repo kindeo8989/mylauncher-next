@@ -69,3 +69,10 @@
 
 ## 추천 순서
 1단계 → 4단계 → 2단계 → 3단계 → 5단계 (쉽고 안전한 것부터)
+
+## 2026-12-14 추가 정리 ✅ (폴더 정리 뒤 남은 죽은 코드)
+- 폴더 정리(`game`·`mods`·`packs`·`src/lib`·`pages/instances`·`PackDetail` 나누기) 뒤에 다시 훑음. Rust 경고 0개, TS 안 쓰는 변수 0개, npm 의존성 3개 모두 사용, 안 쓰는 CSS 클래스 없음(`swatch-*`·`prov-*`는 이름을 이어 붙여 씀).
+- 지운 것: `anyRunning`(`lib/play/gameRuns.ts`), `PackDetail`의 "뒤로 가기 때 버전 칸 위치 복원" 코드(`backTo`·`restoreTop`·`mylauncher:back` 처리, 이를 켜던 `fromVersions`를 없애서 죽은 코드가 됨).
+- 같은 파일 안에서만 쓰는 함수·상수 25개의 `export`를 뗌(타입은 그대로).
+- 화면이 한 번도 안 부르던 명령 3개와 함수를 지움: `bisect_status`, `skin_preview`, `inst_mods_add` (`main.rs` 등록도).
+- 이 문서의 계획은 모두 끝나서 `docs/archive/`로 옮김.

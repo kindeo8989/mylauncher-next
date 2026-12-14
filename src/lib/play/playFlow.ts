@@ -60,7 +60,7 @@ subscribeSettings(() => {
 });
 
 // 지금 고른 인스턴스가 서버 모드 목록으로 관리되는 기본 인스턴스인지 (정보를 아직 못 읽었으면 그렇다고 본다)
-export function isManagedInstance() {
+function isManagedInstance() {
   return !settingsMeta || settingsMeta.info.managed !== false;
 }
 
@@ -117,7 +117,7 @@ function needsDownload() {
 }
 
 // 게임이 깔려 있는지 메인 프로세스에 물어 둔다 (버튼 글자가 "다운로드"인지 "업데이트"인지 정하려고)
-export async function refreshInstalled() {
+async function refreshInstalled() {
   try {
     play.installed = await window.launcher.isGameInstalled();
   } catch {
@@ -127,7 +127,7 @@ export async function refreshInstalled() {
 }
 
 // 모드 목록 결과로 "새 버전 있음"을 판단한다: 필수 모드가 최신이 아니거나, 켜 둔 선택 모드를 아직 못 받았을 때.
-export function updateFromModList(result: ModListResult) {
+function updateFromModList(result: ModListResult) {
   if (!result.ok) play.update = 'failed';
   else {
     // 패치노트의 "내 버전" 표시도 같은 결과로 맞춘다

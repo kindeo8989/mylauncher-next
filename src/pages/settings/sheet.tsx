@@ -244,7 +244,7 @@ export function TextField({ label, value, multiline, placeholder, mono, rows, ma
 }
 
 export const onOff = (v: boolean) => (v ? '켬' : '끔');
-export const topic = (w: string) => w + pickJosa(w, '은/는');
+const topic = (w: string) => w + pickJosa(w, '은/는');
 export const eul = (w: string) => w + pickJosa(w, '을/를');
 
 // ---- [기본값으로] ----

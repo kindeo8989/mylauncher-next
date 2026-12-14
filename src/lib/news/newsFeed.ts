@@ -6,7 +6,7 @@ import { inTauri, invoke } from '../tauri';
 import type { Instance, ListResult } from '../../pages/instances/types';
 
 export type NewsKind = 'notice' | 'server' | 'launcher' | 'pack';
-export const NEWS_KINDS: { id: NewsKind; label: string }[] = [
+const NEWS_KINDS: { id: NewsKind; label: string }[] = [
   { id: 'notice', label: 'RPG 공지' },
   { id: 'server', label: 'RPG 패치노트' },
   { id: 'launcher', label: '런처' },

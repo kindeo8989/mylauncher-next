@@ -16,7 +16,7 @@ const LINK_HOSTS = new Set(['www.curseforge.com', 'legacy.curseforge.com', 'modr
 const YOUTUBE_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com']);
 
 // 끼워 넣은 유튜브 영상(iframe)의 영상 번호. 유튜브가 아니면 null
-export function youtubeId(raw: string | null): string | null {
+function youtubeId(raw: string | null): string | null {
   const u = parse(raw?.startsWith('//') ? `https:${raw}` : raw);
   if (!u) return null;
   const id = u.hostname === 'youtu.be' ? u.pathname.slice(1) : YOUTUBE_HOSTS.has(u.hostname) ? /^\/embed\/([^/]+)$/.exec(u.pathname)?.[1] : undefined;
