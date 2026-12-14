@@ -1,0 +1,398 @@
+use super::*;
+
+// announce(id, 이름): 어느 인스턴스에 설치하는 중인지 화면에 알린다 (인스턴스 카드에 진행 막대를 그리려고).
+pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync)) -> Result<Value, String> {
+    let cache = paths::user_data().join("pack-cache");
+    log("모드팩 정보를 확인하는 중...");
+    // FTB는 파일 목록을 바로 주고, 나머지는 압축 파일 하나를 받아서(또는 골라서) 그 안을 읽는다.
+    let (archive, direct) = match &req.source {
+        Source::Modrinth { version_id } => (Some(modrinth::archive(version_id, &cache).await?), None),
+        Source::CurseForge { project_id, file_id } => (Some(curseforge::archive(project_id, file_id, &cache).await?), None),
+        Source::Ftb { pack_id, version_id } => (None, Some(ftb::plan(pack_id, version_id).await?)),
+        Source::File(p) => (
+            Some(Archive {
+                file: DlFile { url: String::new(), path: p.clone(), sha1: None, size: None },
+                source: PackSource { provider: "file".into(), title: p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(), ..Default::default() },
+                keep: true,
+                blocked: false,
+            }),
+            None,
+        ),
+    };
+    control.check()?;
+    // zip: (압축 파일 경로, 끝난 뒤 남겨 둘지)
+    let (mut plan, source, zip): (Plan, PackSource, Option<(PathBuf, bool)>) = match (archive, direct) {
+        (_, Some((plan, source))) => (plan, source, None),
+        (Some(archive), None) => {
+            if !archive.keep {
+                log(&format!("단계: {STAGE}"));
+                let file = archive.file.clone();
+                if archive.blocked {
+                    blocked::get_archive(&file, &control.token()).await.map_err(|e| if control.cancelled() { e } else { format!("{} ({e})", curseforge::PACK_BLOCKED) })?;
+                } else if archive.source.provider == "curseforge" {
+                    download::download_curseforge(vec![file], STAGE, control.token(), log).await?;
+                } else {
+                    download::download_all(vec![file], STAGE, true, control.token(), log).await?;
+                }
+            }
+            let zip_path = archive.file.path.clone();
+            // 모드팩 종류를 알아내고 무엇을 받을지 정한다
+            let zp = zip_path.clone();
+            let parsed =
+                tauri::async_runtime::spawn_blocking(move || -> Result<ZipPlan, String> { Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?)) })
+                    .await
+                    .map_err(|e| e.to_string())?;
+            let plan = match parsed {
+                Ok((Some(index), _, _)) => modrinth::parse_index(&index),
+                Ok((None, Some(manifest), _)) if manifest["manifestType"] == "minecraftModpack" => curseforge::plan(&manifest, log).await,
+                Ok((None, _, Some(mmc))) => Ok(mmc),
+                Ok(_) => Err("모드팩 파일이 아니에요. (.mrpack, CurseForge 모드팩 zip, 프리즘 런처에서 내보낸 zip을 불러올 수 있어요)".into()),
+                Err(e) => Err(e),
+            };
+            match plan {
+                Ok(p) => (p, archive.source.clone(), Some((zip_path, archive.keep))),
+                Err(e) => {
+                    if !archive.keep {
+                        let _ = std::fs::remove_file(&zip_path);
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        (None, None) => return Err("모드팩을 다시 골라 주세요.".into()),
+    };
+    let cleanup = || {
+        if let Some((p, false)) = &zip {
+            let _ = std::fs::remove_file(p);
+        }
+    };
+    control.check()?;
+    log(&format!("모드팩: {} · 마인크래프트 {} · {} {} · 파일 {}개", plan.name, plan.mc, plan.loader, plan.loader_version, plan.files.len() + plan.extra.len()));
+
+    // 인스턴스를 만들거나(새로 설치) 고친다(업데이트)
+    let mut source = source;
+    // 모드팩 이름: 찾기 화면에서 고른 이름이 먼저다 (Modrinth 파일 안의 이름은 버전 이름일 때가 있다)
+    if source.title.is_empty() {
+        source.title = req.title.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| plan.name.clone());
+    }
+    let (mut inst, created) = match &req.target {
+        Some(id) => {
+            let mut i = instance::read(id).filter(|i| i.managed.is_none()).ok_or("업데이트할 인스턴스를 찾지 못했어요.")?;
+            if i.mc_version != plan.mc || i.loader != plan.loader || i.loader_version != plan.loader_version {
+                i.mc_version = plan.mc.clone();
+                i.loader = plan.loader.clone();
+                i.loader_version = plan.loader_version.clone();
+                i.version_id = None; // 다음 실행 때 새 로더를 설치한다
+            }
+            (i, false)
+        }
+        None => {
+            let name = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| plan.name.clone());
+            let mut made = instance::create(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone())?;
+            made.first_options = true; // 새로 설치한 모드팩: 처음 켤 때 기본 옵션(감도·FOV 등)을 한 번 넣는다
+            (made, true)
+        }
+    };
+    let dir = instance::dir_of(&inst.id);
+    // 버전을 고정한 모드(U): 그 파일은 지우지도 바꾸지도 않고, 새 모드팩의 같은 모드 파일도 받지 않는다
+    let guard = if created {
+        None
+    } else {
+        let id = inst.id.clone();
+        Some(crate::core::system::blocking(move || crate::mods::pins::pack_guard(&id))).filter(|g| !g.stems.is_empty())
+    };
+    if let Some(g) = &guard {
+        plan.files.retain(|f| !g.covers(&f.rel));
+        plan.extra.retain(|e| !g.covers(&e.file.rel));
+        log(&format!("버전을 고정한 모드 {}개는 그대로 둬요: {}", g.names.len(), g.names.join(", ")));
+    }
+    let pinned_rel = |rel: &str| guard.as_ref().is_some_and(|g| g.covers(rel));
+    if !created {
+        let id = inst.id.clone();
+        crate::core::system::blocking(move || crate::game::timemachine::auto_blocking(&id, "모드팩 업데이트 전"));
+    }
+    announce(&inst.id, &inst.name);
+    // 이미 있는 모드팩을 새 버전으로 올릴 때: 설정에서 월드 백업을 켰으면 모드를 바꾸기 전에 월드를 백업한다
+    if !created && crate::game::settings::load()["backupWorlds"] == true {
+        let from = inst.source.as_ref().map(|s| s.version_name.clone()).filter(|v| !v.is_empty()).unwrap_or_else(|| "이전".into());
+        let to = if source.version_name.is_empty() { "새버전".to_string() } else { source.version_name.clone() };
+        let token = control.token();
+        let backup_dir = dir.clone();
+        let r = crate::core::system::blocking(|| crate::game::backup::backup_before_update(&backup_dir, &from, &to, &token, log));
+        r?;
+    }
+    // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
+    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
+    // 새로 만든 인스턴스는 모드 받기와 게임 받기를 같이 한다. 이미 있는 인스턴스를 고칠 때는 모드가 실패해도 설정이 바뀌지 않게 차례대로 한다.
+    let together = created;
+    let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
+    // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
+    let mods_log = |t: &str| match together::parse_percent(t) {
+        Some((stage, p)) if stage == STAGE => log(&mux.mods(p)),
+        _ => log(t),
+    };
+    let game_log = |t: &str| match together::parse_percent(t) {
+        Some((stage, p)) => match mux.game(&stage, p) {
+            Some(line) => log(&line),
+            None => log(&format!(" [게임] {t}")),
+        },
+        None => log(&format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
+    };
+    let mods_log: &(dyn Fn(&str) + Sync) = if together { &mods_log } else { log };
+    let mut game_inst = inst.clone();
+    let result_started = std::time::Instant::now();
+    let mods_fut = async {
+        let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
+        system::ensure_free_space(&dir, need)?;
+        let old = read_tracked(&dir);
+        let old_checker = read_tracked_checker(&dir);
+        let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
+        log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
+        // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
+        let t = std::time::Instant::now();
+        let (d, token) = (dir.clone(), control.token());
+        let (files, reused) = tauri::async_runtime::spawn_blocking(move || blocked::reuse_local(files, &d, &token)).await.map_err(|e| e.to_string())?;
+        control.check()?;
+        if reused > 0 {
+            log(&format!("PC에 있던 파일 {reused}개는 받지 않고 가져왔어요. ({:.1}초)", t.elapsed().as_secs_f32()));
+        }
+        let t = std::time::Instant::now();
+        if plan.curseforge {
+            download::download_curseforge(files, STAGE, control.token(), mods_log).await?;
+        } else {
+            download::download_all(files, STAGE, true, control.token(), mods_log).await?;
+        }
+        log(&format!("시간: 모드 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
+        control.check()?;
+        let t = std::time::Instant::now();
+        get_extra(&mut plan, &dir, control, mods_log).await?;
+        if t.elapsed().as_secs() >= 1 {
+            log(&format!("시간: 막힌 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
+        }
+        let extracted = match &zip {
+            Some((zip_path, _)) => {
+                log("모드팩 설정 파일을 푸는 중...");
+                let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
+                tauri::async_runtime::spawn_blocking(move || extract_overrides(&zp, &pre, &d)).await.map_err(|e| e.to_string())??
+            }
+            None => 0,
+        };
+        // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다.
+        let mut wants = match &zip {
+            Some((zip_path, _)) => checker::from_zip(zip_path, &plan.overrides),
+            None => vec![],
+        };
+        wants.retain(|w| !pinned_rel(&w.rel()));
+        let checker_rel: Vec<String> = wants.iter().map(checker::Want::rel).collect();
+        // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
+        let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).chain(checker_rel.iter().map(String::as_str)).collect();
+        for gone in old_checker.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
+            if let Some(rel) = safe_rel(gone) {
+                let _ = std::fs::remove_file(dir.join(rel));
+            }
+        }
+        for gone in old.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
+            if let Some(rel) = safe_rel(gone) {
+                let _ = std::fs::remove_file(dir.join(rel));
+            }
+        }
+        // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
+        let kept = old.iter().filter(|o| !now.contains(o.as_str()) && pinned_rel(o));
+        let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(kept).collect();
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel }), false)?;
+        if !wants.is_empty() {
+            match checker::fetch(&wants, &dir, control, mods_log).await {
+                Ok((_, by_hand)) => plan.manual.extend(by_hand),
+                Err(e) => {
+                    control.check()?;
+                    log(&format!("경고: 따로 받는 파일을 받지 못했어요. 직접 받을 파일에 적어 둘게요. ({e})"));
+                    plan.manual.extend(checker::all_by_hand(&wants));
+                }
+            }
+        }
+        Ok(extracted)
+    };
+    // 게임 받기는 따로 받은 인스턴스 사본으로 한다 (끝난 뒤 로더 정보만 가져온다)
+    let game_fut = async {
+        let t = std::time::Instant::now();
+        let r = crate::game::install_game(&mut game_inst, false, &java, control, &game_log).await.map(|_| ());
+        if r.is_ok() {
+            log(&mux.game_done());
+            log(&format!("시간: 게임·모드 로더 받기 {:.1}초", t.elapsed().as_secs_f32()));
+        }
+        r
+    };
+    // 같이 받다가 모드 받기가 실패·취소되면 여기서 게임 받기도 버려진다 (아래에서 지우기 전에 이미 멈춘 상태)
+    let (result, early_game): (Result<usize, String>, Option<Result<(), String>>) = if together {
+        match together::run_together(mods_fut, game_fut).await {
+            Ok((n, g)) => (Ok(n), Some(g)),
+            Err(e) => (Err(e), None),
+        }
+    } else {
+        drop(game_fut); // 차례대로 할 때는 쓰지 않는다 (인스턴스 사본을 빌린 채로 남기지 않으려고)
+        (mods_fut.await, None)
+    };
+    log(&format!("시간: 모드팩 받기 전체 {:.1}초", result_started.elapsed().as_secs_f32()));
+    cleanup();
+    let extracted = match result {
+        Ok(n) => n,
+        Err(e) => {
+            if created {
+                let _ = std::fs::remove_dir_all(&dir); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
+            }
+            return Err(e);
+        }
+    };
+    manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
+    inst.recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
+    inst.source = Some(source);
+    if let Some(Ok(())) = early_game {
+        inst.version_id = game_inst.version_id.clone(); // 같이 받은 모드 로더 정보
+    }
+    instance::write(&inst)?;
+    log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
+    let game_result = match early_game {
+        Some(r) => r,
+        None => crate::game::install_game(&mut inst, false, &java, control, log).await.map(|_| ()),
+    };
+    let game_note = match game_result {
+        Ok(()) => {
+            log("게임도 받았어요. 바로 플레이할 수 있어요.");
+            None
+        }
+        Err(e) => {
+            let msg = if control.cancelled() {
+                "게임 받기를 취소했어요. 모드팩은 받아 두었고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+            } else {
+                format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+            };
+            log(&format!("경고: {msg}"));
+            Some(msg)
+        }
+    };
+    if !plan.manual.is_empty() {
+        log(&format!("직접 받아야 하는 파일이 {}개 있어요. (만든 사람이 런처에서 받는 것을 막아 둔 파일)", plan.manual.len()));
+        for m in &plan.manual {
+            log(&format!(" - {} → {} 폴더에 넣어 주세요: {}", m["name"].as_str().unwrap_or(""), m["folder"].as_str().unwrap_or("mods"), m["url"].as_str().unwrap_or("")));
+        }
+    }
+    Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note }))
+}
+
+// 막힌 파일을 하나씩 받아 본다. 받은 것은 files로, 못 받은 것은 직접 받을 파일(manual)로 옮긴다. 취소할 때만 오류.
+pub(super) async fn get_extra(plan: &mut Plan, dir: &Path, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let extra = std::mem::take(&mut plan.extra);
+    if extra.is_empty() {
+        return Ok(());
+    }
+    let total = extra.len();
+    // 내 PC의 같은 파일 목록은 한 번만 만든다 (파일마다 폴더를 다시 훑지 않는다)
+    let folders: Vec<String> = extra.iter().map(|x| x.file.rel.split('/').next().unwrap_or("mods").to_string()).collect::<HashSet<_>>().into_iter().collect();
+    let index = tauri::async_runtime::spawn_blocking(move || blocked::build_index(&folders)).await.map_err(|e| e.to_string())?;
+    control.check()?;
+    let index = &index;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let done = &done;
+    // 여러 개를 동시에 받아 본다. 결과는 원래 순서대로 처리한다.
+    let mut results: Vec<(usize, blocked::Extra, Result<(), String>)> = stream::iter(extra.into_iter().enumerate().map(|(i, x)| {
+        let token = control.token();
+        async move {
+            let Some(rel) = safe_rel(&x.file.rel) else { return (i, x, Err("파일 이름이 안전하지 않아요".to_string())) };
+            let f = DlFile { url: x.file.url.clone(), path: dir.join(rel), sha1: x.file.sha1.clone(), size: x.file.size };
+            let folder = x.file.rel.split('/').next().unwrap_or("mods").to_string();
+            let r = if token.is_cancelled() { Err(control::CANCELLED.to_string()) } else { blocked::get(&f, &folder, &token, index).await };
+            let n = done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+            log(&format!("막힌 파일 받는 중 ({n}/{total})..."));
+            (i, x, r)
+        }
+    }))
+    .buffer_unordered(EXTRA_PARALLEL)
+    .collect()
+    .await;
+    control.check()?;
+    results.sort_by_key(|r| r.0);
+    let mut failed = 0;
+    for (_, x, r) in results {
+        match r {
+            Ok(()) => plan.files.push(x.file),
+            Err(e) => {
+                log(&format!(" - {}: {e}", x.file.rel));
+                failed += 1;
+                plan.manual.push(x.manual);
+            }
+        }
+    }
+    log(&format!("막힌 파일 {total}개 중 {}개를 받았어요.", total - failed));
+    Ok(())
+}
+
+// 화면에서 요청하면 바로 돌려주고, 뒤에서 설치한다. 진행 상황은 로그(game:log)와 packs:state 알림으로 보낸다.
+pub(super) fn start(app: AppHandle, req: Request) -> Value {
+    // 모드팩 업데이트(이미 있는 인스턴스를 바꿈)는 그 인스턴스의 게임이 꺼져 있어야 한다. 새로 설치는 게임 중에도 된다.
+    if req.target.as_deref().is_some_and(crate::game::is_busy) {
+        return json!({ "ok": false, "error": "이 인스턴스의 게임이 켜져 있어요. 게임을 끈 뒤 업데이트해 주세요." });
+    }
+    let Some(control) = crate::game::begin_task(&app) else {
+        return json!({ "ok": false, "error": "게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요." });
+    };
+    // 화면에 보낼 진행 상태: 어느 인스턴스인지(아직 없으면 null), 이름, 지금 하는 일, 퍼센트(모르면 null)
+    let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "모드팩".into());
+    let who: Arc<std::sync::Mutex<(Option<String>, String)>> = Arc::new(std::sync::Mutex::new((None, title)));
+    let progress = {
+        let (app, who) = (app.clone(), who.clone());
+        move |text: &str, percent: Option<u8>, detail: &str| {
+            let (id, name) = who.lock().unwrap().clone();
+            let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": text, "percent": percent, "detail": detail }));
+        }
+    };
+    progress("준비하는 중", None, "");
+    let app2 = app.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        let log = {
+            let app = app.clone();
+            let progress = progress.clone();
+            move |t: &str| {
+                logbus::log(&app, t);
+                // 진행률 줄("모드팩 받는 중... 42% · 3.4MB/s · 약 2분 남음")과 단계 줄을 화면용 진행 상태로도 보낸다
+                if let Some(c) = crate::re!(r"^(.+?)\.\.\. (\d{1,3})%(?: · (.+))?$").captures(t) {
+                    progress(&c[1], c[2].parse::<u8>().ok().map(|p| p.min(100)), c.get(3).map(|m| m.as_str()).unwrap_or(""));
+                } else if let Some(stage) = t.strip_prefix("단계: ") {
+                    progress(stage, None, ""); // "게임 파일 받는 중", "모드 로더 설치 중" 등 퍼센트가 없는 단계
+                } else if t.ends_with("...") && !t.starts_with(' ') {
+                    progress(t.trim_end_matches('.'), None, "");
+                }
+            }
+        };
+        let announce = {
+            let (who, progress) = (who.clone(), progress.clone());
+            move |id: &str, name: &str| {
+                *who.lock().unwrap() = (Some(id.to_string()), name.to_string());
+                progress("받는 중", None, "");
+            }
+        };
+        let r = run(req, &control, &log, &announce).await;
+        crate::game::end_task(&app);
+        match r {
+            Ok(v) => {
+                // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T, 뒤에서)
+                if let Some(id) = who.lock().unwrap().0.clone() {
+                    crate::mods::malware::check_instance_later(id);
+                }
+                let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
+            }
+            Err(e) => {
+                let msg = if control.cancelled() { "받기를 취소했어요.".to_string() } else { e };
+                log(&format!("모드팩 오류: {msg}"));
+                let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
+            }
+        }
+    });
+    // 작업이 비정상 종료(panic)해도 '받는 중' 상태가 남지 않게 한다
+    tauri::async_runtime::spawn(async move {
+        if task.await.is_err() {
+            crate::game::end_task(&app2);
+            let _ = app2.emit("packs:state", json!({ "state": "error", "error": "모드팩 설치가 예상치 못하게 멈췄어요." }));
+        }
+    });
+    json!({ "ok": true })
+}

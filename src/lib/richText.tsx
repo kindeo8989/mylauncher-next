@@ -11,7 +11,7 @@ const ALLOWED = new Set(['p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 'del', 
 const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'svg', 'math', 'video', 'audio', 'link', 'meta', 'base', 'title', 'head', 'noscript', 'template']);
 // tauri.conf.json의 img-src와 같은 목록
 const IMAGE_HOSTS = new Set(['cdn.modrinth.com', 'media.forgecdn.net', 'cdn.feed-the-beast.com', 'i.imgur.com', 'raw.githubusercontent.com', 'user-images.githubusercontent.com', 'i.ibb.co', 'wsrv.nl', 'i.postimg.cc', 'img.shields.io', 'cdn.jsdelivr.net', 'bisecthosting.com', 'www.bisecthosting.com', 'launchercontent.mojang.com', 'i.ytimg.com']);
-// Rust packs/mod.rs LINK_HOSTS와 같다: 묻지 않고 여는 곳. 다른 https 사이트는 packs_open_web_link가 한 번 묻고 연다
+// Rust packs/types.rs LINK_HOSTS와 같다: 묻지 않고 여는 곳. 다른 https 사이트는 packs_open_web_link가 한 번 묻고 연다
 const LINK_HOSTS = new Set(['www.curseforge.com', 'legacy.curseforge.com', 'modrinth.com', 'github.com', 'www.youtube.com']);
 const YOUTUBE_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com']);
 

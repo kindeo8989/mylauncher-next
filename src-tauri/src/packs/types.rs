@@ -1,0 +1,238 @@
+use super::*;
+
+pub const STAGE: &str = "모드팩 받는 중";
+pub const TRACK_FILE: &str = ".mylauncher-pack.json";
+pub const MAX_API_BYTES: usize = 32 * 1024 * 1024;
+pub(super) const MAX_FILES: usize = 5000;
+pub(super) const EXTRA_PARALLEL: usize = 8; // 막힌 파일을 동시에 받아 보는 수
+pub(super) const GAME_WEIGHT: u64 = 600 * 1024 * 1024; // 합친 진행률에서 게임·모드 로더 받기가 차지하는 무게(어림)
+pub(super) const MAX_OVERRIDE_BYTES: u64 = 8 * system::GB;
+pub(super) const MAX_OVERRIDE_ENTRIES: usize = 100_000;
+pub(super) const SPACE_MARGIN: u64 = system::GB / 2;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct PackFile {
+    pub rel: String, // 인스턴스 폴더 기준 경로 ('/' 구분)
+    pub url: String,
+    pub sha1: Option<String>,
+    pub size: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Plan {
+    pub name: String,
+    pub mc: String,
+    pub loader: String,
+    pub loader_version: String,
+    pub files: Vec<PackFile>,
+    pub overrides: Vec<String>,       // 압축 파일 안에서 인스턴스 폴더로 풀 폴더들 (끝에 '/')
+    pub manual: Vec<Value>,           // 직접 받아야 하는 파일 { name, url, folder }
+    pub extra: Vec<blocked::Extra>,   // 막힌 파일: 내 PC·CDN에서 받아 보고, 안 되면 manual로 옮긴다
+    pub curseforge: bool,             // files의 주소를 CurseForge API가 알려 준 것 (받을 때 열쇠를 같이 보낸다)
+    pub recommended_ram: Option<i64>, // 모드팩이 알려 준 권장 메모리(MB)
+}
+
+// 불러온 zip에서 읽은 것: (modrinth.index.json, manifest.json, 프리즘·MultiMC 계획)
+pub(super) type ZipPlan = (Option<Value>, Option<Value>, Option<Plan>);
+
+pub fn is_sha1(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+// 윈도우의 옛 짧은 이름(8.3, 예: INSTAN~1.JSO) 모양인가.
+// 이런 이름은 실제로는 다른 파일(instance.json)을 가리킬 수 있어서, 위의 "런처 파일 보호"를 우회할 수 있다.
+pub(super) fn looks_short_name(part: &str) -> bool {
+    let (stem, ext) = part.split_once('.').unwrap_or((part, ""));
+    let Some((head, num)) = stem.rsplit_once('~') else { return false };
+    !head.is_empty() && stem.len() <= 8 && !num.is_empty() && num.bytes().all(|b| b.is_ascii_digit()) && ext.len() <= 3 && !ext.contains('.')
+}
+
+// 인스턴스 폴더 안의 안전한 상대 경로인지 검사해서 경로로 바꾼다.
+pub fn safe_rel(p: &str) -> Option<PathBuf> {
+    if p.is_empty() || p.len() > 300 || p.contains(':') || p.starts_with('/') || p.starts_with('\\') {
+        return None;
+    }
+    let mut out = PathBuf::new();
+    for part in p.split(['/', '\\']) {
+        let bad_char = part.chars().any(|c| c.is_control() || "<>\"|?*".contains(c));
+        let stem = part.split('.').next().unwrap_or("").to_uppercase();
+        let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
+        if part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') || looks_short_name(part) {
+            return None;
+        }
+        out.push(part);
+    }
+    // 런처가 쓰는 파일(instance.json·server.json과 그 .bak 등)은 모드팩이 덮어쓰지 못한다
+    let first = p.split(['/', '\\']).next()?.to_lowercase();
+    if first.starts_with("instance.json") || first.starts_with("server.json") || first.starts_with(".mylauncher") {
+        return None;
+    }
+    Some(out)
+}
+
+// 확인 없이 브라우저로 열어도 되는 곳 (src/lib/richText.tsx의 LINK_HOSTS와 같다)
+pub const LINK_HOSTS: &[&str] = &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com", "www.youtube.com"];
+
+pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {
+    url::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.port().is_none() && u.host_str().is_some_and(|h| hosts.contains(&h)))
+}
+
+pub(crate) fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>, String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    let Ok(entry) = zip.by_name(name) else { return Ok(None) };
+    serde_json::from_reader(std::io::Read::take(entry, MAX_API_BYTES as u64)).map(Some).map_err(|e| format!("모드팩 정보({name})를 읽지 못했어요. ({e})"))
+}
+
+// 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
+// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
+pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
+    let open = || -> Result<zip::ZipArchive<std::fs::File>, String> {
+        let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+        zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
+    };
+    let mut zip = open()?;
+    if zip.len() > MAX_OVERRIDE_ENTRIES {
+        return Err("모드팩 파일 안에 파일이 너무 많아요.".into());
+    }
+    // 풀 목록: 같은 곳에 놓이는 파일은 뒤의 것만 남긴다 (윈도우는 대소문자를 가리지 않는다)
+    let mut jobs: std::collections::HashMap<String, (usize, String, PathBuf)> = Default::default();
+    let mut count = 0usize; // 푼 파일 수 (덮어쓴 것도 센다)
+    let mut total = 0u64;
+    for prefix in prefixes {
+        for i in 0..zip.len() {
+            let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
+            let name = entry.name().replace('\\', "/");
+            let Some(rest) = name.strip_prefix(prefix.as_str()) else { continue };
+            if entry.is_dir() || rest.is_empty() {
+                continue;
+            }
+            let Some(rel) = safe_rel(rest) else { continue }; // 이상한 경로는 풀지 않는다
+            total += entry.size();
+            if total > MAX_OVERRIDE_BYTES {
+                return Err("모드팩에 든 파일이 너무 커요.".into());
+            }
+            let target = dest.join(rel);
+            count += 1;
+            jobs.insert(target.to_string_lossy().to_lowercase(), (i, rest.to_string(), target));
+        }
+    }
+    let mut jobs: Vec<_> = jobs.into_values().collect();
+    jobs.sort_by_key(|j| j.0);
+    let dirs: HashSet<&Path> = jobs.iter().filter_map(|j| j.2.parent()).collect();
+    for dir in dirs {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // 압축 파일은 일꾼마다 따로 연다
+    let parts: Vec<_> = jobs.chunks(jobs.len().div_ceil(8).max(1)).collect();
+    let results = crate::core::system::par_map(&parts, |part| -> Result<(), String> {
+        let mut zip = open()?;
+        for (i, rest, target) in part.iter() {
+            let mut entry = zip.by_index(*i).map_err(|e| e.to_string())?;
+            let declared = entry.size();
+            crate::game::dedup::break_link(target).map_err(|e| format!("{rest}: {e}"))?; // 다른 인스턴스와 이어진 파일이면 이 자리만 끊고 쓴다
+            let mut out = std::fs::File::create(target).map_err(|e| format!("{rest}: {e}"))?;
+            // zip에 적힌 크기보다 1바이트라도 더 나오면 거짓 크기(압축 폭탄)로 보고 멈춘다
+            let written = std::io::copy(&mut std::io::Read::take(&mut entry, declared.saturating_add(1)), &mut out).map_err(|e| format!("{rest}: {e}"))?;
+            if written > declared {
+                drop(out);
+                let _ = std::fs::remove_file(target);
+                return Err(format!("모드팩 파일이 이상해요. ({rest}: 적힌 크기보다 커요)"));
+            }
+        }
+        Ok(())
+    });
+    results.into_iter().collect::<Result<(), String>>()?;
+    Ok(count)
+}
+
+pub(super) fn read_tracked(dir: &Path) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
+}
+
+// 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것
+pub(super) fn read_tracked_checker(dir: &Path) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["checker"].clone()).ok()).unwrap_or_default()
+}
+
+// 모드팩 변경 내역 한 줄: 버전 이름, 날짜(YYYY-MM-DD, 모르면 빈 글자), 적힌 글(마크다운·HTML일 수 있다)
+pub struct RawLog {
+    pub version: String,
+    pub date: String,
+    pub text: String,
+}
+
+// 모드팩 출처별 최신 변경 내역 (최신 순). 인스턴스의 모드팩 패치노트 탭이 쓴다.
+pub async fn changelog_entries(provider: &str, project_id: &str) -> Result<Vec<RawLog>, String> {
+    if !safe_api_id(project_id) {
+        return Err("모드팩 정보가 올바르지 않아요.".into());
+    }
+    match provider {
+        "modrinth" => modrinth::changelogs(project_id).await,
+        "curseforge" => curseforge::changelogs(project_id).await,
+        "ftb" => ftb::changelogs(project_id).await,
+        _ => Err("변경 내역을 가져올 수 없는 곳이에요.".into()),
+    }
+}
+
+// 어떤 요청으로 설치하는지
+pub enum Source {
+    Modrinth { version_id: String },
+    CurseForge { project_id: String, file_id: String },
+    Ftb { pack_id: String, version_id: String },
+    File(PathBuf),
+}
+
+pub struct Request {
+    pub source: Source,
+    pub title: Option<String>,
+    pub icon: Option<String>,
+    pub target: Option<String>, // 이미 있는 인스턴스를 이 모드팩 버전으로 맞출 때 (모드팩 업데이트)
+}
+
+// 받을 압축 파일 정보
+pub struct Archive {
+    pub file: DlFile,
+    pub source: PackSource,
+    pub keep: bool,    // 사용자가 고른 파일이면 끝난 뒤 지우지 않는다
+    pub blocked: bool, // 만든 사람이 받기를 막아 둔 파일이라 CDN 주소로 받는다
+}
+
+// 프리즘 런처·MultiMC가 내보낸 인스턴스 zip: mmc-pack.json(버전·로더)과 .minecraft 폴더가 들어 있다.
+// root는 zip 안에서 그 파일들이 놓인 폴더("" 또는 "이름/").
+pub fn parse_mmc(pack: &Value, root: &str, cfg: Option<&str>) -> Result<Plan, String> {
+    let find = |uid: &str| pack["components"].as_array().into_iter().flatten().find(|c| c["uid"] == uid).and_then(|c| c["version"].as_str()).filter(|v| instance::safe_version(v)).map(String::from);
+    let mc = find("net.minecraft").ok_or("이 파일에서 마인크래프트 버전을 찾지 못했어요.")?;
+    let (loader, lv) = [("net.minecraftforge", "forge"), ("net.neoforged", "neoforge"), ("net.fabricmc.fabric-loader", "fabric"), ("org.quiltmc.quilt-loader", "quilt")]
+        .iter()
+        .find_map(|(uid, name)| find(uid).map(|v| (name.to_string(), v)))
+        .unwrap_or(("vanilla".into(), String::new()));
+    let name = cfg.and_then(|t| t.lines().find_map(|l| l.strip_prefix("name="))).map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| "불러온 인스턴스".into());
+    Ok(Plan { name: name.chars().take(60).collect(), mc, loader, loader_version: lv, overrides: vec![format!("{root}.minecraft/"), format!("{root}minecraft/")], ..Default::default() })
+}
+
+pub(super) fn read_mmc(zip_path: &Path) -> Result<Option<Plan>, String> {
+    use std::io::Read;
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    // 맨 위나 폴더 한 단계 안에 있는 mmc-pack.json
+    let Some(entry_name) = zip.file_names().map(|n| n.replace('\\', "/")).find(|n| n == "mmc-pack.json" || (n.ends_with("/mmc-pack.json") && n.matches('/').count() == 1)) else { return Ok(None) };
+    let root = entry_name.trim_end_matches("mmc-pack.json").to_string();
+    if !root.is_empty() && safe_rel(root.trim_end_matches('/')).is_none() {
+        return Ok(None);
+    }
+    let pack: Value = serde_json::from_reader(zip.by_name(&entry_name).map_err(|e| e.to_string())?.take(MAX_API_BYTES as u64)).map_err(|e| format!("인스턴스 정보를 읽지 못했어요. ({e})"))?;
+    let mut cfg = String::new();
+    if let Ok(e) = zip.by_name(&format!("{root}instance.cfg")) {
+        let _ = e.take(256 * 1024).read_to_string(&mut cfg);
+    }
+    parse_mmc(&pack, &root, Some(&cfg)).map(Some)
+}
+
+pub(super) fn fail(e: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": e.into() })
+}
+
+pub(super) fn safe_api_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
