@@ -16,7 +16,7 @@ export const GAME_KEYS = ['maxRam', 'fullScreen', 'width', 'height', 'syncGameLa
 
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 
-// 새 인스턴스 기본 옵션 (Rust game/mod.rs의 DEFAULT_OPTION_LINES와 같이 고친다)
+// 새 인스턴스 기본 옵션 (Rust game/options.rs의 DEFAULT_OPTION_LINES와 같이 고친다)
 type OptKey = 'optTutorialOff' | 'optAutoJumpOff' | 'optSkipMpWarning' | 'optNarratorOff';
 const DEFAULT_OPTIONS: { key: OptKey; title: string; desc: string }[] = [
   { key: 'optTutorialOff', title: '튜토리얼 안내 끄기', desc: '처음 켰을 때 뜨는 조작 안내를 없애요' },

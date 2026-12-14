@@ -144,7 +144,7 @@ pub fn domain_in(line: &str) -> Option<String> {
     ok.then_some(d)
 }
 
-// 게임 로그를 읽는 곳(game/mod.rs)이 줄마다 부른다. 찾으면 화면에 알린다.
+// 게임 로그를 읽는 곳(game/watch.rs)이 줄마다 부른다. 찾으면 화면에 알린다.
 pub fn watch_line(app: &AppHandle, id: &str, name: &str, line: &str) {
     if !line.contains(DOMAIN_MARK) {
         return;

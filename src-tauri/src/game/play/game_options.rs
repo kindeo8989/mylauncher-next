@@ -145,7 +145,7 @@ fn wanted(saved: &Value, mc: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-// 게임 시작 직전 (game/mod.rs). options.txt가 없으면 새로 만든다.
+// 게임 시작 직전 (game/session.rs). options.txt가 없으면 새로 만든다.
 pub fn apply(game: &Path, mc: &str, log: &dyn Fn(&str)) {
     apply_with(&load(), game, mc, log)
 }
@@ -167,7 +167,7 @@ fn apply_with(saved: &Value, game: &Path, mc: &str, log: &dyn Fn(&str)) {
     }
 }
 
-// 게임이 끝난 뒤: 맞춘 값 중 게임 안에서 바뀐 것의 수 (game/mod.rs가 화면에 알린다)
+// 게임이 끝난 뒤: 맞춘 값 중 게임 안에서 바뀐 것의 수 (game/watch.rs가 화면에 알린다)
 pub fn changed_in_game(game: &Path, mc: &str) -> usize {
     changed_with(&load(), game, mc)
 }

@@ -331,7 +331,7 @@ pub fn exit_outcome(s: &State, crashed: bool, fp: &str, title: &str) -> Exit {
     }
 }
 
-// game/mod.rs on_exit가 부른다: 찾는 중인 인스턴스면 결과를 넣고 화면에 알린다 (참이면 보통 튕김 안내를 띄우지 않는다)
+// game/watch.rs on_exit가 부른다: 찾는 중인 인스턴스면 결과를 넣고 화면에 알린다 (참이면 보통 튕김 안내를 띄우지 않는다)
 pub fn on_exit(app: &tauri::AppHandle, id: &str, crashed: bool, fp: &str, title: &str) -> bool {
     use tauri::Emitter;
     let _g = LOCK.lock().unwrap();

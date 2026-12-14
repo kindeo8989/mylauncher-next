@@ -109,7 +109,7 @@ fn enabled_mods(game: &Path) -> usize {
     std::fs::read_dir(game.join("mods")).map(|d| d.flatten().filter(|e| e.file_name().to_string_lossy().to_lowercase().ends_with(".jar")).count()).unwrap_or(0)
 }
 
-// game/mod.rs on_exit에서 (뒤 스레드). 로그에 끝난 줄이 없으면(로딩 중에 끔·튕김) 남기지 않는다.
+// game/watch.rs on_exit에서 (뒤 스레드). 로그에 끝난 줄이 없으면(로딩 중에 끔·튕김) 남기지 않는다.
 pub fn record(id: &str) {
     let Some(inst) = instance::read(id) else { return };
     let game = instance::dir_of(id);

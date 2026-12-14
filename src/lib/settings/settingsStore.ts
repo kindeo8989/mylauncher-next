@@ -19,7 +19,7 @@ export interface Settings {
   autoConnect: boolean;
   autoConnectOnlyOnline: boolean; // 서버가 켜져 있을 때만 바로 접속
   syncGameLanguage: boolean; // 게임을 켤 때 게임 언어를 런처 언어에 맞춤
-  multiGame: boolean; // 다른 인스턴스의 게임을 같이 켜기 (Rust game/mod.rs game_start)
+  multiGame: boolean; // 다른 인스턴스의 게임을 같이 켜기 (Rust game/session.rs game_start)
   dedupNew: boolean; // 새로 받는 모드·팩도 같은 파일이 있으면 받지 않고 합치기 (Rust game/setup/dedup.rs)
   e4mcAgreed: boolean; // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (Rust mods/e4mc.rs)
   modCheck: boolean; // 실행 전 모드 확인 (Rust mods/conflicts.rs). 인스턴스마다 바꿀 수 있다
@@ -33,7 +33,7 @@ export interface Settings {
   optAutoJumpOff: boolean;
   optSkipMpWarning: boolean;
   optNarratorOff: boolean;
-  // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (Rust game/mod.rs first_option_lines, 게임 기본값이면 넣지 않음)
+  // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (Rust game/options.rs first_option_lines, 게임 기본값이면 넣지 않음)
   optMouseSens: number; // 감도 0~200 (%), 기본 100
   optInvertMouse: boolean; // 마우스 반전, 기본 꺼짐
   optFov: number; // 시야각 30~110, 기본 70

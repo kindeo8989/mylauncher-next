@@ -1,4 +1,4 @@
-// 서버 켜기·멈추기·콘솔. 게임 상태(game/mod.rs의 GameState)와 따로 둔다: 서버를 켠 채로 게임을 켜서 내 서버에 들어갈 수 있다.
+// 서버 켜기·멈추기·콘솔. 게임 상태(game/state.rs의 GameState)와 따로 둔다: 서버를 켠 채로 게임을 켜서 내 서버에 들어갈 수 있다.
 // 서버 여러 개를 동시에 켤 수 있다 (같은 포트는 거부). 켜진 서버 목록은 RUNNING에 있다.
 use super::model::{self, Launch, ServerInfo};
 use crate::core::system::HiddenWindow;

@@ -225,7 +225,7 @@ fn mods_of(id: &str) -> Vec<ModEntry> {
     crate::mods::compare::mod_entries(id, &crate::game::instance::dir_of(id).join("mods"))
 }
 
-// game/mod.rs on_exit가 부른다 (튕김)
+// game/watch.rs on_exit가 부른다 (튕김)
 pub fn on_crash(inst_id: &str, inst_name: &str, crash_report: Option<&str>, jvm: Option<&str>, game_log: Option<&str>, code: Option<i32>) -> Value {
     let c = cause_of(crash_report, jvm, game_log, code);
     let mut s = load();

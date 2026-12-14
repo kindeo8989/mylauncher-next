@@ -139,7 +139,7 @@ pub struct Instance {
     // 이 PC에만 있는 그림이라 내보내기·공유 코드에 담지 않는다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
-    // 처음 켤 때 설정의 "새 인스턴스 기본 옵션"(감도·FOV 등)을 한 번 넣어야 한다 (game/mod.rs apply_first_options).
+    // 처음 켤 때 설정의 "새 인스턴스 기본 옵션"(감도·FOV 등)을 한 번 넣어야 한다 (game/options.rs apply_first_options).
     // 직접 만들기·모드팩 설치만 켠다. 이 값이 없던 예전 인스턴스와 복제·가져오기는 false라서 건드리지 않는다.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub first_options: bool,

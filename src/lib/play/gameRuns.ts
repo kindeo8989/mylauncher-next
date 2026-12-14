@@ -1,4 +1,4 @@
-// 켜진 게임 목록 (Rust game/mod.rs의 game:runs 이벤트·game_runs 명령). 게임은 인스턴스마다 하나씩 여러 개 켤 수 있고,
+// 켜진 게임 목록 (Rust game/state.rs의 game:runs 이벤트·game_runs 명령). 게임은 인스턴스마다 하나씩 여러 개 켤 수 있고,
 // 받기·준비·긴 작업(prep)은 한 번에 하나다. prepId가 null이면 어느 인스턴스인지 모를 작업(모드팩 받기 등)이라 모두 막는다.
 import { useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';

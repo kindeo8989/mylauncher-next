@@ -103,7 +103,7 @@ fn set_in(f: &Path, server: &str, key: &str) -> Value {
     }
 }
 
-// 이 인스턴스가 자동 접속하는 주소 (game/mod.rs와 같은 규칙)
+// 이 인스턴스가 자동 접속하는 주소 (game/session.rs와 같은 규칙)
 fn address_of(id: &str) -> Option<String> {
     let inst = instance::read(id)?;
     if inst.managed.as_deref() == Some(instance::MANAGED_RPG) {
