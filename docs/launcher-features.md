@@ -55,7 +55,7 @@
 - 설정·계정: `%APPDATA%\MyLauncher-Web` (1.x와 같다)
 - 게임: `%LOCALAPPDATA%\MyLauncher-Web` (`meta`, `instances`, `runtime`)
 - 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`로 실제 데이터를 건드리지 않는다.
-- 1.x의 계정·설정은 그대로 이어 쓰고, 1.x의 `game` 폴더는 처음 켤 때 새 모양으로 옮긴다 (`game/layout_upgrade.rs`).
+- 1.x의 계정·설정은 그대로 이어 쓰고, 1.x의 `game` 폴더는 처음 켤 때 새 모양으로 옮긴다 (`game/instances/layout_upgrade.rs`).
 
 ---
 

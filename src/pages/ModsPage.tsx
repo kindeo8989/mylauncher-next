@@ -1,17 +1,17 @@
 // RPG 서버 인스턴스의 모드 칸: 서버 모드 목록과 내 mods 폴더를 비교한 결과를 다른 인스턴스의 모드 칸과 같은 표로 보여 준다.
 // 골라 쓰기(켜고 끔) · 선택 팩 · 설정 파일(내 설정 유지) · 자작 · 필수 · 직접 넣은 모드로 묶는다. 줄을 누르면 그 아래에 자세히.
-// 고른 인스턴스일 때만 그리므로 켜기·끄기·받기가 바로 된다. 목록 정보는 lib/modsStore.ts에 있다.
+// 고른 인스턴스일 때만 그리므로 켜기·끄기·받기가 바로 된다. 목록 정보는 lib/mods/modsStore.ts에 있다.
 import { Fragment, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Dropdown } from '../components/Dropdown';
 import { G, Ico } from '../components/Ico';
 import { formatSize } from '../lib/format';
 import { josa } from '../lib/josa';
-import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/modsStore';
-import { openRestoreServer } from '../lib/playFlow';
-import { getSettingsData } from '../lib/settingsStore';
+import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/mods/modsStore';
+import { openRestoreServer } from '../lib/play/playFlow';
+import { getSettingsData } from '../lib/settings/settingsStore';
 import { inTauri, invoke } from '../lib/tauri';
 import { startSpin, stopSpin } from '../lib/ui';
-import type { ModListResult, ModRow } from '../lib/modTypes';
+import type { ModListResult, ModRow } from '../lib/mods/modTypes';
 import type { Instance, ModOnline } from './instances/types';
 import { ItemIcon } from './instances/ItemIcon';
 import { GLYPH, MOD_PENDING, modMatches, PACK_KIND, relativeTime, RowSwitch, StatusEl } from './mods/helpers';

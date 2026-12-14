@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { useDrop } from '../../lib/useDrop';
-import { scanMalware } from '../../lib/malware';
+import { scanMalware } from '../../lib/mods/malware';
 import CompareDialog from './CompareDialog';
 import GithubModDialog from './GithubModDialog';
 import MergeDialog from './MergeDialog';

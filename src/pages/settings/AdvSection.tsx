@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { formatRam } from '../../lib/format';
-import { saveSettings, type Settings, type SettingsData } from '../../lib/settingsStore';
+import { saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 import { HOOK_FIELDS, HOOK_WARNING } from './HooksCard';
 import { TimeoutRows } from './LauncherSections';

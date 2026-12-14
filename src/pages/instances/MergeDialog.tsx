@@ -2,7 +2,7 @@
 // 같은 버전·로더끼리만. 버전이 다른 모드는 새 버전이 기본이고 바꿀 수 있다. 고르기를 바꿀 때마다 Rust에 다시 물어 생길 문제를 보인다.
 import { useEffect, useMemo, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
-import { reloadInstances, useInstances } from '../../lib/instancesStore';
+import { reloadInstances, useInstances } from '../../lib/instances/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';

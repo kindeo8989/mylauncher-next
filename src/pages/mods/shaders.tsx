@@ -5,9 +5,9 @@ import { Switch as ToggleSwitch } from '../../components/Switch';
 import { useCallback, useState } from 'react';
 import { formatSize } from '../../lib/format';
 import { josa } from '../../lib/josa';
-import { commitModResult, loadModList } from '../../lib/modsStore';
+import { commitModResult, loadModList } from '../../lib/mods/modsStore';
 import { GLYPH, Icon } from './helpers';
-import type { ModListResult, ShaderData, ShaderPack } from '../../lib/modTypes';
+import type { ModListResult, ShaderData, ShaderPack } from '../../lib/mods/modTypes';
 
 const SHADER_MODS = ['embeddium', 'oculus'];
 

@@ -2,12 +2,12 @@
 // 받는 중이면 개수와 움직이는 아이콘, 받을 게 있으면 빨간 점.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
-import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/playStore';
-import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/packTaskStore';
-import { getExportDone, getExportTask, subscribeExport } from '../lib/exportStore';
-import { loadModList } from '../lib/modsStore';
-import { selectInstance } from '../lib/playFlow';
-import { useInstances } from '../lib/instancesStore';
+import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
+import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
+import { getExportDone, getExportTask, subscribeExport } from '../lib/instances/exportStore';
+import { loadModList } from '../lib/mods/modsStore';
+import { selectInstance } from '../lib/play/playFlow';
+import { useInstances } from '../lib/instances/instancesStore';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { formatSize } from '../lib/format';
 import { showToast } from '../lib/toast';

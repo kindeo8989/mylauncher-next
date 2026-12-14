@@ -1,10 +1,10 @@
 // 인스턴스 내보내기 창: 형식(인스턴스 zip · CurseForge · Modrinth) · 이름 · 버전 · 담을 파일(트리) · 저장 위치.
-// 파일은 Rust(game/instance_export.rs)가 만든다. 월드·로그·스크린샷은 처음에 빠져 있고, 체크하면 담는다.
+// 파일은 Rust(game/instances/instance_export.rs)가 만든다. 월드·로그·스크린샷은 처음에 빠져 있고, 체크하면 담는다.
 import { useEffect, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
-import { getExportTask, startExport, useExportTask } from '../../lib/exportStore';
+import { getExportTask, startExport, useExportTask } from '../../lib/instances/exportStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';

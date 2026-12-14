@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { ProviderIcon } from '../../components/ProviderIcon';
-import { newsDate } from '../../lib/newsFeed';
+import { newsDate } from '../../lib/news/newsFeed';
 import { afterFade, closeDialog } from '../../lib/ui';
 import { invoke } from '../../lib/tauri';
 import { LOADERS, loaderLabel, type McVersion } from '../instances/types';

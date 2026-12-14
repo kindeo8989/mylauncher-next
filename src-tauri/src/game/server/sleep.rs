@@ -1,6 +1,6 @@
 // 친구가 켤 수 있는 서버 (Q): "친구가 켤 수 있게"를 켠 서버는 꺼져 있는 동안 런처가 그 포트를 대신 지킨다 (잠자는 중).
 // - 마인크래프트가 상태를 물으면 "잠자는 중" + 한 번만 쓰는 값(nonce)을 담아 답한다. 그냥 접속하면 안내 글을 보이고 끊는다.
-// - 우리 런처(game/wake.rs)가 같은 연결에서 HMAC-SHA256(열쇠, nonce)을 보내면 맞을 때만 포트를 놓고 서버를 켠다.
+// - 우리 런처(game/perf/wake.rs)가 같은 연결에서 HMAC-SHA256(열쇠, nonce)을 보내면 맞을 때만 포트를 놓고 서버를 켠다.
 //   열쇠는 서버 설정의 "친구에게 줄 링크"에만 담기고, 연결로는 열쇠 자체가 오가지 않는다 (nonce가 매번 달라 엿들어 다시 보내도 안 된다).
 // - 플레이어가 없는 채로 10분이 지나면 서버를 끄고 다시 잠자는 중으로 돌아간다.
 // - 이 PC와 런처(트레이 포함)가 켜져 있을 때만 된다. 잠자는 동안 공유기 포트(UPnP)·playit도 열어 둔다 (그 서버에서 켠 것만).
@@ -140,7 +140,7 @@ pub fn eligible(i: &ServerInfo) -> bool {
     i.remote_start && key_ok(&i.remote_key) && i.installed && i.eula_accepted
 }
 
-// 화면에 알림 (lib/serverStore.ts가 sleeping·sleepError를 맞춘다)
+// 화면에 알림 (lib/play/serverStore.ts가 sleeping·sleepError를 맞춘다)
 pub fn emit(app: &AppHandle, id: &str) {
     let _ = app.emit("server:sleep", json!({ "id": id, "sleeping": is_sleeping(id), "error": error_of(id) }));
 }

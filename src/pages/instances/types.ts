@@ -75,7 +75,7 @@ export interface SparkSummary {
   top?: { modId: string; name: string | null; file: string | null; pct: number; other: boolean }[];
 }
 
-// 모드별 로딩 시간 (Rust game/loadtime.rs inst_load_times, Forge만)
+// 모드별 로딩 시간 (Rust game/perf/loadtime.rs inst_load_times, Forge만)
 export interface LoadTimes {
   ok: boolean;
   error?: string;
@@ -88,7 +88,7 @@ export interface LoadTimes {
   when?: number | null; // debug.log 바뀐 시각 (ms)
 }
 
-// 로딩 시간 기록·비교 (Rust game/startup_time.rs inst_startup_time)
+// 로딩 시간 기록·비교 (Rust game/perf/startup_time.rs inst_startup_time)
 export interface StartupEntry {
   at: string;
   secs: number;
@@ -106,7 +106,7 @@ export interface StartupTime {
   perf?: { mods: number; query: string } | null; // 성능 모드(ModernFix·FerriteCore)가 없을 때만
 }
 
-// 월드를 다른 인스턴스로 복사 (Rust game/world_check.rs world_check·inst_world_copy)
+// 월드를 다른 인스턴스로 복사 (Rust game/safety/world_check.rs world_check·inst_world_copy)
 export interface WorldCheck {
   ok: boolean;
   error?: string;
@@ -292,7 +292,7 @@ export interface ModVersion {
   sha1?: string | null; // 주 파일의 지문 (두 사이트의 같은 버전을 짝지을 때. 모드팩 버전에는 없다)
 }
 
-// 관리 화면 "세계" 탭 (Rust game/instance_files.rs가 보낸다)
+// 관리 화면 "세계" 탭 (Rust game/instances/instance_files.rs가 보낸다)
 export interface InstWorld {
   name: string;
   size: number;

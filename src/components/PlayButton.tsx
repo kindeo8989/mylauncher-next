@@ -3,9 +3,9 @@
 // 무엇을 보일지는 playFlow가 정해 playStore로 보내고, 여기서는 그리기만 한다.
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { openLogs } from '../lib/playFlow';
-import { getPlayActions, getPlayView, subscribePlay } from '../lib/playStore';
-import { getPackTask, subscribePackTask } from '../lib/packTaskStore';
+import { openLogs } from '../lib/play/playFlow';
+import { getPlayActions, getPlayView, subscribePlay } from '../lib/play/playStore';
+import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
 import { usePresence } from '../lib/usePresence';
 import { G } from './Ico';

@@ -2,9 +2,9 @@
 // "그대로 시작"을 고르면 런처를 끌 때까지 같은 권장값으로는 다시 묻지 않는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { formatRam } from '../lib/format';
-import { memoryRequests } from '../lib/playDialogs';
-import { getPlayActions } from '../lib/playStore';
-import { fillSettings } from '../lib/settingsStore';
+import { memoryRequests } from '../lib/play/playDialogs';
+import { getPlayActions } from '../lib/play/playStore';
+import { fillSettings } from '../lib/settings/settingsStore';
 import { closeDialog } from '../lib/ui';
 
 export default function MemoryDialog() {

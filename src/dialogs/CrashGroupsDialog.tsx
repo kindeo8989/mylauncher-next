@@ -1,4 +1,4 @@
-// 튕김 모아 보기 창 (O, Rust game/crash_groups.rs): 같은 원인으로 튕긴 것을 묶어 "4번 · 마지막 어제 · 관련 모드" 목록으로 보인다.
+// 튕김 모아 보기 창 (O, Rust game/play/crash_groups.rs): 같은 원인으로 튕긴 것을 묶어 "4번 · 마지막 어제 · 관련 모드" 목록으로 보인다.
 // 지난번에 고친 방법(튕긴 뒤 잘 돌기 전까지 바꾼 모드)이 있으면 같이 보인다. 로그 화면의 [튕김 기록]으로 연다.
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../lib/tauri';

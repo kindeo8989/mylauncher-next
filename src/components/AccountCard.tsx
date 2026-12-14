@@ -5,7 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
 import { FaceBox } from './FaceBox';
 import { MAX_ACCOUNTS, doLogin, getAccount, requestLogout, requestSkinChange, subscribeAccount, switchAccount, type SavedAccount } from '../lib/accountStore';
-import { showSettingsTab } from '../lib/settingsStore';
+import { showSettingsTab } from '../lib/settings/settingsStore';
 import { drawFace } from '../lib/skin';
 
 // 다른 계정의 작은 얼굴 (스킨을 못 받으면 사람 모양 아이콘)

@@ -2,7 +2,7 @@
 // 찾기는 화면 글자를 보고 거른다: 줄(.sp-row)·접기(.sp-fold)의 제목과 data-k(별칭: 다크·램 같은 말)를 먼저, 없으면 설명까지.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pickJosa } from '../../lib/josa';
-import { getSettings, getSettingsData, saveSettings } from '../../lib/settingsStore';
+import { getSettings, getSettingsData, saveSettings } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 
 export const I = ({ g, className }: { g: string; className?: string }) => (

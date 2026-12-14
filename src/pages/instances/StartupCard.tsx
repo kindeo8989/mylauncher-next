@@ -1,10 +1,10 @@
-// 개요의 "로딩 시간" (P): 게임이 꺼질 때 latest.log에서 잰 시작 시간 (game/startup_time.rs).
+// 개요의 "로딩 시간" (P): 게임이 꺼질 때 latest.log에서 잰 시작 시간 (game/perf/startup_time.rs).
 // 설정(메모리·JVM 인자·모드 수)을 바꾼 뒤 크게 달라졌으면 알려 주고, 메모리는 되돌릴 수 있다.
 // 모드가 많은데 성능 모드가 없으면 찾아보기를 권한다 (자동으로 넣지 않음, 닫으면 그 인스턴스는 다시 안 보임).
 import { useEffect, useState } from 'react';
-import { ago } from '../../lib/instancesStore';
+import { ago } from '../../lib/instances/instancesStore';
 import { inTauri, invoke } from '../../lib/tauri';
-import { openFind } from '../../lib/playFlow';
+import { openFind } from '../../lib/play/playFlow';
 import { showToast } from '../../lib/toast';
 import type { StartupTime } from './types';
 

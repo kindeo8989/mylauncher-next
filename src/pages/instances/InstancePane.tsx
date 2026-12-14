@@ -2,10 +2,10 @@
 import { useEffect, useRef } from 'react';
 import InstArt from '../../components/InstArt';
 import PlayButton, { type PlayMenuItem } from '../../components/PlayButton';
-import { usePhoto } from '../../lib/photos';
+import { usePhoto } from '../../lib/instances/photos';
 import PhotoFade from '../../components/PhotoFade';
 import TabIndicator from '../../components/TabIndicator';
-import { useGameRuns } from '../../lib/gameRuns';
+import { useGameRuns } from '../../lib/play/gameRuns';
 import { StatusLine } from '../HomePage';
 import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';

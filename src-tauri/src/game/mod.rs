@@ -1,37 +1,18 @@
 // 게임 창구 (기존 game/game.js의 startGame + ipc/game.js): 게임 시작·취소, 비정상 종료 안내와 문제 보고, 로그 복사, 게임 폴더 열기.
-pub mod autoconnect;
-pub mod backup;
-pub mod crash_groups;
-pub mod control;
-pub mod dedup;
-pub mod download;
-pub mod gpu;
-pub mod hooks;
-pub mod install;
-pub mod instance;
-pub mod instance_export;
-pub mod instance_files;
-pub mod instance_logs;
-pub mod java;
-pub mod launch;
-pub mod game_options;
-pub mod loadtime;
-pub mod metrics;
-pub mod layout_upgrade;
-pub mod library;
-pub mod move_library;
-pub mod report;
-pub mod screenshots;
+pub mod instances;
+pub use instances::{instance, instance_files, instance_export, instance_logs, layout_upgrade, screenshots};
+pub mod play;
+pub use play::{launch, control, autoconnect, hooks, java, gpu, game_options, report, crash_groups};
+pub mod setup;
+pub use setup::{install, download, versions, library, move_library, dedup};
+pub mod perf;
+pub use perf::{metrics, loadtime, startup_time, usage, wake};
+pub mod safety;
+pub use safety::{backup, timemachine, world_check};
+pub mod config;
+pub use config::{settings, settings_cmd};
 pub mod search;
 pub mod server;
-pub mod settings;
-pub mod settings_cmd;
-pub mod startup_time;
-pub mod timemachine;
-pub mod usage;
-pub mod versions;
-pub mod wake;
-pub mod world_check;
 
 use crate::core::{crash_log, logbus, paths, system};
 use crate::Flags;
@@ -601,7 +582,7 @@ async fn start(app: &AppHandle, mode: &str, world: Option<String>, control: &Arc
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));
-    // 메모리 그래프용 GC 로그 (Java 9 이상, 사용자가 직접 정하지 않았을 때만. game/metrics.rs)
+    // 메모리 그래프용 GC 로그 (Java 9 이상, 사용자가 직접 정하지 않았을 때만. game/perf/metrics.rs)
     // logs 폴더가 없으면 Java가 켜지지 않으니 먼저 만들고, 못 만들면 인자를 넣지 않는다
     let gc_log = metrics::gc_log_arg(choice.major, &extra).filter(|_| metrics::prepare_gc_log_dir(&game)).map(|a| extra.push(a)).is_some();
     let (min_mem, max_mem) = (s["minRam"].as_i64().unwrap_or(1024), s["maxRam"].as_i64().unwrap_or(4096));

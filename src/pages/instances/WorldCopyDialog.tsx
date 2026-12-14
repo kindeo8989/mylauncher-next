@@ -1,8 +1,8 @@
-// 월드를 다른 인스턴스로 복사 (AD): 받을 인스턴스를 고르면 Rust(game/world_check.rs)가 level.dat을 읽어
+// 월드를 다른 인스턴스로 복사 (AD): 받을 인스턴스를 고르면 Rust(game/safety/world_check.rs)가 level.dat을 읽어
 // 버전·모드가 맞는지 먼저 알려 주고, 사용자가 [복사]를 눌러야 복사한다. 원본 월드는 그대로 둔다.
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
-import { useInstances } from '../../lib/instancesStore';
+import { useInstances } from '../../lib/instances/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';

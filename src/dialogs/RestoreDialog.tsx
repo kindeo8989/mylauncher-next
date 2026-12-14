@@ -2,7 +2,7 @@
 // 먼저 바뀔 것을 보여 주고(dry run), 확인하면 실제로 되돌린다: 직접 넣은 모드는 휴지통으로, 꺼진 필수 모드는 다시 켜고, 모자라거나 다른 서버 모드는 다시 받는다.
 // 골라 쓰는 모드의 선택과 config 폴더는 건드리지 않는다.
 import { useEffect, useRef, useState } from 'react';
-import { loadModList } from '../lib/modsStore';
+import { loadModList } from '../lib/mods/modsStore';
 import { invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';

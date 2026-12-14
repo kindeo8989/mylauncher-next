@@ -23,20 +23,20 @@
 - 인스턴스 명령은 id를 받아 그 폴더에서 동작. 게임이 켜져 있거나 받는 중에는 파일을 바꾸는 명령을 거부한다.
 - 지우기는 모두 휴지통. 화면에서 온 파일·월드 이름은 믿지 않고 목록에 있는 것만 쓴다. 경로는 인스턴스 폴더 밖으로 못 나간다.
 - 받기는 https의 정해진 서버만, 지문(sha1) 확인. CurseForge 열쇠는 코드·Git·로그에 넣지 않는다.
-- 실행 설정 훅(`game/hooks.rs`)은 사용자가 직접 적은 값만 실행한다(모드팩·공유 코드·가져오기가 채우지 않음).
+- 실행 설정 훅(`game/play/hooks.rs`)은 사용자가 직접 적은 값만 실행한다(모드팩·공유 코드·가져오기가 채우지 않음).
 - 마인크래프트 옛 버전의 log4j 설정(`logging.client`)은 실행 인자에서 빼지 않는다.
 - Rust가 보내는 JSON은 `any`로 두지 않고 받는 쪽 타입을 적는다.
 
 ## 두 곳을 같이 고칠 것
 - 위쪽 줄 높이: `theme.css --titlebar-height` ↔ `main.rs TITLEBAR_HEIGHT` (44)
-- 진행 단계 이름: Rust ↔ `src/lib/playFlow.ts`
+- 진행 단계 이름: Rust ↔ `src/lib/play/playFlow.ts`
 - 버전 비교: `src/lib/version.ts` ↔ `core/version.rs` (시험도 둘 다)
 - 공개키·서명 머리말·허용 주소: `update/` ↔ `installer/src-tauri/src/net.rs`
 - Java 칸 목록 JAVA_SLOTS: `settings.rs` ↔ `pages/settings/GameSection.tsx`
 - 서버 밖 접속 상태 `OpenStatus`·`playit`·`upnp` 칸: `pages/servers/types.ts` ↔ `game/server/upnp.rs`(Status)·`model.rs`
-- 모드 목록 모양: `lib/modTypes.ts` ↔ `mods/list.rs`·`shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
+- 모드 목록 모양: `lib/mods/modTypes.ts` ↔ `mods/list.rs`·`shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
 - 사진·링크 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS / Rust `packs::LINK_HOSTS` ↔ richText LINK_HOSTS
-- 홈 배경: `home/background.rs`의 mlbg 주소 ↔ `tauri.conf.json` csp·devCsp / 설정 값 `homeBg*`: `settings.rs` ↔ `lib/settingsStore.ts`
+- 홈 배경: `home/background.rs`의 mlbg 주소 ↔ `tauri.conf.json` csp·devCsp / 설정 값 `homeBg*`: `settings.rs` ↔ `lib/settings/settingsStore.ts`
 
 ## 화면 규칙 (요약)
 - 색은 `theme.css` 변수에서만. 글자 굵기 600 이하, 간격 4px 눈금(2px 허용), 글자 크기 12·13·14·16·20·24·32·34만. 유리 효과는 홈 사진 위에만.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isHeavy, isMoving, pickBackground } from '../src/lib/background.ts';
+import { isHeavy, isMoving, pickBackground } from '../src/lib/settings/background.ts';
 
 const items = [{ id: 'bg-a' }, { id: 'bg-b' }];
 

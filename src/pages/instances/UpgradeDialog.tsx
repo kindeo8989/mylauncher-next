@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { josa } from '../../lib/josa';
-import { reloadInstances } from '../../lib/instancesStore';
+import { reloadInstances } from '../../lib/instances/instancesStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';

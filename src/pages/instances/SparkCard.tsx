@@ -2,7 +2,7 @@
 // spark 설치와 재기 명령은 사용자가 한다. 바깥 서버로 올리는 명령은 안내하지 않는다 (--save-to-file).
 import { useCallback, useEffect, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
-import { ago } from '../../lib/instancesStore';
+import { ago } from '../../lib/instances/instancesStore';
 import { josa } from '../../lib/josa';
 import { inTauri, invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';

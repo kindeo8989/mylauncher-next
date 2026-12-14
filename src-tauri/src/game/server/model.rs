@@ -1,4 +1,4 @@
-// 서버 한 개의 정보(server.json)와 폴더 관리. 인스턴스(game/instance.rs)와 같은 방식이지만 폴더는 따로 둔다:
+// 서버 한 개의 정보(server.json)와 폴더 관리. 인스턴스(game/instances/instance.rs)와 같은 방식이지만 폴더는 따로 둔다:
 //   <게임 폴더>/servers/<id>/server.json   런처가 쓰는 정보
 //   <게임 폴더>/servers/<id>/…            서버 파일 그대로 (server.jar, mods, world, server.properties, eula.txt, logs …)
 use crate::core::jsonfile;

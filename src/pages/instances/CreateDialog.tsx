@@ -4,9 +4,9 @@ import { invoke } from '../../lib/tauri';
 import { loaderLabel, type ListResult } from './types';
 import { useDialog } from './parts';
 import { VersionFields, useVersionPicker } from './VersionPicker';
-import { useInstances } from '../../lib/instancesStore';
+import { useInstances } from '../../lib/instances/instancesStore';
 import { showToast } from '../../lib/toast';
-import { addServer, openFind, openImportLocal, openNewInstance, openShareInstall } from '../../lib/playFlow';
+import { addServer, openFind, openImportLocal, openNewInstance, openShareInstall } from '../../lib/play/playFlow';
 
 // ---- 새 인스턴스 만들기 ----
 export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {

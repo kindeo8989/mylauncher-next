@@ -1,7 +1,7 @@
 // 런처 업데이트 뒤 처음 켰을 때 한 번 뜨는 "바뀐 점" 창. 언제 띄울지는 옛 코드(play.ts)가 정하고, 글자는 React가 그린다(서버·공지 글이라 HTML로 넣지 않는다).
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { openNews } from '../lib/newsFeed';
-import { whatsNewRequests } from '../lib/playDialogs';
+import { openNews } from '../lib/news/newsFeed';
+import { whatsNewRequests } from '../lib/play/playDialogs';
 import { closeDialog } from '../lib/ui';
 
 export default function WhatsnewDialog() {

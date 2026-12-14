@@ -2,8 +2,8 @@
 // 게임 폴더를 찾지 못해서 비어 보이는 것(드라이브를 뺀 경우)이면 그 사실을 먼저 알린다.
 import { useEffect, useState } from 'react';
 import { G, Ico } from '../components/Ico';
-import { addServer, openFind, openImportLocal, openNewInstance } from '../lib/playFlow';
-import { showSettingsTab } from '../lib/settingsStore';
+import { addServer, openFind, openImportLocal, openNewInstance } from '../lib/play/playFlow';
+import { showSettingsTab } from '../lib/settings/settingsStore';
 import { showToast } from '../lib/toast';
 import { useApp } from '../app/AppContext';
 import { importable, scanLocal } from '../components/ImportLocal';

@@ -4,10 +4,10 @@
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { formatBytes } from '../../lib/format';
-import { reloadInstances } from '../../lib/instancesStore';
+import { reloadInstances } from '../../lib/instances/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
-import { jarFitWarning } from '../../lib/jarFit';
+import { jarFitWarning } from '../../lib/mods/jarFit';
 import { showToast } from '../../lib/toast';
 import { useDialog } from './parts';
 import type { AskUser } from './InstanceTabs';

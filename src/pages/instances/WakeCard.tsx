@@ -2,7 +2,7 @@
 // 잠자는 중(주인 런처가 지키는 중)이면 [서버 켜기], 연결이 안 되면 주인 PC·런처가 꺼져 있다고 알린다.
 import { useEffect, useState } from 'react';
 import { inTauri, invoke } from '../../lib/tauri';
-import { requestWake, type WakeInfo } from '../../lib/serverWake';
+import { requestWake, type WakeInfo } from '../../lib/play/serverWake';
 
 export default function WakeCard({ id, running }: { id: string; running: boolean }) {
   const [w, setW] = useState<WakeInfo | null>(null);

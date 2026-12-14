@@ -1,8 +1,8 @@
-// 개요의 "모드별 로딩 시간" (Y, Forge만): 마지막 실행의 debug.log에서 모드 생성자 시간을 대략 읽는다 (game/loadtime.rs).
+// 개요의 "모드별 로딩 시간" (Y, Forge만): 마지막 실행의 debug.log에서 모드 생성자 시간을 대략 읽는다 (game/perf/loadtime.rs).
 // 다른 단계(레지스트리·리소스 등)는 모드별로 알 수 없어 빠진다. 게임 중에는 로그가 바뀌는 중이라 보이지 않는다.
 import { useEffect, useState } from 'react';
 import { Ico } from '../../components/Ico';
-import { ago } from '../../lib/instancesStore';
+import { ago } from '../../lib/instances/instancesStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import type { LoadTimes } from './types';
 

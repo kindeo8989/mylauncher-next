@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { formatBytes } from '../../lib/format';
-import { ago } from '../../lib/instancesStore';
+import { ago } from '../../lib/instances/instancesStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { Sec } from '../instances/settingsParts';

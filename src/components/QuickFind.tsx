@@ -5,9 +5,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
-import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/playFlow';
+import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/play/playFlow';
 import { setStartFilter } from '../lib/searchJump';
-import { searchSettings, showSettingsTab } from '../lib/settingsStore';
+import { searchSettings, showSettingsTab } from '../lib/settings/settingsStore';
 import type { ListResult } from '../pages/instances/types';
 import { loaderLabel } from '../pages/instances/types';
 import { tabsFor } from '../pages/instances/InstanceTabs';

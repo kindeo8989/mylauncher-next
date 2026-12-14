@@ -1,8 +1,8 @@
-// 런처 업데이트 뒤 한 번 뜨는 "같은 파일 합치기" 권유 창. 언제 띄울지는 lib/playFlow.ts offerDedup이 정한다.
+// 런처 업데이트 뒤 한 번 뜨는 "같은 파일 합치기" 권유 창. 언제 띄울지는 lib/play/playFlow.ts offerDedup이 정한다.
 // [정리하기]는 설정 › 저장 공간의 [정리하기]와 같은 일(Rust dedup_run)을 한다. 어느 쪽을 눌러도 다시 묻지 않는다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { formatBytes } from '../lib/format';
-import { dedupOfferRequests } from '../lib/playDialogs';
+import { dedupOfferRequests } from '../lib/play/playDialogs';
 import { invoke } from '../lib/tauri';
 import { closeDialog } from '../lib/ui';
 

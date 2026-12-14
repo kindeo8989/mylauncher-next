@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../app/AppContext";
 import { G, Ico } from "../components/Ico";
-import { reloadServers, useServers } from "../lib/serverStore";
-import { requestStart } from "../lib/serverFlow";
+import { reloadServers, useServers } from "../lib/play/serverStore";
+import { requestStart } from "../lib/play/serverFlow";
 import { invoke } from "../lib/tauri";
 import { showToast } from "../lib/toast";
 import { loaderLabel } from "./instances/types";

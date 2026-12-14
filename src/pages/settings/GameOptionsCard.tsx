@@ -1,9 +1,9 @@
-// 설정 › 게임 › 런처 게임 설정 (I): 키 배치·감도 등을 한 번 정해 두면 인스턴스를 켤 때마다 맞춘다 (Rust game/game_options.rs).
+// 설정 › 게임 › 런처 게임 설정 (I): 키 배치·감도 등을 한 번 정해 두면 인스턴스를 켤 때마다 맞춘다 (Rust game/play/game_options.rs).
 // 만드는 법은 [인스턴스에서 가져오기]. 감도·FOV·언어는 여기서 바로 고칠 수 있다 (키 배치 편집기는 나중).
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
-import { clearGameOptions, fovDegrees, getGameOptions, importGameOptions, setGameOptions, type GameOptionGroup, type GameOptions } from '../../lib/gameOptions';
-import { useInstances } from '../../lib/instancesStore';
+import { clearGameOptions, fovDegrees, getGameOptions, importGameOptions, setGameOptions, type GameOptionGroup, type GameOptions } from '../../lib/play/gameOptions';
+import { useInstances } from '../../lib/instances/instancesStore';
 import { inTauri } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { Fold, NumField, Row, onOff } from './sheet';

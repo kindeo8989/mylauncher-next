@@ -2,10 +2,10 @@
 // 게임이 꺼지면 Rust가 bisect:update로 결과를 알린다: 같은 이유로 튕기면 바로 다음 판, 아니면 사람에게 묻는다.
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { bisectAnswer, bisectList, bisectRetry, bisectStop, onBisectOpen, type BisectResult, type BisectState } from '../lib/bisect';
-import { playInstance } from '../lib/playFlow';
+import { bisectAnswer, bisectList, bisectRetry, bisectStop, onBisectOpen, type BisectResult, type BisectState } from '../lib/mods/bisect';
+import { playInstance } from '../lib/play/playFlow';
 import { inTauri } from '../lib/tauri';
-import { instanceBusy, useGameRuns } from '../lib/gameRuns';
+import { instanceBusy, useGameRuns } from '../lib/play/gameRuns';
 import { closeDialog } from '../lib/ui';
 
 export default function BisectDialog() {

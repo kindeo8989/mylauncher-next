@@ -1,11 +1,11 @@
 // 모드팩 첫 시작 메모리 창: 모드팩을 받고 처음 [플레이]를 누르면, 게임을 켜기 전에 메모리를 정하게 한 번만 묻는다.
 // 받을 게 있어도 받기 전에 띄운다 (오래 기다린 뒤에 뜨지 않게). 정한 값은 이 인스턴스만의 메모리로 저장하고 다시 묻지 않는다.
-// 닫기(×·Esc)는 시작을 취소하고, 다음에 다시 묻는다. 언제 띄울지는 lib/playFlow.ts의 startGame이 정한다.
+// 닫기(×·Esc)는 시작을 취소하고, 다음에 다시 묻는다. 언제 띄울지는 lib/play/playFlow.ts의 startGame이 정한다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import RamSlider from '../components/RamSlider';
 import { formatRam } from '../lib/format';
-import { firstRamRequests } from '../lib/playDialogs';
-import { getPlayActions } from '../lib/playStore';
+import { firstRamRequests } from '../lib/play/playDialogs';
+import { getPlayActions } from '../lib/play/playStore';
 import { invoke } from '../lib/tauri';
 import { closeDialog } from '../lib/ui';
 

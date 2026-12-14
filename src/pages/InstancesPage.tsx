@@ -5,12 +5,12 @@ import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
-import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/playFlow';
-import { loadModList } from '../lib/modsStore';
-import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/gameRuns';
+import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
+import { loadModList } from '../lib/mods/modsStore';
+import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/gameRuns';
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
-import { ago, reloadInstances, useInstances } from '../lib/instancesStore';
+import { ago, reloadInstances, useInstances } from '../lib/instances/instancesStore';
 import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type PatchNotes } from './instances/types';
 import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/CreateDialog';
@@ -19,7 +19,7 @@ import InstancePane from './instances/InstancePane';
 import ContentMarket from './instances/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
-import { markPackUpdate } from '../lib/packTaskStore';
+import { markPackUpdate } from '../lib/instances/packTaskStore';
 
 type Sort = 'recent' | 'time' | 'name';
 const SORT: [Sort, string][] = [

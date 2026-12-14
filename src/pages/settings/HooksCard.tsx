@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { saveSettings, type Settings } from '../../lib/settingsStore';
+import { saveSettings, type Settings } from '../../lib/settings/settingsStore';
 
-// 직접 적는 실행 설정 4칸의 이름·설명 (Rust game/hooks.rs와 같은 규칙. 인스턴스 설정도 같은 목록을 쓴다)
+// 직접 적는 실행 설정 4칸의 이름·설명 (Rust game/play/hooks.rs와 같은 규칙. 인스턴스 설정도 같은 목록을 쓴다)
 export type HookKey = 'preLaunchCmd' | 'postExitCmd' | 'wrapperCmd' | 'envVars';
 export const HOOK_FIELDS: { key: HookKey; title: string; desc: string; placeholder: string; multiline?: boolean }[] = [
   { key: 'preLaunchCmd', title: '게임 시작 전 명령', desc: '게임을 켜기 직전에 한 번 실행해요. 30초가 넘거나 실패해도 게임은 그대로 켜져요.', placeholder: '예: "C:\\Tools\\backup.bat"' },

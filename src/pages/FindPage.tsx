@@ -5,10 +5,10 @@
 // 화면은 숨겨져도 남아 있어서 돌아오면 찾던 것이 그대로다. 다른 화면에서 열 때는 playFlow.openFind({ kind: 'modpacks' }).
 import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
-import { backToInstances, openNewInstance, packStarted } from '../lib/playFlow';
+import { backToInstances, openNewInstance, packStarted } from '../lib/play/playFlow';
 import { showToast } from '../lib/toast';
-import { openServers } from '../lib/serverFlow';
-import { reloadServers } from '../lib/serverStore';
+import { openServers } from '../lib/play/serverFlow';
+import { reloadServers } from '../lib/play/serverStore';
 import { Dropdown } from '../components/Dropdown';
 import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';

@@ -2,9 +2,9 @@
 // 백업은 기본이 꺼져 있어서, 켜는 걸 모르는 채 모드팩이 바뀌면 월드를 되돌릴 방법이 없다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { josa } from '../lib/josa';
-import { backupRequests } from '../lib/playDialogs';
-import { getPlayActions } from '../lib/playStore';
-import { BACKUP_KEEP, fillSettings, getSettings, getSettingsData } from '../lib/settingsStore';
+import { backupRequests } from '../lib/play/playDialogs';
+import { getPlayActions } from '../lib/play/playStore';
+import { BACKUP_KEEP, fillSettings, getSettings, getSettingsData } from '../lib/settings/settingsStore';
 import { closeDialog } from '../lib/ui';
 
 export default function BackupDialog() {

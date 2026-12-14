@@ -1,8 +1,8 @@
-// 서버 켜기 전에 뜨는 두 창: 여러 개 켜기 경고, Minecraft EULA 동의. 흐름은 lib/serverFlow.ts의 requestStart가 정한다.
+// 서버 켜기 전에 뜨는 두 창: 여러 개 켜기 경고, Minecraft EULA 동의. 흐름은 lib/play/serverFlow.ts의 requestStart가 정한다.
 // 취소·× ·Esc면 아무것도 쓰지 않는다 (EULA는 [동의하고 시작]을 눌렀을 때만 기록된다).
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '../../lib/tauri';
-import type { EulaAsk, MultiAsk } from '../../lib/serverFlow';
+import type { EulaAsk, MultiAsk } from '../../lib/play/serverFlow';
 import { closeDialog } from '../../lib/ui';
 
 // 두 창 모두: 이벤트로 질문을 받고, 닫히면 한 번만 답한다

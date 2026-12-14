@@ -23,7 +23,7 @@ pub async fn run_together<MT, GT>(mods: impl Future<Output = Result<MT, String>>
 
 pub const COMBINED_STAGE: &str = "모드팩과 게임 받는 중";
 
-// 게임 받기 안의 단계(이름, 시작 퍼센트, 차지하는 퍼센트). 이름은 game/java.rs·game/install.rs와 같다.
+// 게임 받기 안의 단계(이름, 시작 퍼센트, 차지하는 퍼센트). 이름은 game/play/java.rs·game/setup/install.rs와 같다.
 const GAME_STAGES: [(&str, u8, u8); 3] = [("Java 받는 중", 0, 10), ("게임 파일 받는 중", 10, 60), ("모드 로더 설치 중", 70, 30)];
 
 // 게임 받기 전체 진행률(0~100). 모르는 단계 이름이면 None.

@@ -5,10 +5,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { invoke } from '../../lib/tauri';
 import { gbNumber } from '../../lib/format';
 import { josa } from '../../lib/josa';
-import { reloadInstances, useInstances } from '../../lib/instancesStore';
-import { useBackgrounds } from '../../lib/backgroundStore';
-import { getPlayActions, getPlayView, subscribePlay } from '../../lib/playStore';
-import { getSettings, getSettingsData } from '../../lib/settingsStore';
+import { reloadInstances, useInstances } from '../../lib/instances/instancesStore';
+import { useBackgrounds } from '../../lib/settings/backgroundStore';
+import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
+import { getSettings, getSettingsData } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 import RamSlider from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';

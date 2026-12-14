@@ -3,19 +3,19 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { G, Ico } from '../../components/Ico';
 import { inTauri, invoke } from '../../lib/tauri';
-import { getPlayView, subscribePlay } from '../../lib/playStore';
-import { getMods, loadModList, subscribeMods } from '../../lib/modsStore';
-import { ago, canEnterWorld } from '../../lib/instancesStore';
-import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/newsFeed';
-import { enterWorld, useWorldsKeep } from '../../lib/worlds';
+import { getPlayView, subscribePlay } from '../../lib/play/playStore';
+import { getMods, loadModList, subscribeMods } from '../../lib/mods/modsStore';
+import { ago, canEnterWorld } from '../../lib/instances/instancesStore';
+import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/news/newsFeed';
+import { enterWorld, useWorldsKeep } from '../../lib/instances/worlds';
 import { josa } from '../../lib/josa';
 import { InstIcon } from './parts';
-import { instanceBusy, useGameRuns } from '../../lib/gameRuns';
+import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
 import { PerfSummary } from './PerfPanel';
 import WakeCard from './WakeCard';
 import { showToast } from '../../lib/toast';
-import { openPackDetail } from '../../lib/playFlow';
-import { fetchCheckerFiles } from '../../lib/checker';
+import { openPackDetail } from '../../lib/play/playFlow';
+import { fetchCheckerFiles } from '../../lib/mods/checker';
 import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
 
 interface Counts {

@@ -3,17 +3,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { closeDialog } from '../lib/ui';
-import { openRestoreServer, playInstance } from '../lib/playFlow';
+import { openRestoreServer, playInstance } from '../lib/play/playFlow';
 import { josa } from '../lib/josa';
 import { invoke } from '../lib/tauri';
-import { startBisect } from '../lib/bisect';
+import { startBisect } from '../lib/mods/bisect';
 
 interface Cause {
   id: string;
   title: string;
   advice: string;
 }
-// 같은 원인으로 튕긴 묶음 (O, Rust game/crash_groups.rs on_crash)
+// 같은 원인으로 튕긴 묶음 (O, Rust game/play/crash_groups.rs on_crash)
 interface Group {
   fp: string; // 튕김 지문 (튕기는 모드 찾기가 같은 이유인지 본다)
   title: string; // 원인 줄

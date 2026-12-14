@@ -1,6 +1,6 @@
 // 홈 왼쪽 위의 런처 업데이트 알약: 새 런처를 받는 중(진행률)이거나 설치 준비가 끝났을 때(설치 버튼)만 보인다. 최신·확인 실패면 숨긴다.
 import { useSyncExternalStore } from 'react';
-import { getUpdateState, installBlockedReason, subscribePlay } from '../lib/playStore';
+import { getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
 
 export default function UpdatePill() {
   const state = useSyncExternalStore(subscribePlay, getUpdateState);

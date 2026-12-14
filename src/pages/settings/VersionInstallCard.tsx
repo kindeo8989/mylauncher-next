@@ -2,7 +2,7 @@
 // 확인 창(dialog)도 여기 있다. 정보 묶음의 "실행 환경" 글자(runtimeText)도 여기서 만든다.
 import { useEffect, useRef, useState } from 'react';
 import { compareVersions } from '../../lib/version';
-import { getSettings, saveSettings } from '../../lib/settingsStore';
+import { getSettings, saveSettings } from '../../lib/settings/settingsStore';
 import { closeDialog } from '../../lib/ui';
 import { Row } from './sheet';
 

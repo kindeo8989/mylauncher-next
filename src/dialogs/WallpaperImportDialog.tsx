@@ -2,9 +2,9 @@
 // 화면은 경로를 모른다: Rust(home/wallpaper_engine.rs)가 마지막으로 찾은 목록의 번호만 보낸다.
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { bgCommand } from '../lib/backgroundStore';
+import { bgCommand } from '../lib/settings/backgroundStore';
 import { formatBytes } from '../lib/format';
-import { saveSettings } from '../lib/settingsStore';
+import { saveSettings } from '../lib/settings/settingsStore';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';

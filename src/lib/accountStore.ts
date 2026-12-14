@@ -1,5 +1,5 @@
 // 로그인한 계정 정보를 모아 두는 곳. 홈의 계정 칩·메뉴, 설정의 계정 탭·왼쪽 계정 카드, 로그아웃 확인 창(React)과
-// 옛 홈 코드(src/lib/playFlow.ts: 플레이 버튼이 로그인 여부를 본다)가 같이 쓴다. UUID는 비밀 값이 아니라 보여 줘도 된다.
+// 옛 홈 코드(src/lib/play/playFlow.ts: 플레이 버튼이 로그인 여부를 본다)가 같이 쓴다. UUID는 비밀 값이 아니라 보여 줘도 된다.
 // 계정 여러 개(J, Rust account/auth.rs): 저장된 계정 목록(최대 5개) 중 하나가 지금 계정이다.
 import { invoke } from './tauri';
 import { showToast } from './toast';

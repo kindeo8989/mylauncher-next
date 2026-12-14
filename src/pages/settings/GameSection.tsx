@@ -5,7 +5,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { formatRam, gbNumber } from '../../lib/format';
 import { pickJosa } from '../../lib/josa';
-import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settingsStore';
+import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
 import { closeDialog } from '../../lib/ui';
 import { inTauri, invoke } from '../../lib/tauri';
 import GameOptionsCard from './GameOptionsCard';
@@ -25,7 +25,7 @@ const DEFAULT_OPTIONS: { key: OptKey; title: string; desc: string }[] = [
   { key: 'optNarratorOff', title: '내레이터 끄기', desc: '채팅을 읽어 주는 음성을 꺼 둬요' },
 ];
 
-const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/settings.rs의 JAVA_SLOTS와 같다 (MemoryPanel이 있던 자리)
+const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/config/settings.rs의 JAVA_SLOTS와 같다 (MemoryPanel이 있던 자리)
 const JAVA_SLOT_HINT: Record<number, string> = { 8: '마인크래프트 1.16 이하', 17: '마인크래프트 1.17 ~ 1.20.4', 21: '마인크래프트 1.20.5 이상', 25: 'Java 25가 필요한 최신 버전' };
 
 // 지금 게임에 쓰일 Java를 메인 프로세스가 실제로 실행해 보고 알려 준다.
@@ -60,7 +60,7 @@ function SliderRow({ settings, k, title, desc, keywords, fallback, min, max, uni
   );
 }
 
-// 노트북 외장 그래픽 (Rust game/gpu.rs). 그래픽 카드가 둘 이상일 때만 보인다 (이미 켜 둔 사람은 끌 수 있게 보인다).
+// 노트북 외장 그래픽 (Rust game/play/gpu.rs). 그래픽 카드가 둘 이상일 때만 보인다 (이미 켜 둔 사람은 끌 수 있게 보인다).
 function GpuRow({ settings }: { settings: Settings | null }) {
   const [adapters, setAdapters] = useState<string[] | null>(null);
   useEffect(() => {

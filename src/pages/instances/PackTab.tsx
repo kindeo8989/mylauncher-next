@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { recall, remember } from '../../lib/lastSeen';
 import { josa } from '../../lib/josa';
-import { newsDate } from '../../lib/newsFeed';
+import { newsDate } from '../../lib/news/newsFeed';
 import { TYPE_LABEL } from '../find/labels';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from './types';
 

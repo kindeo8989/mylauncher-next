@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jarFitWarning, loadersIn, mcVersionsIn } from '../src/lib/jarFit.ts';
+import { jarFitWarning, loadersIn, mcVersionsIn } from '../src/lib/mods/jarFit.ts';
 
 test('적힌 로더: neoforge 안의 forge는 따로 세지 않는다', () => {
   assert.deepEqual(loadersIn('mymod-neoforge-1.21.1.jar'), ['neoforge']);

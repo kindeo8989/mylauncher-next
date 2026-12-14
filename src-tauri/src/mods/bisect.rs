@@ -610,11 +610,11 @@ mod tests {
 
     #[test]
     fn view_matches_ui_shape() {
-        // 화면 lib/bisect.ts BisectState와 칸 이름이 같아야 한다 (두 곳 같이 고칠 것)
+        // 화면 lib/mods/bisect.ts BisectState와 칸 이름이 같아야 한다 (두 곳 같이 고칠 것)
         let mut s = st(&[("a", &[]), ("b", &[]), ("c", &[])]);
         next_round(&mut s);
         let v = view("no-such-instance", &s);
-        let ts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/bisect.ts")).unwrap();
+        let ts = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/mods/bisect.ts")).unwrap();
         let body = &ts[ts.find("interface BisectState").unwrap()..];
         let body = &body[..body.find("\n}").unwrap()];
         for k in v.as_object().unwrap().keys() {

@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
-import { openImportLocal } from '../../lib/playFlow';
-import { saveSettings, type SettingsData } from '../../lib/settingsStore';
+import { openImportLocal } from '../../lib/play/playFlow';
+import { saveSettings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
 import { Fold, I, Row, ScopeTag, Sec, onOff, type ActiveInst } from './sheet';
@@ -43,7 +43,7 @@ interface Usage {
 
 const NEEDS = '게임 폴더를 찾을 수 없어요';
 
-// 같은 파일 합치기 (Rust game/dedup.rs dedup_scan·dedup_run)
+// 같은 파일 합치기 (Rust game/setup/dedup.rs dedup_scan·dedup_run)
 interface DedupScan {
   ok: boolean;
   error?: string;
@@ -124,7 +124,7 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     }
   };
 
-  // ---- 타임머신 기록 (Rust game/timemachine.rs tm_usage·tm_clear_all) ----
+  // ---- 타임머신 기록 (Rust game/safety/timemachine.rs tm_usage·tm_clear_all) ----
   const [tm, setTm] = useState<{ ok: boolean; bytes: number; records: number } | null>(null);
   const [tmNote, setTmNote] = useState('');
   const [tmBusy, setTmBusy] = useState(false);

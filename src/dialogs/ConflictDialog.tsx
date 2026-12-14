@@ -2,10 +2,10 @@
 // 막지는 않는다: 줄마다 [고치기], 아래에 [그래도 시작] [모드 칸 열기] [취소].
 // 같은 문제로 [그래도 시작]을 두 번 고르면, 다음부터 "이 경고 다시 보지 않기" 칸을 보인다 (이 PC에만 기억).
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { fetchCheckerFiles } from '../lib/checker';
-import { conflictRequests, type ModProblem } from '../lib/playDialogs';
-import { modCheckIgnored, openFind, openInstanceManage } from '../lib/playFlow';
-import { getPlayActions } from '../lib/playStore';
+import { fetchCheckerFiles } from '../lib/mods/checker';
+import { conflictRequests, type ModProblem } from '../lib/play/playDialogs';
+import { modCheckIgnored, openFind, openInstanceManage } from '../lib/play/playFlow';
+import { getPlayActions } from '../lib/play/playStore';
 import { invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';

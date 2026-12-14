@@ -2,8 +2,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
-import { getUpdateState, installBlockedReason, subscribePlay } from '../../lib/playStore';
-import { getSettings, getSettingsData, saveSettings, type Settings } from '../../lib/settingsStore';
+import { getUpdateState, installBlockedReason, subscribePlay } from '../../lib/play/playStore';
+import { getSettings, getSettingsData, saveSettings, type Settings } from '../../lib/settings/settingsStore';
 import { getNet, runNetCheck, subscribeNet } from '../../lib/statusStores';
 import { showToast } from '../../lib/toast';
 import BackgroundCard, { BG_KEYS } from './BackgroundCard';

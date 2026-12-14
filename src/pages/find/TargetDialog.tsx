@@ -2,16 +2,16 @@
 // 줄마다 넣을 수 있는지 바로 보인다 (서버·바닐라 인스턴스의 모드, 맞는 파일이 없는 인스턴스는 흐리게 + 이유). 맞는 인스턴스가 위에 온다.
 // 맞는 파일이 있는지는 창을 열 때 필터 없이 받은 버전 목록 하나로 화면에서 맞춰 본다 (인스턴스마다 물어보지 않는다).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { openInstanceManage, openNewInstance } from '../../lib/playFlow';
-import { useInstances } from '../../lib/instancesStore';
-import { openServers } from '../../lib/serverFlow';
-import { useServers } from '../../lib/serverStore';
+import { openInstanceManage, openNewInstance } from '../../lib/play/playFlow';
+import { useInstances } from '../../lib/instances/instancesStore';
+import { openServers } from '../../lib/play/serverFlow';
+import { useServers } from '../../lib/play/serverStore';
 import { serverAsInstance } from '../servers/asInstance';
 import { josa } from '../../lib/josa';
 import { invoke } from '../../lib/tauri';
 import { afterFade, closeDialog } from '../../lib/ui';
 import { findNoun, marketOk, versionFits, worldFit, worldMcOf, type FindKind } from '../instances/content';
-import { startContentTask } from '../../lib/contentTasks';
+import { startContentTask } from '../../lib/instances/contentTasks';
 import { InstIcon } from '../instances/parts';
 import { isPluginLoader, loaderLabel, type Instance, type ModVersion, type PackVersion } from '../instances/types';
 import { keep, saved } from './list';
@@ -124,7 +124,7 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, versions, byKey, kind, version, wmc]);
 
-  // 고르면 받기를 시작하고, 그 인스턴스의 해당 칸(모드·셰이더 팩·리소스 팩, 데이터 팩·월드는 월드 칸)으로 가서 "받는 중" 줄로 보여 준다 (lib/contentTasks)
+  // 고르면 받기를 시작하고, 그 인스턴스의 해당 칸(모드·셰이더 팩·리소스 팩, 데이터 팩·월드는 월드 칸)으로 가서 "받는 중" 줄로 보여 준다 (lib/instances/contentTasks)
   const put = async (i: Instance, worldName?: string) => {
     keep(lastKey, i.id);
     startContentTask({ provider: hit.provider, instId: i.id, kind, projectId: hit.id, title: hit.title, icon: hit.icon, versionId: world ? cand?.id : version?.id, world: worldName });

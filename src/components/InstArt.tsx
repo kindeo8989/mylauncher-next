@@ -1,6 +1,6 @@
 // 인스턴스의 작은 그림 (홈의 선반·인스턴스 목록)
 import { useState } from 'react';
-import { useArt } from '../lib/photos';
+import { useArt } from '../lib/instances/photos';
 import type { Instance } from '../pages/instances/types';
 
 // fill: 로고·아이콘처럼 정사각형에 가까운 그림은 잘리지 않게 통째로 보이고, 빈 곳은 같은 그림을 흐리게 깐다 (홈의 선반).

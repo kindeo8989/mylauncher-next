@@ -2,7 +2,7 @@
 import { useRef, useState, useSyncExternalStore } from 'react';
 import { formatSize } from '../../lib/format';
 import { closeDialog } from '../../lib/ui';
-import { getSettings, getSettingsData, saveSettings, subscribeSettings } from '../../lib/settingsStore';
+import { getSettings, getSettingsData, saveSettings, subscribeSettings } from '../../lib/settings/settingsStore';
 import { Switch } from '../settings/parts';
 import { Row, Sec } from './settingsParts';
 import type { UpdateInfo } from './types';

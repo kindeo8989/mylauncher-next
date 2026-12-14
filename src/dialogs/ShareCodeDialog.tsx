@@ -3,11 +3,11 @@
 // 초대 링크(mylauncher://pack/…, Rust packs/invite.rs)를 누르면 코드를 채운 채로 열고 바로 확인한다. 설치는 사용자가 [설치]를 눌러야 한다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { packStarted } from '../lib/playFlow';
+import { packStarted } from '../lib/play/playFlow';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';
-import { offerWakeInvite, type WakeInvite } from '../lib/serverWake';
+import { offerWakeInvite, type WakeInvite } from '../lib/play/serverWake';
 
 interface Found {
   ok: boolean;
@@ -71,7 +71,7 @@ export default function ShareCodeDialog() {
   // 초대 링크: 켜면서 받은 것은 한 번 가져오고, 켜져 있는 동안 받은 것은 이벤트로 온다
   useEffect(() => {
     if (!inTauri) return;
-    // 서버 켜 달라고 하기 링크(Q)는 따로 묻는다 (lib/serverWake.ts)
+    // 서버 켜 달라고 하기 링크(Q)는 따로 묻는다 (lib/play/serverWake.ts)
     const show = (inv: Invite | WakeInvite | null) => {
       if (inv?.kind === 'wake') return offerWakeInvite(inv);
       if (inv?.code) window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: inv }));

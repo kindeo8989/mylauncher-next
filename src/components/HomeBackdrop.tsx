@@ -3,9 +3,9 @@
 // "멈춘 그림" 설정이나 "움직임 줄이기"를 켜면, 또는 배터리로 쓸 때(설정) 첫 장면만 보인다.
 // 다른 프로그램을 쓸 때는 설정에 따라 일시정지·소리만 끄기·계속. 게임 중에는 동영상을 아예 내려 메모리를 비운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { isMoving, type BgItem } from '../lib/background';
-import { PLAY_FAIL_TEXT } from '../lib/backgroundStore';
-import { getSettingsNow, subscribeSettings } from '../lib/settingsStore';
+import { isMoving, type BgItem } from '../lib/settings/background';
+import { PLAY_FAIL_TEXT } from '../lib/settings/backgroundStore';
+import { getSettingsNow, subscribeSettings } from '../lib/settings/settingsStore';
 import { appWindow } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import PhotoFade from './PhotoFade';

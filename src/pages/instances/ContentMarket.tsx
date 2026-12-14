@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BackButton from '../../components/BackButton';
 import InstArt from '../../components/InstArt';
-import { ago } from '../../lib/instancesStore';
+import { ago } from '../../lib/instances/instancesStore';
 import { josa } from '../../lib/josa';
 import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
