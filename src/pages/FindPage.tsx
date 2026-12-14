@@ -1,5 +1,5 @@
 // 찾기: 찾기 칸 왼쪽의 종류(모드팩·모드·셰이더 팩·리소스 팩·데이터 팩·월드)를 골라 찾는다. 모드팩은 새 인스턴스로 설치하고, 나머지는 넣을 인스턴스를 고른다(find/TargetDialog).
-// 인스턴스를 정해서 받을 때(openFind에 id)는 인스턴스의 받기 화면 instances/ContentMarket으로 간다.
+// 인스턴스를 정해서 받을 때(openFind에 id)는 인스턴스의 받기 화면 instances/tabs/ContentMarket으로 간다.
 // 왼쪽은 필터(받을 곳·버전·모드 로더·분류), 오른쪽은 찾기 줄과 목록(줄/카드). 줄에 올리면 [설치](가장 새 정식 버전)와 [버전 고르기], 누르면 상세(find/PackDetail).
 // "모두"는 Modrinth와 CurseForge를 같이 찾아 섞는다 (CurseForge 열쇠가 없으면 Modrinth만). 월드는 CurseForge만.
 // 화면은 숨겨져도 남아 있어서 돌아오면 찾던 것이 그대로다. 다른 화면에서 열 때는 playFlow.openFind({ kind: 'modpacks' }).

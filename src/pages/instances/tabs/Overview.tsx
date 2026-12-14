@@ -1,22 +1,22 @@
 // 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드(+ 꺼진 친구 서버 켜기), 아래에 할 일 · 성능 한 줄 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
 // 성능 카드(로딩 시간·메모리·spark)는 로그 칸 › 성능에 있다 (PerfPanel).
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { G, Ico } from '../../components/Ico';
-import { inTauri, invoke } from '../../lib/tauri';
-import { getPlayView, subscribePlay } from '../../lib/play/playStore';
-import { getMods, loadModList, subscribeMods } from '../../lib/mods/modsStore';
-import { ago, canEnterWorld } from '../../lib/instances/instancesStore';
-import { kindLabel, newsDate, openNews, useNewsFeed } from '../../lib/news/newsFeed';
-import { enterWorld, useWorldsKeep } from '../../lib/instances/worlds';
-import { josa } from '../../lib/josa';
-import { InstIcon } from './parts';
-import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
-import { PerfSummary } from './PerfPanel';
-import WakeCard from './WakeCard';
-import { showToast } from '../../lib/toast';
-import { openPackDetail } from '../../lib/play/playFlow';
-import { fetchCheckerFiles } from '../../lib/mods/checker';
-import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from './types';
+import { G, Ico } from '../../../components/Ico';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { getPlayView, subscribePlay } from '../../../lib/play/playStore';
+import { getMods, loadModList, subscribeMods } from '../../../lib/mods/modsStore';
+import { ago, canEnterWorld } from '../../../lib/instances/instancesStore';
+import { kindLabel, newsDate, openNews, useNewsFeed } from '../../../lib/news/newsFeed';
+import { enterWorld, useWorldsKeep } from '../../../lib/instances/worlds';
+import { josa } from '../../../lib/josa';
+import { InstIcon } from '../parts';
+import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
+import { PerfSummary } from '../cards/PerfPanel';
+import WakeCard from '../cards/WakeCard';
+import { showToast } from '../../../lib/toast';
+import { openPackDetail } from '../../../lib/play/playFlow';
+import { fetchCheckerFiles } from '../../../lib/mods/checker';
+import { loaderLabel, PROVIDER_LABEL, type InstModsResult, type InstPacksResult, type InstShot, type InstShotsResult, type Instance, type UpdateInfo } from '../types';
 
 interface Counts {
   mods?: number;

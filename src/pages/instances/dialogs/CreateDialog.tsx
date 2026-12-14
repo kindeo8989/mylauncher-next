@@ -1,12 +1,12 @@
 // 새 인스턴스 직접 만들기 창: 이름을 적고 마인크래프트 버전과 모드 로더(버전)를 고른다. 모드팩 찾기·파일 불러오기는 인스턴스 화면 위쪽 버튼에 있다.
 import { useRef, useState, type ChangeEvent } from 'react';
-import { invoke } from '../../lib/tauri';
-import { loaderLabel, type ListResult } from './types';
-import { useDialog } from './parts';
-import { VersionFields, useVersionPicker } from './VersionPicker';
-import { useInstances } from '../../lib/instances/instancesStore';
-import { showToast } from '../../lib/toast';
-import { addServer, openFind, openImportLocal, openNewInstance, openShareInstall } from '../../lib/play/playFlow';
+import { invoke } from '../../../lib/tauri';
+import { loaderLabel, type ListResult } from '../types';
+import { useDialog } from '../parts';
+import { VersionFields, useVersionPicker } from '../VersionPicker';
+import { useInstances } from '../../../lib/instances/instancesStore';
+import { showToast } from '../../../lib/toast';
+import { addServer, openFind, openImportLocal, openNewInstance, openShareInstall } from '../../../lib/play/playFlow';
 
 // ---- 새 인스턴스 만들기 ----
 export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {

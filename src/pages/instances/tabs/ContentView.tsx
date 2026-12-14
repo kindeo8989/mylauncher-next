@@ -2,25 +2,25 @@
 //   위: 검색칸 · 보기 · 업데이트 확인 · 파일에서 추가 · 폴더 · [받기](따로 화면: ContentMarket). 아래: 폭을 다 쓰는 표(제목을 누르면 정렬). 줄을 누르면 그 아래에 자세히.
 // 모든 명령은 인스턴스 id로 동작한다. RPG 서버의 모드는 ServerModsView(같은 틀 모양)가 맡는다.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { getMods, subscribeMods } from '../../lib/mods/modsStore';
-import { dismissContentTask, useContentTasks } from '../../lib/instances/contentTasks';
-import { ShaderTable, useShaders } from '../mods/shaders';
-import { inTauri, invoke } from '../../lib/tauri';
-import { formatSize } from '../../lib/format';
-import { ago } from '../../lib/instances/instancesStore';
-import { josa } from '../../lib/josa';
-import { takeStartFilter } from '../../lib/searchJump';
-import { Dropdown } from '../../components/Dropdown';
-import { G, Ico } from '../../components/Ico';
-import { GLYPH, Icon, RowSwitch } from '../mods/helpers';
-import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from './types';
-import { showToast } from '../../lib/toast';
-import { wordOf, marketOk as canMarket, modName, type ContentKind } from './content';
+import { getMods, subscribeMods } from '../../../lib/mods/modsStore';
+import { dismissContentTask, useContentTasks } from '../../../lib/instances/contentTasks';
+import { ShaderTable, useShaders } from '../../mods/shaders';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { formatSize } from '../../../lib/format';
+import { ago } from '../../../lib/instances/instancesStore';
+import { josa } from '../../../lib/josa';
+import { takeStartFilter } from '../../../lib/searchJump';
+import { Dropdown } from '../../../components/Dropdown';
+import { G, Ico } from '../../../components/Ico';
+import { GLYPH, Icon, RowSwitch } from '../../mods/helpers';
+import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from '../types';
+import { showToast } from '../../../lib/toast';
+import { wordOf, marketOk as canMarket, modName, type ContentKind } from '../content';
 import type { AskUser } from './InstanceTabs';
-import { ItemIcon } from './ItemIcon';
-import { useFileDrop } from './useFileDrop';
-import WorldCopyDialog from './WorldCopyDialog';
-import ModsAddMenu from './ModsAddMenu';
+import { ItemIcon } from '../ItemIcon';
+import { useFileDrop } from '../useFileDrop';
+import WorldCopyDialog from '../dialogs/WorldCopyDialog';
+import ModsAddMenu from '../ModsAddMenu';
 
 const ROWS = 80;
 const DONE_DELETE = '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.';

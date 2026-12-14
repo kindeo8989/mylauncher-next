@@ -10,7 +10,7 @@ import { setStartFilter } from '../lib/searchJump';
 import { searchSettings, showSettingsTab } from '../lib/settings/settingsStore';
 import type { ListResult } from '../pages/instances/types';
 import { loaderLabel } from '../pages/instances/types';
-import { tabsFor } from '../pages/instances/InstanceTabs';
+import { tabsFor } from '../pages/instances/tabs/InstanceTabs';
 
 // 패널이 열리는 스프링 (designbookmark tokens.css의 --spring-soft 260/24를 linear()로 옮긴 곡선, 시간은 부드럽게 1.8배. motion.css의 --spring-soft-ease와 같다)
 const SOFT_EASE = 'linear(0, 0.041, 0.102, 0.208, 0.296, 0.416, 0.503, 0.61, 0.682, 0.766, 0.819, 0.878, 0.914, 0.952, 0.973, 0.995, 1.006, 1.016, 1.022, 1.024, 1.024, 1.024, 1.022, 1.02, 1.017, 1.015, 1.012, 1.01, 1.007, 1.006, 1.004, 1.003, 1)';

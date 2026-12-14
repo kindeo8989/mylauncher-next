@@ -1,8 +1,8 @@
 // 개요의 "친구 서버 켜기" (Q): 이 인스턴스가 자동 접속하는 서버의 링크를 저장해 두었고, 서버가 꺼져 있을 때만 보인다.
 // 잠자는 중(주인 런처가 지키는 중)이면 [서버 켜기], 연결이 안 되면 주인 PC·런처가 꺼져 있다고 알린다.
 import { useEffect, useState } from 'react';
-import { inTauri, invoke } from '../../lib/tauri';
-import { requestWake, type WakeInfo } from '../../lib/play/serverWake';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { requestWake, type WakeInfo } from '../../../lib/play/serverWake';
 
 export default function WakeCard({ id, running }: { id: string; running: boolean }) {
   const [w, setW] = useState<WakeInfo | null>(null);

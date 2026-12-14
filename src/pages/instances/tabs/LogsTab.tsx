@@ -1,15 +1,15 @@
 // 인스턴스 화면의 "로그" 칸: [기록 | 성능]. 기록은 이 인스턴스의 게임 로그·충돌 보고서와 런처 기록을 골라 본다. 성능은 PerfPanel. 게임이 켜져 있으면 최근 로그를 2초마다 다시 읽는다.
 // 파일은 Rust game/instances/instance_logs.rs가 읽는다 (끝부분만, 비밀 글자는 가림).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Dropdown } from '../../components/Dropdown';
-import { G, Ico } from '../../components/Ico';
-import { getLogLines, subscribeLog } from '../../lib/logStore';
-import { newsDate } from '../../lib/news/newsFeed';
-import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
-import { inTauri, invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import PerfPanel from './PerfPanel';
-import type { Instance } from './types';
+import { Dropdown } from '../../../components/Dropdown';
+import { G, Ico } from '../../../components/Ico';
+import { getLogLines, subscribeLog } from '../../../lib/logStore';
+import { newsDate } from '../../../lib/news/newsFeed';
+import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import PerfPanel from '../cards/PerfPanel';
+import type { Instance } from '../types';
 
 interface LogFile {
   name: string;

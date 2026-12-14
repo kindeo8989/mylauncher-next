@@ -1,12 +1,12 @@
 // 모드팩 섞기 창 (V, Rust mods/tools/merge.rs): 이 인스턴스(A)에 다른 인스턴스(B)의 모드를 더한 새 인스턴스를 만든다. 원본 둘은 그대로.
 // 같은 버전·로더끼리만. 버전이 다른 모드는 새 버전이 기본이고 바꿀 수 있다. 고르기를 바꿀 때마다 Rust에 다시 물어 생길 문제를 보인다.
 import { useEffect, useMemo, useState } from 'react';
-import { Dropdown } from '../../components/Dropdown';
-import { reloadInstances, useInstances } from '../../lib/instances/instancesStore';
-import { invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import type { CompareMod, Instance, MergeCreated, MergePick, MergePreview, MergeRow } from './types';
+import { Dropdown } from '../../../components/Dropdown';
+import { reloadInstances, useInstances } from '../../../lib/instances/instancesStore';
+import { invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import type { CompareMod, Instance, MergeCreated, MergePick, MergePreview, MergeRow } from '../types';
 
 const ver = (m: CompareMod | null) => (m ? (m.version ?? m.file) + (m.enabled ? '' : ' (꺼짐)') : '');
 

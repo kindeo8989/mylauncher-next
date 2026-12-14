@@ -2,16 +2,16 @@
 // 처음 받는 저장소면 한 번 묻는다 (검사되지 않은 곳이라서). 저장소 주인 이름을 크게 보인다.
 // 이 인스턴스에 GitHub에서 넣은 모드가 있으면 새 릴리스가 있는지 위에 보인다.
 import { useEffect, useState } from 'react';
-import { Dropdown } from '../../components/Dropdown';
-import { formatBytes } from '../../lib/format';
-import { reloadInstances } from '../../lib/instances/instancesStore';
-import { invoke } from '../../lib/tauri';
-import { josa } from '../../lib/josa';
-import { jarFitWarning } from '../../lib/mods/jarFit';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import type { AskUser } from './InstanceTabs';
-import type { Instance } from './types';
+import { Dropdown } from '../../../components/Dropdown';
+import { formatBytes } from '../../../lib/format';
+import { reloadInstances } from '../../../lib/instances/instancesStore';
+import { invoke } from '../../../lib/tauri';
+import { josa } from '../../../lib/josa';
+import { jarFitWarning } from '../../../lib/mods/jarFit';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import type { AskUser } from '../tabs/InstanceTabs';
+import type { Instance } from '../types';
 
 interface Asset {
   name: string;

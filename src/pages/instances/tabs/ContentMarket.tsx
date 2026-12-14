@@ -2,23 +2,23 @@
 // 이 인스턴스의 마인크래프트 버전(모드는 모드 로더도)에 맞는 것만 찾고, 받을 때 Rust가 다시 확인한다.
 // 여러 개를 잇달아 누르면 차례로 받는다 (같은 의존 모드를 두 번 받지 않게 한 번에 하나씩).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BackButton from '../../components/BackButton';
-import InstArt from '../../components/InstArt';
-import { ago } from '../../lib/instances/instancesStore';
-import { josa } from '../../lib/josa';
-import { showToast } from '../../lib/toast';
-import { inTauri, invoke } from '../../lib/tauri';
-import PackDetail, { type DetailTab } from '../find/PackDetail';
-import VersionPickDialog, { type PickQuery, type PickSite } from '../find/VersionPickDialog';
-import { ProviderIcon } from '../../components/ProviderIcon';
-import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../find/list';
-import { sortFrom, sortOk } from '../find/labels';
-import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../find/useFindSearch';
-import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type MarketKind } from './content';
-import { installContent } from './contentInstall';
-import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModVersion } from './types';
-import { useFileDrop } from './useFileDrop';
-import { takeStartFilter } from '../../lib/searchJump';
+import BackButton from '../../../components/BackButton';
+import InstArt from '../../../components/InstArt';
+import { ago } from '../../../lib/instances/instancesStore';
+import { josa } from '../../../lib/josa';
+import { showToast } from '../../../lib/toast';
+import { inTauri, invoke } from '../../../lib/tauri';
+import PackDetail, { type DetailTab } from '../../find/PackDetail';
+import VersionPickDialog, { type PickQuery, type PickSite } from '../../find/VersionPickDialog';
+import { ProviderIcon } from '../../../components/ProviderIcon';
+import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../../find/list';
+import { sortFrom, sortOk } from '../../find/labels';
+import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../../find/useFindSearch';
+import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type MarketKind } from '../content';
+import { installContent } from '../contentInstall';
+import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModVersion } from '../types';
+import { useFileDrop } from '../useFileDrop';
+import { takeStartFilter } from '../../../lib/searchJump';
 
 type Source = 'all' | CatProvider;
 const KINDS: MarketKind[] = ['mods', 'resourcepacks', 'shaderpacks'];

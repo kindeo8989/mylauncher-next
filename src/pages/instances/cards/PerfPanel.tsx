@@ -1,14 +1,14 @@
 // 로그 칸 › 성능: 로딩 시간·메모리·모드별 로딩 시간·느린 원인 찾기. 모두 게임 로그·기록에서 읽는 정보라 로그 칸에 둔다.
 // 개요에는 PerfSummary 한 줄만 있고 [자세히]를 누르면 여기로 온다 (탭 'logs:perf').
 import { useEffect, useState } from 'react';
-import { G, Ico } from '../../components/Ico';
-import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
-import { inTauri, invoke } from '../../lib/tauri';
+import { G, Ico } from '../../../components/Ico';
+import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
+import { inTauri, invoke } from '../../../lib/tauri';
 import LoadTimeCard from './LoadTimeCard';
 import MemoryCard from './MemoryCard';
 import SparkCard from './SparkCard';
 import StartupCard from './StartupCard';
-import type { Instance, LoadTimes, StartupTime } from './types';
+import type { Instance, LoadTimes, StartupTime } from '../types';
 
 export default function PerfPanel({ inst }: { inst: Instance }) {
   const running = instanceBusy(inst.id, useGameRuns());

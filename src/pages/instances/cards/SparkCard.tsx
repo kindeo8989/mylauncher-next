@@ -1,13 +1,13 @@
 // 개요의 "느린 원인 찾기" (W): spark 모드가 내 PC에 저장한 프로파일을 읽어 시간을 많이 쓴 모드 5개를 보인다 (mods/spark.rs).
 // spark 설치와 재기 명령은 사용자가 한다. 바깥 서버로 올리는 명령은 안내하지 않는다 (--save-to-file).
 import { useCallback, useEffect, useState } from 'react';
-import { G, Ico } from '../../components/Ico';
-import { ago } from '../../lib/instances/instancesStore';
-import { josa } from '../../lib/josa';
-import { inTauri, invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { installContent } from './contentInstall';
-import type { SparkSummary } from './types';
+import { G, Ico } from '../../../components/Ico';
+import { ago } from '../../../lib/instances/instancesStore';
+import { josa } from '../../../lib/josa';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { installContent } from '../contentInstall';
+import type { SparkSummary } from '../types';
 
 const SPARK_MODRINTH_ID = 'l6YH9Als';
 const COMMAND = '/sparkc profiler start --timeout 60 --save-to-file';

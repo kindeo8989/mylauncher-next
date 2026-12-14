@@ -1,11 +1,11 @@
 // 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"변경내역" 칸.
 import { useEffect, useState } from 'react';
-import { invoke } from '../../lib/tauri';
-import { recall, remember } from '../../lib/lastSeen';
-import { josa } from '../../lib/josa';
-import { newsDate } from '../../lib/news/newsFeed';
-import { TYPE_LABEL } from '../find/labels';
-import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from './types';
+import { invoke } from '../../../lib/tauri';
+import { recall, remember } from '../../../lib/lastSeen';
+import { josa } from '../../../lib/josa';
+import { newsDate } from '../../../lib/news/newsFeed';
+import { TYPE_LABEL } from '../../find/labels';
+import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from '../types';
 
 interface Log {
   version: string;

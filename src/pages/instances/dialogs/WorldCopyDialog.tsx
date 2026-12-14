@@ -1,12 +1,12 @@
 // 월드를 다른 인스턴스로 복사 (AD): 받을 인스턴스를 고르면 Rust(game/safety/world_check.rs)가 level.dat을 읽어
 // 버전·모드가 맞는지 먼저 알려 주고, 사용자가 [복사]를 눌러야 복사한다. 원본 월드는 그대로 둔다.
 import { useEffect, useState } from 'react';
-import { Dropdown } from '../../components/Dropdown';
-import { useInstances } from '../../lib/instances/instancesStore';
-import { invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import type { Instance, WorldCheck, WorldCopyResult } from './types';
+import { Dropdown } from '../../../components/Dropdown';
+import { useInstances } from '../../../lib/instances/instancesStore';
+import { invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import type { Instance, WorldCheck, WorldCopyResult } from '../types';
 
 const SHOW = 8; // 빠진 모드는 이만큼만 보이고 나머지는 개수로
 

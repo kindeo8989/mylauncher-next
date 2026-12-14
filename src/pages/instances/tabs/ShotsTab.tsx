@@ -1,11 +1,11 @@
 // 관리 화면의 "스크린샷" 탭: 이 인스턴스의 screenshots 폴더 사진을 최신순 카드로 보여 준다. 미리보기는 카드가 화면에 보일 때 하나씩 받아 온다.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { invoke } from '../../lib/tauri';
-import { recall, remember } from '../../lib/lastSeen';
-import { formatSize } from '../../lib/format';
-import { G, Ico } from '../../components/Ico';
-import { GLYPH, Icon } from '../mods/helpers';
-import type { InstShot, InstShotsResult, Instance } from './types';
+import { invoke } from '../../../lib/tauri';
+import { recall, remember } from '../../../lib/lastSeen';
+import { formatSize } from '../../../lib/format';
+import { G, Ico } from '../../../components/Ico';
+import { GLYPH, Icon } from '../../mods/helpers';
+import type { InstShot, InstShotsResult, Instance } from '../types';
 
 function ShotCard({ n, id, shot, disabled, onOpen, onDelete }: { n: number; id: string; shot: InstShot; disabled: boolean; onOpen: (name: string) => void; onDelete: (name: string) => void }) {
   const thumb = useRef<HTMLSpanElement>(null);

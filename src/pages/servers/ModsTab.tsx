@@ -1,7 +1,7 @@
 // 모드 칸: 서버 폴더의 모드. 인스턴스의 모드 표를 그대로 쓰고, [모드 받기]는 인스턴스처럼 화면 전체를 쓰는 받기 화면(ContentMarket, 서버 화면이 연다)으로 간다.
 // 서버가 켜져 있거나 받는 중이면 Rust가 바꾸기를 거부한다.
 import { useMemo, useState } from 'react';
-import ContentView from '../instances/ContentView';
+import ContentView from '../instances/tabs/ContentView';
 import { AskDialog, type Ask } from '../instances/parts';
 import { isPluginLoader } from '../instances/types';
 import { serverAsInstance } from './asInstance';

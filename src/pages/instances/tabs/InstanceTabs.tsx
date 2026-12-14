@@ -1,15 +1,15 @@
 // 인스턴스 화면의 칸: 개요·설정 말고 나머지 칸의 내용. 모든 탭이 인스턴스 id로 동작한다.
 import { useState } from 'react';
-import { invoke } from '../../lib/tauri';
-import { loaderLabel, type Instance, type ListResult } from './types';
-import type { Ask } from './parts';
-import ModsPage from '../ModsPage';
+import { invoke } from '../../../lib/tauri';
+import { loaderLabel, type Instance, type ListResult } from '../types';
+import type { Ask } from '../parts';
+import ModsPage from '../../ModsPage';
 import { LogsTab } from './LogsTab';
 import { ShotsTab } from './ShotsTab';
 import ContentView from './ContentView';
-import { VersionFields, useVersionPicker } from './VersionPicker';
+import { VersionFields, useVersionPicker } from '../VersionPicker';
 import { PackChangesTab, PackVersionTab } from './PackTab';
-import UpgradeDialog, { type UpgradeTarget } from './UpgradeDialog';
+import UpgradeDialog, { type UpgradeTarget } from '../dialogs/UpgradeDialog';
 
 export type ManageTab = 'overview' | 'version' | 'changes' | 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds' | 'shots' | 'logs' | 'settings';
 

@@ -11,7 +11,7 @@ import { loaderLabel } from "./instances/types";
 import { AskDialog, type Ask } from "./instances/parts";
 import CreateServerDialog from "./servers/CreateServerDialog";
 import { EulaDialog, MultiRunDialog } from "./servers/ServerDialogs";
-import ContentMarket from "./instances/ContentMarket";
+import ContentMarket from "./instances/tabs/ContentMarket";
 import type { FindKind } from "./instances/content";
 import { serverAsInstance } from "./servers/asInstance";
 import ServerPane, { type ServerTab } from "./servers/ServerPane";

@@ -12,12 +12,12 @@ import { disableFriendPlay, enableFriendPlay, type E4mcStatus } from '../../lib/
 import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
-import ExportDialog from './ExportDialog';
-import ServerFromDialog from './ServerFromDialog';
-import CompareDialog from './CompareDialog';
-import TimeMachineDialog from './TimeMachineDialog';
-import ShareDialog, { type ShareRow } from './ShareDialog';
-import type { AskUser } from './InstanceTabs';
+import ExportDialog from './dialogs/ExportDialog';
+import ServerFromDialog from './dialogs/ServerFromDialog';
+import CompareDialog from './dialogs/CompareDialog';
+import TimeMachineDialog from './dialogs/TimeMachineDialog';
+import ShareDialog, { type ShareRow } from './dialogs/ShareDialog';
+import type { AskUser } from './tabs/InstanceTabs';
 import type { Instance } from './types';
 
 interface Item {

@@ -9,8 +9,8 @@ import { useGameRuns } from '../../lib/play/gameRuns';
 import { StatusLine } from '../HomePage';
 import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';
-import { InstanceTabBody, tabsFor, type AskUser, type ManageTab } from './InstanceTabs';
-import Overview from './Overview';
+import { InstanceTabBody, tabsFor, type AskUser, type ManageTab } from './tabs/InstanceTabs';
+import Overview from './tabs/Overview';
 import type { Instance, ListResult, UpdateInfo } from './types';
 import { swapDone } from '../../lib/animOnce';
 

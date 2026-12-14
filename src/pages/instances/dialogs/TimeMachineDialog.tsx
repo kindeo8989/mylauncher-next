@@ -1,13 +1,13 @@
 // 타임머신 창 (L, Rust game/safety/timemachine.rs): 모드·설정이 바뀌기 전에 남긴 기록 목록 → 고르면 "지금과 다른 점" → [이때로 되돌리기].
 // 되돌리기 전 상태도 기록되므로 되돌리기를 다시 되돌릴 수 있다. 월드(saves)는 담지 않는다 (월드 백업이 맡는다).
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { reloadInstances } from '../../lib/instances/instancesStore';
-import { invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { formatBytes } from '../../lib/format';
-import { useDialog } from './parts';
-import type { AskUser } from './InstanceTabs';
-import type { CompareMod, Instance, PatchNotes } from './types';
+import { reloadInstances } from '../../../lib/instances/instancesStore';
+import { invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { formatBytes } from '../../../lib/format';
+import { useDialog } from '../parts';
+import type { AskUser } from '../tabs/InstanceTabs';
+import type { CompareMod, Instance, PatchNotes } from '../types';
 
 interface RecordItem {
   time: number;

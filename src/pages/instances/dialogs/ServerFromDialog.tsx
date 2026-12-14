@@ -1,12 +1,12 @@
 // "이 인스턴스로 서버 만들기" 창: 같은 마인크래프트 버전·모드 로더로 서버를 만들고 모드를 복사한다.
 // 손님(클라이언트) 전용 모드는 서버를 망가뜨릴 수 있어 처음부터 빠져 있다 (Modrinth에서 확인한 것만).
 import { useEffect, useState } from 'react';
-import { openServers } from '../../lib/play/serverFlow';
-import { reloadServers } from '../../lib/play/serverStore';
-import { invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import { loaderLabel, type Instance } from './types';
+import { openServers } from '../../../lib/play/serverFlow';
+import { reloadServers } from '../../../lib/play/serverStore';
+import { invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import { loaderLabel, type Instance } from '../types';
 
 interface ModRow {
   file: string;

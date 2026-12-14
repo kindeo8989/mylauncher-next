@@ -1,13 +1,13 @@
 // 두 인스턴스 비교 창 (AF): 버전·로더·메모리·Java, 모드(modId 기준: 한쪽에만 있음 / 버전 다름 / 같음), 리소스 팩·셰이더 팩.
 // 한쪽에만 있는 모드는 [이쪽으로 복사]로 다른 인스턴스에 넣을 수 있다 (버전·로더가 안 맞으면 한 번 더 묻는다).
 import { useCallback, useEffect, useState } from 'react';
-import { Dropdown } from '../../components/Dropdown';
-import { useInstances } from '../../lib/instances/instancesStore';
-import { formatRam } from '../../lib/format';
-import { invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import { loaderLabel, type CompareMod, type CompareResult, type CompareSide, type Instance } from './types';
+import { Dropdown } from '../../../components/Dropdown';
+import { useInstances } from '../../../lib/instances/instancesStore';
+import { formatRam } from '../../../lib/format';
+import { invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import { loaderLabel, type CompareMod, type CompareResult, type CompareSide, type Instance } from '../types';
 
 interface CopyResult {
   ok: boolean;

@@ -18,7 +18,7 @@ import ServerPanel from './ServerPanel';
 import { recall, remember } from '../../lib/lastSeen';
 import { OwnDot, Row, Sec } from './settingsParts';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
-import { VersionTab, fixedVersion, versionLine, type AskUser } from './InstanceTabs';
+import { VersionTab, fixedVersion, versionLine, type AskUser } from './tabs/InstanceTabs';
 
 // Rust instance.rs의 Overrides와 같은 모양 (적어 둔 항목만 전체 설정을 덮어쓴다)
 interface Overrides {

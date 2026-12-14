@@ -2,12 +2,12 @@
 // [복제해서 옮기기]를 누르면 Rust(mods/tools/upgrade.rs)가 새 인스턴스를 만든다. 원본 인스턴스는 그대로 둔다.
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { josa } from '../../lib/josa';
-import { reloadInstances } from '../../lib/instances/instancesStore';
-import { inTauri, invoke } from '../../lib/tauri';
-import { showToast } from '../../lib/toast';
-import { useDialog } from './parts';
-import { loaderLabel, type Instance, type UpgradeCheck, type UpgradeRunResult, type UpgradeStatus } from './types';
+import { josa } from '../../../lib/josa';
+import { reloadInstances } from '../../../lib/instances/instancesStore';
+import { inTauri, invoke } from '../../../lib/tauri';
+import { showToast } from '../../../lib/toast';
+import { useDialog } from '../parts';
+import { loaderLabel, type Instance, type UpgradeCheck, type UpgradeRunResult, type UpgradeStatus } from '../types';
 
 export interface UpgradeTarget {
   mc: string;

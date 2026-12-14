@@ -1,9 +1,9 @@
 // 개요의 메모리 그래프 (X): 게임 중에는 2초마다 새로 그리고, 게임이 끝나면 마지막 10분을 그대로 남긴다.
 // 세로축은 0 ~ PC 전체 메모리, 점선은 게임에 준 최대 메모리. 선: Java 안쪽(GC 뒤에 남은 양)과 게임 프로세스 전체.
 import { useEffect, useState } from 'react';
-import { formatRam } from '../../lib/format';
-import { warningText, type GameMemory } from '../../lib/play/memoryWatch';
-import { inTauri, invoke } from '../../lib/tauri';
+import { formatRam } from '../../../lib/format';
+import { warningText, type GameMemory } from '../../../lib/play/memoryWatch';
+import { inTauri, invoke } from '../../../lib/tauri';
 
 const W = 300;
 const H = 64;

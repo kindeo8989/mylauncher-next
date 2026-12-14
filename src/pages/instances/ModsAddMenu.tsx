@@ -5,11 +5,11 @@ import { G, Ico } from '../../components/Ico';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { useDrop } from '../../lib/useDrop';
 import { scanMalware } from '../../lib/mods/malware';
-import CompareDialog from './CompareDialog';
-import GithubModDialog from './GithubModDialog';
-import MergeDialog from './MergeDialog';
-import TimeMachineDialog from './TimeMachineDialog';
-import type { AskUser } from './InstanceTabs';
+import CompareDialog from './dialogs/CompareDialog';
+import GithubModDialog from './dialogs/GithubModDialog';
+import MergeDialog from './dialogs/MergeDialog';
+import TimeMachineDialog from './dialogs/TimeMachineDialog';
+import type { AskUser } from './tabs/InstanceTabs';
 import type { Instance } from './types';
 
 export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: Instance; locked: boolean; askUser: AskUser; onFile: () => void }) {
