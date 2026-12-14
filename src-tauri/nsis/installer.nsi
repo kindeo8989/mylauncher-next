@@ -19,6 +19,7 @@ ManifestDPIAwareness PerMonitorV2
 !addplugindir "{{signed_plugins_path}}"
 {{/if}}
 
+!define MUI_CUSTOMFUNCTION_GUIINIT MyGuiInit ; [MyLauncher 수정] MUI가 .onGUIInit을 이미 만들어서, 이름을 따로 걸어 둔다
 !include MUI2.nsh
 !include FileFunc.nsh
 !include x64.nsh
@@ -796,7 +797,7 @@ SectionEnd
 
 ; [MyLauncher 수정] 업데이트 때(작은 진행 창) 숨은 프로세스가 설치 프로그램을 켜서 창이 다른 창 뒤로 깔린다.
 ; 진행 창을 "항상 위"로 올려 맨 앞에 보이게 하고, 끝날 때 푼다.
-Function .onGUIInit
+Function MyGuiInit
   ${If} $PassiveMode = 1
     System::Call "user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x0003)"
   ${EndIf}
