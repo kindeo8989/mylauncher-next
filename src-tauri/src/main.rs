@@ -94,6 +94,15 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 }
 
 // 켤 때 업데이트를 확인하는 동안 보이는 작은 시작 창 (스팀처럼). 메인 창이 뜨면 닫는다.
+// 업데이트 설치 뒤 숨은 프로세스가 켠 런처는 윈도우가 앞으로 못 나오게 막는다.
+// 잠깐 "항상 위"로 올렸다가 풀면 막힘 없이 맨 앞으로 온다.
+fn bring_to_front(w: &tauri::WebviewWindow) {
+    let _ = w.unminimize();
+    let _ = w.set_always_on_top(true);
+    let _ = w.set_focus();
+    let _ = w.set_always_on_top(false);
+}
+
 fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
         .title("MyLauncher")
@@ -143,11 +152,19 @@ fn main() {
             }));
             // 업데이트 직후라면 "새 버전이 켜지다 실패한 횟수"를 가장 먼저 올려 둔다. 아래 준비 단계에서 꺼져도 실패로 세려고.
             // (화면이 뜨면 main-ready에서 지운다. 자동 업데이트 확인을 꺼 둔 사람도 되돌리기를 물을 수 있게 설정과 상관없이 한다)
+            let mut just_updated = false; // 업데이트 설치 직후 다시 켜진 것이면 창을 맨 앞으로 가져온다
             let rollback = if cfg!(debug_assertions) {
                 None
             } else {
                 match update::pending::startup_check(core::paths::app_version()) {
-                    update::pending::Startup::OfferRollback(p) => Some(p),
+                    update::pending::Startup::OfferRollback(p) => {
+                        just_updated = true;
+                        Some(p)
+                    }
+                    update::pending::Startup::Watching(_) => {
+                        just_updated = true;
+                        None
+                    }
                     _ => None,
                 }
             };
@@ -176,13 +193,19 @@ fn main() {
             let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true && !std::env::args().any(|a| a == "--no-startup-update");
             if startup_update {
                 let splash = open_splash(&handle)?;
+                if just_updated {
+                    bring_to_front(&splash);
+                }
                 let h = handle.clone();
                 tauri::async_runtime::spawn(async move {
                     // (예전에는 시작 창이 그려지길 0.4초 기다렸다. 확인은 인터넷을 기다리는 일이라 바로 시작해도 시작 창은 그대로 뜬다)
                     if update::run_startup_update(&h, &splash, rollback).await {
                         return; // 설치 프로그램이 런처를 끄고 설치한 뒤 다시 켠다
                     }
-                    if create_main_window(&h).is_ok() {
+                    if let Ok(w) = create_main_window(&h) {
+                        if just_updated {
+                            bring_to_front(&w);
+                        }
                         // 메인 화면이 그려지면 시작 창을 닫는다 (늦어도 3초 뒤에는 닫는다)
                         let s = splash.clone();
                         h.once("main-ready", move |_| {
@@ -203,10 +226,13 @@ fn main() {
                     if update::offer_rollback_at_startup(&h, p).await {
                         return; // 설치 프로그램이 런처를 끄고 이전 버전을 설치한 뒤 다시 켠다
                     }
-                    if let Err(e) = create_main_window(&h) {
-                        crash_log::write(&h, "main-window", &e.to_string());
-                        h.exit(1);
-                        return;
+                    match create_main_window(&h) {
+                        Ok(w) => bring_to_front(&w),
+                        Err(e) => {
+                            crash_log::write(&h, "main-window", &e.to_string());
+                            h.exit(1);
+                            return;
+                        }
                     }
                     h.once("main-ready", |_| update::pending::mark_healthy());
                     game::settings_cmd::apply_live(&h, &game::settings::load());
@@ -214,7 +240,10 @@ fn main() {
                     account::auth::start_warmup();
                 });
             } else {
-                create_main_window(&handle)?;
+                let w = create_main_window(&handle)?;
+                if just_updated {
+                    bring_to_front(&w);
+                }
                 handle.once("main-ready", |_| update::pending::mark_healthy());
                 game::settings_cmd::apply_live(&handle, &settings); // 창닫기→트레이가 켜져 있으면 처음부터 트레이 아이콘을 둔다
                 update::start_background(handle, false);

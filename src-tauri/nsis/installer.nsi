@@ -794,6 +794,20 @@ Section Install
   ${EndIf}
 SectionEnd
 
+; [MyLauncher 수정] 업데이트 때(작은 진행 창) 숨은 프로세스가 설치 프로그램을 켜서 창이 다른 창 뒤로 깔린다.
+; 진행 창을 "항상 위"로 올려 맨 앞에 보이게 하고, 끝날 때 푼다.
+Function .onGUIInit
+  ${If} $PassiveMode = 1
+    System::Call "user32::SetWindowPos(p $HWNDPARENT, p -1, i 0, i 0, i 0, i 0, i 0x0003)"
+  ${EndIf}
+FunctionEnd
+
+Function .onGUIEnd
+  ${If} $PassiveMode = 1
+    System::Call "user32::SetWindowPos(p $HWNDPARENT, p -2, i 0, i 0, i 0, i 0, i 0x0003)"
+  ${EndIf}
+FunctionEnd
+
 Function .onInstSuccess
   ; Check for `/R` flag only in silent and passive installers because
   ; GUI installer has a toggle for the user to (re)start the app
