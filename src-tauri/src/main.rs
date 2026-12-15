@@ -500,6 +500,7 @@ fn main() {
             home::minecraft::mc_patch_body,
             home::minecraft::mc_open_link,
             // 홈 배경
+            home::card_duel::card_duel_open,
             home::background::bg_list,
             home::background::bg_add_pick,
             home::background::bg_add_paths,

@@ -46,6 +46,16 @@ export const ServerIco = () => (
   </span>
 );
 
+// 카드 아이콘 (card-duel 칸. 글꼴에 없어서 직접 그린다). 겹친 카드 두 장
+export const CardsIco = ({ size = 18 }: { size?: number }) => (
+  <span className="icon" aria-hidden="true">
+    <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+      <rect x="2.5" y="3.5" width="8" height="12" rx="1.5" transform="rotate(-10 6.5 9.5)" />
+      <rect x="7.5" y="2.5" width="8" height="12" rx="1.5" transform="rotate(8 11.5 8.5)" />
+    </svg>
+  </span>
+);
+
 // 번역 아이콘 (글꼴에 없어서 직접 그린다). 24칸 그림을 18px로 줄여 그리므로 선 2는 실제로 1.5
 export const TranslateIco = () => (
   <span className="icon" aria-hidden="true">

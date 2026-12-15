@@ -1,5 +1,5 @@
 // 홈 = 사진 무대: 고른 인스턴스의 사진이 화면을 가득 채우고, 이름·플레이와 아래 선반(인스턴스 카드)만 얹힌다.
-// 선반에서 고르면 사진·이름이 바뀐다 (←→). RPG 서버는 늘 맨 앞, 나머지는 최근에 한 순서. 오른쪽 위에는 접을 수 있는 소식 판.
+// 선반에서 고르면 사진·이름이 바뀐다 (←→). 맨 앞은 card-duel 칸(브라우저 카드 게임), 인스턴스는 RPG 서버까지 모두 최근에 한 순서. 오른쪽 위에는 접을 수 있는 소식 판.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useApp } from '../app/AppContext';
 import HeroSlides from '../components/HeroSlides';
@@ -9,7 +9,8 @@ import { usePresence } from '../lib/usePresence';
 import UpdatePill from '../components/UpdatePill';
 import PlayButton, { type PlayMenuItem } from '../components/PlayButton';
 import { NetPill } from '../components/HomePills';
-import { G, Ico } from '../components/Ico';
+import { CardsIco, G, Ico } from '../components/Ico';
+import { CARD_DUEL_NAME, openCardDuel } from '../lib/cardDuel';
 import { invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/play/playStore';
 import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
@@ -52,6 +53,7 @@ export function StatusLine({ inst }: { inst: Instance }) {
 
 // ---- 소식 판: 종류마다 가장 새 것 하나씩 (RPG 공지는 크게, 나머지는 한 줄). RPG 소식은 RPG 서버가 있는 사람에게만 ----
 const OPEN_KEY = 'homeNewsOpen';
+const DUEL_ID = '\u0000card-duel'; // ←→ 고르기에서 card-duel 칸을 가리키는 표 (인스턴스 id와 겹치지 않게)
 function NewsBox({ server }: { server: boolean }) {
   const feed = useNewsFeed();
   const loading = feed.loading;
@@ -124,7 +126,10 @@ export default function HomePage({ active }: { active: boolean }) {
   const shelf = useRef<HTMLDivElement>(null);
   const [arrows, setArrows] = useState({ l: false, r: false });
 
-  const order = [...list.filter((i) => i.managed), ...list.filter((i) => !i.managed)];
+  // RPG 서버도 고정하지 않고 모두 최근에 한 순서. 선반 맨 앞은 늘 card-duel 칸
+  const order = [...list].sort((a, b) => (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? ''));
+  // card-duel 칸을 고른 동안 (인스턴스가 아니라서 Rust의 "고른 인스턴스"는 바꾸지 않고 홈 화면에서만 기억한다)
+  const [duel, setDuel] = useState(false);
   const inst = order.find((i) => i.id === (preview ?? activeId)) ?? order.find((i) => i.id === activeId) ?? order[0] ?? null;
   const photo = usePhoto(inst, true);
   // RPG 서버 인스턴스를 고른 동안에는 마지막 일반 사진을 아래에 그대로 둔다 (다시 돌아올 때 교차 흐림이 되도록)
@@ -140,6 +145,7 @@ export default function HomePage({ active }: { active: boolean }) {
 
   const choose = useCallback(
     (id: string, delay = 0) => {
+      setDuel(false);
       if (id === (wanted.current ?? activeId)) return;
       if (wanted.current === null) holdPlay(true);
       wanted.current = id;
@@ -178,19 +184,21 @@ export default function HomePage({ active }: { active: boolean }) {
     if (active) shelf.current?.querySelector('.it.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     const t = window.setTimeout(measure, 300);
     return () => window.clearTimeout(t);
-  }, [inst?.id, active, measure]);
+  }, [inst?.id, duel, active, measure]);
 
   // 홈에서 ←→: 선반 고르기 (글자 칸·메뉴·창이 열려 있을 때는 빼고)
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e) => {
     if (!active || e.altKey || e.ctrlKey || e.shiftKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     if (topDialog() || document.querySelector('[aria-haspopup][aria-expanded="true"]') || (e.target as HTMLElement).closest('input, textarea, select, [role="menu"]')) return;
-    const at = order.findIndex((i) => i.id === inst?.id);
-    const next = order[at + (e.key === 'ArrowRight' ? 1 : -1)];
+    const ids = [DUEL_ID, ...order.map((i) => i.id)]; // 맨 앞은 card-duel 칸
+    const at = ids.indexOf(duel ? DUEL_ID : (inst?.id ?? ''));
+    const next = ids[at + (e.key === 'ArrowRight' ? 1 : -1)];
     if (!next) return;
     e.preventDefault();
     const onShelf = (document.activeElement as HTMLElement | null)?.closest('.it');
-    choose(next.id, 180);
+    if (next === DUEL_ID) setDuel(true);
+    else choose(next, 180);
     if (onShelf) setTimeout(() => shelf.current?.querySelector<HTMLElement>('.it.on > button')?.focus(), 0);
   };
   useEffect(() => {
@@ -258,17 +266,30 @@ export default function HomePage({ active }: { active: boolean }) {
             <NetPill />
             <UpdatePill />
           </div>
-          <h1 key={`h:${inst.id}`} className="m-swap" title={inst.name}>{inst.name}</h1>
-          <p key={`s:${inst.id}`} className="hm-status m-swap">
-            <StatusLine inst={inst} />
-          </p>
-          {!preview && inst.managed && view?.update === 'new' && !view.fresh && !view.busy && (
+          {duel ? (
+            <>
+              <h1 key="h:duel" className="m-swap">{CARD_DUEL_NAME}</h1>
+              <p key="s:duel" className="hm-status m-swap">
+                <span>브라우저 카드 게임</span>
+                <span>1~8인</span>
+                <span>인터넷 필요</span>
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 key={`h:${inst.id}`} className="m-swap" title={inst.name}>{inst.name}</h1>
+              <p key={`s:${inst.id}`} className="hm-status m-swap">
+                <StatusLine inst={inst} />
+              </p>
+            </>
+          )}
+          {!duel && !preview && inst.managed && view?.update === 'new' && !view.fresh && !view.busy && (
             <button type="button" className="hm-new" onClick={() => go('mods')}>
               <Ico g={G.down} />
               새 서버 모드가 있어요
             </button>
           )}
-          {!preview && !inst.managed && view?.packUpdate && (
+          {!duel && !preview && !inst.managed && view?.packUpdate && (
             <button type="button" className="hm-new" onClick={() => go('version')}>
               <Ico g={G.down} />
               모드팩 {view.packUpdate} 버전이 나왔어요
@@ -276,6 +297,18 @@ export default function HomePage({ active }: { active: boolean }) {
           )}
         </div>
         <div className="hm-acts">
+          {duel ? (
+            // card-duel: 관리·메뉴 없이 게임 창을 여는 버튼 하나 (플레이 버튼과 같은 모양)
+            <div className="hm-play">
+              <div className="play2 big">
+                <button type="button" className="play2-main" id="play-main" onClick={() => void openCardDuel()}>
+                  <Ico g={G.play} />
+                  <span>게임 열기</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+          <>
           <button type="button" className="hm-g" title="이 인스턴스의 모드·월드·설정" onClick={() => go('overview')}>
             <Ico g={G.tune} />
             관리
@@ -291,6 +324,8 @@ export default function HomePage({ active }: { active: boolean }) {
               )}
             </p>
           </div>
+          </>
+          )}
         </div>
       </div>
 
@@ -311,10 +346,24 @@ export default function HomePage({ active }: { active: boolean }) {
               if (shelf.current && !e.shiftKey) shelf.current.scrollLeft += e.deltaY;
             }}
           >
+            <div className={`it duel${duel ? ' on' : ''}`}>
+              <button type="button" role="option" aria-selected={duel} tabIndex={duel ? 0 : -1} onClick={() => setDuel(true)}>
+                <span className="it-im it-all">
+                  <CardsIco size={32} />
+                </span>
+                <span className="it-name">{CARD_DUEL_NAME}</span>
+                <small>브라우저 카드 게임</small>
+              </button>
+              {!duel && (
+                <button type="button" className="it-play" tabIndex={-1} title="바로 열기" aria-label={`${CARD_DUEL_NAME} 바로 열기`} onClick={() => void openCardDuel()}>
+                  <Ico g={G.play} />
+                </button>
+              )}
+            </div>
             {order.map((i) => {
-              const on = i.id === inst.id;
+              const on = !duel && i.id === inst.id;
               return (
-                <div key={i.id} className={`it${on ? ' on' : ''}${i.managed ? ' rpg' : ''}`}>
+                <div key={i.id} className={`it${on ? ' on' : ''}`}>
                   <button type="button" role="option" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => choose(i.id)} onDoubleClick={() => openInstanceManage(i.id, 'overview')}>
                     <span className="it-im">
                       <InstArt inst={i} fill />
