@@ -97,6 +97,10 @@ export const launcher = {
   setTheme: (choice: unknown) => {
     invoke('theme_set', { choice: str(choice) }).catch(() => {});
   },
+  // 화면 확대(%): 90·100·110·125. 창(WebView)을 키우고 창 최소 크기도 맞춘다 (Rust가 정해진 값만 받는다).
+  setZoom: (percent: number) => {
+    invoke('zoom_set', { percent }).catch(() => {});
+  },
   getUpdateState: () => invoke('updater_get'),
   checkUpdate: () => invoke('updater_check'),
   installUpdate: () => invoke('updater_install'),

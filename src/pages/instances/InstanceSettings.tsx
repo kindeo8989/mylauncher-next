@@ -15,6 +15,9 @@ import { Dropdown } from '../../components/Dropdown';
 import { HOOK_FIELDS, HOOK_WARNING, InstanceHookField, type HookKey } from '../settings/HooksCard';
 import { Switch } from '../settings/parts';
 import ServerPanel from './ServerPanel';
+import InstanceLookRows from './InstanceLook';
+import { IconPainterDialog } from './dialogs/IconPainterDialog';
+import { InstIcon } from './parts';
 import { recall, remember } from '../../lib/lastSeen';
 import { OwnDot, Row, Sec } from './settingsParts';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
@@ -87,6 +90,14 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     if (!r.ok) return showToast(r.error ?? '저장하지 못했어요.', true);
     await reloadInstances();
     showToast(id ? '이 인스턴스의 홈 배경을 바꿨어요.' : '전체 설정의 홈 배경을 따라요.');
+  };
+  // 아이콘 그리기 (16x16 그림판 → instance_set_icon)
+  const [painting, setPainting] = useState(false);
+  const clearIcon = async () => {
+    const r = await invoke<{ ok: boolean; error?: string }>('instance_set_icon', { id: inst.id, icon: null }).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) return showToast(r.error ?? '지우지 못했어요.', true);
+    await reloadInstances();
+    showToast('아이콘을 지웠어요');
   };
   const selected = useInstances().active === inst.id;
   const wrap = useRef<HTMLDivElement>(null);
@@ -236,7 +247,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   const javaOptions = [
     { value: 'default', label: '기본 (전체 설정을 따라요)' },
     ...JAVA_SLOTS.map((s) => ({ value: String(s), label: `Java ${s}` })),
-    { value: 'custom', label: javaValue === 'custom' ? '직접 고른 Java' : '직접 고르기…' },
+    { value: 'custom', label: javaValue === 'custom' ? '직접 고른 Java' : '직접 고르기' },
   ];
   const onJavaChange = (v: string) => {
     if (v === 'default') return save(without('javaPath'), '전체 설정의 Java를 따라요.');
@@ -325,7 +336,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               {backgrounds.length ? (
                 <Dropdown value={ownBg} ariaLabel="홈 배경" className="is-pick" field={false} fit options={[{ value: '', label: '전체 설정 따르기' }, ...backgrounds.map((b) => ({ value: b.id, label: b.name }))]} onChange={saveBg} />
               ) : (
-                <span className="versions">전체 설정 › 테마에서 배경을 더하면 고를 수 있어요</span>
+                <span className="versions">전체 설정 › 꾸미기에서 배경을 더하면 고를 수 있어요</span>
               )}
             </span>
             <span className="is-a">
@@ -335,6 +346,25 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 </button>
               )}
             </span>
+
+            <span className="is-k">아이콘</span>
+            <span className="is-v">
+              <InstIcon icon={inst.icon} name={inst.name} />
+              <span className="versions">{inst.icon ? '' : '16×16 그림판으로 직접 그려요'}</span>
+            </span>
+            <span className="is-a">
+              <button type="button" className="outline-button" disabled={busy} onClick={() => setPainting(true)}>
+                그리기
+              </button>
+              {inst.icon && (
+                <button type="button" className="outline-button" disabled={busy} onClick={() => void clearIcon()}>
+                  지우기
+                </button>
+              )}
+              <IconPainterDialog open={painting} inst={inst} onClose={() => setPainting(false)} />
+            </span>
+
+            <InstanceLookRows inst={inst} />
 
             <span className="is-k">폴더</span>
             <span className="is-v versions">모드·월드·설정 파일이 들어 있는 곳</span>
@@ -357,7 +387,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
 
         {inst.managed && <ServerPanel update={update} onServerMods={onServerMods} />}
 
-        <Sec id="is-mem" icon={''} title="메모리">
+        <Sec id="is-mem" icon={''} title="메모리" global="memory">
           {!info || !g ? (
             <p className="versions">불러오는 중…</p>
           ) : (
@@ -373,7 +403,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
           )}
         </Sec>
 
-        <Sec id="is-adv" icon={'\uE713'} title="고급 설정">
+        <Sec id="is-adv" icon={'\uE713'} title="고급 설정" global="java">
           {!info || !g ? (
             <p className="versions">불러오는 중…</p>
           ) : (
@@ -429,7 +459,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
           )}
         </Sec>
 
-        <Sec id="is-win" icon={''} title="게임 창">
+        <Sec id="is-win" icon={''} title="게임 창" global="window">
           {!info || !g ? (
             <p className="versions">불러오는 중…</p>
           ) : (

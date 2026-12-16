@@ -14,15 +14,12 @@ import { useGameRuns } from '../lib/play/gameRuns';
 import { relevant, useNewsFeed } from '../lib/news/newsFeed';
 import { useDrop } from '../lib/useDrop';
 import TabIndicator from '../components/TabIndicator';
+import { visibleNav } from '../lib/navLayout';
+import { useNav } from '../lib/settings/navStore';
 import WindowControls from './WindowControls';
 
-const NAV: { page: PageName; label: string }[] = [
-  { page: 'home', label: '홈' },
-  { page: 'instances', label: '인스턴스' },
-  { page: 'servers', label: '서버' },
-  { page: 'find', label: '찾기' },
-  { page: 'news', label: '소식' },
-];
+// 메뉴 줄의 이름. 순서와 숨김은 설정 › 화면 › 위쪽 메뉴(lib/navLayout.ts)가 정한다
+const LABEL: Record<string, string> = { home: '홈', instances: '인스턴스', servers: '서버', find: '찾기', news: '소식' };
 
 // 계정 얼굴: 누르면 로그인·로그아웃·계정 설정
 function AccountButton() {
@@ -51,6 +48,7 @@ export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onN
   const unread = relevant(items, list.some((i) => i.managed)).filter((i) => !i.read).length;
   const running = runningCount(useServers().list); // 켜진 서버 수 (초록 점, 2개 이상이면 숫자)
   const games = useGameRuns().games.length; // 켜진 게임 수 (게임을 같이 켰을 때, 2개 이상이면 숫자)
+  const NAV = visibleNav(useNav()).map((page) => ({ page: page as PageName, label: LABEL[page] }));
   return (
     <header className={`top${page === 'home' ? ' on-photo' : ''}`} id="titlebar" data-tauri-drag-region>
       <span className="top-name" data-tauri-drag-region>

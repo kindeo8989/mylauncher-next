@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { isMoving, type BgItem } from '../lib/settings/background';
 import { PLAY_FAIL_TEXT } from '../lib/settings/backgroundStore';
 import { getSettingsNow, subscribeSettings } from '../lib/settings/settingsStore';
+import { useTimeLook } from '../lib/settings/timeStore';
 import { appWindow } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import PhotoFade from './PhotoFade';
@@ -31,7 +32,7 @@ function subscribeEnv(fn: () => void) {
 
 // 창을 최소화하거나 트레이로 숨겨도 WebView2의 document.hidden은 그대로라서 창에 직접 묻는다 (소리가 계속 나지 않게).
 // away = 창이 안 보임, blurred = 보이지만 다른 프로그램을 쓰는 중
-function useWindowState(watch: boolean) {
+export function useWindowState(watch: boolean) {
   const [state, setState] = useState({ away: false, blurred: false });
   useEffect(() => {
     const w = appWindow();
@@ -61,7 +62,7 @@ function useWindowState(watch: boolean) {
 interface Battery extends EventTarget {
   charging: boolean;
 }
-function useOnBattery() {
+export function useOnBattery() {
   const [on, setOn] = useState(false);
   useEffect(() => {
     let battery: Battery | undefined;
@@ -142,6 +143,7 @@ function Video({ item, play, still, sound, volume }: { item: BgItem; play: boole
 export default function HomeBackdrop({ item, active }: { item: BgItem | null; active: boolean }) {
   const s = useSyncExternalStore(subscribeSettings, getSettingsNow);
   const env = useSyncExternalStore(subscribeEnv, readEnv);
+  const time = useTimeLook(); // 시간대별 분위기가 켜져 있으면 그 시간대의 어둡기
   // 배경을 없앨 때는 서서히 사라진 뒤에 치운다
   const [shown, setShown] = useState(item);
   if (item && item !== shown) setShown(item);
@@ -168,7 +170,7 @@ export default function HomeBackdrop({ item, active }: { item: BgItem | null; ac
         // gif는 멈출 수 없어서 멈춰야 할 때 첫 장면 그림으로 바꾼다
         <PhotoFade src={shown.ext === 'gif' && (still || stopped) && shown.poster ? shown.poster : shown.url} />
       )}
-      <div className="hm-dim" style={{ opacity: (s?.homeBgDim ?? 20) / 100 }} />
+      <div className="hm-dim" style={{ opacity: (time.dim ?? s?.homeBgDim ?? 20) / 100 }} />
     </div>
   );
 }

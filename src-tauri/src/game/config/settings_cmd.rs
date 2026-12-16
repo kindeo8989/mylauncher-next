@@ -262,10 +262,75 @@ pub fn theme_set(app: AppHandle, choice: String) {
     }
 }
 
+// 화면 확대(%)로 쓸 수 있는 값. public/theme.js의 ZOOMS와 같아야 한다.
+pub const ZOOM_PERCENTS: [u32; 4] = [90, 100, 110, 125];
+
+// 확대 % → 배율. 정해진 값이 아니면 None (화면에서 온 값은 믿지 않는다)
+pub fn zoom_factor(percent: u32) -> Option<f64> {
+    ZOOM_PERCENTS.contains(&percent).then(|| f64::from(percent) / 100.0)
+}
+
+// 확대했을 때 창의 최소 크기(논리 px). 100%일 때의 화면 영역(960x540 + 제목 줄)을 배율만큼 키워서,
+// 화면에 보이는 칸 수(CSS px)는 어느 확대에서도 같게 한다. 모니터보다 크게는 키우지 않는다(max가 있으면).
+pub fn zoom_min_size(factor: f64, max: Option<(f64, f64)>) -> (f64, f64) {
+    let (mut w, mut h) = (960.0 * factor, (540.0 + crate::TITLEBAR_HEIGHT) * factor);
+    if let Some((mw, mh)) = max {
+        w = w.min(mw);
+        h = h.min(mh);
+    }
+    (w.round(), h.round())
+}
+
+// 화면 확대: 메인 창 화면(WebView)을 키우거나 줄이고, 그 배율에 맞게 창 최소 크기도 바꾼다.
+// 제목 줄도 화면이 그려서 같이 커지므로 윈도우 버튼 자리가 어긋나지 않는다.
+#[tauri::command]
+pub fn zoom_set(app: AppHandle, percent: u32) {
+    use tauri::LogicalSize;
+    let Some(factor) = zoom_factor(percent) else { return };
+    let Some(win) = app.get_webview_window("main") else { return };
+    let _ = win.set_zoom(factor);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let monitor = win.current_monitor().ok().flatten().map(|m| (f64::from(m.size().width) / scale, f64::from(m.size().height) / scale));
+    let (mw, mh) = zoom_min_size(factor, monitor);
+    let _ = win.set_min_size(Some(LogicalSize::new(mw, mh)));
+    // 지금 창이 새 최소보다 작으면 키운다 (최대화·전체 화면일 때는 그대로)
+    if win.is_maximized().unwrap_or(false) || win.is_fullscreen().unwrap_or(false) {
+        return;
+    }
+    if let Ok(size) = win.inner_size() {
+        let (cw, ch) = (f64::from(size.width) / scale, f64::from(size.height) / scale);
+        if cw < mw || ch < mh {
+            let _ = win.set_size(LogicalSize::new(cw.max(mw), ch.max(mh)));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::game::instance::{Instance, Overrides, PackSource};
+
+    #[test]
+    fn zoom_accepts_only_known_percents() {
+        for p in ZOOM_PERCENTS {
+            assert!(zoom_factor(p).is_some());
+        }
+        assert_eq!(zoom_factor(125), Some(1.25));
+        assert_eq!(zoom_factor(100), Some(1.0));
+        for p in [0, 89, 99, 101, 150, 200, 1000, u32::MAX] {
+            assert_eq!(zoom_factor(p), None, "{p}");
+        }
+    }
+
+    #[test]
+    fn zoom_min_size_scales_and_is_capped_by_monitor() {
+        assert_eq!(zoom_min_size(1.0, None), (960.0, 584.0));
+        assert_eq!(zoom_min_size(1.25, None), (1200.0, 730.0));
+        assert_eq!(zoom_min_size(0.9, None), (864.0, 526.0));
+        // 모니터가 작으면 거기까지만
+        assert_eq!(zoom_min_size(1.25, Some((1100.0, 700.0))), (1100.0, 700.0));
+        assert_eq!(zoom_min_size(1.0, Some((1920.0, 1080.0))), (960.0, 584.0));
+    }
 
     fn pack() -> Instance {
         Instance { id: "p".into(), loader: "forge".into(), source: Some(PackSource::default()), ..Default::default() }

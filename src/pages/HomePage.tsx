@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { useApp } from '../app/AppContext';
 import HeroSlides from '../components/HeroSlides';
 import HomeBackdrop from '../components/HomeBackdrop';
+import HomeParticles from '../components/HomeParticles';
+import SeasonDeco from '../components/SeasonDeco';
 import PhotoFade from '../components/PhotoFade';
 import { usePresence } from '../lib/usePresence';
 import UpdatePill from '../components/UpdatePill';
@@ -21,6 +23,7 @@ import { holdPlay, openInstanceManage, openLogs, playInstance, selectInstance } 
 import { ago, playTime, reloadInstances, useInstances } from '../lib/instances/instancesStore';
 import { usePhoto } from '../lib/instances/photos';
 import { pickBackground } from '../lib/settings/background';
+import { useTimeLook } from '../lib/settings/timeStore';
 import { useBackgrounds } from '../lib/settings/backgroundStore';
 import InstArt from '../components/InstArt';
 import EmptyHome from './EmptyHome';
@@ -137,10 +140,11 @@ export default function HomePage({ active }: { active: boolean }) {
   if (inst && !inst.managed && photo) lastPhoto.current = photo;
   const shown = inst?.managed ? lastPhoto.current : photo;
   const hasServer = list.some((i) => i.managed);
-  // 직접 고른 배경이 있으면 위에 얹는다 (인스턴스 것 > 전체 설정 것 > 지금 방식)
+  // 직접 고른 배경이 있으면 위에 얹는다 (인스턴스 것 > 시간대 것 > 전체 설정 것 > 지금 방식)
   const backgrounds = useBackgrounds();
   const settings = useSyncExternalStore(subscribeSettings, getSettingsNow);
-  const custom = pickBackground(backgrounds, inst?.background, settings?.homeBg);
+  const time = useTimeLook(); // 시간대별 분위기가 켜져 있으면 지금 시간대의 배경
+  const custom = pickBackground(backgrounds, inst?.background, settings?.homeBg, time.bg);
   const worlds = useWorlds(inst && !preview ? inst : null, active);
 
   const choose = useCallback(
@@ -259,6 +263,8 @@ export default function HomePage({ active }: { active: boolean }) {
         <HomeBackdrop item={custom} active={active} />
       </div>
       <div className="hm-shade" aria-hidden="true"></div>
+      <HomeParticles active={active} />
+      <SeasonDeco />
 
       <div className="hm-who">
         <div className="hm-text">

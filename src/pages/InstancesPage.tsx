@@ -5,6 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
+import { showToast } from '../lib/toast';
 import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
 import { loadModList } from '../lib/mods/modsStore';
 import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/gameRuns';
@@ -20,6 +21,7 @@ import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
 import { markPackUpdate } from '../lib/instances/packTaskStore';
+import { nameLines, useMultiPick } from '../lib/useMultiPick';
 
 type Sort = 'recent' | 'time' | 'name';
 const SORT: [Sort, string][] = [
@@ -36,7 +38,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:memory' …
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
   const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
-  const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('recent');
   const [noteState, setNoteState] = useState({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로
   const setNote = useCallback((text: string, bad = false) => setNoteState({ text, bad }), []);
@@ -260,6 +261,42 @@ export default function InstancesPage({ active }: { active: boolean }) {
     openTab('overview');
   };
 
+  // 여러 개 골라 지우기: 게임이 켜져 있거나 받는 중인 인스턴스는 고를 수 없다 (Rust instance_delete도 거부한다)
+  const canPick = (i: Instance) => installing?.id !== i.id && !instanceBusy(i.id, runs);
+  const askRemoveMany = async () => {
+    const targets = shown.filter((i) => multi.ids.includes(i.id));
+    if (!targets.length) return;
+    const ok = await askUser({
+      title: `인스턴스 ${targets.length}개를 지울까요?`,
+      text: `${nameLines(targets.map((i) => i.name))}\n\n인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.` + (targets.some((i) => i.managed) ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''),
+      okLabel: '휴지통으로 보내기',
+      danger: true,
+    });
+    if (ok === null) return;
+    // 하나씩 차례로 지운다(검사는 instance_delete 한 곳에서). 목록은 끝나고 한 번만 새로 불러온다
+    const failed: string[] = [];
+    let firstError = '';
+    for (const i of targets) {
+      try {
+        const r = await invoke<ListResult>('instance_delete', { id: i.id });
+        if (!r.ok) {
+          failed.push(i.name);
+          firstError ||= r.error ?? '';
+        }
+      } catch {
+        failed.push(i.name);
+      }
+    }
+    instanceChanged();
+    multi.stop();
+    if (targets.some((i) => i.id === inst?.id)) {
+      setViewId('');
+      openTab('overview');
+    }
+    // 위쪽 안내 띠(setNote)가 아니라 아래쪽에 잠깐 뜨는 팝업으로 알린다
+    showToast(failed.length ? `${targets.length}개 중 ${failed.length}개는 지우지 못했어요: ${failed.join(', ')}${firstError ? ` (${firstError})` : ''}` : `인스턴스 ${targets.length}개를 휴지통으로 보냈어요.`, failed.length > 0);
+  };
+
   // 모드팩 파일(.mrpack, .zip)을 화면 위로 끌어다 놓으면 새 모드팩 인스턴스로 설치한다.
   // 콘텐츠 칸(모드·팩)이 열려 있을 때는 그쪽이 받는다.
   const onDropPack = useCallback(
@@ -278,9 +315,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const dragging = useFileDrop(active && !creating && !ask && !contentTab, onDropPack);
 
   // ---- 왼쪽 목록 ----
-  const q = query.trim().toLowerCase();
-  const shown = list
-    .filter((i) => `${i.name} ${i.mcVersion} ${loaderLabel(i.loader)}`.toLowerCase().includes(q))
+  const shown = [...list]
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ko') : sort === 'time' ? b.playSeconds - a.playSeconds : (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? '')));
   const groups = [
     { label: '서버', list: shown.filter((i) => i.managed) },
@@ -288,6 +323,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     { label: '내가 만든 것', list: shown.filter((i) => !i.managed && !i.source) },
   ].filter((g) => g.list.length);
   const inst = list.find((i) => i.id === (viewId || current)) ?? list.find((i) => i.id === current) ?? null;
+  const multi = useMultiPick(shown.filter(canPick).map((i) => i.id)); // 선택 모드 (askRemoveMany가 쓴다)
   const paneInst = useDeferredValue(inst); // 목록의 선택 표시는 바로, 오른쪽 화면은 한 박자 늦게 (빠르게 넘길 때 목록이 버벅이지 않게)
 
   // 받기 화면(모드·리소스 팩·셰이더 팩): 인스턴스 화면 자리를 통째로 쓴다.
@@ -311,22 +347,44 @@ export default function InstancesPage({ active }: { active: boolean }) {
     {inst && market && <ContentMarket key={`${inst.id}:${market}`} inst={inst} kind={market} active={active} startQuery={marketQuery} onKind={(k) => openTab(`${k}:market`)} onClose={() => openTab(market)} />}
     <section className={`page ip${dragging ? ' dragging' : ''}`} data-page="instances" hidden={!active || inMarket} ref={root}>
       <aside className="ip-list" aria-label="인스턴스 목록">
-        <div className="ip-tools">
-          <label className="search-box">
-            <Ico g={G.search} />
-            <input type="search" value={query} placeholder="인스턴스 찾기" aria-label="인스턴스 찾기" onChange={(e) => setQuery(e.target.value)} />
-          </label>
-          <button type="button" className="ip-add" title="새 인스턴스" aria-label="새 인스턴스" disabled={busy} onClick={() => setCreating(true)}>
-            <Ico g={G.plus} />
-          </button>
+        <div className="ip-tools sv-tools-head">
+          {multi.picking ? (
+            <>
+              <h2 className="sv-list-title">{multi.ids.length}개 선택</h2>
+              <div className="mp-tools">
+                <button type="button" className="mp-btn" onClick={multi.toggleAll}>
+                  {multi.all ? '선택 해제' : '전체 선택'}
+                </button>
+                <button type="button" className="mp-btn" onClick={multi.stop}>
+                  취소
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h2 className="sv-list-title">내 인스턴스</h2>
+              <div className="mp-tools">
+                {list.length > 0 && (
+                  <button type="button" className="mp-btn" onClick={multi.start}>
+                    선택
+                  </button>
+                )}
+                <button type="button" className="ip-add" title="새 인스턴스" aria-label="새 인스턴스" disabled={busy} onClick={() => setCreating(true)}>
+                  <Ico g={G.plus} />
+                </button>
+              </div>
+            </>
+          )}
         </div>
-        <div className="ip-sort" role="group" aria-label="정렬">
-          {SORT.map(([id, label]) => (
-            <button key={id} type="button" className={sort === id ? 'on' : ''} aria-pressed={sort === id} onClick={() => setSort(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        {!multi.picking && (
+          <div className="ip-sort" role="group" aria-label="정렬">
+            {SORT.map(([id, label]) => (
+              <button key={id} type="button" className={sort === id ? 'on' : ''} aria-pressed={sort === id} onClick={() => setSort(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="ip-scroll">
           {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 줄에 진행 막대를 그린다 */}
           {installing && !list.some((i) => i.id === installing.id) && (
@@ -346,10 +404,26 @@ export default function InstancesPage({ active }: { active: boolean }) {
               <h3>{g.label}</h3>
               {g.list.map((i) => {
                 const busyHere = installing?.id === i.id;
-                const on = showInstall ? busyHere : inst?.id === i.id;
+                const can = canPick(i);
+                const checked = multi.has(i.id) && can;
+                const on = !multi.picking && (showInstall ? busyHere : inst?.id === i.id);
                 return (
-                  <div key={i.id} className={`ip-row${on ? ' on' : ''}${knownIds.current.size > 0 && !knownIds.current.has(i.id) ? ' m-rise' : ''}`}>
-                    <button type="button" className="ip-name" aria-current={on ? 'true' : undefined} onClick={() => pick(i.id)}>
+                  <div key={i.id} className={`ip-row${on ? ' on' : ''}${checked ? ' picked' : ''}${knownIds.current.size > 0 && !knownIds.current.has(i.id) ? ' m-rise' : ''}`}>
+                    <button
+                      type="button"
+                      className="ip-name"
+                      aria-current={on ? 'true' : undefined}
+                      role={multi.picking ? 'checkbox' : undefined}
+                      aria-checked={multi.picking ? checked : undefined}
+                      disabled={multi.picking && !can}
+                      title={multi.picking && !can ? '게임이 켜져 있거나 받는 중인 인스턴스는 고를 수 없어요' : undefined}
+                      onClick={() => (multi.picking ? multi.toggle(i.id) : pick(i.id))}
+                    >
+                      {multi.picking && (
+                        <span className={`mp-box${checked ? ' on' : ''}`} aria-hidden="true">
+                          {checked && <Ico g={G.check} />}
+                        </span>
+                      )}
                       <InstArt inst={i} />
                       <span>
                         <strong title={i.name}>{i.name}</strong>
@@ -360,7 +434,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                         </small>
                       </span>
                     </button>
-                    {!busyHere && !busy && !instanceBusy(i.id, runs) && !runs.prep && (runs.games.length === 0 || runs.allowMulti) && (
+                    {!multi.picking && !busyHere && !busy && !instanceBusy(i.id, runs) && !runs.prep && (runs.games.length === 0 || runs.allowMulti) && (
                       <button type="button" className="ip-play" title="바로 플레이" aria-label={`${i.name} 바로 플레이`} onClick={() => playWith(i.id)}>
                         <Ico g={G.play} />
                       </button>
@@ -371,8 +445,12 @@ export default function InstancesPage({ active }: { active: boolean }) {
               })}
             </div>
           ))}
-          {!groups.length && q && <p className="versions ip-none">맞는 인스턴스가 없어요. 검색어를 지워 보세요.</p>}
         </div>
+        {multi.picking && (
+          <button type="button" className="sv-add mp-del" disabled={!multi.ids.length} onClick={askRemoveMany}>
+            {multi.ids.length ? `${multi.ids.length}개 지우기` : '지울 인스턴스를 골라 주세요'}
+          </button>
+        )}
       </aside>
       <div className="ip-pane">
         {(note || manual) && (
@@ -491,7 +569,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
         onCreated={(r) => {
           changed(r);
           if (!r.created) return;
-          setQuery('');
           openTab('overview');
           pick(r.created);
         }}

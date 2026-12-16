@@ -469,3 +469,81 @@
   height: 40px;
 }
 
+
+/* ---- 아이콘 그리기 (dialogs/IconPainterDialog.tsx) ---- */
+.paint-title {
+  margin: 0 0 var(--space-3);
+  font-size: var(--font-heading);
+  font-weight: 600;
+}
+.paint {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.paint-board {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  line-height: 0;
+}
+.paint-canvas {
+  width: 320px;
+  height: 320px;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.paint-side {
+  flex: 1 1 224px; /* 도구 버튼이 한 줄로 늘어서 그림판 옆에 못 들어가는 일이 없게 기본 폭을 정해 둔다 */
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.paint-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.paint-tool[aria-pressed='true'] {
+  background: var(--nav-active);
+  box-shadow: inset 0 0 0 1px var(--select-border);
+  color: var(--text-title);
+}
+.paint-colors {
+  display: grid;
+  grid-template-columns: repeat(8, 24px);
+  gap: var(--space-1);
+}
+.paint-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+.paint-swatch[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--select-border);
+}
+.paint-custom,
+.paint-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.paint-preview canvas {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--log-bg);
+  image-rendering: pixelated;
+}
+.inst-dialog.paint-dialog {
+  width: min(640px, 92vw);
+}
+.paint {
+  flex-wrap: wrap; /* 좁은 창에서는 색 칸이 그림판 아래로 내려간다 */
+}

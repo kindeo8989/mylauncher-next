@@ -511,7 +511,7 @@ span.ichip.cv-upd {
   border-color: var(--hover-strong);
   color: var(--text);
 }
-.skin-dialog .skin-card[aria-pressed='true'] {
+:is(.skin-dialog, .skin-inline) .skin-card[aria-pressed='true'] {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
   color: var(--text-title);
@@ -652,7 +652,7 @@ span.ichip.cv-upd {
   flex: none;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: linear-gradient(var(--skin-bg-top), var(--skin-bg-bottom));
   overflow: hidden;
 }
@@ -724,7 +724,7 @@ span.ichip.cv-upd {
   display: grid;
   place-items: center;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: transparent;
   color: var(--text-muted);
   transition: background-color 0.15s, color 0.15s;
@@ -968,7 +968,7 @@ span.ichip.cv-upd {
   align-items: center;
   gap: 12px;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--card-bg-soft);
 }
 .mc-text {

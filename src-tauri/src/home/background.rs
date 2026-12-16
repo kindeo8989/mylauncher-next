@@ -390,8 +390,21 @@ pub async fn bg_remove(app: AppHandle, id: String) -> Value {
         }
     }
     let mut s = settings::load();
+    let mut changed = false;
     if s["homeBg"] == id.as_str() {
         s["homeBg"] = "".into();
+        changed = true;
+    }
+    // 시간대별 분위기에서 고른 배경도 비운다 (전체 설정을 따르게 된다)
+    if let Some(times) = s["lookTimes"].as_object_mut() {
+        for one in times.values_mut().filter_map(|t| t.as_object_mut()) {
+            if one.get("bg").and_then(|b| b.as_str()) == Some(id.as_str()) {
+                one.remove("bg");
+                changed = true;
+            }
+        }
+    }
+    if changed {
         if let Err(e) = settings::save(&s) {
             crate::core::crash_log::write(&app, "settings-save", &e);
         }

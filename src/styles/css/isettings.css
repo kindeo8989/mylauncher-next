@@ -27,7 +27,7 @@
   flex: none;
   width: 8px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--accent);
 }
 
@@ -44,6 +44,28 @@
   font-size: 16px;
   font-weight: 600;
   color: var(--text-title);
+}
+/* 제목 오른쪽 [전체 기본값]: 전체 설정의 같은 묶음 열기 */
+.is-sec > h2 .is-global {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.is-sec > h2 .is-global:hover {
+  color: var(--text);
+  background: var(--nav-hover);
+}
+.is-sec > h2 .is-global:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 0;
 }
 .is-sec > h2 .icon {
   width: auto;
@@ -67,11 +89,12 @@
 .is-line {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 8px;
 }
 .is-text {
   flex: 1;
   min-width: 0;
+  margin-right: 16px;
 }
 .is-text h3 {
   display: flex;
@@ -138,9 +161,21 @@
 .is-v .dd.is-pick .dd-button {
   height: 36px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   font-size: 14px;
   font-weight: 400;
+}
+/* 인스턴스 화면 색: 직접 고르기 색 고르개 */
+.is-v .is-color {
+  width: 40px;
+  height: 28px;
+  margin-left: var(--space-3);
+  padding: 0;
+  vertical-align: middle;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
 }
 .is-v-name {
   font-size: 16px;
@@ -177,7 +212,7 @@
   justify-content: space-between;
   padding: 12px 16px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   color: var(--text);
 }
 .is-more.is-ver summary::after {
@@ -341,4 +376,13 @@
 }
 .is-row .switch:has(input:disabled) {
   opacity: 0.45;
+}
+/* 정보 표의 아이콘 줄: 작은 미리 보기 */
+.is-v .inst-icon {
+  width: 32px;
+  height: 32px;
+  margin-right: var(--space-2);
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
 }

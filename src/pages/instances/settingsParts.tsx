@@ -1,8 +1,12 @@
 // 인스턴스 설정 칸의 부품: 한 장으로 이어진 설정의 "묶음(제목 + 줄들)"과 "줄".
 // 상자 없이 제목과 얇은 선만 쓴다. 이 인스턴스만 바꾼 줄에는 주황 점과 [되돌리기]가 붙는다.
 import type { ReactNode } from 'react';
+import { useApp } from '../../app/AppContext';
+import { showSettingsTab } from '../../lib/settings/settingsStore';
 
-export function Sec({ id, icon, title, desc, children }: { id: string; icon: string; title: string; desc?: ReactNode; children: ReactNode }) {
+// global: 전체 설정의 같은 묶음 이름(showSettingsTab). 있으면 제목 오른쪽에 [전체 기본값] (Modrinth 앱처럼 바로 잇기)
+export function Sec({ id, icon, title, desc, global, children }: { id: string; icon: string; title: string; desc?: ReactNode; global?: string; children: ReactNode }) {
+  const { showPage } = useApp();
   return (
     <section className="is-sec" id={id}>
       <h2>
@@ -10,6 +14,19 @@ export function Sec({ id, icon, title, desc, children }: { id: string; icon: str
           {icon}
         </span>
         {title}
+        {global && (
+          <button
+            type="button"
+            className="is-global"
+            title="모든 인스턴스가 따르는 값은 전체 설정에서 바꿔요"
+            onClick={() => {
+              showPage('settings');
+              showSettingsTab(global);
+            }}
+          >
+            전체 기본값
+          </button>
+        )}
       </h2>
       {desc && <p className="versions is-sec-desc">{desc}</p>}
       {children}

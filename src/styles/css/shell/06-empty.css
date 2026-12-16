@@ -47,8 +47,8 @@
   gap: 16px;
   border-radius: var(--radius-panel);
   background: var(--photo-fade-mid);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
 }
 .eh-card img {
   width: 132px;

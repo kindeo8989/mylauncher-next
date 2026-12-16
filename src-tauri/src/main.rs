@@ -281,8 +281,11 @@ fn main() {
             game::settings_cmd::settings_java_info,
             game::settings_cmd::settings_open_data_folder,
             game::settings_cmd::theme_set,
+            game::settings_cmd::zoom_set,
             // 인스턴스·버전 목록
             game::instance::instances_list,
+            game::instance::instance_set_look,
+            game::instance::instance_set_icon,
             game::instance::instance_create,
             game::instance::instance_add_server,
             game::instance::instance_select,

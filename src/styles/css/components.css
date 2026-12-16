@@ -157,7 +157,7 @@ button:focus-visible {
 .slider {
   position: absolute;
   inset: 0;
-  border-radius: 12px; /* 높이(24px)의 절반: 양 끝이 둥근 알약 모양 */
+  border-radius: var(--radius-lg); /* 높이(24px)의 절반: 양 끝이 둥근 알약 모양 */
   background: var(--switch-off);
 }
 
@@ -266,4 +266,18 @@ select:disabled {
   background: var(--secondary-bg);
   color: var(--text);
   line-height: 18px;
+}
+
+/* 색약 모드(<html class="cvd">): 색만으로 상태를 가르던 점은 모양도 다르게 한다 (정상 = 동그라미, 오류 = 마름모, 주의/준비 = 삼각형).
+   색 값은 theme.css의 --ok·--danger·--warn이 이미 파랑·주황·노랑으로 바뀐다. 모양은 크기·위치를 건드리지 않는다. */
+.cvd .dot.offline:not(#server-dot),
+.cvd .st-dot.off {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.8);
+}
+.cvd .dot.warn,
+.cvd .sv-dot.starting,
+.cvd .sv-dot.stopping {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }

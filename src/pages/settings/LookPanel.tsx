@@ -11,6 +11,9 @@ export const PALETTES = [
   { value: 'torch', name: '횃불' },
   { value: 'forest', name: '숲' },
   { value: 'gold', name: '금색' },
+  { value: 'overworld', name: '오버월드' },
+  { value: 'nether', name: '네더' },
+  { value: 'end', name: '엔드' },
 ];
 
 export default function LookPanel({ hidden }: { hidden: boolean }) {

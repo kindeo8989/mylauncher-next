@@ -16,6 +16,39 @@ const INFO_FILE: &str = "instance.json";
 const ACTIVE_FILE: &str = "instances.json";
 const MAX_INSTANCES: usize = 200;
 
+// 이 인스턴스만의 화면 분위기 (없으면 전체 설정을 따른다). 화면(public/theme.js)이 인스턴스를 고르면 잠깐 덮어쓴다.
+// 이 칸은 instance.json에서 읽을 때마다 값을 검사한다. (화면 쪽 타입: src/pages/instances/types.ts InstanceLook)
+pub const LOOK_PALETTES: [&str; 9] = ["torch", "forest", "gold", "overworld", "nether", "end", "custom", "fromBg", "fromSkin"];
+pub const LOOK_THEMES: [&str; 2] = ["light", "dark"];
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Look {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<String>, // LOOK_PALETTES 중 하나
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom: Option<String>, // palette가 custom일 때의 색 (#rrggbb)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>, // LOOK_THEMES 중 하나 (밝게·어둡게)
+}
+
+pub fn is_hex_color(v: &str) -> bool {
+    v.len() == 7 && v.starts_with('#') && v[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+impl Look {
+    // 정해진 값만 남긴다. 아무것도 안 남으면 None (= 전체 설정을 따른다)
+    pub fn cleaned(self) -> Option<Look> {
+        let palette = self.palette.filter(|p| LOOK_PALETTES.contains(&p.as_str()));
+        let custom = self.custom.filter(|c| is_hex_color(c)).map(|c| c.to_ascii_lowercase());
+        let custom = if palette.as_deref() == Some("custom") { custom } else { None };
+        let palette = if palette.as_deref() == Some("custom") && custom.is_none() { None } else { palette };
+        let theme = self.theme.filter(|t| LOOK_THEMES.contains(&t.as_str()));
+        let out = Look { palette, custom, theme };
+        (out != Look::default()).then_some(out)
+    }
+}
+
 // 모드팩에서 만든 인스턴스면 어디서 받았는지 (모드팩 업데이트 확인에 쓴다)
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -139,6 +172,9 @@ pub struct Instance {
     // 이 PC에만 있는 그림이라 내보내기·공유 코드에 담지 않는다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
+    // 이 인스턴스만의 화면 분위기(포인트 색·밝기). 색 값뿐이라 가져가도 되지만 내보내기·공유 코드에는 담지 않는다
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub look: Option<Look>,
     // 처음 켤 때 설정의 "새 인스턴스 기본 옵션"(감도·FOV 등)을 한 번 넣어야 한다 (game/options.rs apply_first_options).
     // 직접 만들기·모드팩 설치만 켠다. 이 값이 없던 예전 인스턴스와 복제·가져오기는 false라서 건드리지 않는다.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -171,6 +207,7 @@ pub fn read(id: &str) -> Option<Instance> {
     }
     let mut i: Instance = serde_json::from_value(jsonfile::read_json_protected(&dir_of(id).join(INFO_FILE))?).ok()?;
     i.id = id.to_string(); // 폴더 이름이 기준이다
+    i.look = i.look.take().and_then(Look::cleaned); // 파일을 손으로 고쳤어도 이상한 값은 버린다
     (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
 }
 
@@ -367,6 +404,39 @@ fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
 }
 
+// 이 인스턴스만의 화면 분위기를 저장한다 (null이면 전체 설정을 따른다). 이상한 값은 Rust가 버린다
+#[tauri::command]
+pub fn instance_set_look(id: String, look: Option<Look>) -> Value {
+    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    i.look = look.and_then(Look::cleaned);
+    match write(&i) {
+        Ok(()) => json!({ "ok": true, "look": i.look }),
+        Err(e) => fail(e),
+    }
+}
+
+// 아이콘 그리기(화면의 그림판)로 만든 그림만 받는다: PNG data 주소(valid_icon의 150KB 안).
+pub fn drawn_icon_ok(u: &str) -> bool {
+    u.starts_with("data:image/png;base64,") && valid_icon(u)
+}
+
+// 인스턴스 아이콘을 바꾼다 (null이면 지움). 게임이 켜져 있거나 받는 중이면 거부, 쓸 수 없는 값은 조용히 지우지 않고 거절한다.
+#[tauri::command]
+pub fn instance_set_icon(id: String, icon: Option<String>) -> Value {
+    if crate::game::is_busy(&id) {
+        return fail("게임이 켜져 있거나 받는 중에는 아이콘을 바꿀 수 없어요.");
+    }
+    if icon.as_deref().is_some_and(|u| !drawn_icon_ok(u)) {
+        return fail("이 그림은 아이콘으로 쓸 수 없어요.");
+    }
+    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    i.icon = icon;
+    match write(&i) {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => fail(e),
+    }
+}
+
 #[tauri::command]
 pub async fn instances_list() -> Value {
     view_all()
@@ -555,6 +625,50 @@ fn valid_icon(u: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn look(palette: Option<&str>, custom: Option<&str>, theme: Option<&str>) -> Look {
+        Look { palette: palette.map(Into::into), custom: custom.map(Into::into), theme: theme.map(Into::into) }
+    }
+
+    #[test]
+    fn drawn_icon_accepts_only_small_png_data() {
+        let ok = format!("data:image/png;base64,{}", "iVBORw0KGgo".repeat(100));
+        assert!(drawn_icon_ok(&ok));
+        // PNG가 아닌 data·https·다른 글자·너무 큰 것은 안 된다
+        assert!(!drawn_icon_ok("data:image/webp;base64,AAAA"));
+        assert!(!drawn_icon_ok("data:image/jpeg;base64,AAAA"));
+        assert!(!drawn_icon_ok("https://cdn.modrinth.com/a.png"));
+        assert!(!drawn_icon_ok("data:image/png;base64,AA AA"));
+        assert!(!drawn_icon_ok("data:image/png;base64,<script>"));
+        assert!(!drawn_icon_ok(&format!("data:image/png;base64,{}", "A".repeat(150_000))));
+        assert!(!drawn_icon_ok(""));
+    }
+
+    #[test]
+    fn look_keeps_only_known_values() {
+        // 정해진 값은 그대로, 색은 소문자로
+        assert_eq!(look(Some("forest"), None, Some("dark")).cleaned(), Some(look(Some("forest"), None, Some("dark"))));
+        assert_eq!(look(Some("custom"), Some("#AABBCC"), None).cleaned(), Some(look(Some("custom"), Some("#aabbcc"), None)));
+        assert_eq!(look(Some("fromBg"), None, None).cleaned(), Some(look(Some("fromBg"), None, None)));
+        for p in ["overworld", "nether", "end", "fromSkin"] {
+            assert_eq!(look(Some(p), Some("#aabbcc"), None).cleaned(), Some(look(Some(p), None, None)), "{p}"); // custom이 아니면 색은 버린다
+        }
+        // 이상한 값은 버리고, 남는 게 없으면 None
+        assert_eq!(look(Some("red"), Some("#fff"), Some("system")).cleaned(), None);
+        assert_eq!(look(Some("custom"), Some("red"), None).cleaned(), None); // custom인데 색이 이상하면 palette도 버린다
+        assert_eq!(look(Some("custom"), Some("#12345"), Some("light")).cleaned(), Some(look(None, None, Some("light"))));
+        assert_eq!(look(Some("gold"), Some("#aabbcc"), None).cleaned(), Some(look(Some("gold"), None, None))); // custom이 아니면 색은 버린다
+        assert_eq!(Look::default().cleaned(), None);
+    }
+
+    #[test]
+    fn look_json_from_a_hand_edited_file() {
+        let i: Instance = serde_json::from_value(json!({ "look": { "palette": 5, "theme": "dark" } })).unwrap_or_default();
+        // 값 모양이 틀리면 칸 전체를 읽지 못해도 인스턴스는 열린다 (default)
+        assert!(i.look.is_none() || i.look.clone().unwrap().cleaned().is_some());
+        let ok: Instance = serde_json::from_value(json!({ "look": { "palette": "torch", "evil": "x" } })).unwrap();
+        assert_eq!(ok.look.and_then(Look::cleaned), Some(look(Some("torch"), None, None)));
+    }
 
     #[test]
     fn instance_overrides() {

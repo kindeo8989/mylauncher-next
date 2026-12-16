@@ -35,6 +35,14 @@ interface PackSource {
   title: string;
 }
 
+// 인스턴스별 분위기: 포인트 색 이름(custom이면 색도)과 밝기. 빈 칸은 전체 설정을 따른다
+export type LookPalette = 'torch' | 'forest' | 'gold' | 'overworld' | 'nether' | 'end' | 'custom' | 'fromBg' | 'fromSkin';
+export interface InstanceLook {
+  palette?: LookPalette;
+  custom?: string; // #rrggbb (palette가 custom일 때)
+  theme?: 'light' | 'dark';
+}
+
 export interface Instance {
   id: string;
   name: string;
@@ -56,6 +64,8 @@ export interface Instance {
   origin?: string;
   // 이 인스턴스만의 홈 배경 id (없으면 전체 설정을 따른다)
   background?: string;
+  // 이 인스턴스만의 화면 분위기 (없으면 전체 설정을 따른다). Rust instance.rs의 Look과 같다
+  look?: InstanceLook;
   // 가져온 모드팩인데 모드팩이 넣은 파일 목록을 모른다 (모드팩 업데이트 때 예전 파일을 못 지울 수 있다)
   packUntracked?: boolean;
 }

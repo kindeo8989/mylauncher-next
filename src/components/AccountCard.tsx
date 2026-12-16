@@ -9,7 +9,7 @@ import { showSettingsTab } from '../lib/settings/settingsStore';
 import { drawFace } from '../lib/skin';
 
 // 다른 계정의 작은 얼굴 (스킨을 못 받으면 사람 모양 아이콘)
-function SmallFace({ uuid }: { uuid: string }) {
+export function SmallFace({ uuid }: { uuid: string }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   useEffect(() => {
     let stale = false;

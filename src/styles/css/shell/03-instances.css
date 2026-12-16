@@ -23,6 +23,7 @@
 }
 .ip-tools .search-box,
 .nw-tools .search-box {
+  min-width: 0; /* 옆 버튼이 늘어도 검색창이 줄어들어 버튼이 목록 밖으로 밀리지 않게 */
   height: 36px;
   min-height: 0;
   padding: 0 12px;
@@ -63,7 +64,7 @@
 .ip-sort button {
   min-height: 32px;
   padding: 0 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-muted);
   font-size: 13px;
@@ -181,6 +182,69 @@
 .ip-none,
 .nw-none {
   padding: 24px 8px;
+}
+
+/* ---- 목록에서 여러 개 골라 지우기 (서버·인스턴스 목록이 같이 쓴다. lib/useMultiPick) ---- */
+.mp-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mp-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.mp-btn:hover {
+  background: var(--nav-hover);
+  color: var(--text);
+}
+.mp-box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--text-muted);
+  border-radius: var(--radius-sm);
+  color: var(--on-accent);
+}
+.mp-box.on {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.mp-box .icon {
+  width: auto;
+  font-size: 12px;
+}
+.ip-row.picked {
+  background: var(--nav-active);
+}
+.ip-name[role='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ip-row:has(.ip-name[role='checkbox']:disabled):hover {
+  background: none;
+}
+.mp-del {
+  border: 1.5px solid var(--danger);
+  background: none;
+  color: var(--danger);
+}
+.mp-del:hover:not(:disabled) {
+  background: var(--nav-hover);
+}
+.mp-del:disabled {
+  border-color: transparent;
+  background: var(--secondary-bg);
+  color: var(--text-muted);
+  opacity: 0.7;
 }
 .ip-pane {
   min-width: 0;
@@ -454,7 +518,7 @@ button.ov-line:hover::before {
 .pack-logs section {
   padding: 16px 20px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
 }
 .pack-logs h3 {
   margin: 0 0 12px;

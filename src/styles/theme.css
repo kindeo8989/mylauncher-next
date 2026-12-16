@@ -38,6 +38,12 @@
   --swatch-torch: #e08a3c;
   --swatch-forest: #6fbf5a;
   --swatch-gold: #d9a94e;
+  --swatch-overworld: #5aaef0;
+  --swatch-nether: #f0702f;
+  --swatch-end: #e6da8f;
+  --swatch-custom: #9a8f84; /* 직접 고르기: 아직 고른 색이 없을 때 (고르면 theme.js가 그 색으로 덮는다) */
+  --swatch-fromBg: #9a8f84; /* 배경에서 뽑기: 뽑은 색이 없을 때 */
+  --swatch-fromSkin: #9a8f84; /* 스킨에서 뽑기: 뽑은 색이 없을 때(로그인 안 함·기본 스킨) */
 
   /* 횃불 주황 포인트 */
   --accent: #e08a3c;
@@ -68,6 +74,7 @@
   --type-alpha: #c03a30;
   --type-text: #ffffff;
   --notice-photo: #ff5a50; /* 사진 위의 알림 점 (두 테마 모두) */
+  --photo-ok: #6fbf5a; /* 사진 위의 "서버 켜짐" 점 (두 테마 모두) */
   --brand-modrinth: #1bd96a; /* 찾기 목록의 Modrinth 로고 색 (회사 고유 색이라 테마와 상관없다) */
   --notice: #ff4d42; /* 알림 점(새 소식·업데이트)에만 쓴다. 고른 것·버튼의 주황과 구별되게 */
 
@@ -130,6 +137,15 @@
   --radius-card: 8px;
   --radius-panel: 10px;
   --radius-pill: 6px;
+  --radius-sm: 4px; /* 작은 칩·입력 칸 */
+  --radius-lg: 12px; /* 큰 덮개 */
+  --season-petal: #f2a6c0; /* 계절 입자·장식 (홈 사진 위에 얹는 색이라 밝게·어둡게 모두 같다) */
+  --season-firefly: #d8ee7a;
+  --season-leaf: #e08a3c;
+  --season-snow: #ffffff;
+  --season-sparkle: #f5d97a;
+  --season-ember: #f08a2c;
+  --glass-blur-k: 1; /* 유리 흐림 배수 (홈 사진 위 유리만. 설정 > 홈의 유리 세기) */
   --font-hero-size: clamp(48px, min(7vw, 11vh), 104px);
   --font-title: 34px;
   --font-heading: 16px;
@@ -401,4 +417,403 @@
   --select-bg: rgba(224, 162, 50, 0.16);
   --skin-bg-top: #ece5d3;
   --hero-link: #f0b35a; /* 사진 위 링크라 밝은 테마에서도 밝은 색 */
+}
+
+/* 오버월드: 하늘 파랑 포인트 + 푸른 잿빛 바탕 (정상 표시는 잔디 초록) */
+:root[data-palette='overworld']:not([data-theme='light']) {
+  --bg: #0f1214;
+  --sidebar-bg: #121618;
+  --card-bg: #161a1d;
+  --card-bg-soft: #131719;
+  --border: #262c31;
+  --log-bg: #0d0f11;
+  --play-hover-bg: #7cc0f4;
+  --titlebar-bg: #0f1214;
+  --titlebar-text: #e4e8eb;
+  --scrollbar-thumb: #323b41;
+  --thumb-from: #1b2024;
+  --thumb-to: #15191c;
+  --thumb-stripe-a: #181d20;
+  --thumb-stripe-b: #21272c;
+  --text: #e4e8eb;
+  --text-muted: #929ba1;
+  --text-title: #eaeff2;
+  --accent: #5aaef0;
+  --accent-ink: #7cc0f4;
+  --accent-hover: #7cc0f4;
+  --accent-soft: rgba(90, 174, 240, 0.14);
+  --on-accent: #071624;
+  --highlight-bg: rgba(90, 174, 240, 0.3);
+  --button-bg: #5aaef0;
+  --button-bg-hover: #7cc0f4;
+  --button-bg-disabled: #22272b;
+  --button-text: #071624;
+  --secondary-bg: #1b2023;
+  --nav-hover: #191d20;
+  --nav-active: #1f262a;
+  --hover-strong: #232b31;
+  --ok: #8cc26f;
+  --warn: #e9c46a;
+  --switch-off: #2e363b;
+  --switch-on: #cbd3d9;
+  --switch-knob: #dbe2e6;
+  --switch-knob-on: #071624;
+  --violet: #cbd3d9;
+  --select-border: #5aaef0;
+  --select-bg: rgba(90, 174, 240, 0.12);
+  --skin-bg-top: #1e262c;
+  --skin-bg-bottom: #161a1d;
+  --hero-sky-bottom: #131c22;
+  --hero-title-text: #eaeff2;
+  --hero-title-sub: #d1d9de;
+  --hero-link: #7cc0f4;
+  --glass-title: rgba(14, 19, 22, 0.3);
+  --glass-panel-top: rgba(24, 30, 35, 0.32);
+  --glass-panel-bottom: rgba(10, 13, 15, 0.52);
+  --glass-dialog: rgba(16, 20, 22, 0.56);
+  --nav-glass-icon: #e6ecf1;
+  --glass-pill: rgba(10, 14, 16, 0.66);
+  --pill-muted: #cbd3d9;
+  --glass-chip: rgba(14, 18, 20, 0.4);
+}
+
+:root[data-theme='light'][data-palette='overworld'] {
+  --play-hover-bg: #7cc0f4;
+  --text-title: #14212d;
+  --accent: #4a9be0;
+  --accent-ink: #0b4f8a;
+  --accent-hover: #3d8ed2;
+  --accent-soft: rgba(74, 155, 224, 0.16);
+  --on-accent: #04121f;
+  --highlight-bg: rgba(74, 155, 224, 0.3);
+  --button-bg: #4a9be0;
+  --button-bg-hover: #3d8ed2;
+  --button-text: #04121f;
+  --nav-active: #d6e6f4;
+  --ok: #2c5c1b;
+  --select-border: #2f7fc4;
+  --select-bg: rgba(74, 155, 224, 0.16);
+  --skin-bg-top: #d4e2ee;
+  --hero-link: #7cc0f4;
+}
+
+/* 네더: 붉은 네더랙 바탕 + 용암 주황 포인트 */
+:root[data-palette='nether']:not([data-theme='light']) {
+  --bg: #160d0d;
+  --sidebar-bg: #1b100f;
+  --card-bg: #201413;
+  --card-bg-soft: #1c1110;
+  --border: #352322;
+  --log-bg: #130c0b;
+  --play-hover-bg: #f58a52;
+  --titlebar-bg: #160d0d;
+  --titlebar-text: #eee2e1;
+  --scrollbar-thumb: #462f2d;
+  --thumb-from: #281817;
+  --thumb-to: #1f1312;
+  --thumb-stripe-a: #241514;
+  --thumb-stripe-b: #301e1d;
+  --text: #eee2e1;
+  --text-muted: #a68f8d;
+  --text-title: #f6e7e6;
+  --accent: #f0702f;
+  --accent-ink: #f58a52;
+  --accent-hover: #f58a52;
+  --accent-soft: rgba(240, 112, 47, 0.14);
+  --on-accent: #1f0c04;
+  --highlight-bg: rgba(240, 112, 47, 0.3);
+  --button-bg: #f0702f;
+  --button-bg-hover: #f58a52;
+  --button-bg-disabled: #2f1f1e;
+  --button-text: #1f0c04;
+  --secondary-bg: #271817;
+  --nav-hover: #231716;
+  --nav-active: #2e1d1b;
+  --hover-strong: #35201f;
+  --ok: #8cc26f;
+  --warn: #e9c46a;
+  --switch-off: #3f2b2a;
+  --switch-on: #ddc8c7;
+  --switch-knob: #ebd9d8;
+  --switch-knob-on: #1f0c04;
+  --violet: #ddc8c7;
+  --select-border: #f0702f;
+  --select-bg: rgba(240, 112, 47, 0.12);
+  --skin-bg-top: #301b1a;
+  --skin-bg-bottom: #201413;
+  --hero-sky-bottom: #27100e;
+  --hero-title-text: #f6e7e6;
+  --hero-title-sub: #e2cecd;
+  --hero-link: #f58a52;
+  --glass-title: rgba(26, 11, 10, 0.3);
+  --glass-panel-top: rgba(39, 21, 20, 0.32);
+  --glass-panel-bottom: rgba(17, 8, 8, 0.52);
+  --glass-dialog: rgba(25, 14, 13, 0.56);
+  --nav-glass-icon: #f5e3e2;
+  --glass-pill: rgba(19, 8, 7, 0.66);
+  --pill-muted: #ddc8c7;
+  --glass-chip: rgba(23, 12, 11, 0.4);
+  --danger: #ff8097;
+}
+
+:root[data-theme='light'][data-palette='nether'] {
+  --play-hover-bg: #ff9a5e;
+  --text-title: #2a1410;
+  --accent: #e8672a;
+  --accent-ink: #8f330a;
+  --accent-hover: #d85a20;
+  --accent-soft: rgba(232, 103, 42, 0.16);
+  --on-accent: #2a0e05;
+  --highlight-bg: rgba(232, 103, 42, 0.3);
+  --button-bg: #e8672a;
+  --button-bg-hover: #d85a20;
+  --button-text: #2a0e05;
+  --nav-active: #f5ddcf;
+  --danger: #a31d3d;
+  --select-border: #c24f12;
+  --select-bg: rgba(232, 103, 42, 0.16);
+  --skin-bg-top: #ecd6c8;
+  --hero-link: #ff9a5e;
+}
+
+/* 엔드: 짙은 보라 바탕 + 엔드석 연노랑 포인트 */
+:root[data-palette='end']:not([data-theme='light']) {
+  --bg: #110d16;
+  --sidebar-bg: #15101a;
+  --card-bg: #19141f;
+  --card-bg-soft: #16111b;
+  --border: #2a2334;
+  --log-bg: #0f0c12;
+  --play-hover-bg: #f0e6a4;
+  --titlebar-bg: #110d16;
+  --titlebar-text: #e7e2ed;
+  --scrollbar-thumb: #392e45;
+  --thumb-from: #1f1827;
+  --thumb-to: #18131e;
+  --thumb-stripe-a: #1c1523;
+  --thumb-stripe-b: #251e2f;
+  --text: #e7e2ed;
+  --text-muted: #998ea5;
+  --text-title: #eee7f5;
+  --accent: #e6da8f;
+  --accent-ink: #e6da8f;
+  --accent-hover: #f0e6a4;
+  --accent-soft: rgba(230, 218, 143, 0.14);
+  --on-accent: #1c1805;
+  --highlight-bg: rgba(230, 218, 143, 0.3);
+  --button-bg: #e6da8f;
+  --button-bg-hover: #f0e6a4;
+  --button-bg-disabled: #261f2e;
+  --button-text: #1c1805;
+  --secondary-bg: #1f1826;
+  --nav-hover: #1c1722;
+  --nav-active: #241c2d;
+  --hover-strong: #292034;
+  --ok: #4fd1b4;
+  --warn: #f0905a;
+  --switch-off: #342b3e;
+  --switch-on: #d1c8dc;
+  --switch-knob: #e0d9ea;
+  --switch-knob-on: #1c1805;
+  --violet: #d1c8dc;
+  --select-border: #e6da8f;
+  --select-bg: rgba(230, 218, 143, 0.12);
+  --skin-bg-top: #241b2f;
+  --skin-bg-bottom: #19141f;
+  --hero-sky-bottom: #1a0f26;
+  --hero-title-text: #eee7f5;
+  --hero-title-sub: #d7cee1;
+  --hero-link: #f0e6a4;
+  --glass-title: rgba(18, 11, 25, 0.3);
+  --glass-panel-top: rgba(28, 20, 37, 0.32);
+  --glass-panel-bottom: rgba(12, 8, 17, 0.52);
+  --glass-dialog: rgba(19, 14, 24, 0.56);
+  --nav-glass-icon: #eae3f4;
+  --glass-pill: rgba(13, 8, 18, 0.66);
+  --pill-muted: #d1c8dc;
+  --glass-chip: rgba(17, 12, 22, 0.4);
+}
+
+:root[data-theme='light'][data-palette='end'] {
+  --play-hover-bg: #f0e6a4;
+  --text-title: #1f1830;
+  --accent: #d8c84a;
+  --accent-ink: #5e5200;
+  --accent-hover: #c9b83a;
+  --accent-soft: rgba(216, 200, 74, 0.16);
+  --on-accent: #221d02;
+  --highlight-bg: rgba(216, 200, 74, 0.3);
+  --button-bg: #d8c84a;
+  --button-bg-hover: #c9b83a;
+  --button-text: #221d02;
+  --nav-active: #ece6c4;
+  --select-border: #8a7a10;
+  --select-bg: rgba(216, 200, 74, 0.16);
+  --skin-bg-top: #e2dcee;
+  --hero-link: #e6da8f;
+}
+
+/* 직접 고른 색 / 배경에서 뽑은 색 / 스킨에서 뽑은 색: <html data-palette="custom">. 포인트 묶음(--accent, --button-bg …)은 public/theme.js가
+   <html>에 직접 넣는다(읽기 보장으로 밝기를 고친 값). 여기서는 바탕만 포인트 색(--custom-accent)으로 6% 살짝 물들인다.
+   글자색·--ok·--danger는 기본 그대로라 대비가 거의 변하지 않는다. */
+:root[data-palette='custom']:not([data-theme='light']) {
+  --bg: color-mix(in srgb, var(--custom-accent) 6%, #12100d);
+  --sidebar-bg: color-mix(in srgb, var(--custom-accent) 6%, #16130f);
+  --card-bg: color-mix(in srgb, var(--custom-accent) 6%, #1b1814);
+  --card-bg-soft: color-mix(in srgb, var(--custom-accent) 6%, #171410);
+  --border: color-mix(in srgb, var(--custom-accent) 6%, #2e2822);
+  --log-bg: color-mix(in srgb, var(--custom-accent) 6%, #100e0b);
+  --titlebar-bg: color-mix(in srgb, var(--custom-accent) 6%, #12100d);
+  --scrollbar-thumb: color-mix(in srgb, var(--custom-accent) 6%, #3d362e);
+  --thumb-from: color-mix(in srgb, var(--custom-accent) 6%, #221e18);
+  --thumb-to: color-mix(in srgb, var(--custom-accent) 6%, #1a1712);
+  --thumb-stripe-a: color-mix(in srgb, var(--custom-accent) 6%, #1d1914);
+  --thumb-stripe-b: color-mix(in srgb, var(--custom-accent) 6%, #27221b);
+  --button-bg-disabled: color-mix(in srgb, var(--custom-accent) 6%, #2a251f);
+  --secondary-bg: color-mix(in srgb, var(--custom-accent) 6%, #211d18);
+  --nav-hover: color-mix(in srgb, var(--custom-accent) 6%, #1f1b16);
+  --nav-active: color-mix(in srgb, var(--custom-accent) 6%, #28231c);
+  --hover-strong: color-mix(in srgb, var(--custom-accent) 6%, #2c2620);
+  --switch-off: color-mix(in srgb, var(--custom-accent) 6%, #38322a);
+  --skin-bg-top: color-mix(in srgb, var(--custom-accent) 6%, #2a231b);
+  --skin-bg-bottom: color-mix(in srgb, var(--custom-accent) 6%, #1b1814);
+  --hero-sky-bottom: color-mix(in srgb, var(--custom-accent) 6%, #241a12);
+  --glass-title: color-mix(in srgb, var(--custom-accent) 6%, rgba(28, 22, 16, 0.3));
+  --glass-panel-top: color-mix(in srgb, var(--custom-accent) 6%, rgba(40, 32, 24, 0.32));
+  --glass-panel-bottom: color-mix(in srgb, var(--custom-accent) 6%, rgba(18, 14, 10, 0.52));
+  --glass-dialog: color-mix(in srgb, var(--custom-accent) 6%, rgba(24, 20, 15, 0.56));
+  --glass-pill: color-mix(in srgb, var(--custom-accent) 6%, rgba(18, 14, 10, 0.66));
+  --glass-chip: color-mix(in srgb, var(--custom-accent) 6%, rgba(26, 21, 16, 0.4));
+}
+
+:root[data-theme='light'][data-palette='custom'] {
+  --bg: color-mix(in srgb, var(--custom-accent) 6%, #d8d4ca);
+  --sidebar-bg: color-mix(in srgb, var(--custom-accent) 6%, #e2ded5);
+  --card-bg: color-mix(in srgb, var(--custom-accent) 6%, #f3f0e9);
+  --card-bg-soft: color-mix(in srgb, var(--custom-accent) 6%, #e8e4db);
+  --border: color-mix(in srgb, var(--custom-accent) 6%, #bdb8aa);
+  --log-bg: color-mix(in srgb, var(--custom-accent) 6%, #f3f0e9);
+  --titlebar-bg: color-mix(in srgb, var(--custom-accent) 6%, #d8d4ca);
+  --scrollbar-thumb: color-mix(in srgb, var(--custom-accent) 6%, #c8c4b8);
+  --thumb-from: color-mix(in srgb, var(--custom-accent) 6%, #e9e5db);
+  --thumb-to: color-mix(in srgb, var(--custom-accent) 6%, #dfdbd0);
+  --thumb-stripe-a: color-mix(in srgb, var(--custom-accent) 6%, #efede7);
+  --thumb-stripe-b: color-mix(in srgb, var(--custom-accent) 6%, #e4e1d8);
+  --button-bg-disabled: color-mix(in srgb, var(--custom-accent) 6%, #dedbd2);
+  --secondary-bg: color-mix(in srgb, var(--custom-accent) 6%, #dedad0);
+  --nav-hover: color-mix(in srgb, var(--custom-accent) 6%, #d5d1c6);
+  --nav-active: color-mix(in srgb, var(--custom-accent) 20%, #f3f0e9);
+  --hover-strong: color-mix(in srgb, var(--custom-accent) 6%, #cdc9bd);
+  --skin-bg-top: color-mix(in srgb, var(--custom-accent) 12%, #ecdcc8);
+  --skin-bg-bottom: color-mix(in srgb, var(--custom-accent) 6%, #d8d4ca);
+  --hero-sky-bottom: color-mix(in srgb, var(--custom-accent) 6%, #e6d8c8);
+  --glass-title: color-mix(in srgb, var(--custom-accent) 6%, rgba(251, 250, 248, 0.6));
+  --glass-panel-top: color-mix(in srgb, var(--custom-accent) 6%, rgba(238, 234, 225, 0.55));
+  --glass-panel-bottom: color-mix(in srgb, var(--custom-accent) 6%, rgba(234, 226, 216, 0.74));
+  --glass-dialog: color-mix(in srgb, var(--custom-accent) 6%, rgba(238, 234, 225, 0.76));
+  --glass-pill: color-mix(in srgb, var(--custom-accent) 6%, rgba(238, 234, 225, 0.76));
+  --glass-chip: color-mix(in srgb, var(--custom-accent) 6%, rgba(238, 234, 225, 0.62));
+}
+
+/* 포인트 색이 초록·금색 계열이면 "정상"(--ok)·"주의"(--warn)와 헷갈려서, forest·gold 팔레트처럼 돌려 쓴다 */
+:root[data-palette='custom'][data-accent-near='green']:not([data-theme='light']) {
+  --ok: #4fd1b4;
+}
+:root[data-theme='light'][data-palette='custom'][data-accent-near='green'] {
+  --ok: #0c6553;
+}
+:root[data-palette='custom'][data-accent-near='gold']:not([data-theme='light']) {
+  --warn: #f0905a;
+}
+
+/* ---- 모서리 둥글기 (설정 > 화면): <html class="radius-sharp|radius-round">. 기본은 위 :root 값 ----
+   숫자로 쓴 둥글기는 이 변수들로 바꿔 두었다. 동그라미(50%)·막대(2px)·알약(999px)은 그대로다. public/theme.js LOOK_CHOICES.launcherRadius와 같은 이름. */
+:root.radius-sharp {
+  --radius-sm: 1px;
+  --radius-control: 2px;
+  --radius-card: 2px;
+  --radius-panel: 3px;
+  --radius-pill: 2px;
+  --radius-lg: 3px;
+}
+:root.radius-round {
+  --radius-sm: 6px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-panel: 18px;
+  --radius-pill: 12px;
+  --radius-lg: 20px;
+}
+
+/* ---- 유리 효과 세기 (설정 > 홈): <html class="glass-weak|glass-strong">. 홈 사진 위 유리 면의 어두운 막과 흐림만 바꾼다 ----
+   고대비 모드가 켜져 있으면 고대비가 먼저다(반투명을 거의 불투명하게 하는 규칙을 깨지 않는다). LOOK_CHOICES.launcherGlass와 같은 이름. */
+:root.glass-weak:not(.hc) {
+  --photo-fade-mid: rgba(0, 0, 0, 0.42);
+  --glass-blur-k: 0.6;
+}
+:root.glass-strong:not(.hc) {
+  --photo-fade-mid: rgba(0, 0, 0, 0.78);
+  --glass-blur-k: 1.5;
+}
+
+/* ---- 보기 편하게 (설정 > 화면): 색약 모드(<html class="cvd">)·고대비 모드(<html class="hc">) ----
+   어떤 포인트 색(미리 만든 것·직접·배경에서)이든 위의 팔레트 블록과 data-accent-near 규칙보다 먼저 이기도록 맨 아래에 두고,
+   [data-theme][data-palette]를 붙여 우선순위를 높인다 (theme.js가 둘 다 늘 붙인다). 대비 기준은 tests/theme.test.cjs가 확인한다. */
+
+/* 색약: "정상=초록 / 오류=빨강 / 주의=노랑"을 "파랑 / 주황 / 노랑"으로. (모양도 같이 바뀐다: components.css 맨 아래) */
+:root.cvd[data-theme][data-palette]:not([data-theme='light']) {
+  --ok: #56b4e9;
+  --danger: #ff8f4a;
+  --warn: #f0e442;
+  --type-release: #0b6e99; /* 정식·베타·알파 배지: 초록/파랑/빨강 대신 청록/황갈/주황 */
+  --type-beta: #8a6d00;
+  --type-alpha: #b34700;
+  --notice-photo: #ffa347;
+  --photo-ok: #56b4e9;
+}
+:root.cvd[data-theme='light'][data-palette] {
+  --ok: #084c7a;
+  --danger: #8f3600;
+  --warn: #5e5200;
+  --type-release: #0b6e99;
+  --type-beta: #8a6d00;
+  --type-alpha: #b34700;
+  --notice-photo: #ffa347;
+  --photo-ok: #56b4e9;
+}
+
+/* 고대비: 테두리·흐린 글자를 진하게, 유리를 거의 불투명하게. 포인트 색 글자는 theme.js가 7:1로 다시 계산한다 */
+:root.hc[data-theme][data-palette]:not([data-theme='light']) {
+  --border: #8f8579;
+  --text: #ffffff;
+  --text-title: #ffffff;
+  --text-muted: #d8cfc2;
+  --pill-muted: #f0e9de;
+  --photo-text-muted: rgba(255, 255, 255, 0.95);
+  --hero-scrim: rgba(10, 7, 4, 0.82);
+  --glass-title: rgba(18, 16, 13, 0.9);
+  --glass-edge: rgba(255, 255, 255, 0.4);
+  --glass-active: rgba(255, 255, 255, 0.16);
+  --glass-panel-top: rgba(30, 26, 20, 0.88);
+  --glass-panel-bottom: rgba(14, 12, 9, 0.92);
+  --glass-dialog: rgba(20, 17, 13, 0.94);
+  --glass-pill: rgba(14, 12, 9, 0.92);
+  --glass-chip: rgba(20, 17, 13, 0.85);
+}
+:root.hc[data-theme='light'][data-palette] {
+  --border: #5c564b;
+  --text: #000000;
+  --text-title: #000000;
+  --text-muted: #2b2720;
+  --pill-muted: #2b2720;
+  --photo-text-muted: rgba(255, 255, 255, 0.95);
+  --hero-scrim: rgba(10, 7, 4, 0.82);
+  --glass-title: rgba(251, 250, 248, 0.94);
+  --glass-edge: rgba(31, 27, 20, 0.5);
+  --glass-active: rgba(31, 27, 20, 0.14);
+  --glass-panel-top: rgba(243, 240, 233, 0.92);
+  --glass-panel-bottom: rgba(238, 234, 225, 0.95);
+  --glass-dialog: rgba(243, 240, 233, 0.96);
+  --glass-pill: rgba(243, 240, 233, 0.95);
+  --glass-chip: rgba(243, 240, 233, 0.9);
 }

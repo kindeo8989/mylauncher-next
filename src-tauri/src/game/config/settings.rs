@@ -53,7 +53,35 @@ fn normalize_home_bg(s: &Map<String, Value>) -> Value {
         // 다른 프로그램을 쓸 때: 일시정지(기본) / 소리만 끄기 / 계속
         "homeBgAway": match g("homeBgAway").as_str() { Some("mute") => "mute", Some("play") => "play", _ => "pause" },
         "homeBgBattery": s.get("homeBgBattery") != Some(&Value::Bool(false)), // 배터리로 쓸 때 멈추기
+        // 시간대별 분위기 (설정 > 테마 > 시간대). 끄면 아래 값은 쓰지 않는다
+        "lookByTime": s.get("lookByTime") == Some(&Value::Bool(true)),
+        "lookTimes": normalize_look_times(s.get("lookTimes")),
     })
+}
+
+// 시간대 이름 (화면 src/lib/settings/lookTime.ts의 PERIODS와 같다)
+pub const LOOK_PERIODS: [&str; 4] = ["dawn", "day", "dusk", "night"];
+
+// 시간대마다 { bg?: 배경 id, dim?: 0~60, theme?: "light"|"dark" }. 정해진 칸·값만 남긴다 (칸이 없으면 전체 설정을 따른다)
+fn normalize_look_times(raw: Option<&Value>) -> Value {
+    let mut out = Map::new();
+    for period in LOOK_PERIODS {
+        let src = raw.and_then(|v| v.get(period)).and_then(|v| v.as_object());
+        let mut one = Map::new();
+        if let Some(src) = src {
+            if let Some(bg) = src.get("bg").and_then(|v| v.as_str()).filter(|v| crate::home::background::safe_id(v)) {
+                one.insert("bg".into(), bg.into());
+            }
+            if let Some(dim) = src.get("dim").and_then(|v| v.as_i64()) {
+                one.insert("dim".into(), dim.clamp(0, MAX_BG_DIM).into());
+            }
+            if let Some(theme) = src.get("theme").and_then(|v| v.as_str()).filter(|v| matches!(*v, "light" | "dark")) {
+                one.insert("theme".into(), theme.into());
+            }
+        }
+        out.insert(period.into(), Value::Object(one));
+    }
+    Value::Object(out)
 }
 
 // 월드 백업을 몇 개 남기는지 (0이면 지우지 않고 모두 남긴다). 화면의 목록(RunPanel)과 같다.
@@ -533,6 +561,18 @@ mod tests {
         let s = apply_changes(&defaults(), &json!({ "homeBg": "bg-0123", "homeBgFit": "contain", "homeBgSound": true, "homeBgMotion": false }), 16384);
         assert_eq!((s["homeBg"].clone(), s["homeBgFit"].clone(), s["homeBgSound"].clone(), s["homeBgMotion"].clone()), (json!("bg-0123"), json!("contain"), json!(true), json!(false)));
         assert_eq!((d["homeBgAway"].clone(), d["homeBgBattery"].clone()), (json!("pause"), json!(true)));
+        // 시간대별 분위기: 꺼진 채로, 시간대 네 칸은 비어 있다
+        assert_eq!((d["lookByTime"].clone(), d["lookTimes"].clone()), (json!(false), json!({ "dawn": {}, "day": {}, "dusk": {}, "night": {} })));
+        let t = apply_changes(&defaults(), &json!({ "lookByTime": true, "lookTimes": {
+            "dawn": { "bg": "bg-0123", "dim": 99, "theme": "light" },
+            "day": { "bg": "../secret", "dim": -5, "theme": "system" },
+            "dusk": { "dim": "x", "evil": 1 },
+            "night": { "theme": "dark" },
+            "noon": { "theme": "dark" }
+        } }), 16384);
+        assert_eq!(t["lookByTime"], json!(true));
+        assert_eq!(t["lookTimes"], json!({ "dawn": { "bg": "bg-0123", "dim": 60, "theme": "light" }, "day": { "dim": 0 }, "dusk": {}, "night": { "theme": "dark" } }));
+        assert_eq!(apply_changes(&defaults(), &json!({ "lookTimes": "nope", "lookByTime": 1 }), 16384)["lookTimes"], d["lookTimes"]);
         let s = apply_changes(&defaults(), &json!({ "homeBgAway": "mute", "homeBgBattery": false }), 16384);
         assert_eq!((s["homeBgAway"].clone(), s["homeBgBattery"].clone()), (json!("mute"), json!(false)));
         assert_eq!(apply_changes(&defaults(), &json!({ "homeBgAway": "nope" }), 16384)["homeBgAway"], json!("pause"));

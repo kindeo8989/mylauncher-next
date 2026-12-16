@@ -2,7 +2,7 @@
 // 찾기는 화면 글자를 보고 거른다: 줄(.sp-row)·접기(.sp-fold)의 제목과 data-k(별칭: 다크·램 같은 말)를 먼저, 없으면 설명까지.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { pickJosa } from '../../lib/josa';
-import { getSettings, getSettingsData, saveSettings } from '../../lib/settings/settingsStore';
+import { getSettings, getSettingsData, saveSettings, showSettingsTab } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 
 export const I = ({ g, className }: { g: string; className?: string }) => (
@@ -18,24 +18,60 @@ export interface ActiveInst {
   own: Set<string>; // 인스턴스가 따로 정한 설정 이름 (instance.rs Overrides: maxRam, fullScreen …)
 }
 
-// 묶음: 제목 줄(+ [기본값으로]) → 한 줄 설명 → 내용
+// 묶음이 속한 목차 무리 (찾는 중에 제목 위에 "게임 ›"처럼 보인다)
+const GROUP: Record<string, string> = { 's-game': '게임', 's-behave': '게임', 's-backup': '게임', 's-look': '런처', 's-storage': '런처', 's-update': '런처', 's-net': '런처', 's-adv': '그 밖', 's-info': '그 밖' };
+// 쪽 맨 아래 "관련 설정" (Windows 설정처럼). [보일 이름, showSettingsTab 이름]
+const RELATED: Record<string, [string, string][]> = {
+  's-game': [['게임 실행', 'behave'], ['백업·되돌리기', 'backup']],
+  's-behave': [['게임 기본값', 'game'], ['직접 실행하는 명령', 'advanced']],
+  's-backup': [['저장 공간', 'storage'], ['게임 실행', 'behave']],
+  's-look': [['저장 공간', 'storage']],
+  's-storage': [['백업·되돌리기', 'backup'], ['다른 런처에서 가져오기', 'advanced']],
+  's-update': [['네트워크', 'network']],
+  's-net': [['업데이트', 'update']],
+  's-adv': [['게임 기본값', 'game'], ['게임 실행', 'behave']],
+};
+
+// 묶음: 제목 줄(+ [기본값으로]) → 한 줄 설명 → 내용 → 관련 설정
 export function Sec({ id, title, desc, reset, children }: { id: string; title: string; desc: string; reset?: ReactNode; children: ReactNode }) {
+  const related = RELATED[id];
   return (
     <section className="sp-sec" id={id} aria-labelledby={`${id}-t`}>
       {/* 설명과 확인 상자도 제목 줄 안에 두고 줄을 바꿔 아래로 보낸다 (확인 상자가 설명 바로 아래에 오게) */}
       <div className="sp-head">
+        <span className="sp-crumb" aria-hidden="true">
+          전체 설정 › {GROUP[id] ?? title}
+        </span>
         <h2 id={`${id}-t`}>{title}</h2>
         <p className="sp-m sp-desc">{desc}</p>
         {reset}
       </div>
       {children}
+      {related && (
+        <p className="sp-related">
+          <span className="sp-m">관련 설정</span>
+          {related.map(([label, tab]) => (
+            <button key={tab} type="button" className="sp-link" onClick={() => showSettingsTab(tab)}>
+              {label}
+            </button>
+          ))}
+        </p>
+      )}
     </section>
   );
 }
 
 // 카드 안의 한 줄: 왼쪽 제목·설명, 오른쪽 조절 칸. col이면 조절 칸이 아래로 내려간다
 // side: 제목 오른쪽에 붙는 것 (col일 때도 제목과 같은 줄에 남는다: 큰 숫자·스위치)
-export function Row({ title, desc, tags, k, col, className, children, after, side }: { title?: ReactNode; desc?: ReactNode; tags?: ReactNode; k?: string; col?: boolean; className?: string; children?: ReactNode; after?: ReactNode; side?: ReactNode }) {
+// def: 이 줄이 저장하는 설정 이름. 기본값과 다르면 오른쪽 조절 칸 바로 앞에 [기본값](이 줄만 기본값으로)이 붙는다
+export function Row({ title, desc, tags, k, col, className, children, after, side, def }: { title?: ReactNode; desc?: ReactNode; tags?: ReactNode; k?: string; col?: boolean; className?: string; children?: ReactNode; after?: ReactNode; side?: ReactNode; def?: string[] }) {
+  const name = typeof title === 'string' ? title : '이 설정';
+  const undo =
+    def && !sameAsDefault(def) ? (
+      <button type="button" className="sp-link quiet sp-undo" title="이 줄만 기본값으로 돌려요" aria-label={`${name} 기본값으로`} onClick={() => resetKeys(name, def)}>
+        기본값
+      </button>
+    ) : null;
   const t = (
       <div className="sp-t">
         {(title || tags) && (
@@ -50,14 +86,17 @@ export function Row({ title, desc, tags, k, col, className, children, after, sid
   );
   return (
     <div className={`sp-row${col ? ' col' : ''}${className ? ` ${className}` : ''}`} data-k={k}>
-      {col && side ? (
+      {/* col이면 [기본값]도 제목과 같은 줄 오른쪽에 (조절 칸은 아래로 내려가므로) */}
+      {col && (side || undo) ? (
         <div className="sp-line">
           {t}
+          {undo}
           {side}
         </div>
       ) : (
         <>
           {t}
+          {undo}
           {side}
         </>
       )}
@@ -103,7 +142,7 @@ export const setOpenInstSettings = (fn: typeof openInstSettings) => {
 };
 
 // 나란히 고르기 (라디오 묶음). Tab은 고른 것 하나에만 서고, 화살표로 옮겨 다니며 바로 고른다
-export function Seg<T extends string>({ label, value, options, onPick, off, small }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onPick: (v: T) => void; off?: boolean; small?: boolean }) {
+export function Seg<T extends string>({ label, value, options, onPick, off, small, className }: { label: string; value: T; options: { value: T; label: ReactNode }[]; onPick: (v: T) => void; off?: boolean; small?: boolean; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const key = (e: KeyboardEvent) => {
     const d = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key];
@@ -115,7 +154,7 @@ export function Seg<T extends string>({ label, value, options, onPick, off, smal
     requestAnimationFrame(() => box.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
   };
   return (
-    <div ref={box} className={`sp-seg${off ? ' off' : ''}${small ? ' sm' : ''}`} role="radiogroup" aria-label={label} aria-disabled={off || undefined} onKeyDown={key}>
+    <div ref={box} className={`sp-seg${off ? ' off' : ''}${small ? ' sm' : ''}${className ? ` ${className}` : ''}`} role="radiogroup" aria-label={label} aria-disabled={off || undefined} onKeyDown={key}>
       {options.map((o) => (
         <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1} disabled={off} onClick={() => o.value !== value && onPick(o.value)}>
           {o.label}
@@ -253,15 +292,17 @@ export function resetKeys(name: string, keys: string[]) {
   const d = getSettingsData()?.defaults;
   const s = getSettings();
   if (!d || !s) return;
-  const changes = Object.fromEntries(keys.filter((k) => k in d && d[k] !== s[k]).map((k) => [k, d[k]]));
+  const changes = Object.fromEntries(keys.filter((k) => k in d && !sameValue(d[k], s[k])).map((k) => [k, d[k]]));
   if (!Object.keys(changes).length) return showToast(`${topic(name)} 이미 기본값이에요`);
   saveSettings(changes, { label: `${eul(name)} 기본값으로 돌렸어요` });
 }
 export function sameAsDefault(keys: string[]) {
   const d = getSettingsData()?.defaults;
   const s = getSettings();
-  return !d || !s || keys.every((k) => !(k in d) || d[k] === s[k]);
+  return !d || !s || keys.every((k) => !(k in d) || sameValue(d[k], s[k]));
 }
+// 값이 같은지 (시간대별 분위기처럼 객체인 설정도 비교한다)
+export const sameValue = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 // [기본값으로] 버튼. confirm이 있으면 묶음 설명 아래에 확인 상자를 먼저 띄운다 (Esc·취소는 버튼으로 초점을 돌린다)
 export function ResetButton({ name, confirm, onReset, isDefault }: { name: string; confirm?: string; onReset: () => void; isDefault: () => boolean }) {

@@ -326,7 +326,7 @@
 }
 .in-body .inst-progress-bar {
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .in-body h2 {
   margin: 24px 0 8px;
@@ -490,7 +490,7 @@
 }
 .ct-table .ct-more > td {
   height: auto;
-  padding: 12px 12px 24px 64px;
+  padding: 20px 12px 24px 64px;
   background: var(--nav-active);
   white-space: normal;
 }

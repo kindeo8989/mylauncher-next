@@ -43,16 +43,18 @@ const PER_KIND = 30; // 종류마다 이만큼만 보이고 나머지는 개수�
 // 설정 화면의 묶음 (SettingsPage의 JUMP 이름)
 const SETTING_SPOTS: [string, string, string][] = [
   ['account', '계정', '로그인 마이크로소프트'],
-  ['memory', '메모리', '램 ram 최대'],
-  ['window', '게임 창·옵션', '창 크기 전체 화면'],
-  ['backup', '월드 백업', '세계 저장'],
-  ['java', 'Java', '자바 jdk jre'],
-  ['behave', '런처 동작', '닫기 시작'],
-  ['look', '테마', '외관 색 배경 글꼴'],
+  ['memory', '메모리', '램 ram 최대 최소'],
+  ['window', '게임 창', '창 크기 전체 화면 해상도'],
+  ['options', '게임 옵션', '감도 fov 언어 키 배치 소리'],
+  ['java', 'Java', '자바 jdk jre jvm 옵션'],
+  ['behave', '게임 실행', '닫기 시작 트레이 여러 개 모드 확인'],
+  ['backup', '월드 백업', '세계 저장 세이브 복원'],
+  ['timemachine', '되돌리기 기록', '타임머신 스냅샷'],
+  ['look', '꾸미기', '화면 외관 색 밝기 테마 공유 홈 배경 배치 시간대 월페이퍼 계절 시작 화면'],
   ['storage', '저장 공간', '폴더 용량 캐시 정리'],
   ['update', '업데이트', '시험판 새 버전'],
-  ['network', '네트워크', '속도 프록시 받기'],
-  ['advanced', '고급', '훅 인자'],
+  ['network', '네트워크', '속도 프록시 받기 제한 시간'],
+  ['advanced', '고급', '훅 명령 번역 deepl 가져오기'],
 ];
 
 interface Item {
@@ -167,6 +169,8 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       { id: 'new:local', group: '새 인스턴스', label: '다른 런처에서 가져오기', sub: 'CurseForge 앱 · Modrinth 앱 · 프리즘', keys: '가져오기 복사 불러오기 curseforge modrinth prism 프리즘 옮기기', run: () => openImportLocal() },
       { id: 'do:update', group: '할 일', label: '업데이트 확인', sub: '서버 모드 · 모드팩 · 런처', keys: '새 버전 확인 새로고침', run: () => void window.dispatchEvent(new Event('mylauncher:check-update')) },
       { id: 'do:tasks', group: '할 일', label: '받기와 업데이트 보기', keys: '다운로드 진행 작업', run: () => document.querySelector<HTMLButtonElement>('.top-tasks')?.click() },
+      { id: 'page:home', group: '화면', label: '홈', keys: '처음 메인 시작', run: () => showPage('home') },
+      { id: 'page:servers', group: '화면', label: '서버', sub: '내 서버 · 켜기', keys: '서버 호스트 접속 친구', run: () => showPage('servers') },
       { id: 'page:find', group: '화면', label: '찾기', sub: '모드팩 · 모드 · 셰이더 팩 · 리소스 팩', keys: '마켓 모드팩 모드 셰이더 리소스 스토어', run: () => showPage('find') },
       { id: 'page:instances', group: '화면', label: '인스턴스', sub: '모든 인스턴스 · 관리', keys: '내 자료 목록 관리', run: () => showPage('instances') },
       { id: 'page:news', group: '화면', label: '소식', sub: '공지 · 패치노트', keys: '바뀐 점 업데이트 이벤트', run: () => showPage('news') },

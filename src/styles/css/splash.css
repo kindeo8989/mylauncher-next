@@ -78,3 +78,32 @@ body {
   opacity: 0.5;
   animation: none;
 }
+
+/* 홈 배경의 멈춘 그림을 깐 시작 화면 (설정 › 홈 › 시작 화면). 그림이 없거나 못 읽으면 위의 기본 모양 그대로 */
+.splash {
+  position: relative;
+  overflow: hidden;
+}
+.splash-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+.splash.has-image::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--photo-fade-strong);
+  opacity: 0.72; /* 글자가 잘 읽히게 어둡게 */
+  pointer-events: none;
+}
+.splash > :not(.splash-bg) {
+  position: relative; /* 어둡게 막 위로 */
+}
+.splash.has-image h1,
+.splash.has-image .splash-text {
+  color: var(--photo-text);
+}

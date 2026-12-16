@@ -61,7 +61,7 @@ export function VersionInstallList({ shown, currentVersion }: { shown: boolean; 
     [],
   );
 
-  // "설치…": 확인 창을 먼저 띄운다 (낮은 버전이면 주의 글을 붙인다)
+  // "설치": 확인 창을 먼저 띄운다 (낮은 버전이면 주의 글을 붙인다)
   const ask = (version: string) => {
     setPending({ version, lower: compareVersions(version, currentVersion) < 0 });
     dialog.current?.showModal();
@@ -103,7 +103,7 @@ export function VersionInstallList({ shown, currentVersion }: { shown: boolean; 
               <span className="sp-m">설치됨</span>
             ) : (
               <button type="button" className="sp-b" disabled={busy} onClick={() => ask(item.version)}>
-                설치…
+                설치
               </button>
             )}
           </Row>

@@ -257,7 +257,7 @@
 .fa-badge,
 .fa-kind {
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--photo-fade-mid);
   color: var(--photo-text);
   font-size: 12px;
@@ -573,7 +573,7 @@
 .fr-tags > span {
   padding: 0 8px;
   flex: none;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--bg) 60%, transparent);
   color: var(--text);
   font-size: 12px;

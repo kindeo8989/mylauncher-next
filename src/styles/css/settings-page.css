@@ -58,7 +58,7 @@
   color: var(--text-muted);
   border: 1px solid var(--border);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 2px 4px;
 }
 ::highlight(settings-find) {
@@ -83,6 +83,7 @@
   overflow-y: auto;
 }
 .sp-back {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -95,7 +96,7 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   display: grid;
   place-items: center;
   background: var(--secondary-bg);
@@ -109,13 +110,14 @@
   font-size: 16px;
 }
 .sp-find {
+  flex: none; /* 목차가 길어져 스크롤될 때 찾기 칸이 찌그러지지 않게 */
   display: flex;
   align-items: center;
   gap: 8px;
   height: 36px;
   padding: 0 4px 0 12px;
   margin: 0 4px 8px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--field-border);
   background: var(--log-bg);
   color: var(--text-muted);
@@ -149,7 +151,7 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
   background: none;
@@ -161,6 +163,22 @@
 .sp .sp-clr:hover {
   background: var(--hover-strong);
   color: var(--text);
+}
+/* 목차 맨 아래 버전 줄 (정보 묶음 열기) */
+/* 위 항목과 떨어뜨리는 빈칸 (남는 높이는 여기서 먹고, 모자라도 최소 12px은 남는다) */
+.sp-ver-gap {
+  flex: none;
+  margin-top: auto;
+  height: 12px;
+}
+.sp-side a.sp-ver {
+  min-height: 36px;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.sp-side a.sp-ver.on {
+  background: none;
+  color: var(--text-title);
 }
 .sp-grp {
   font-size: 12px;
@@ -176,7 +194,7 @@
   gap: 12px;
   min-height: 36px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   color: var(--text-muted);
   text-decoration: none;
   font-size: 14px;
@@ -209,18 +227,69 @@
   color: var(--text);
 }
 .sp-side a.sub {
-  display: none;
   min-height: 28px;
   padding: 0 12px 0 40px;
   font-size: 13px;
 }
-.sp-side.in-game a.sub,
-.sp-side.searching a.sub {
+/* 작은 항목 묶음: 높이를 0fr → 1fr로 바꿔 부드럽게 펼친다. 접힌 동안은 보이지 않고 Tab도 안 간다 */
+.sp-subs {
+  flex: none;
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.2s ease;
+}
+.sp-subs-in {
+  min-height: 0;
+  overflow: hidden;
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease, visibility 0s 0.2s;
+}
+.sp-subs.open,
+.sp-side.searching .sp-subs {
+  grid-template-rows: 1fr;
+}
+.sp-subs.open .sp-subs-in,
+.sp-side.searching .sp-subs-in {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity 0.15s ease 0.05s, visibility 0s;
+}
+:root.reduce-motion .sp-subs,
+:root.reduce-motion .sp-subs-in {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-subs,
+  .sp-subs-in {
+    transition: none;
+  }
 }
 .sp-side a.sub.on {
   background: none;
   color: var(--text-title);
+}
+/* 작은 항목 왼쪽의 세로 줄: 옅은 줄이 이어지고, 지금 보고 있는 항목만 진하게 */
+.sp-side a.sub {
+  position: relative;
+}
+.sp-side a.sub::before {
+  content: '';
+  position: absolute;
+  left: 22px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--border);
+}
+.sp-side a.sub.on::before {
+  top: 4px;
+  bottom: 4px;
+  border-radius: 2px;
+  background: var(--text-title);
 }
 .sp-side a.dim {
   opacity: 0.4;
@@ -230,7 +299,7 @@
 .sp-side .sp-dot {
   width: 8px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--notice);
   flex: none;
   display: inline-block;
@@ -242,14 +311,48 @@
   min-width: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 32px 36px 96px 48px;
+  padding: 32px 40px 96px 48px; /* 오른쪽은 스크롤바 자리(scrollbar-gutter)만큼 덜어 좌우 눈높이를 맞춘다 */
 }
 .sp-sheet {
   max-width: 880px;
+  margin-inline: auto; /* 넓은 창에서 한쪽(오른쪽)만 비어 보이지 않게 가운데 */
 }
 .sp-sec {
   margin-bottom: 56px;
   scroll-margin-top: 24px;
+}
+/* 한 번에 한 묶음만 (SettingsPage가 고르지 않은 묶음에 붙인다, 찾는 중에는 안 붙음) */
+.sp-sec[data-away] {
+  display: none;
+}
+/* 찾는 중에만: 제목 위 위치 줄 "전체 설정 › 게임", 설명은 줄여서 결과를 촘촘하게 */
+.sp-crumb {
+  display: none;
+  order: -1;
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.sp-sheet.searching .sp-crumb {
+  display: block;
+}
+.sp-sheet.searching .sp-head .sp-desc {
+  display: none;
+}
+/* 쪽 맨 아래 관련 설정 */
+/* .sp p {margin:0}보다 먼저 이기도록 .sp를 붙인다 (안 붙이면 위 여백이 사라져 카드에 딱 붙는다) */
+.sp .sp-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sheet-line);
+}
+/* 줄 오른쪽 [기본값]: 이 줄만 기본값으로 (기본값과 다를 때만, 조절 칸 바로 앞) */
+.sp .sp-undo {
+  flex: none;
 }
 /* 제목 줄: 제목 + [기본값으로], 아래로 설명과 확인 상자 */
 .sp-head {
@@ -287,7 +390,7 @@
 .sp-card {
   background: var(--sheet-card);
   border: 1px solid var(--sheet-line);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   padding: 4px 20px;
   box-shadow: 0 1px 2px var(--shadow);
 }
@@ -296,7 +399,7 @@
 .sp-row {
   display: flex;
   align-items: center;
-  gap: 16px 24px;
+  gap: 16px 8px; /* 컨트롤끼리 8px. 글자와 컨트롤 사이는 .sp-t의 오른쪽 여백(16)을 더해 24px */
   padding: 16px 0;
   border-bottom: 1px solid var(--row-line);
   min-height: 64px;
@@ -309,6 +412,7 @@
 .sp-t {
   flex: 1;
   min-width: 0;
+  margin-right: 16px;
 }
 .sp-t > b {
   font-weight: 500;
@@ -334,10 +438,13 @@
   align-items: stretch;
   gap: 12px;
 }
+.sp-row.col > .sp-t {
+  margin-right: 0;
+}
 .sp-line {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 8px;
 }
 .sp-acts {
   display: flex;
@@ -386,7 +493,7 @@
   gap: 4px;
   height: 20px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   font-weight: 400;
   white-space: nowrap;
@@ -411,7 +518,7 @@
   text-underline-offset: 2px;
   padding: 4px;
   margin: -4px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .sp .sp-tag.own button:hover {
   background: var(--hover-strong);
@@ -427,9 +534,11 @@
 
 /* 버튼 (전역 button의 주황 바탕을 덮는다) */
 .sp .sp-b {
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 6px;
+  height: 36px; /* 입력 칸·목록과 같은 높이 */
+  padding: 0 16px;
+  min-width: 88px; /* 짧은 글자 버튼도 폭이 같게 */
+  justify-content: center;
+  border-radius: var(--radius-control);
   background: var(--hover-strong);
   box-shadow: inset 0 0 0 1px var(--sheet-line);
   white-space: nowrap;
@@ -454,7 +563,8 @@
   background: var(--text-title);
 }
 .sp .sp-b.ic {
-  width: 32px;
+  width: 36px;
+  min-width: 0;
   padding: 0;
   justify-content: center;
 }
@@ -469,7 +579,7 @@
   font-size: 13px;
   font-weight: 400;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -501,7 +611,7 @@
   border: 1px solid var(--field-border);
   background: var(--log-bg);
   color: var(--text);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding: 0 12px;
   font: inherit;
   font-size: 14px;
@@ -573,7 +683,7 @@ textarea.sp-field {
 .sp .sp-row .dd-button {
   height: 36px;
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   border-color: var(--field-border);
   background: var(--log-bg);
   font-size: 14px;
@@ -592,16 +702,16 @@ textarea.sp-field {
   display: inline-flex;
   align-self: flex-start;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--log-bg);
   border: 1px solid var(--row-line);
   flex-wrap: wrap;
   flex: none;
 }
 :is(.sp, .skin-dialog) .sp-seg button {
-  height: 32px;
+  height: 30px; /* 상자 바깥 36px (입력 칸과 같음) */
   padding: 0 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-muted);
   font-size: 13px;
@@ -631,10 +741,17 @@ textarea.sp-field {
   height: 28px;
   padding: 0 8px;
 }
+.sp-seg.equal {
+  width: 232px; /* 홈 배치: 선택지가 2개든 3개든 상자 폭을 같게 */
+}
+:is(.sp, .skin-dialog) .sp-seg.equal button {
+  flex: 1;
+  justify-content: center;
+}
 .sp-swatch {
   width: 12px;
   height: 12px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 
 /* 막대 */
@@ -664,7 +781,7 @@ textarea.sp-field {
 .sp .sp-vol button.sp-val {
   height: 28px;
   padding: 0 4px;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: none;
   font-size: 14px;
   cursor: text;
@@ -685,7 +802,7 @@ textarea.sp-field {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   font-size: 13px;
 }
 .sp-note {
@@ -745,6 +862,12 @@ textarea.sp-field {
 }
 
 /* Java 칸: 상태 글자와 버튼이 줄마다 같은 자리 */
+.sp-row.jrow {
+  column-gap: 24px;
+}
+.sp-row.jrow .sp-t {
+  margin-right: 0;
+}
 .sp-row.jrow .st {
   width: 72px;
   flex: none;
@@ -760,6 +883,9 @@ textarea.sp-field {
 /* 계정 */
 .sp-row.acct {
   gap: 16px;
+}
+.sp-row.acct .sp-t {
+  margin-right: 0;
 }
 .sp-row.acct .sp-t > b {
   font-size: 20px;
@@ -779,11 +905,28 @@ textarea.sp-field {
 .sp-row.acct:has(.sp-skin.off) .sp-t > b {
   order: 0;
 }
+/* 설정 › 계정 › 스킨 칸: 창과 같은 화면을 카드 안에 펼친다 */
+.skin-inline {
+  width: 100%;
+}
+.skin-inline .skin-foot {
+  align-items: center;
+}
+/* 저장된 다른 계정 줄: 작은 얼굴 + 이름 */
+.sp-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+.sp .sp-who .me-other-face {
+  width: 32px;
+  height: 32px;
+}
 .sp-skin {
   order: -1;
   width: 40px;
   height: 80px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   flex: none;
   display: grid;
   place-items: center;
@@ -802,6 +945,7 @@ textarea.sp-field {
 /* 업데이트 상태 (카드 첫 줄) */
 .sp-state {
   order: -1;
+  margin-right: 16px;
   width: 40px;
   height: 40px;
   border-radius: 20px;
@@ -813,6 +957,8 @@ textarea.sp-field {
 }
 .sp-state .sp-i {
   font-size: 20px;
+  /* Segoe Fluent Icons 글자는 그림이 글자 칸의 왼쪽 위로 약 3% 치우쳐 있어서 살짝 보정 (spin의 transform과 안 겹치게 translate 속성) */
+  translate: 0.6px 0.7px;
 }
 .sp-row.upd.new .sp-state {
   background: var(--hover-strong);
@@ -854,7 +1000,7 @@ textarea.sp-field {
 .sp-fold > summary:focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
 }
 .sp-fold > summary > .sp-i {
   font-size: 12px;
@@ -928,8 +1074,9 @@ textarea.sp-field {
     overflow: visible;
   }
   .sp-grp,
-  .sp-side.in-game a.sub,
-  .sp-side.searching a.sub,
+  .sp-subs,
+  .sp-ver-gap,
+  .sp-side.searching .sp-subs,
   .sp-side a > .sp-i:not(.mark) {
     display: none;
   }
@@ -974,7 +1121,7 @@ textarea.sp-field {
   align-items: center;
   gap: 8px;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--tooltip-text);
   font-size: 13px;
@@ -990,7 +1137,7 @@ textarea.sp-field {
   color: inherit;
   border: 1px solid color-mix(in srgb, var(--tooltip-text) 30%, transparent);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   padding: 2px 4px;
   text-decoration: none;
 }
@@ -1042,7 +1189,7 @@ textarea.sp-field {
   left: 4px;
   bottom: 4px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--photo-fade-mid);
   color: var(--photo-text);
   font-size: 12px;
@@ -1171,4 +1318,144 @@ textarea.sp-field {
 .gopt-hint {
   display: block;
   min-height: 40px;
+}
+
+/* 포인트 색 직접 고르기 */
+.sp-custom {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.sp-custom-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.sp-color {
+  width: 40px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: none;
+  cursor: pointer;
+}
+.sp-hex {
+  font-family: var(--font-mono);
+  font-size: var(--font-small);
+  color: var(--text-muted);
+}
+.sp-recent {
+  display: flex;
+  gap: var(--space-2);
+}
+.sp-recent-dot {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--field-border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sp-recent-dot:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.sp-custom-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-small);
+  color: var(--text-muted);
+}
+
+/* 시간대별 분위기: 한 줄에 목록 세 개 */
+.sp-time {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* 테마 공유: 코드 붙여넣기 칸 */
+.sp-share {
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.sp-share-text {
+  width: 100%;
+  min-height: 72px;
+  padding: var(--space-3);
+  resize: vertical;
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-control);
+  background: var(--log-bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-small);
+}
+.sp-share-note {
+  margin: 0;
+  font-size: var(--font-small);
+  color: var(--text-muted);
+}
+.sp-share-note.bad {
+  color: var(--danger);
+}
+.sp-share-note ul {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+.sp-share-acts {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* ---- 위쪽 메뉴 편집 (pages/settings/MenuEditCard.tsx) ---- */
+.sp-menu-edit {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 360px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.sp-menu-item {
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--card-bg-soft);
+}
+.sp-menu-name {
+  flex: 1;
+  min-width: 0;
+}
+.sp-menu-name.off {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+.sp-menu-fixed {
+  background: none;
+  border-style: dashed;
+}
+.sp-menu-btns {
+  display: flex;
+  gap: var(--space-1);
+}
+.sp-menu-btns .outline-button {
+  min-width: 32px;
+  height: 28px;
+  padding: 0;
+}
+.sp-row.sp-dim .sp-t {
+  opacity: 0.55; /* 입자가 꺼져 있으면 세기 줄을 흐리게 */
 }

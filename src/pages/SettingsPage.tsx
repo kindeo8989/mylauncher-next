@@ -1,38 +1,50 @@
-// 전체 설정: 왼쪽 목차(+찾기) + 오른쪽 한 장(9묶음). 목업 docs/mockup/settings.html, 계획 docs/archive/settings-plan.md.
+// 전체 설정: 왼쪽 목차(+찾기) + 오른쪽에 고른 묶음 한 쪽(11묶음, 찾는 중에는 맞는 줄을 한 장에). 계획 docs/settings-layout-plan.md.
 // 값은 lib/settings/settingsStore.ts에 모이고, 묶음마다 pages/settings/*Section.tsx가 그린다. 바꾸면 바로 저장하고 아래 안내에 [되돌리기]가 붙는다.
 // 다른 화면이 showSettingsTab('account' …)을 부르면 그 묶음으로 내려간다 (JUMP).
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/AppContext';
+import { SmallFace } from '../components/AccountCard';
+import SkinPanel from '../components/SkinPanel';
 import BackButton from '../components/BackButton';
-import { MAX_ACCOUNTS, doLogin, getAccount, requestLogout, requestSkinChange, subscribeAccount, updateSkin } from '../lib/accountStore';
+import { MAX_ACCOUNTS, doLogin, getAccount, requestLogout, subscribeAccount, switchAccount, updateSkin } from '../lib/accountStore';
 import { openInstanceManage } from '../lib/play/playFlow';
 import { drawSkin } from '../lib/skin';
 import { getSettings, getSettingsData, loadSettingsData, subscribeSettings } from '../lib/settings/settingsStore';
 import { inTauri, invoke } from '../lib/tauri';
 import AdvSection from './settings/AdvSection';
+import BackupSection from './settings/BackupSection';
 import GameSection from './settings/GameSection';
-import { BehaveSection, LookSection, NetSection, UpdateSection } from './settings/LauncherSections';
+import { BehaveSection, DecorSection, NetSection, UpdateSection } from './settings/LauncherSections';
 import StorageSection, { useLibraryInfo } from './settings/StorageSection';
 import { runtimeText } from './settings/VersionInstallCard';
 import { I, Row, ScopeTag, Sec, setOpenInstSettings, type ActiveInst } from './settings/sheet';
 
 setOpenInstSettings((id, tab) => openInstanceManage(id, tab));
 
-// 목차: 큰 묶음과 게임 기본값 안의 작은 묶음(sub)
-const TOC: { id: string; label: string; icon?: string; group?: string; sub?: boolean }[] = [
+// 목차: 큰 묶음과 그 안의 작은 항목(sub, of = 속한 묶음). 작은 항목은 지금 보고 있는 묶음 것만 펼쳐진다
+const TOC: { id: string; label: string; icon?: string; group?: string; sub?: boolean; of?: string }[] = [
   { id: 's-account', label: '계정', icon: '' },
   { id: 's-game', label: '게임 기본값', icon: '', group: '게임' },
-  { id: 'g-mem', label: '메모리', sub: true },
-  { id: 'g-win', label: '게임 창·옵션', sub: true },
-  { id: 'g-backup', label: '월드 백업', sub: true },
-  { id: 'g-java', label: 'Java', sub: true },
-  { id: 's-behave', label: '런처 동작', icon: '', group: '런처' },
-  { id: 's-look', label: '테마', icon: '' },
+  { id: 'g-mem', label: '메모리', sub: true, of: 's-game' },
+  { id: 'g-win', label: '게임 창', sub: true, of: 's-game' },
+  { id: 'g-opt', label: '게임 옵션', sub: true, of: 's-game' },
+  { id: 'g-java', label: 'Java', sub: true, of: 's-game' },
+  { id: 's-behave', label: '게임 실행', icon: '' },
+  { id: 's-backup', label: '백업·되돌리기', icon: '' },
+  { id: 'g-backup', label: '월드 백업', sub: true, of: 's-backup' },
+  { id: 'b-tm', label: '되돌리기', sub: true, of: 's-backup' },
+  { id: 's-look', label: '꾸미기', icon: '', group: '런처' },
+  { id: 'g-look', label: '색·모양', sub: true, of: 's-look' },
+  { id: 'g-share', label: '테마 공유', sub: true, of: 's-look' },
+  { id: 'g-bg', label: '홈 배경', sub: true, of: 's-look' },
+  { id: 'g-layout', label: '홈 배치', sub: true, of: 's-look' },
+  { id: 'g-season', label: '계절 효과', sub: true, of: 's-look' },
+  { id: 'g-launch', label: '시작 화면', sub: true, of: 's-look' },
   { id: 's-storage', label: '저장 공간', icon: '' },
   { id: 's-update', label: '업데이트', icon: '' },
   { id: 's-net', label: '네트워크', icon: '' },
   { id: 's-adv', label: '고급', icon: '', group: '그 밖' },
-  { id: 's-info', label: '정보', icon: '' },
+  // 정보(s-info)는 목록에 넣지 않고 목차 맨 아래 작은 버전 줄로 연다 (디스코드처럼)
 ];
 
 // showSettingsTab(이름) → 내려갈 곳. 예전 탭 이름도 받는다
@@ -41,11 +53,14 @@ const JUMP: Record<string, string> = {
   game: 's-game',
   memory: 'g-mem',
   window: 'g-win',
-  backup: 'g-backup',
+  options: 'g-opt',
   java: 'g-java',
   run: 's-behave',
   behave: 's-behave',
+  backup: 'g-backup',
+  timemachine: 'b-tm',
   look: 's-look',
+  home: 's-look',
   folders: 's-storage',
   storage: 's-storage',
   update: 's-update',
@@ -100,7 +115,7 @@ function runSearch(sheet: HTMLElement, raw: string) {
     if (![...c.children].some((x) => !x.hasAttribute('data-off') && !(x as HTMLElement).hidden && !x.classList.contains('sp-warn'))) off(c);
   });
   sheet.querySelectorAll('.sp-sec h3').forEach((h) => h.nextElementSibling?.hasAttribute('data-off') && off(h));
-  sheet.querySelectorAll('.sp-note, .sp-confirm').forEach(off);
+  sheet.querySelectorAll('.sp-note, .sp-confirm, .sp-related').forEach(off);
   // 별칭으로만 찾은 줄에는 왜 나왔는지 한 줄
   sheet.querySelectorAll('.sp-row').forEach((u) => {
     if (u.closest('[data-off]') || titleOf(u).includes(s) || descOf(u).includes(s) || !keysOf(u).includes(s)) return;
@@ -126,7 +141,7 @@ function runSearch(sheet: HTMLElement, raw: string) {
     while (walk.nextNode()) {
       const n = walk.currentNode as Text;
       const p = n.parentElement;
-      if (!p || p.closest('[data-off], .sp-path, .sp-none, dialog, .dd-list')) continue;
+      if (!p || p.closest('[data-off], .sp-path, .sp-none, .sp-crumb, dialog, .dd-list')) continue;
       const t = lc(n.data);
       for (let i = t.indexOf(s); i >= 0; i = t.indexOf(s, i + s.length)) {
         const r = new Range();
@@ -140,34 +155,34 @@ function runSearch(sheet: HTMLElement, raw: string) {
   return any;
 }
 
-// ---- 계정 ----
-function AccountSection() {
+// ---- 계정: 지금 계정(스킨 바꾸기·로그아웃) → 저장된 다른 계정(바꾸기·로그아웃) → 계정 추가 (최대 ${MAX_ACCOUNTS}개) ----
+function AccountSection({ active }: { active: boolean }) {
   const { name, uuid, skin, accounts, loginRunning } = useSyncExternalStore(subscribeAccount, getAccount);
   const draw = (canvas: HTMLCanvasElement | null) => {
     if (canvas && skin) drawSkin(canvas, skin.img, skin.slim);
   };
+  // 설정 화면을 열 때마다 스킨 칸의 고른 것을 처음으로 돌린다
+  const [skinSeq, setSkinSeq] = useState(0);
+  useEffect(() => {
+    if (active) setSkinSeq((n) => n + 1);
+  }, [active]);
+  const others = accounts.filter((a) => a.id !== uuid);
+  const full = accounts.length >= MAX_ACCOUNTS;
+  const K = '로그인 로그아웃 아이디 계정 마이크로소프트 스킨 전환 바꾸기 추가';
   return (
-    <Sec id="s-account" title="계정" desc="게임에 들어갈 Microsoft 계정이에요">
+    <Sec id="s-account" title="계정" desc="게임에 들어갈 Microsoft 계정이에요. 여러 개를 저장해 두고 바꿔 쓸 수 있어요">
       <div className="sp-card">
         {name ? (
-          <Row k="로그인 로그아웃 아이디 계정 마이크로소프트" className="acct" title={name} desc="사용자 이름" after={uuid && <span className="sp-path" title={uuid}>UUID {uuid}</span>}>
+          <Row k={K} className="acct" title={name} desc="사용 중인 계정" after={uuid && <span className="sp-path" title={uuid}>UUID {uuid}</span>}>
             <span className={`sp-skin${skin ? '' : ' off'}`} aria-hidden="true">
               {skin ? <canvas width="16" height="32" ref={draw} /> : <I g={''} />}
             </span>
-            <button type="button" className="sp-b" onClick={requestSkinChange}>
-              스킨 바꾸기
-            </button>
-            {accounts.length < MAX_ACCOUNTS && (
-              <button type="button" className="sp-b" disabled={loginRunning} onClick={doLogin}>
-                계정 추가
-              </button>
-            )}
             <button type="button" className="sp-b" onClick={() => requestLogout()}>
               로그아웃
             </button>
           </Row>
         ) : (
-          <Row k="로그인 로그아웃 아이디 계정 마이크로소프트" className="acct" title="로그인이 필요해요" desc="마인크래프트를 가진 Microsoft 계정으로 로그인하면 게임을 할 수 있어요">
+          <Row k={K} className="acct" title="로그인이 필요해요" desc="마인크래프트를 가진 Microsoft 계정으로 로그인하면 게임을 할 수 있어요">
             <span className="sp-skin off" aria-hidden="true">
               <I g={''} />
             </span>
@@ -176,7 +191,47 @@ function AccountSection() {
             </button>
           </Row>
         )}
+        {others.map((a) => (
+          <Row
+            key={a.id}
+            k={K}
+            className="acct-other"
+            title={
+              <span className="sp-who">
+                <SmallFace uuid={a.id} />
+                {a.name ?? a.id}
+              </span>
+            }
+            desc="저장된 계정"
+          >
+            <button type="button" className="sp-b" disabled={loginRunning} onClick={() => void switchAccount(a)}>
+              이 계정으로 바꾸기
+            </button>
+            <button type="button" className="sp-b" onClick={() => requestLogout(a)}>
+              로그아웃
+            </button>
+          </Row>
+        ))}
+        {name && (
+          <Row k={K} title="계정 추가" desc={full ? `계정은 ${MAX_ACCOUNTS}개까지 저장해요. 하나를 로그아웃하면 추가할 수 있어요` : `Microsoft 계정을 더 로그인해 둬요 · 저장된 계정 ${accounts.length}/${MAX_ACCOUNTS}개`}>
+            <button type="button" className="sp-b" disabled={full || loginRunning} onClick={doLogin}>
+              계정 추가
+            </button>
+          </Row>
+        )}
       </div>
+      {name && (
+        <>
+          <h3 id="g-skin">스킨</h3>
+          <div className="sp-card">
+            <Row col k="스킨 skin 캐릭터 모습 올리기 png 기본 스킨 적용" title="스킨 바꾸기" desc={`${name} 계정 · 64×64 또는 64×32 PNG, 24KB까지. 고르기만 해서는 안 바뀌고 [적용]을 눌러야 해요`}>
+              <div className="skin-inline">
+                <SkinPanel inline openSeq={skinSeq} active={active} />
+              </div>
+            </Row>
+          </div>
+        </>
+      )}
     </Sec>
   );
 }
@@ -245,29 +300,50 @@ export default function SettingsPage({ active }: { active: boolean }) {
     };
   }, [data, managed, loadSeq, active]);
 
-  // ---- 목차: 누르면 내려가고, 내리면 지금 묶음이 켜진다 (화면 위 35% 기준) ----
+  // ---- 목차: 한 번에 한 묶음만 보인다 (디스코드 방식). 찾는 중에만 맞는 줄을 모든 묶음에서 한 장에 모은다 ----
+  // 묶음은 모두 그려 두고 고르지 않은 것만 data-away로 숨긴다 (찾기가 화면 글자를 그대로 쓰게)
   const body = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const side = useRef<HTMLElement>(null);
+  const [cur, setCur] = useState('s-account'); // 지금 보이는 묶음
   const [spot, setSpot] = useState<{ sec: string; sub: string }>({ sec: 's-account', sub: '' });
+  const curRef = useRef(cur);
+  curRef.current = cur;
+  const searchingRef = useRef(false);
+  const pickedSub = useRef(''); // 목차에서 마지막으로 누른 작은 항목
+  // 켜진 목차: 찾는 중이 아니면 묶음은 고른 것, 작은 항목만 스크롤로 정한다 (화면 위 35% 기준)
   const spy = useCallback(() => {
     const b = body.current;
     const sh = sheet.current;
     if (!b || !sh) return;
     const top = b.getBoundingClientRect().top;
     const line = b.clientHeight * 0.35;
-    const secs = [...sh.querySelectorAll<HTMLElement>('.sp-sec:not([data-off])')];
-    let sec = secs[0]?.id ?? '';
+    const secs = searchingRef.current ? [...sh.querySelectorAll<HTMLElement>('.sp-sec:not([data-off])')] : [...sh.querySelectorAll<HTMLElement>('.sp-sec:not([data-away])')];
+    let sec = secs[0]?.id ?? curRef.current;
     let sub = '';
     for (const s of secs) {
-      if (s.getBoundingClientRect().top - top >= line) break;
+      if (s !== secs[0] && s.getBoundingClientRect().top - top >= line) break;
       sec = s.id;
       sub = '';
       for (const h of s.querySelectorAll<HTMLElement>('h3[id]:not([data-off])')) if (h.getBoundingClientRect().top - top < line) sub = h.id;
     }
-    if (b.scrollTop > 0 && b.scrollTop + b.clientHeight >= b.scrollHeight - 4 && secs.length) [sec, sub] = [secs[secs.length - 1].id, ''];
+    // 맨 아래까지 내렸으면 마지막 것 (짧은 끝 항목은 35% 선까지 못 올라오므로)
+    if (b.scrollTop > 0 && b.scrollTop + b.clientHeight >= b.scrollHeight - 4 && secs.length) {
+      if (searchingRef.current) [sec, sub] = [secs[secs.length - 1].id, ''];
+      else sub = [...secs[0].querySelectorAll<HTMLElement>('h3[id]')].at(-1)?.id ?? sub;
+    }
+    // 목차에서 누른 작은 항목은 그 제목이 화면에 보이는 동안 켜 둔다 (짧은 쪽은 스크롤이 안 돼 선까지 못 온다)
+    const picked = pickedSub.current ? document.getElementById(pickedSub.current) : null;
+    if (picked && !searchingRef.current && picked.closest('.sp-sec')?.id === sec) {
+      const y = picked.getBoundingClientRect().top - top;
+      if (y >= -4 && y < b.clientHeight - 24) sub = picked.id;
+      else pickedSub.current = '';
+    }
     setSpot((o) => (o.sec === sec && o.sub === sub ? o : { sec, sub }));
   }, []);
+  const forgetPick = () => {
+    pickedSub.current = '';
+  };
   const spyFrame = useRef(0);
   const onScroll = () => {
     cancelAnimationFrame(spyFrame.current);
@@ -278,23 +354,51 @@ export default function SettingsPage({ active }: { active: boolean }) {
     const a = side.current?.querySelector<HTMLElement>('a.on:not(.sub)');
     if (a && side.current && getComputedStyle(side.current).flexDirection === 'row') a.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [spot.sec]);
+  // 목차·바로가기: 다른 묶음이면 그 묶음을 열고(맨 위로, 또는 그 작은 항목으로), 같은 묶음이면 그 자리로 내려간다
+  const scrollTo = useRef('');
   const go = useCallback((id: string, smooth = true) => {
     const el = document.getElementById(id);
-    if (!el || !body.current) return;
-    el.scrollIntoView({ behavior: smooth && !reduced() ? 'smooth' : 'auto', block: 'start' });
-  }, []);
+    const b = body.current;
+    if (!el || !b) return;
+    const sec = el.classList.contains('sp-sec') ? id : (el.closest('.sp-sec')?.id ?? '');
+    if (!sec) return;
+    pickedSub.current = id === sec ? '' : id;
+    if (!searchingRef.current && sec !== curRef.current) {
+      scrollTo.current = id; // 묶음이 보인 뒤(아래 useLayoutEffect)에 옮긴다
+      setCur(sec);
+      return;
+    }
+    if (id === sec && !searchingRef.current) b.scrollTo({ top: 0, behavior: smooth && !reduced() ? 'smooth' : 'auto' });
+    else el.scrollIntoView({ behavior: smooth && !reduced() ? 'smooth' : 'auto', block: 'start' });
+    requestAnimationFrame(spy); // 짧은 쪽은 스크롤이 일어나지 않아 onScroll이 안 온다
+  }, [spy]);
 
   // ---- 찾기 ----
   const [query, setQuery] = useState('');
   const [found, setFound] = useState(true);
   const search = useRef<HTMLInputElement>(null);
+  const searching = Boolean(query.trim());
+  searchingRef.current = searching;
+  // 고르지 않은 묶음 숨기기 (찾는 중에는 모두 보이고 찾기가 거른다). 묶음이 새로 그려져도 붙게 매번 확인한다
+  useLayoutEffect(() => {
+    sheet.current?.querySelectorAll<HTMLElement>('.sp-sec').forEach((s) => s.toggleAttribute('data-away', !searching && s.id !== cur));
+  });
+  useLayoutEffect(() => {
+    const b = body.current;
+    if (!b) return;
+    const id = scrollTo.current;
+    scrollTo.current = '';
+    const el = id && id !== cur ? document.getElementById(id) : null;
+    if (el) el.scrollIntoView({ block: 'start' });
+    else b.scrollTop = 0;
+    spy();
+  }, [cur, spy]);
   useLayoutEffect(() => {
     if (!sheet.current) return;
     setFound(runSearch(sheet.current, query));
     if (body.current) body.current.scrollTop = 0;
     spy();
   }, [query, spy]);
-  const searching = Boolean(query.trim());
   const dimmed = (id: string) => {
     if (!searching) return false;
     const el = document.getElementById(id);
@@ -349,23 +453,35 @@ export default function SettingsPage({ active }: { active: boolean }) {
     });
   }, [active, go, spy]);
 
-  // ---- 저장 공간 묶음이 화면에 보이면 용량을 계산한다 (열 때마다 한 번) ----
+  // ---- 저장 공간·백업 묶음이 화면에 보이면 용량을 계산한다 (열 때마다 한 번, 묶음마다 따로) ----
   const [storageSeen, setStorageSeen] = useState(false);
+  const [backupSeen, setBackupSeen] = useState(false);
   useEffect(() => {
-    if (!active) return setStorageSeen(false);
-    const el = document.getElementById('s-storage');
-    if (!el || !body.current) return;
-    const io = new IntersectionObserver((es) => es.some((x) => x.isIntersecting) && setStorageSeen(true), { root: body.current });
-    io.observe(el);
+    if (!active) {
+      setStorageSeen(false);
+      setBackupSeen(false);
+      return;
+    }
+    if (!body.current) return;
+    const marks: [string, () => void][] = [['s-storage', () => setStorageSeen(true)], ['s-backup', () => setBackupSeen(true)]];
+    const io = new IntersectionObserver((es) => es.forEach((x) => x.isIntersecting && marks.find(([id]) => id === x.target.id)?.[1]()), { root: body.current });
+    for (const [id] of marks) {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    }
     return () => io.disconnect();
   }, [active]);
+
+  // 홈 배치가 다른 묶음(화면의 테마 코드, 홈의 기본값으로)에서 바뀌면 올려서 홈 배치 칸이 다시 읽게 한다
+  const [layoutSeq, setLayoutSeq] = useState(0);
+  const bumpLayout = useCallback(() => setLayoutSeq((n) => n + 1), []);
 
   const backupRoot = library && instId ? `${library.root}\\instances\\${instId}\\mylauncher-backups` : '';
 
   return (
     <section className="page sp" data-page="settings" hidden={!active}>
       <div className="sp-main">
-        <nav className={`sp-side${spot.sec === 's-game' ? ' in-game' : ''}${searching ? ' searching' : ''}`} ref={side} aria-label="설정 목차">
+        <nav className={`sp-side${searching ? ' searching' : ''}`} ref={side} aria-label="설정 목차">
           <div className="sp-back">
             <BackButton className="sp-sq" />
             <h1>전체 설정</h1>
@@ -397,13 +513,41 @@ export default function SettingsPage({ active }: { active: boolean }) {
             )}
           </label>
           <span className="sp-brk" />
-          {TOC.map((t) => (
-            <TocLink key={t.id} t={t} on={t.sub ? spot.sub === t.id : spot.sec === t.id} dim={dimmed(t.id)} onGo={go} dot={t.id === 's-account' && !accountName} mark={t.id === 's-storage' && Boolean(library?.missing)} />
+          {TOC.filter((t) => !t.sub).map((t) => (
+            <Fragment key={t.id}>
+              <TocLink t={t} on={spot.sec === t.id} dim={dimmed(t.id)} onGo={go} dot={t.id === 's-account' && !accountName} mark={t.id === 's-storage' && Boolean(library?.missing)} />
+              {/* 작은 항목: 지금 묶음이면 부드럽게 펼쳐진다 (칸 높이만 바뀌고 위치는 안 튄다) */}
+              {TOC.some((x) => x.of === t.id) && (
+                <div className={`sp-subs${spot.sec === t.id ? ' open' : ''}`}>
+                  <div className="sp-subs-in">
+                    {TOC.filter((x) => x.of === t.id).map((x) => (
+                      <TocLink key={x.id} t={x} on={spot.sub === x.id} dim={dimmed(x.id)} onGo={go} dot={false} mark={false} />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Fragment>
           ))}
+          {/* 맨 아래: 버전 한 줄 = 정보 묶음 열기 */}
+          <span className="sp-ver-gap" aria-hidden="true" />
+          <a
+            href="#s-info"
+            className={`sp-ver${spot.sec === 's-info' ? ' on' : ''}${dimmed('s-info') ? ' dim' : ''}`}
+            aria-current={spot.sec === 's-info' ? 'location' : undefined}
+            aria-label="정보"
+            onClick={(e) => {
+              e.preventDefault();
+              go('s-info');
+            }}
+          >
+            <span>{version ? `MyLauncher v${version}` : 'MyLauncher'}</span>
+            <span className="sp-m">정보</span>
+          </a>
         </nav>
 
-        <div className="sp-body" ref={body} onScroll={onScroll}>
-          <div className="sp-sheet" ref={sheet}>
+        {/* 직접 굴리거나 누르면 목차에서 누른 작은 항목 기억을 버린다 (그다음부터는 스크롤 위치로) */}
+        <div className="sp-body" ref={body} onScroll={onScroll} onWheel={forgetPick} onPointerDown={forgetPick} onKeyDown={forgetPick}>
+          <div className={`sp-sheet${searching ? ' searching' : ''}`} ref={sheet}>
             {!found && (
               <div className="sp-none">
                 <span className="sp-m">"{query.trim()}"에 맞는 설정이 없어요</span>
@@ -412,14 +556,15 @@ export default function SettingsPage({ active }: { active: boolean }) {
                 </button>
               </div>
             )}
-            <AccountSection />
-            <GameSection settings={settings} data={data} inst={inst} folderMissing={Boolean(library?.missing)} backupRoot={backupRoot} loadSeq={loadSeq} loadFailed={loadFailed} />
+            <AccountSection active={active} />
+            <GameSection settings={settings} data={data} inst={inst} loadSeq={loadSeq} loadFailed={loadFailed} />
             <BehaveSection settings={settings} />
-            <LookSection loadSeq={loadSeq} settings={settings} active={active} />
+            <BackupSection settings={settings} data={data} inst={inst} folderMissing={Boolean(library?.missing)} backupRoot={backupRoot} visible={backupSeen || searching} />
+            <DecorSection settings={settings} active={active} loadSeq={loadSeq} layoutSeq={layoutSeq} onLayoutChanged={bumpLayout} />
             <StorageSection data={data} library={library} inst={inst} visible={storageSeen || searching} />
             <UpdateSection settings={settings} version={version} />
             <NetSection settings={settings} />
-            <AdvSection settings={settings} data={data} inst={inst} />
+            <AdvSection settings={settings} inst={inst} folderMissing={Boolean(library?.missing)} />
             <Sec id="s-info" title="정보" desc="런처와 지금 고른 인스턴스예요">
               <div className="sp-card">
                 <div className="sp-facts" data-k="버전 정보">

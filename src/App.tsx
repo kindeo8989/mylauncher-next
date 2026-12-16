@@ -19,6 +19,9 @@ import SettingsPageBody from './pages/SettingsPage';
 import { startNews } from './lib/news/newsStore';
 import { getPlayActions, getPlayView, startUpdateWatch } from './lib/play/playStore';
 import { startInstances, useInstances } from './lib/instances/instancesStore';
+import { useLookSync } from './lib/settings/lookSync';
+import { useSeasonSync } from './lib/settings/seasonSync';
+import { startTimeWatch } from './lib/settings/timeStore';
 import { startUpdateChecks } from './lib/updateStore';
 import TempFolderDialog from './dialogs/TempFolderDialog';
 import { startNewsFeed } from './lib/news/newsFeed';
@@ -116,6 +119,9 @@ export default function App() {
   useEffect(() => startNewsFeed(), []);
   // 인스턴스 목록 (홈의 선반·인스턴스 화면)
   useEffect(() => startInstances(), []);
+  useEffect(() => startTimeWatch(), []); // 새벽·낮·저녁·밤이 바뀌는지 본다
+  useLookSync(); // 고른 인스턴스·홈 배경·시간대에 맞춰 포인트 색·밝기를 맞춘다
+  useSeasonSync(); // 계절 포인트 색·장식 (설정 › 홈 › 계절 효과)
   // 내 서버 목록·상태 (서버 화면, 위쪽 메뉴의 초록 점)
   useEffect(() => startServers(), []);
   // 받을 수 있는 업데이트 (위쪽 ↓)

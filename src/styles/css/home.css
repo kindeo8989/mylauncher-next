@@ -127,8 +127,8 @@
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-pill);
   background: var(--glass-pill);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(calc(10px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(10px * var(--glass-blur-k)));
 }
 
 .server-pill strong {
@@ -210,8 +210,8 @@
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-card);
   background: var(--glass-dialog);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(calc(20px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(20px * var(--glass-blur-k)));
   box-shadow: 0 12px 32px var(--glass-shadow);
   pointer-events: none;
 }
@@ -268,8 +268,8 @@
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-card);
   background: var(--glass-dialog);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(calc(20px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(20px * var(--glass-blur-k)));
   box-shadow: 0 12px 32px var(--glass-shadow);
   transform-origin: bottom left;
 }

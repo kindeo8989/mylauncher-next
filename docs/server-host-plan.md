@@ -84,7 +84,7 @@ Java는 클라이언트와 같은 `java::ensure_java`를 쓴다(버전 정보 `j
 | `server_kill(id)` | 바로 끄기(화면에서 한 번 더 묻는다) |
 | `server_command(id, text)` | stdin에 한 줄. 줄바꿈 제거, 길이 256자 제한 |
 | `server_log(id)` | 버퍼에 있는 줄(화면을 다시 열었을 때) |
-| `server_rename` · `server_delete`(꺼져 있을 때만, 휴지통) · `server_open_folder` | 관리 |
+| `server_rename` · `server_delete`(꺼져 있을 때만, 휴지통) · `server_open_folder` | 관리. 목록의 [선택]으로 여러 개를 골라 지우는 것은 새 명령 없이 화면이 `server_delete`를 하나씩 차례로 부르고 끝에 목록을 한 번만 새로 받는다(`lib/useMultiPick.ts`를 인스턴스 목록과 같이 씀, 켜져 있거나 받는 중인 서버는 못 고름) |
 
 ### 이벤트
 - `server:log` `{ id, line }` — 한 줄씩(화면은 100ms씩 모아서 그림).

@@ -245,7 +245,7 @@
   padding: 0 8px;
   flex: none;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   color: var(--text);
   font-size: 12px;
   line-height: 24px;
@@ -812,7 +812,7 @@
 }
 .rt code,
 .rt pre {
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--secondary-bg);
   font-family: var(--font-mono);
   font-size: 13px;

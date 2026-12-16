@@ -1,8 +1,7 @@
-// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 타임머신 · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
+// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
-import { openImportLocal } from '../../lib/play/playFlow';
 import { saveSettings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
@@ -124,36 +123,14 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     }
   };
 
-  // ---- 타임머신 기록 (Rust game/safety/timemachine.rs tm_usage·tm_clear_all) ----
-  const [tm, setTm] = useState<{ ok: boolean; bytes: number; records: number } | null>(null);
-  const [tmNote, setTmNote] = useState('');
-  const [tmBusy, setTmBusy] = useState(false);
-  const refreshTm = useCallback(async () => {
-    if (!inTauri) return;
-    setTm(await invoke<{ ok: boolean; bytes: number; records: number }>('tm_usage').catch(() => null));
-  }, []);
-  const clearTm = async () => {
-    setTmBusy(true);
-    try {
-      const r = await invoke<{ ok: boolean; error?: string; cleaned?: number }>('tm_clear_all');
-      setTmNote(r.ok ? '되돌리기 기록을 모두 휴지통으로 보냈어요' : (r.error ?? '지우지 못했어요'));
-      await refreshTm();
-    } catch {
-      setTmNote('지우지 못했어요');
-    } finally {
-      setTmBusy(false);
-    }
-  };
-
   useEffect(() => {
     if (!visible) return;
     if (!missing) {
       refreshUsage();
       refreshDedup();
-      refreshTm();
     }
     refreshCache();
-  }, [visible, missing, refreshUsage, refreshCache, refreshDedup, refreshTm]);
+  }, [visible, missing, refreshUsage, refreshCache, refreshDedup]);
 
   // ---- 로그·충돌 보고서 정리 (고른 인스턴스) ----
   const [cleanNote, setCleanNote] = useState('');
@@ -273,7 +250,7 @@ export default function StorageSection({ data, library, inst, visible }: { data:
               폴더 열기
             </button>
             <button type="button" className={`sp-b${missing ? ' strong' : ''}`} onClick={change}>
-              위치 바꾸기…
+              위치 바꾸기
             </button>
           </span>
         </Row>
@@ -308,26 +285,14 @@ export default function StorageSection({ data, library, inst, visible }: { data:
             {dedupBusy ? '정리하는 중…' : '정리하기'}
           </button>
         </Row>
-        <Row k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
+        <Row def={['dedupNew']} k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
           <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={data?.settings.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
-        </Row>
-        <Row k="되돌리기 타임머신 기록 스냅샷 백업 모드" title="되돌리기 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 되돌리기에서 되돌려요 (월드는 담지 않아요)">
-          <Switch id="set-time-machine" label="되돌리기 자동 기록" checked={data?.settings.timeMachine ?? true} onChange={(v) => saveSettings({ timeMachine: v }, { label: `되돌리기 자동 기록: ${onOff(v)}` })} />
-        </Row>
-        <Row
-          k="되돌리기 타임머신 기록 지우기 용량 스냅샷"
-          title="되돌리기 기록이 쓰는 공간"
-          desc={tmNote || (!tm ? '계산하는 중…' : `기록 ${tm.records}개 · ${formatBytes(tm.bytes)} (인스턴스와 같은 파일은 공간을 쓰지 않아요) · 인스턴스마다 최근 20개 + 2주 동안 하루 하나만 남겨요`)}
-        >
-          <button type="button" className="sp-b" {...needs} disabled={missing || tmBusy || !tm?.records} onClick={clearTm}>
-            {tmBusy ? '지우는 중…' : '모두 지우기'}
-          </button>
         </Row>
         <Row
           k="로그 크래시 충돌 정리 삭제 용량"
           title="로그·충돌 보고서 정리"
           tags={<ScopeTag inst={inst} />}
-          desc={cleanNote || (usage && !logBytes ? '지울 로그가 없어요' : `오래된 로그와 충돌 보고서를 휴지통으로 보내요${logBytes ? ` · ${formatBytes(logBytes)}` : ''}`)}
+          desc={cleanNote || (!inst ? '인스턴스를 고르면 쓸 수 있어요' : usage && !logBytes ? '지울 로그가 없어요' : `오래된 로그와 충돌 보고서를 휴지통으로 보내요${logBytes ? ` · ${formatBytes(logBytes)}` : ''}`)}
         >
           <button type="button" className="sp-b" {...needs} disabled={missing || !inst || cleanBusy || (usage !== null && !logBytes)} onClick={clean}>
             정리
@@ -354,11 +319,6 @@ export default function StorageSection({ data, library, inst, visible }: { data:
         >
           <button type="button" className="sp-b" onClick={() => window.launcher.openDataFolder()}>
             폴더 열기
-          </button>
-        </Row>
-        <Row k="curseforge modrinth 프리즘 prism 가져오기 옮기기" title="다른 런처에서 가져오기" desc="CurseForge 앱·Modrinth 앱·프리즘 런처의 인스턴스를 복사해 와요. 원래 파일은 그대로예요">
-          <button type="button" className="sp-b" {...needs} onClick={() => openImportLocal()}>
-            찾아보기…
           </button>
         </Row>
       </div>

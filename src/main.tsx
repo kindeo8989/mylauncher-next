@@ -44,6 +44,8 @@ window.addEventListener('unhandledrejection', (e) => errs.push(String((e.reason 
 
 // 기존 화면 코드가 쓰는 창구를 React보다 먼저 열어 둔다.
 window.launcher = launcher;
+// 저장된 화면 확대(theme.js)를 창에 적용한다 (창구가 생긴 뒤에야 보낼 수 있다)
+window.launcherAccess.applyZoom();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

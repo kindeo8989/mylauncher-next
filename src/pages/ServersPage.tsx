@@ -7,6 +7,7 @@ import { reloadServers, useServers } from "../lib/play/serverStore";
 import { requestStart } from "../lib/play/serverFlow";
 import { invoke } from "../lib/tauri";
 import { showToast } from "../lib/toast";
+import { nameLines, useMultiPick } from "../lib/useMultiPick";
 import { loaderLabel } from "./instances/types";
 import { AskDialog, type Ask } from "./instances/parts";
 import CreateServerDialog from "./servers/CreateServerDialog";
@@ -99,6 +100,46 @@ export default function ServersPage({ active }: { active: boolean }) {
     reloadServers();
   }, []);
 
+  // 여러 개 골라 지우기: 켜져 있거나 받는 중인 서버는 고를 수 없다 (Rust server_delete도 거부한다)
+  const canPick = (s: Server) =>
+    s.state === "stopped" && !s.installing && !installs[s.id];
+  const pick = useMultiPick(shown.filter(canPick).map((s) => s.id));
+
+  const removeMany = async () => {
+    const targets = shown.filter((s) => pick.ids.includes(s.id));
+    if (!targets.length) return;
+    const ok = await askUser({
+      title: `서버 ${targets.length}개를 지울까요?`,
+      text: `${nameLines(targets.map((s) => s.name))}\n\n서버 폴더를 월드·모드와 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.`,
+      okLabel: "휴지통으로 보내기",
+      danger: true,
+    });
+    if (ok === null) return;
+    // 하나씩 차례로 지운다(검사는 server_delete 한 곳에서). 목록은 끝나고 한 번만 새로 불러온다
+    const failed: string[] = [];
+    let firstError = "";
+    for (const s of targets) {
+      try {
+        const r = await invoke<ListReply>("server_delete", { id: s.id });
+        if (!r.ok) {
+          failed.push(s.name);
+          firstError ||= r.error ?? "";
+        }
+      } catch {
+        failed.push(s.name);
+      }
+    }
+    await reloadServers();
+    pick.stop();
+    if (targets.some((s) => s.id === viewId)) setViewId("");
+    if (failed.length)
+      showToast(
+        `${targets.length}개 중 ${failed.length}개는 지우지 못했어요: ${failed.join(", ")}${firstError ? ` (${firstError})` : ""}`,
+        true,
+      );
+    else showToast(`서버 ${targets.length}개를 휴지통으로 보냈어요.`);
+  };
+
   const reinstall = useCallback(async (s: Server) => {
     const ok = await askUser({
       title: "서버 파일을 다시 받을까요?",
@@ -153,29 +194,79 @@ export default function ServersPage({ active }: { active: boolean }) {
       >
         <aside className="ip-list" aria-label="서버 목록">
           <div className="ip-tools sv-tools-head">
-            <h2 className="sv-list-title">내 서버</h2>
-            <button
-              type="button"
-              className="ip-add"
-              title="새 서버"
-              aria-label="새 서버"
-              onClick={() => setCreating(true)}
-            >
-              <Ico g={G.plus} />
-            </button>
+            {pick.picking ? (
+              <>
+                <h2 className="sv-list-title">{pick.ids.length}개 선택</h2>
+                <div className="mp-tools">
+                  <button
+                    type="button"
+                    className="mp-btn"
+                    onClick={pick.toggleAll}
+                  >
+                    {pick.all ? "선택 해제" : "전체 선택"}
+                  </button>
+                  <button type="button" className="mp-btn" onClick={pick.stop}>
+                    취소
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2 className="sv-list-title">내 서버</h2>
+                <div className="mp-tools">
+                  {shown.length > 0 && (
+                    <button type="button" className="mp-btn" onClick={pick.start}>
+                      선택
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ip-add"
+                    title="새 서버"
+                    aria-label="새 서버"
+                    onClick={() => setCreating(true)}
+                  >
+                    <Ico g={G.plus} />
+                  </button>
+                </div>
+              </>
+            )}
           </div>
           <div className="ip-scroll">
             {shown.map((s) => {
-              const on = server?.id === s.id;
+              const on = !pick.picking && server?.id === s.id;
               const p = installs[s.id];
+              const can = canPick(s);
+              const checked = pick.has(s.id) && can;
               return (
-                <div key={s.id} className={`ip-row${on ? " on" : ""}`}>
+                <div
+                  key={s.id}
+                  className={`ip-row${on ? " on" : ""}${checked ? " picked" : ""}`}
+                >
                   <button
                     type="button"
                     className="ip-name"
                     aria-current={on ? "true" : undefined}
-                    onClick={() => setViewId(s.id)}
+                    role={pick.picking ? "checkbox" : undefined}
+                    aria-checked={pick.picking ? checked : undefined}
+                    disabled={pick.picking && !can}
+                    title={
+                      pick.picking && !can
+                        ? "켜져 있거나 받는 중인 서버는 고를 수 없어요"
+                        : undefined
+                    }
+                    onClick={() =>
+                      pick.picking ? pick.toggle(s.id) : setViewId(s.id)
+                    }
                   >
+                    {pick.picking && (
+                      <span
+                        className={`mp-box${checked ? " on" : ""}`}
+                        aria-hidden="true"
+                      >
+                        {checked && <Ico g={G.check} />}
+                      </span>
+                    )}
                     <span className="sv-letter" aria-hidden="true">
                       {s.name.trim().charAt(0).toUpperCase()}
                     </span>
@@ -210,7 +301,7 @@ export default function ServersPage({ active }: { active: boolean }) {
                       }
                     ></span>
                   </button>
-                  {s.state === "stopped" && !s.installing && !p && (
+                  {!pick.picking && s.state === "stopped" && !s.installing && !p && (
                     <button
                       type="button"
                       className="ip-play"
@@ -228,13 +319,24 @@ export default function ServersPage({ active }: { active: boolean }) {
               <p className="versions ip-none">아직 서버가 없어요.</p>
             )}
           </div>
-          <button
-            type="button"
-            className="sv-add"
-            onClick={() => setCreating(true)}
-          >
-            <Ico g={G.plus} />새 서버
-          </button>
+          {pick.picking ? (
+            <button
+              type="button"
+              className="sv-add mp-del"
+              disabled={!pick.ids.length}
+              onClick={removeMany}
+            >
+              {pick.ids.length ? `${pick.ids.length}개 지우기` : "지울 서버를 골라 주세요"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="sv-add"
+              onClick={() => setCreating(true)}
+            >
+              <Ico g={G.plus} />새 서버
+            </button>
+          )}
         </aside>
         <div className="ip-pane">
           {server ? (

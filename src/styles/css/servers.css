@@ -10,7 +10,7 @@
   padding: 0;
   display: inline-grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--ok);
   color: var(--on-accent);
   font-size: 12px;
@@ -22,7 +22,7 @@
   height: 16px;
   min-width: 16px;
   padding: 0 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 
 /* ---- 왼쪽 목록 ---- */
@@ -34,6 +34,7 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .sv-letter {
   flex: none;
@@ -52,7 +53,7 @@
   width: 8px;
   height: 8px;
   margin-left: auto;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: var(--text-muted);
   opacity: 0.5;
 }

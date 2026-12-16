@@ -1,6 +1,7 @@
 // 런처 설정을 모아 두는 곳. 설정 화면(React)과 옛 화면 코드(src/lib/play/playFlow.ts 등)가 같이 쓴다.
 // 저장은 saveSettings 한 곳으로만 한다: 메인 프로세스가 값을 검사해 돌려주면 그 값으로 화면을 다시 채운다.
 import { showToast } from '../toast';
+import type { LookTimes } from './lookTime';
 
 export interface Settings {
   closeOnLaunch: boolean;
@@ -66,6 +67,8 @@ export interface Settings {
   homeBgVolume: number; // 0~100
   homeBgAway: 'pause' | 'mute' | 'play'; // 다른 프로그램을 쓸 때
   homeBgBattery: boolean; // 배터리로 쓸 때 멈추기
+  lookByTime: boolean; // 시간대별 분위기 켜기 (Rust game/config/settings.rs와 같다)
+  lookTimes: LookTimes; // 새벽·낮·저녁·밤마다 { bg?, dim?, theme? }
   [key: string]: unknown;
 }
 

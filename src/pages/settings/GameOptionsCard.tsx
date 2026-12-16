@@ -58,10 +58,10 @@ export default function GameOptionsCard() {
   const sum = total ? `${o?.from ? `'${o.from}'에서 가져옴 · ` : ''}${total}개 · ${when}` : '아직 저장하지 않았어요';
 
   return (
-    <Fold title="런처 게임 설정 (키 배치·감도)" sum={sum} k="키 배치 단축키 감도 마우스 FOV 시야각 언어 소리 options 맞추기">
+    <Fold title="켤 때마다 맞추기 (키 배치·감도)" sum={sum} k="키 배치 단축키 감도 마우스 FOV 시야각 언어 소리 options 맞추기">
       <Row title="인스턴스에서 가져오기" desc="고른 인스턴스의 게임 설정을 저장해요. 그다음부터 인스턴스를 켤 때마다 맞춰요 (인스턴스 설정에서 끌 수 있어요)">
         <Dropdown value={pick} options={insts.map((i) => ({ value: i.id, label: i.name }))} onChange={setPick} ariaLabel="가져올 인스턴스" disabled={busy || !insts.length} field={false} fit />
-        <button type="button" className="outline-button" disabled={busy || !pick} onClick={() => run(() => importGameOptions(pick), '가져왔어요. 다음에 켜는 인스턴스부터 맞춰요.')}>
+        <button type="button" className="sp-b" disabled={busy || !pick} onClick={() => run(() => importGameOptions(pick), '가져왔어요. 다음에 켜는 인스턴스부터 맞춰요.')}>
           가져오기
         </button>
       </Row>
@@ -109,7 +109,7 @@ export default function GameOptionsCard() {
             />
           </Row>
           <Row title="저장한 게임 설정 지우기" desc="인스턴스의 게임 설정은 그대로 두고, 다음부터 맞추지 않아요">
-            <button type="button" className="outline-button" disabled={busy} onClick={() => run(clearGameOptions, '지웠어요.')}>
+            <button type="button" className="sp-b" disabled={busy} onClick={() => run(clearGameOptions, '지웠어요.')}>
               지우기
             </button>
           </Row>

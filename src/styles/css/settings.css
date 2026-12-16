@@ -122,6 +122,30 @@
   background: var(--swatch-forest);
 }
 
+.swatch-custom {
+  background: var(--swatch-custom);
+}
+
+.swatch-fromBg {
+  background: var(--swatch-fromBg);
+}
+
+.swatch-fromSkin {
+  background: var(--swatch-fromSkin);
+}
+
+.swatch-overworld {
+  background: var(--swatch-overworld);
+}
+
+.swatch-nether {
+  background: var(--swatch-nether);
+}
+
+.swatch-end {
+  background: var(--swatch-end);
+}
+
 .swatch-gold {
   background: var(--swatch-gold);
 }
