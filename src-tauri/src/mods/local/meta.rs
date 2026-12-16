@@ -198,7 +198,7 @@ fn safe_logo_path(v: &str) -> Option<String> {
     name.to_lowercase().ends_with(".png").then(|| name.to_string())
 }
 
-pub(in crate::mods) fn read_entry(zip: &mut zip::ZipArchive<std::fs::File>, name: &str, max: u64) -> Option<Vec<u8>> {
+pub(in crate::mods) fn read_entry<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, name: &str, max: u64) -> Option<Vec<u8>> {
     let entry = zip.by_name(name).ok()?;
     if entry.size() > max || entry.compressed_size() > max {
         return None;

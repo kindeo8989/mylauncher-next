@@ -172,6 +172,31 @@ fn loader_can_read(inst_loader: &str, inst_mc: &str, k: &JarKinds) -> bool {
     }
 }
 
+// META-INF/jarjar 안쪽 jar들의 정보 파일로 로더를 안다. 안쪽 jar가 없거나 읽지 못하면 None
+fn nested_kinds(zip: &mut zip::ZipArchive<std::fs::File>) -> Option<JarKinds> {
+    use std::io::Read;
+    const MAX_INNER: u64 = 64 * 1024 * 1024;
+    let names: Vec<String> = zip.file_names().filter(|n| n.starts_with("META-INF/jarjar/") && n.ends_with(".jar")).map(String::from).collect();
+    let mut k = JarKinds { forge: false, neoforge: false, fabric: false, quilt: false };
+    let mut found = false;
+    for n in names {
+        let mut buf = Vec::new();
+        {
+            let Ok(f) = zip.by_name(&n) else { continue };
+            if f.size() > MAX_INNER || f.take(MAX_INNER).read_to_end(&mut buf).is_err() {
+                continue;
+            }
+        }
+        let Ok(mut inner) = zip::ZipArchive::new(std::io::Cursor::new(buf)) else { continue };
+        k.forge |= read_entry(&mut inner, "META-INF/mods.toml", MAX_INFO).is_some();
+        k.neoforge |= read_entry(&mut inner, "META-INF/neoforge.mods.toml", MAX_INFO).is_some();
+        k.fabric |= read_entry(&mut inner, "fabric.mod.json", MAX_INFO).is_some();
+        k.quilt |= read_entry(&mut inner, "quilt.mod.json", MAX_INFO).is_some();
+        found = true;
+    }
+    (found && (k.forge || k.neoforge || k.fabric || k.quilt)).then_some(k)
+}
+
 // 맞지 않을 수 있으면 이유(쉬운 말), 맞거나 알 수 없으면 None
 pub fn check_jar(jar: &Path, inst_mc: &str, inst_loader: &str) -> Option<String> {
     check_jar_with(jar, inst_mc, inst_loader, false)
@@ -206,7 +231,14 @@ pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: boo
     let fabric: Option<Value> = read_entry(&mut zip, "fabric.mod.json", MAX_INFO).and_then(|b| loose_json(&b));
     let quilt: Option<Value> = read_entry(&mut zip, "quilt.mod.json", MAX_INFO).and_then(|b| loose_json(&b));
     let legacy = read_entry(&mut zip, "mcmod.info", MAX_INFO).is_some();
-    let kinds = JarKinds { forge: toml.is_some() || (legacy && (legacy_forge || (ntoml.is_none() && fabric.is_none() && quilt.is_none()))), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
+    // mcmod.info는 1.13 아래 옛 Forge만 읽는다: 그 위 버전의 인스턴스에서는 이 파일만 보고 Forge 모드라고 짐작하지 않는다 (알 수 없음)
+    let mut kinds = JarKinds { forge: toml.is_some() || (legacy && legacy_forge), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
+    // "standalone" 포장 jar: 겉에는 mcmod.info 정도만 있고 진짜 모드는 META-INF/jarjar 안쪽 jar에 있다 → 안쪽을 보고 판정한다 (못 읽으면 알 수 없음)
+    if toml.is_none() && ntoml.is_none() && fabric.is_none() && quilt.is_none() && !legacy_forge {
+        if let Some(inner) = nested_kinds(&mut zip) {
+            kinds = inner;
+        }
+    }
     if !(kinds.forge || kinds.neoforge || kinds.fabric || kinds.quilt) {
         return None; // 정보 파일이 없으면 알 수 없다
     }
@@ -319,6 +351,38 @@ mod tests {
         let d = temp("rawnl");
         let p = jar(&d, "e.jar", &[("fabric.mod.json", "{\"id\":\"e\",\"description\":\"a\nb\"}"), ("META-INF/neoforge.mods.toml", "")]);
         assert_eq!(check_jar_with(&p, "1.20.1", "fabric", true), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // mcmod.info만 있는 jar는 1.13 이상 인스턴스에서는 로더를 알 수 없으니 경고하지 않는다
+    #[test]
+    fn mcmod_info_alone_is_unknown_on_modern_versions() {
+        let d = temp("mcmod");
+        let p = jar(&d, "old.jar", &[("mcmod.info", "[]")]);
+        assert_eq!(check_jar(&p, "1.21.1", "neoforge"), None);
+        assert_eq!(check_jar(&p, "1.20.1", "fabric"), None);
+        assert_eq!(check_jar(&p, "1.12.2", "forge"), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // mezz_config 같은 standalone 포장 jar: 겉은 mcmod.info뿐, 진짜 NeoForge 모드는 jarjar 안쪽
+    #[test]
+    fn standalone_wrapper_uses_inner_jar() {
+        let d = temp("wrap");
+        let inner_bytes = {
+            let ip = jar(&d, "inner.jar", &[("META-INF/neoforge.mods.toml", "")]);
+            std::fs::read(ip).unwrap()
+        };
+        let p = d.join("wrap.jar");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+        z.start_file("mcmod.info", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"[]").unwrap();
+        z.start_file("META-INF/jarjar/inner.jar", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(&inner_bytes).unwrap();
+        z.finish().unwrap();
+        assert_eq!(check_jar(&p, "1.21.1", "neoforge"), None);
+        assert_eq!(check_jar_with(&p, "1.21.1", "neoforge", true), None);
+        assert!(check_jar(&p, "1.21.1", "fabric").unwrap().contains("NeoForge용 모드라서 Fabric"));
         let _ = std::fs::remove_dir_all(d);
     }
 

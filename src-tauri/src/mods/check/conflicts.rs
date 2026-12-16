@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use std::path::Path;
 
-const CACHE_VERSION: i64 = 6;
+const CACHE_VERSION: i64 = 8; // 7·8: standalone 포장 jar(jarjar 안쪽 모드)·mcmod.info만 있는 jar의 로더 판정이 바뀜
 const MAX_INFO: u64 = 256 * 1024;
 const MAX_NESTED: u64 = 16 * 1024 * 1024; // jar 안 jar 하나를 메모리로 읽는 상한
 const MAX_NESTED_COUNT: usize = 200;
