@@ -17,6 +17,8 @@ pub mod manual;
 pub mod modrinth;
 pub mod share;
 mod together;
+#[cfg(test)]
+mod live_download;
 
 use crate::core::{jsonfile, logbus, paths, system};
 use crate::game::control::{self, RunControl};

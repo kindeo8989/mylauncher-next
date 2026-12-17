@@ -251,7 +251,7 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
     let (sha1, size) = if pinned {
         (Some(FORGE_INSTALLER_SHA1.to_string()), Some(FORGE_INSTALLER_SIZE))
     } else {
-        let client = http::client();
+        let client = http::client_no_redirect();
         let sha_url = format!("{url}.sha1");
         let text = tokio::select! {
             _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
@@ -259,7 +259,11 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
         };
         let sha = text.filter(|t| t.len() == 40 && t.chars().all(|c| c.is_ascii_hexdigit()));
         if sha.is_none() {
-            log(&format!("경고: {label} 설치 파일의 지문(sha1)을 받지 못해 지문 확인 없이 받아요."));
+            // 지문 없이 java -jar로 실행하는 파일이라, 믿을 서버(maven)에서 직접 받을 때만 계속한다
+            if !crate::core::trusted::is_trusted(&url) {
+                return Err(format!("{label} 설치 파일의 지문(sha1)을 받지 못했고 믿을 서버도 아니라서 받지 않았어요."));
+            }
+            log(&format!("경고: {label} 설치 파일의 지문(sha1)을 받지 못해 지문 확인 없이 받아요. (믿을 서버에서만 받아요)"));
         }
         (sha, None)
     };

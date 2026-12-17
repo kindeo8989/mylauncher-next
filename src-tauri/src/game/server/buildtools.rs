@@ -187,4 +187,14 @@ mod tests {
         println!("{:?}", parse_release(&v));
         assert!(parse_release(&v).is_some());
     }
+
+    // GitHub 릴리스는 release-assets.githubusercontent.com으로 넘어간다 (지문 없는 받기 + 리다이렉트 검사). MYLAUNCHER_USER_DATA=임시폴더 cargo test live_buildtools_download -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_buildtools_download() {
+        assert!(std::env::var_os("MYLAUNCHER_USER_DATA").is_some(), "MYLAUNCHER_USER_DATA를 임시 폴더로 정해 주세요");
+        let p = ensure_tool(&CancellationToken::new(), &|t: &str| println!("{t}")).await.unwrap();
+        println!("{} {} bytes", p.display(), std::fs::metadata(&p).unwrap().len());
+        assert!(std::fs::metadata(&p).unwrap().len() > 1_000_000);
+    }
 }

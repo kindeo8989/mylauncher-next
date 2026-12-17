@@ -546,13 +546,37 @@ fn busy(app: &AppHandle) -> bool {
 }
 
 // 받기가 끝난 상태에서만 설치한다. 게임 중·폴더 옮기는 중·월드 복원 중에는 받아들이지 않는다.
-pub fn install(app: &AppHandle) -> bool {
+// 받은 뒤 파일이 바뀌었을 수 있으니, 실행하기 직전에 지문(sha512)과 서명을 다시 확인한다. 맞지 않으면 실행하지 않고 지운다.
+pub async fn install(app: &AppHandle) -> bool {
     if busy(app) || state(app)["status"] != "ready" {
         return false;
     }
     let Some(file) = app.state::<Updater>().file.lock().unwrap().clone() else { return false };
     let version = state(app)["version"].as_str().unwrap_or("").to_string();
+    if let Some(problem) = recheck_before_install(&file, &version).await {
+        crate::core::crash_log::write(app, "update-signature", &problem);
+        let _ = std::fs::remove_file(&file);
+        pending::clear_ready();
+        *app.state::<Updater>().file.lock().unwrap() = None;
+        set(app, json!({ "status": "error", "error": friendly(&problem) }));
+        return false;
+    }
     run_installer_and_quit(app, &file, &version).is_ok()
+}
+
+// 받아 둔 설치 파일을 다시 확인한다. 받을 때 적어 둔 지문·서명 기록이 있으면 그것으로(인터넷 없이), 없으면 서명 목록·릴리스에서 서명을 구해 확인한다. 문제가 있으면 이유.
+async fn recheck_before_install(file: &Path, version: &str) -> Option<String> {
+    if !version_re().is_match(version) {
+        return Some("업데이트 버전 모양이 올바르지 않아요.".into());
+    }
+    if let Some(r) = pending::peek_ready().filter(|r| r.version == version && Path::new(&r.file) == file) {
+        let f = file.to_path_buf();
+        let sha = tauri::async_runtime::spawn_blocking(move || sha512_file(&f)).await.ok().and_then(|x| x.ok());
+        let ok = sha.as_deref() == Some(r.sha512.as_str()) && verify_signature(version, &r.sha512, &r.sig, &UPDATE_PUBLIC_KEYS);
+        return (!ok).then(|| "받아 둔 업데이트 파일의 서명이 맞지 않아요.".to_string());
+    }
+    let entry = manifest::load().await.ok().and_then(|m| m.versions.into_iter().find(|e| e.version == version));
+    verify_installer(file, version, entry.as_ref()).await
 }
 
 // 런처를 켜 두는 동안 설정한 간격(기본 30분)마다 확인한다 (설정이 켜져 있고 게임 중이 아닐 때만). 켤 때 확인을 건너뛰었으면 5초 뒤에 한 번 확인한다.
@@ -634,7 +658,7 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, 
     }
     if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") {
         status("새 버전을 설치하는 중... 끝나면 자동으로 다시 켜져요.".into(), Some(100));
-        if install(app) {
+        if install(app).await {
             return true;
         }
     }
@@ -704,8 +728,8 @@ pub async fn updater_check(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub fn updater_install(app: AppHandle) -> bool {
-    install(&app)
+pub async fn updater_install(app: AppHandle) -> bool {
+    install(&app).await
 }
 
 #[tauri::command]

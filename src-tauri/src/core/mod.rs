@@ -19,4 +19,5 @@ pub mod speed;
 pub mod system;
 pub mod translate;
 pub mod tray;
+pub mod trusted;
 pub mod version;

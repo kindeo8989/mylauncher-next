@@ -3,7 +3,7 @@
 // 켜기: 상태를 물어 받은 한 번용 값(nonce)에 HMAC(열쇠)를 같은 연결로 보낸다 → 주인 런처가 확인하고 서버를 켠다.
 // 그 뒤 10초마다 상태 확인(15분까지) → 켜지면 Windows 알림 + `server:woke` (자동 접속이 켜져 있으면 화면이 게임을 켠다).
 // 같은 서버로는 1분에 한 번. 열쇠는 <데이터>/server-keys.json에만 두고 로그에 남기지 않는다.
-use crate::core::{jsonfile, paths};
+use crate::core::{dpapi, jsonfile, paths};
 use crate::game::server::sleep;
 use crate::game::{autoconnect, instance};
 use serde_json::{json, Value};
@@ -71,8 +71,17 @@ fn file() -> std::path::PathBuf {
     paths::user_data().join(FILE)
 }
 
+// 열쇠 파일은 윈도우 암호화(DPAPI)로 잠가 저장한다. 옛 버전이 평문 JSON({...})으로 저장한 파일도 읽고, 다음 저장 때 잠근 형식으로 바꾼다.
 fn load(f: &Path) -> BTreeMap<String, String> {
-    jsonfile::read_json(f).unwrap_or_default()
+    let Ok(bytes) = std::fs::read(f) else { return BTreeMap::new() };
+    let plain = if bytes.trim_ascii_start().starts_with(b"{") || bytes.starts_with(b"\xEF\xBB\xBF") { Some(bytes) } else { dpapi::unprotect(&bytes).ok() };
+    plain.and_then(|p| serde_json::from_slice(p.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&p)).ok()).unwrap_or_default()
+}
+
+fn save(f: &Path, all: &BTreeMap<String, String>) -> Result<(), String> {
+    let json = serde_json::to_vec(all).map_err(|e| e.to_string())?;
+    let enc = dpapi::protect(&json).map_err(|_| "이 PC에서는 암호화 저장을 쓸 수 없어 열쇠를 저장하지 않아요.".to_string())?;
+    jsonfile::write_atomic(f, &enc)
 }
 
 fn key_in(f: &Path, addr: &str) -> Option<String> {
@@ -97,7 +106,7 @@ fn set_in(f: &Path, server: &str, key: &str) -> Value {
         }
         all.insert(addr.clone(), key.to_string());
     }
-    match jsonfile::write_json(f, &all, true) {
+    match save(f, &all) {
         Ok(()) => json!({ "ok": true, "server": addr }),
         Err(e) => json!({ "ok": false, "error": e }),
     }
@@ -251,6 +260,24 @@ mod tests {
         assert_eq!(set_in(&f, "../a", &k)["ok"], false);
         assert_eq!(set_in(&f, "play.example.com", "")["ok"], true);
         assert!(key_in(&f, "play.example.com").is_none());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn keys_file_is_locked_and_old_plain_file_is_read() {
+        let tmp = std::env::temp_dir().join(format!("mlw-wake-dpapi-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let f = tmp.join(FILE);
+        let (k1, k2) = (sleep::new_key(), sleep::new_key());
+        // 옛 평문 파일도 읽힌다
+        std::fs::write(&f, format!("{{\"old.example.com\":\"{k1}\"}}")).unwrap();
+        assert_eq!(key_in(&f, "old.example.com").as_deref(), Some(k1.as_str()));
+        // 다음 저장 때 잠근 형식으로 바뀌고, 파일에 열쇠 글자가 그대로 보이지 않는다
+        assert_eq!(set_in(&f, "new.example.com", &k2)["ok"], true);
+        let raw = std::fs::read(&f).unwrap();
+        assert!(!String::from_utf8_lossy(&raw).contains(&k1) && !String::from_utf8_lossy(&raw).contains(&k2));
+        assert_eq!(key_in(&f, "old.example.com").as_deref(), Some(k1.as_str()));
+        assert_eq!(key_in(&f, "new.example.com").as_deref(), Some(k2.as_str()));
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

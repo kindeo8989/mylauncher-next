@@ -62,7 +62,7 @@ pub fn find_launch(dir: &Path, loader: &str, mc: &str, lv: &str) -> Option<Launc
 }
 
 async fn expected_sha1(url: &str, cancel: &CancellationToken) -> Option<String> {
-    let client = http::client();
+    let client = http::client_no_redirect();
     let sha_url = format!("{url}.sha1");
     let text = tokio::select! {
         _ = cancel.cancelled() => return None,
@@ -141,7 +141,11 @@ pub async fn install_forge_like(info: &ServerInfo, dir: &Path, cancel: &Cancella
     let installer = cache_dir().join(file_name);
     let sha1 = expected_sha1(&url, cancel).await;
     if sha1.is_none() {
-        log(&format!("경고: {label} 설치 파일의 지문(sha1)을 받지 못해 지문 확인 없이 받아요."));
+        // 지문 없이 java -jar로 실행하는 파일이라, 믿을 서버(maven)에서 직접 받을 때만 계속한다
+        if !crate::core::trusted::is_trusted(&url) {
+            return Err(format!("{label} 설치 파일의 지문(sha1)을 받지 못했고 믿을 서버도 아니라서 받지 않았어요."));
+        }
+        log(&format!("경고: {label} 설치 파일의 지문(sha1)을 받지 못해 지문 확인 없이 받아요. (믿을 서버에서만 받아요)"));
     }
     log(&format!("{label} {lv} 설치 프로그램을 받는 중..."));
     let quiet = |t: &str| {
@@ -201,6 +205,9 @@ pub async fn install_quilt(info: &ServerInfo, dir: &Path, cancel: &CancellationT
     let (url, ver) = pick_quilt_installer(&list).ok_or("Quilt 설치 도구를 찾지 못했어요.")?;
     let installer = cache_dir().join(format!("quilt-installer-{ver}.jar"));
     let sha1 = expected_sha1(&url, cancel).await;
+    if sha1.is_none() && !crate::core::trusted::is_trusted(&url) {
+        return Err("Quilt 설치 도구의 지문(sha1)을 받지 못했고 믿을 서버도 아니라서 받지 않았어요.".into());
+    }
     log(&format!("Quilt 설치 도구 {ver}를 받는 중..."));
     download::download_all(vec![DlFile { url, path: installer.clone(), sha1, size: None }], STAGE_LOADER, true, cancel.clone(), &|t: &str| {
         if !t.starts_with(&format!("{STAGE_LOADER}...")) {

@@ -1,0 +1,101 @@
+// 모드팩을 처음부터 끝까지 실제 서버에서 받아 보는 시험 (평소엔 건너뜀). 받은 파일은 임시 폴더에만 두고 끝나면 지운다.
+//   MYLAUNCHER_USER_DATA=임시폴더 cargo test live_modpack_modrinth -- --ignored --nocapture
+//   MYLAUNCHER_USER_DATA=임시폴더 cargo test live_modpack_curseforge -- --ignored --nocapture   (CurseForge 열쇠가 있을 때만 돈다)
+use super::{curseforge, modrinth, read_zip_json};
+use crate::game::download::{download_all, download_curseforge, DlFile};
+use tokio_util::sync::CancellationToken;
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let d = std::env::temp_dir().join(format!("mln-live-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn total_size(dir: &std::path::Path) -> (usize, u64) {
+    let (mut n, mut bytes) = (0, 0);
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            let m = e.metadata().unwrap();
+            if m.is_dir() {
+                stack.push(e.path());
+            } else {
+                n += 1;
+                bytes += m.len();
+            }
+        }
+    }
+    (n, bytes)
+}
+
+// Modrinth 모드팩(Fabulously Optimized): .mrpack 받기 → 파일 목록 → 모든 파일 받기 (지문 확인 포함)
+#[tokio::test]
+#[ignore]
+async fn live_modpack_modrinth() {
+    let d = temp_dir("modrinth");
+    let vs = modrinth::versions("1KVo5zza").await.unwrap();
+    let version = vs[0]["id"].as_str().unwrap();
+    println!("Fabulously Optimized {} (mc {})", vs[0]["number"], vs[0]["mc"]);
+    let a = modrinth::archive(version, &d).await.unwrap();
+    let log = |t: &str| println!("{t}");
+    download_all(vec![a.file.clone()], "모드팩 받는 중", true, CancellationToken::new(), &log).await.unwrap();
+    let index = read_zip_json(&a.file.path, "modrinth.index.json").unwrap().expect("modrinth.index.json");
+    let plan = modrinth::parse_index(&index).unwrap();
+    println!("로더 {} {} / mc {} / 파일 {}개", plan.loader, plan.loader_version, plan.mc, plan.files.len());
+    let files: Vec<DlFile> = plan.files.iter().map(|f| DlFile { url: f.url.clone(), path: d.join("mods").join(super::safe_rel(&f.rel).unwrap()), sha1: f.sha1.clone(), size: f.size }).collect();
+    download_all(files.clone(), "모드 받는 중", true, CancellationToken::new(), &log).await.unwrap();
+    for f in &files {
+        assert!(f.path.is_file(), "받지 못함: {}", f.url);
+        assert_eq!(crate::game::download::sha1_file(&f.path), f.sha1, "지문 다름: {}", f.url);
+    }
+    let (n, bytes) = total_size(&d);
+    println!("받은 파일 {n}개(모드팩 zip 포함), {:.1}MB", bytes as f64 / 1_048_576.0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// CurseForge 모드팩: 열쇠가 없으면 건너뛴다. 검색 첫 모드팩의 최신 파일 zip + 모드 파일 일부를 받는다.
+#[tokio::test]
+#[ignore]
+async fn live_modpack_curseforge() {
+    if curseforge::key().is_none() {
+        println!("CurseForge 열쇠가 없어 건너뜀");
+        return;
+    }
+    let d = temp_dir("curseforge");
+    let r = curseforge::search("", 0, &super::Filters::default()).await.unwrap();
+    let project = r["hits"][0]["id"].as_str().unwrap().to_string();
+    println!("모드팩 {} ({project})", r["hits"][0]["title"]);
+    let vs = curseforge::versions(&project).await.unwrap();
+    let file_id = vs[0]["id"].as_str().map(String::from).unwrap_or_else(|| vs[0]["id"].to_string());
+    let a = curseforge::archive(&project, &file_id, &d).await.unwrap();
+    let log = |t: &str| println!("{t}");
+    if a.blocked {
+        println!("만든 사람이 받기를 막은 모드팩이라 zip 받기는 건너뜀(CDN 경로)");
+    }
+    download_curseforge(vec![a.file.clone()], "모드팩 받는 중", CancellationToken::new(), &log).await.unwrap();
+    let manifest = read_zip_json(&a.file.path, "manifest.json").unwrap().expect("manifest.json");
+    let plan = curseforge::plan(&manifest, &log).await.unwrap();
+    println!("파일 {}개, 직접 받을 것 {}개", plan.files.len(), plan.manual.len());
+    // 전부 받으면 너무 오래 걸려 앞의 30개만 받는다
+    let files: Vec<DlFile> = plan.files.iter().take(30).map(|f| DlFile { url: f.url.clone(), path: d.join(super::safe_rel(&f.rel).unwrap()), sha1: f.sha1.clone(), size: f.size }).collect();
+    download_curseforge(files.clone(), "모드 받는 중", CancellationToken::new(), &log).await.unwrap();
+    assert!(files.iter().all(|f| f.path.is_file()));
+    let (n, bytes) = total_size(&d);
+    println!("받은 파일 {n}개, {:.1}MB", bytes as f64 / 1_048_576.0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// CurseForge 파일 받기 주소가 열쇠 없이도 허용 목록 안에서 리다이렉트를 따라가 받아지는지 (공개 파일 하나, 서버가 막으면 건너뜀)
+#[tokio::test]
+#[ignore]
+async fn live_curseforge_public_file() {
+    let d = temp_dir("cf-public");
+    // JEI 1.20.1 (공개 CDN 주소, 지문 없이 → 믿을 서버 + 리다이렉트 검사만 지난다)
+    let f = DlFile { url: "https://edge.forgecdn.net/files/4712/568/jei-1.20.1-forge-15.3.0.4.jar".into(), path: d.join("jei.jar"), sha1: None, size: None };
+    match download_all(vec![f.clone()], "공개 파일", false, CancellationToken::new(), &|_| {}).await {
+        Ok(()) => println!("받음 {} bytes", std::fs::metadata(&f.path).unwrap().len()),
+        Err(e) => println!("받지 못함(서버가 열쇠 없이 막았을 수 있음): {e}"),
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

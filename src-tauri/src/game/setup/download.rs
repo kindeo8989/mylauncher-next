@@ -64,26 +64,56 @@ pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
 
 const KEY_HOST: &str = "edge.forgecdn.net";
 struct Keyed {
-    client: reqwest::Client, // 리다이렉트를 따라가지 않는다
     key: String,
 }
 
-// 파일 받기 요청을 보낸다. 열쇠가 있고 CurseForge의 edge 주소이면 열쇠를 붙이되, 다른 서버로 넘어갈 때는(리다이렉트) 열쇠 없이 보낸다.
-async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str) -> Result<reqwest::Response, String> {
+// 리다이렉트로 넘어갈 다음 주소: 믿을 서버(core/trusted.rs)의 https 주소일 때만.
+fn next_hop(cur: &url::Url, location: &str) -> Result<url::Url, String> {
+    let next = cur.join(location).map_err(|_| "받는 주소가 올바르지 않아요".to_string())?;
+    if crate::core::trusted::is_trusted_url(&next) {
+        Ok(next)
+    } else {
+        Err(format!("믿을 수 없는 서버로 넘어가서 받지 않았어요: {}", next.host_str().unwrap_or("?")))
+    }
+}
+
+// 처음 주소 검사: https만, 지문이 없는 파일(need_trusted)은 믿을 서버여야 한다.
+fn first_hop(url: &str, need_trusted: bool) -> Result<url::Url, String> {
+    let u = url::Url::parse(url).map_err(|_| "받는 주소가 올바르지 않아요".to_string())?;
+    if u.scheme() != "https" {
+        return Err("https 주소만 받아요".into());
+    }
+    if need_trusted && !crate::core::trusted::is_trusted_url(&u) {
+        return Err("지문이 없는 파일은 믿을 서버에서만 받아요".into());
+    }
+    Ok(u)
+}
+
+// 파일 받기 요청을 보낸다. client는 리다이렉트를 따라가지 않는 것이고, 넘어가는 주소는 여기서 한 단계씩 믿을 서버인지 보며 따라간다.
+// 열쇠가 있고 CurseForge의 edge 주소이면 그 요청에만 열쇠를 붙인다 (넘어간 서버에는 보내지 않는다).
+async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str, need_trusted: bool) -> Result<reqwest::Response, String> {
     let short = |e: reqwest::Error| crate::core::http::short_error(&e);
-    if let Some(k) = key.filter(|_| crate::packs::https_host_in(url, &[KEY_HOST])) {
-        let res = k.client.get(url).header("x-api-key", &k.key).send().await.map_err(short)?;
-        if res.status().is_redirection() {
-            let next = res.headers().get("location").and_then(|l| l.to_str().ok()).and_then(|l| res.url().join(l).ok());
-            let next = next.filter(|u| crate::packs::https_host_in(u.as_str(), &crate::packs::curseforge::DOWNLOAD_HOSTS)).ok_or("받는 주소가 올바르지 않아요")?;
-            return client.get(next).send().await.map_err(short);
+    let mut cur = first_hop(url, need_trusted)?;
+    for _ in 0..=crate::core::trusted::MAX_REDIRECTS {
+        let mut res = None;
+        if let Some(k) = key.filter(|_| cur.host_str() == Some(KEY_HOST)) {
+            let r = client.get(cur.clone()).header("x-api-key", &k.key).send().await.map_err(short)?;
+            // 열쇠를 받아 주지 않으면 예전처럼 열쇠 없이 받아 본다
+            if !matches!(r.status().as_u16(), 401 | 403) {
+                res = Some(r);
+            }
         }
-        // 열쇠를 받아 주지 않으면 예전처럼 열쇠 없이 받아 본다
-        if !matches!(res.status().as_u16(), 401 | 403) {
+        let res = match res {
+            Some(r) => r,
+            None => client.get(cur.clone()).send().await.map_err(short)?,
+        };
+        if !res.status().is_redirection() {
             return Ok(res);
         }
+        let loc = res.headers().get("location").and_then(|l| l.to_str().ok()).ok_or("넘어갈 주소가 없어요")?;
+        cur = next_hop(&cur, loc)?;
     }
-    client.get(url).send().await.map_err(short)
+    Err("주소가 너무 많이 넘어가요".into())
 }
 
 // 받는 동안 지킬 설정 (설정 > 네트워크): 멈춤 시간과 속도 제한. 속도 제한은 같이 받는 모든 파일이 하나를 나눠 쓴다.
@@ -118,7 +148,12 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
         }
         let mut got: u64 = 0;
         let result: Result<(), String> = async {
-            let res = open(client, key, &f.url).await?;
+            let res = open(client, key, &f.url, f.sha1.is_none()).await?;
+            // 지문도 크기도 모르는 파일은 크기 상한을 둔다
+            let capped = f.sha1.is_none() && f.size.is_none();
+            if capped && res.content_length().is_some_and(|l| l > crate::core::trusted::MAX_UNVERIFIED_BYTES) {
+                return Err("받을 파일이 너무 커요".into());
+            }
             if !res.status().is_success() {
                 return Err(format!("HTTP {}", res.status().as_u16()));
             }
@@ -143,6 +178,11 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
                 hasher.update(&chunk);
                 out.write_all(&chunk).await.map_err(|e| e.to_string())?;
                 got += chunk.len() as u64;
+                if capped && got > crate::core::trusted::MAX_UNVERIFIED_BYTES {
+                    drop(out);
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                    return Err("받을 파일이 너무 커요".into());
+                }
                 done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
             }
             out.flush().await.map_err(|e| e.to_string())?;
@@ -175,7 +215,7 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
 
 // 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
 pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
-    let (client, done, pace) = (crate::core::http::client(), AtomicU64::new(0), Pace::current());
+    let (client, done, pace) = (crate::core::http::client_no_redirect(), AtomicU64::new(0), Pace::current());
     tokio::select! {
         _ = cancel.cancelled() => Err(crate::game::control::CANCELLED.to_string()),
         r = fetch_one(&client, None, &pace, f, &done, cancel, 1) => r,
@@ -184,7 +224,7 @@ pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(),
 
 // CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
 pub async fn download_curseforge(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    let key = crate::packs::curseforge::key().map(|key| Keyed { client: crate::core::http::client_no_redirect(), key });
+    let key = crate::packs::curseforge::key().map(|key| Keyed { key });
     download_with(files, stage, true, key, cancel, log).await
 }
 
@@ -204,7 +244,7 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
     }
     let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
     let done = Arc::new(AtomicU64::new(0));
-    let client = crate::core::http::client();
+    let client = crate::core::http::client_no_redirect(); // 리다이렉트는 open이 직접 검사하며 따라간다
     let pace = Arc::new(Pace::current());
     let key = key.as_ref();
     let mut meter = SpeedMeter::default();
@@ -238,4 +278,40 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_hop_policy() {
+        // 지문이 있으면 처음 주소는 가리지 않는다 (https만)
+        assert!(first_hop("https://example.com/a.jar", false).is_ok());
+        assert!(first_hop("http://piston-data.mojang.com/a.jar", false).is_err());
+        // 지문이 없으면 믿을 서버만
+        assert!(first_hop("https://maven.minecraftforge.net/a.jar", true).is_ok());
+        assert!(first_hop("https://edge.forgecdn.net/files/1/2/a.zip", true).is_ok());
+        assert!(first_hop("https://example.com/a.jar", true).is_err());
+        assert!(first_hop("https://github.com.evil.com/a.jar", true).is_err());
+        assert!(first_hop("http://maven.minecraftforge.net/a.jar", true).is_err());
+        assert!(first_hop("file:///c:/a.jar", true).is_err());
+    }
+
+    #[test]
+    fn redirects_are_checked_each_hop() {
+        let cur = url::Url::parse("https://github.com/o/r/releases/download/v1/a.jar").unwrap();
+        let ok = next_hop(&cur, "https://release-assets.githubusercontent.com/x?y=1").unwrap();
+        assert_eq!(ok.host_str(), Some("release-assets.githubusercontent.com"));
+        // 같은 서버 안의 상대 주소
+        assert_eq!(next_hop(&cur, "/other/a.jar").unwrap().as_str(), "https://github.com/other/a.jar");
+        // 믿을 수 없는 서버, http로 내리기, 열쇠 달린 주소는 거부
+        assert!(next_hop(&cur, "https://evil.example/a.jar").is_err());
+        assert!(next_hop(&cur, "http://github.com/a.jar").is_err());
+        assert!(next_hop(&cur, "//evil.example/a.jar").is_err());
+        assert!(next_hop(&cur, "https://user:pw@github.com/a.jar").is_err());
+        let edge = url::Url::parse("https://edge.forgecdn.net/files/1/2/a.jar").unwrap();
+        assert!(next_hop(&edge, "https://mediafilez.forgecdn.net/files/1/2/a.jar").is_ok());
+        assert!(next_hop(&edge, "https://evil.example/files/1/2/a.jar").is_err());
+    }
 }

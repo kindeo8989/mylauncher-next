@@ -125,10 +125,15 @@ pub fn run_command(text: &str, dir: &Path, env: &[(String, String)], timeout: Du
     }
 }
 
+// 환경 변수 값은 사용자가 %MYLAUNCHER_INSTANCE_NAME% 로 쓰면 cmd가 풀어서 명령으로 읽는다. 이름에 든 cmd 특수 글자와 줄바꿈은 _로 바꿔 넘긴다.
+fn cmd_safe(text: &str) -> String {
+    text.chars().map(|c| if matches!(c, '&' | '|' | '<' | '>' | '^' | '"' | '%' | '\r' | '\n') { '_' } else { c }).collect()
+}
+
 // 명령에 알려 줄 정보 (MYLAUNCHER_ 로 시작하는 환경 변수)
 pub fn context_env(name: &str, dir: &Path, mc_version: &str) -> Vec<(String, String)> {
     vec![
-        ("MYLAUNCHER_INSTANCE_NAME".into(), name.to_string()),
+        ("MYLAUNCHER_INSTANCE_NAME".into(), cmd_safe(name)),
         ("MYLAUNCHER_INSTANCE_DIR".into(), dir.to_string_lossy().to_string()),
         ("MYLAUNCHER_MC_VERSION".into(), mc_version.to_string()),
     ]
@@ -147,6 +152,13 @@ mod tests {
         assert_eq!(clean_command(&json!(5)), "");
         assert_eq!(clean_wrapper(&json!("\"C:\\Program Files\\tool.exe\" --x")), "\"C:\\Program Files\\tool.exe\" --x");
         assert_eq!(clean_wrapper(&json!("\"C:\\unclosed")), ""); // 따옴표가 안 닫히면 버린다
+    }
+
+    #[test]
+    fn context_name_is_cmd_safe() {
+        let env = context_env("a&b|c<d>e^f\"g%h\ni\r", Path::new("C:\\x"), "1.20.1");
+        assert_eq!(env[0].1, "a_b_c_d_e_f_g_h_i_");
+        assert_eq!(context_env("내 서버 (1)", Path::new("C:\\x"), "1.20.1")[0].1, "내 서버 (1)");
     }
 
     #[test]

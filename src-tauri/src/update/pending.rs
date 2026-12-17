@@ -47,6 +47,11 @@ pub fn clear_ready() {
     let _ = std::fs::remove_file(file(READY_FILE));
 }
 
+// 기록만 읽는다 (지우거나 확인하지 않는다).
+pub fn peek_ready() -> Option<Ready> {
+    jsonfile::read_json(&file(READY_FILE)).ok()
+}
+
 // 받아 둔 업데이트가 지금 버전보다 새롭고 파일이 남아 있으면 돌려준다. 아니면 기록을 지운다.
 pub fn take_ready(current: &str) -> Option<Ready> {
     let r: Ready = jsonfile::read_json(&file(READY_FILE)).ok()?;
