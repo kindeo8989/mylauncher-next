@@ -1,3 +1,4 @@
+import type { UpdateState } from '../../bridge/types';
 import type { SettingsData } from '../settings/settingsStore';
 // 홈 플레이 바와 런처 업데이트 알약이 보여 주는 정보를 모아 두는 곳.
 // 게임 시작·받기·안내 창 같은 "하는 일"은 아직 옛 코드(src/lib/play/playFlow.ts)가 맡고, 그 결과로 정해진 "보여 줄 모양"(PlayView)만 여기로 보낸다.
@@ -29,13 +30,8 @@ export interface PlayView {
   gamesRunning: number; // 켜진 게임 수 (모든 인스턴스)
 }
 
-// 런처 자신의 업데이트 상태 (메인 프로세스가 알려 준다)
-export interface UpdateState {
-  status: string; // idle / dev / checking / none / downloading / ready / error
-  version?: string;
-  percent?: number;
-  error?: string;
-}
+// 런처 자신의 업데이트 상태 (메인 프로세스가 알려 준다). 모양은 bridge/types.ts
+export type { UpdateState };
 
 // 플레이 바의 버튼이 부르는 일 (옛 play.ts가 자기 함수들을 등록한다)
 export interface PlayActions {

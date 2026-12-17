@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { getNews, subscribeNews, hasNoticePhoto, type Notice } from './newsStore';
 import { inTauri, invoke } from '../tauri';
 import type { Instance, ListResult } from '../../pages/instances/types';
+import type { PatchEntry, PatchNotesResult } from '../../bridge/types';
 
 export type NewsKind = 'notice' | 'server' | 'launcher' | 'pack';
 const NEWS_KINDS: { id: NewsKind; label: string }[] = [
@@ -29,17 +30,7 @@ export interface NewsItem {
   read: boolean;
 }
 
-interface Entry {
-  version: string;
-  date?: string;
-  title?: string;
-  notes: string[];
-}
-interface Result {
-  ok: boolean;
-  error?: string;
-  entries: Entry[];
-}
+type Entry = PatchEntry;
 
 const KEEP = { server: 40, launcher: 40, pack: 5 }; // 종류마다 보여 줄 개수 (모드팩은 하나에 5개)
 const READ_KEY = 'newsRead';
@@ -122,9 +113,9 @@ function rebuild() {
   listeners.forEach((fn) => fn());
 }
 
-async function getNotes(kind: 'server' | 'launcher' | 'pack', fresh: boolean, id?: string): Promise<Result> {
+async function getNotes(kind: 'server' | 'launcher' | 'pack', fresh: boolean, id?: string): Promise<PatchNotesResult> {
   try {
-    return (await window.launcher.getPatchNotes(kind, fresh, id)) as Result;
+    return await window.launcher.getPatchNotes(kind, fresh, id);
   } catch {
     return { ok: false, entries: [] };
   }

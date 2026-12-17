@@ -124,7 +124,7 @@ export async function loadModList(forceRefresh = false) {
     // 모드 정보(로고·설명)는 같이 가져온다. 이미 기억해 둔 것이면 금방 오니 잠깐(0.3초)만 기다려서 목록을 한 번에 그리고,
     // 처음이라 오래 걸리면 목록을 먼저 그린 뒤 도착했을 때 조용히 다시 그린다.
     const metaDone = fetchModMeta();
-    const list = (await window.launcher.getModList(forceRefresh)) as ModListResult;
+    const list = await window.launcher.getModList(forceRefresh);
     await Promise.race([metaDone, new Promise((resolve) => setTimeout(resolve, 300))]);
     const prev = state.result;
     if (list.ok) applyModMeta(list); // 그려 둔 목록에는 모드 정보(아이콘 등)가 붙어 있으니, 새 목록에도 붙여서 비교한다

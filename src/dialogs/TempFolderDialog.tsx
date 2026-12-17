@@ -2,17 +2,11 @@
 // 옮기기는 설정 > 저장 위치의 "위치 바꾸기"와 같은 기능(복사 → 확인 → 원본 지우기)을 쓴다.
 import { useEffect, useRef, useState } from 'react';
 import { closeDialog } from '../lib/ui';
-
-interface Info {
-  root: string;
-  defaultRoot: string;
-  inTemp?: boolean;
-  missing?: boolean;
-}
+import type { LibraryInfo } from '../bridge/types';
 
 export default function TempFolderDialog({ ready }: { ready: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [info, setInfo] = useState<Info | null>(null);
+  const [info, setInfo] = useState<LibraryInfo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const asked = useRef(false);
@@ -22,20 +16,20 @@ export default function TempFolderDialog({ ready }: { ready: boolean }) {
     asked.current = true;
     window.launcher
       .getLibraryInfo()
-      .then((i: Info) => {
+      .then((i) => {
         if (!i.inTemp || i.missing) return;
         setInfo(i);
         dialog.current?.showModal();
       })
       .catch(() => {});
   }, [ready]);
-  useEffect(() => window.launcher.onLibraryProgress(({ done, total }: { done: number; total: number }) => setProgress((p) => (p === null ? p : total > 0 ? done / total : 0))), []);
+  useEffect(() => window.launcher.onLibraryProgress(({ done, total }) => setProgress((p) => (p === null ? p : total > 0 ? done / total : 0))), []);
 
   const move = async (toDefault: boolean) => {
     setError('');
     const picked = await (toDefault ? window.launcher.pickDefaultLibraryFolder() : window.launcher.pickLibraryFolder());
     if (!picked.ok) {
-      if (!picked.canceled) setError(picked.error ?? '이 폴더는 쓸 수 없어요.');
+      if (!picked.canceled) setError(picked.error);
       return;
     }
     setProgress(0);

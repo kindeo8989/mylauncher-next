@@ -293,7 +293,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
     let alive = true;
     window.launcher
       .getModList(false)
-      .then((r: { ok: boolean; pack?: string; version?: string }) => alive && setPack(r.ok ? `${r.pack} ${r.version}` : '확인하지 못했어요'))
+      .then((r) => alive && setPack(r.ok ? `${r.pack} ${r.version}` : '확인하지 못했어요'))
       .catch(() => alive && setPack('확인하지 못했어요'));
     return () => {
       alive = false;

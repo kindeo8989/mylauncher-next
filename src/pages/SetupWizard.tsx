@@ -9,6 +9,7 @@ import { formatBytes } from '../lib/format';
 import { inTauri, invoke } from '../lib/tauri';
 import { PALETTES, THEMES } from './settings/LookPanel';
 import ImportLocal from '../components/ImportLocal';
+import type { LibraryInfo } from '../bridge/types';
 
 export type SetupMode = 'full' | 'look' | 'none';
 
@@ -162,15 +163,6 @@ function LookStep({ upgraded }: { upgraded: boolean }) {
 }
 
 // ---- 2. 게임 폴더: 지금 위치와 남은 공간. 다른 폴더를 고르면 바로 옮긴다 (처음이라 옮길 파일이 거의 없다) ----
-interface LibraryInfo {
-  root: string;
-  defaultRoot: string;
-  isDefault: boolean;
-  freeBytes: number;
-  totalBytes: number;
-}
-type PickResult = { ok: true; root: string; bytes: number } | { ok: false; canceled?: boolean; error?: string };
-type MoveResult = { ok: true; leftover: number } | { ok: false; error: string };
 
 const LOW_SPACE_BYTES = 20 * 1024 ** 3; // 20GB
 
@@ -182,7 +174,7 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
 
   const refresh = useCallback(async () => {
     try {
-      setInfo((await window.launcher.getLibraryInfo()) as LibraryInfo);
+      setInfo(await window.launcher.getLibraryInfo());
     } catch {
       setMessage('게임 폴더 정보를 읽지 못했어요.');
     }
@@ -190,11 +182,11 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
-  useEffect(() => window.launcher.onLibraryProgress(({ done, total }: { done: number; total: number }) => setProgress(total > 0 ? done / total : 0)), []);
+  useEffect(() => window.launcher.onLibraryProgress(({ done, total }) => setProgress(total > 0 ? done / total : 0)), []);
 
   const change = async (toDefault: boolean) => {
     setMessage('');
-    const picked = (await (toDefault ? window.launcher.pickDefaultLibraryFolder() : window.launcher.pickLibraryFolder())) as PickResult;
+    const picked = await (toDefault ? window.launcher.pickDefaultLibraryFolder() : window.launcher.pickLibraryFolder());
     if (!picked.ok) {
       if (!picked.canceled) setMessage(picked.error || '이 폴더는 쓸 수 없어요.');
       return;
@@ -203,7 +195,7 @@ function FolderStep({ setBusy }: { setBusy: (b: boolean) => void }) {
     setBusy(true);
     setProgress(0);
     try {
-      const result = (await window.launcher.moveLibrary()) as MoveResult;
+      const result = await window.launcher.moveLibrary();
       if (!result.ok) setMessage(`${result.error} (원래 폴더는 그대로예요.)`);
       else if (result.leftover > 0) setMessage('바꿨어요. 옛 폴더 일부는 지우지 못했어요.');
       window.dispatchEvent(new Event('mylauncher:library-changed'));

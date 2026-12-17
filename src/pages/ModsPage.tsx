@@ -181,7 +181,7 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
     const r = await window.launcher.moveDuplicateMod(name).catch(() => null);
     setMoving('');
     if (r) commitModResult(r);
-    setNote(!r ? '파일을 옮기지 못했어요.' : ('moveError' in r ? r.moveError : undefined) || `${josa(name, '을/를')} mods-disabled 폴더로 옮겼어요.`);
+    setNote(!r ? '파일을 옮기지 못했어요.' : r.moveError || `${josa(name, '을/를')} mods-disabled 폴더로 옮겼어요.`);
   };
   const has = (...words: string[]) => !q.trim() || words.some((x) => x.toLowerCase().includes(q.trim().toLowerCase()));
   const dup = new Map((list?.duplicates ?? []).map((d) => [d.file, d]));

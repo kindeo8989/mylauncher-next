@@ -9,6 +9,7 @@ import { fillSettings, saveSettings, type Settings, type SettingsData } from '..
 import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
 import GameOptionsCard from './GameOptionsCard';
+import type { JavaInfo } from '../../bridge/types';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, TextField, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 // [기본값으로]가 돌리는 값 (Java 칸은 파일을 다시 고를 수 없어서 넣지 않는다. 칸마다 되돌리기가 따로 있다)
@@ -29,16 +30,6 @@ const DEFAULT_OPTIONS: { key: OptKey; title: string; desc: string }[] = [
 const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/config/settings.rs의 JAVA_SLOTS·인스턴스 설정(InstanceSettings.tsx)과 같다
 const JAVA_SLOT_HINT: Record<number, string> = { 8: '마인크래프트 1.16 이하', 17: '마인크래프트 1.17 ~ 1.20.4', 21: '마인크래프트 1.20.5 이상', 25: 'Java 25가 필요한 최신 버전' };
 
-// 지금 게임에 쓰일 Java를 메인 프로세스가 실제로 실행해 보고 알려 준다.
-interface JavaInfo {
-  ok: boolean;
-  pending?: boolean;
-  custom?: boolean;
-  major?: number;
-  need?: number;
-  is64?: boolean;
-  error?: string;
-}
 
 // 슬라이더 한 줄: 소리 크기·감도·FOV
 type SliderKey = 'optVolume' | 'optMusic' | 'optMouseSens' | 'optFov';

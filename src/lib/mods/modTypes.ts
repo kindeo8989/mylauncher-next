@@ -81,6 +81,11 @@ export interface ModListOk {
   unmanaged?: boolean;
   localMods?: LocalModItem[];
   localError?: string;
+  // 파일 하나를 바꾼 명령(mods_set_enabled·mods_delete·mods_move_duplicate)이 덧붙이는 값
+  changed?: string; // 바뀐 파일 이름
+  deleted?: string; // 지운 파일 이름
+  moved?: string; // mods-disabled로 옮긴 파일 이름
+  moveError?: string; // 옮기지 못한 이유
 }
 
 // 목록을 가져오지 못했을 때
@@ -88,6 +93,7 @@ export interface ModListFailed {
   ok: false;
   error: string;
   others?: string[];
+  moveError?: string; // mods_move_duplicate가 목록을 못 읽었을 때는 실패 결과에 이유를 덧붙인다
 }
 
 export type ModListResult = ModListOk | ModListFailed;

@@ -89,6 +89,8 @@ export interface SettingsData {
     minecraft: string;
     forge: string;
     instance: string;
+    instanceId: string; // 고른 인스턴스 id (인스턴스가 하나도 없으면 빈 글자)
+    maxRam: number; // 이 인스턴스에 실제로 쓰일 최대 메모리 (인스턴스 설정이 있으면 그 값)
     server: string;
     dataFolder: string;
     pack?: { provider?: string; title?: string; version?: string } | null;

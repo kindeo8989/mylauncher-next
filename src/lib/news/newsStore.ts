@@ -1,30 +1,16 @@
 // 홈의 소식(공지)을 모아 두는 곳. lib/news/newsFeed.ts가 패치노트와 합쳐 홈의 소식 판·소식 화면에 보낸다.
 // 메인 프로세스가 GitHub의 공지 이슈를 가져와 글자만 정리해서 보내 준다. 10분마다 다시 확인한다.
+import type { Notice, NoticeResult } from '../../bridge/types';
 
 
-export interface Notice {
-  id: string;
-  label: string;
-  title: string;
-  date: string;
-  body?: string; // 카드에 보이는 요약
-  detail?: string; // 크게보기의 전체 내용
-  imageUrl?: string;
-  link?: string;
-}
-
-export interface NoticeResult {
-  ok: boolean;
-  error?: string;
-  fromCache?: boolean;
-  notices: Notice[];
-}
+// 공지 모양(Notice·NoticeResult)은 Rust가 보내는 값에 맞춰 bridge/types.ts에 있다.
+export type { Notice, NoticeResult };
 
 const NOTICE_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 // 메인 프로세스가 검사하고 다시 만든 JPEG(data URL)만 사진으로 쓴다. 그 모양이 아니면 사진 없이 보여 준다.
 const PHOTO_PREFIX = 'data:image/jpeg;base64,';
-export const hasNoticePhoto = (notice: Notice) => typeof notice.imageUrl === 'string' && notice.imageUrl.startsWith(PHOTO_PREFIX);
+export const hasNoticePhoto = (notice: Notice): notice is Notice & { imageUrl: string } => typeof notice.imageUrl === 'string' && notice.imageUrl.startsWith(PHOTO_PREFIX);
 
 interface NewsState {
   result: NoticeResult | null; // 아직 못 받았으면 null (뼈대 화면)
@@ -66,7 +52,7 @@ export async function refreshNotices(cachedOnly = false, force = false) {
   if (!cachedOnly) lastCheckAt = Date.now();
   running = true;
   try {
-    render((await window.launcher.getNotices(cachedOnly)) as NoticeResult);
+    render(await window.launcher.getNotices(cachedOnly));
   } catch {
     render({ ok: false, error: '소식을 불러오는 중 문제가 생겼어요.', notices: [], fromCache: false });
   } finally {

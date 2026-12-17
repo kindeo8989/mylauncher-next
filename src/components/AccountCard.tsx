@@ -14,8 +14,8 @@ export function SmallFace({ uuid }: { uuid: string }) {
   useEffect(() => {
     let stale = false;
     window.launcher.getPlayerSkin(uuid).then(
-      (r: { ok?: boolean; dataUrl?: unknown }) => {
-        if (stale || !r?.ok || typeof r.dataUrl !== 'string' || !r.dataUrl.startsWith('data:image/png;base64,')) return;
+      (r) => {
+        if (stale || !r.ok || !r.dataUrl.startsWith('data:image/png;base64,')) return;
         const i = new Image();
         i.onload = () => !stale && setImg(i);
         i.src = r.dataUrl;

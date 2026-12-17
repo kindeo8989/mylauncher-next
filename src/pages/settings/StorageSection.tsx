@@ -5,6 +5,7 @@ import { formatBytes } from '../../lib/format';
 import { saveSettings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
+import type { Usage } from '../../bridge/types';
 import { Fold, I, Row, ScopeTag, Sec, onOff, type ActiveInst } from './sheet';
 
 // 게임 폴더 위치. 위치를 바꾸면 'mylauncher:library-changed'로 알린다.
@@ -27,18 +28,6 @@ export function useLibraryInfo(trigger: number) {
   return info;
 }
 
-interface UsageItem {
-  key: string;
-  label: string;
-  bytes: number;
-}
-interface Usage {
-  total: number;
-  items: UsageItem[];
-  instances?: { name: string; bytes: number }[];
-  shared: number;
-  activeName?: string;
-}
 
 const NEEDS = '게임 폴더를 찾을 수 없어요';
 
@@ -75,7 +64,7 @@ export default function StorageSection({ data, library, inst, visible }: { data:
     try {
       const result = await window.launcher.getLibraryUsage();
       if (!result.ok) throw new Error(result.error);
-      setUsage(result.usage as Usage);
+      setUsage(result.usage);
       setUsageState('idle');
     } catch {
       setUsageState('fail');

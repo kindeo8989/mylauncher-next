@@ -3,6 +3,7 @@
 // 계정 여러 개(J, Rust account/auth.rs): 저장된 계정 목록(최대 5개) 중 하나가 지금 계정이다.
 import { invoke } from './tauri';
 import { showToast } from './toast';
+import type { AuthStatus, LoginResult } from '../bridge/types';
 
 export interface SavedAccount {
   id: string; // UUID
@@ -11,12 +12,6 @@ export interface SavedAccount {
 interface AccountList {
   active: string | null;
   list: SavedAccount[];
-}
-interface LoginResult {
-  ok: boolean;
-  name: string | null;
-  error?: string;
-  cancelled?: boolean; // 사용자가 로그인 창을 직접 닫음 (안내 없이 조용히)
 }
 export const MAX_ACCOUNTS = 5; // Rust auth::MAX_ACCOUNTS와 같다
 
@@ -71,7 +66,7 @@ export async function updateSkin() {
 let refreshRequest = 0; // 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 번호를 붙인다
 export async function refreshAccount() {
   const request = ++refreshRequest;
-  let status: { name?: string | null; id?: string | null };
+  let status: AuthStatus;
   try {
     status = await window.launcher.authStatus();
   } catch {

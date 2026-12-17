@@ -26,7 +26,31 @@ const showPage = (name: string) => window.__reactNav.showPage(name);
 
 // ---- 홈: 하단 플레이 바 ----
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
-export const play: Record<string, any> = {
+interface PlayState {
+  account: string | null;
+  running: boolean;
+  mode: string;
+  phase: string;
+  progress: number | null;
+  speed: string | null;
+  stage: string | null;
+  installed: boolean | null;
+  cancelling: boolean;
+  update: 'pending' | 'ok' | 'new' | 'failed';
+  error: boolean;
+  errorText: string;
+  maxRam: number;
+  backupWorlds: boolean;
+  backupNoticeSeen: boolean;
+  serverVersion: string | null;
+  packUpdate: string | null;
+  getCount: number; // 받을 서버 모드 개수 (updateFromModList가 채운다)
+  getBytes: number; // 그 크기(바이트)
+  others: number; // 다른 인스턴스에서 켜진 게임 수 (applyRuns가 채운다)
+  otherNames: string;
+  allowMulti: boolean; // 설정의 "다른 인스턴스의 게임을 같이 켜기"
+}
+export const play: PlayState = {
   account: null, // 로그인한 이름 (없으면 null)
   running: false, // 게임 시작을 눌러서 끝날 때까지 true
   mode: 'play', // 'play'(다 받고 게임 실행) 또는 'update'(업데이트만 하기)
@@ -44,6 +68,11 @@ export const play: Record<string, any> = {
   backupNoticeSeen: false, // 첫 업데이트 전 백업 안내를 이미 봤는지
   serverVersion: null, // 서버 모드 목록의 모드팩 버전
   packUpdate: null, // 고른 인스턴스의 모드팩(Modrinth·CurseForge·FTB)에 새 버전이 있으면 그 버전 이름
+  getCount: 0,
+  getBytes: 0,
+  others: 0,
+  otherNames: '',
+  allowMulti: false,
 };
 
 // 설정이 바뀌면 홈의 플레이 바도 맞춘다: 메모리 표시, 업데이트 버튼이 하는 일, 첫 업데이트 전 백업 안내를 띄울지

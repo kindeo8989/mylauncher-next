@@ -62,7 +62,7 @@ export async function refreshServerStatus(force = false) {
   serverCheckedAt = Date.now();
   serverRunning = true;
   try {
-    server.set({ status: (await window.launcher.getServerStatus()) as ServerStatus });
+    server.set({ status: await window.launcher.getServerStatus() });
   } catch {
     // 메인 프로세스와 대화가 안 돼도 화면은 멈추지 않고 오프라인으로 보여 준다.
     server.set({ status: { address: '서버', online: false, reason: 'error' } });

@@ -5,19 +5,15 @@ import { compareVersions } from '../../lib/version';
 import { getSettings, saveSettings } from '../../lib/settings/settingsStore';
 import { closeDialog } from '../../lib/ui';
 import { Row } from './sheet';
+import type { LauncherVersion } from '../../bridge/types';
 
-interface Item {
-  version: string;
-  date: string;
-  prerelease: boolean;
-}
 interface Pending {
   version: string;
   lower: boolean;
 }
 
 export function VersionInstallList({ shown, currentVersion }: { shown: boolean; currentVersion: string }) {
-  const [list, setList] = useState<Item[] | null>(null);
+  const [list, setList] = useState<LauncherVersion[] | null>(null);
   const [status, setStatus] = useState('');
   const [isError, setIsError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -26,7 +22,7 @@ export function VersionInstallList({ shown, currentVersion }: { shown: boolean; 
   const dialog = useRef<HTMLDialogElement>(null);
   const busyRef = useRef(false);
   busyRef.current = busy;
-  const listRef = useRef<Item[] | null>(null);
+  const listRef = useRef<LauncherVersion[] | null>(null);
   listRef.current = list;
 
   const load = async () => {

@@ -69,7 +69,7 @@ export function useShaders(result: ModListResult | null) {
       for (const id of on ? SHADER_MODS : ['oculus']) {
         const mod = current && current.ok ? current.optional.find((m) => m.id === id) : null;
         if (mod && mod.enabled !== on) {
-          current = (await window.launcher.setOptionalMod(id, on)) as ModListResult;
+          current = await window.launcher.setOptionalMod(id, on);
           if (current) commitModResult(current);
         }
       }

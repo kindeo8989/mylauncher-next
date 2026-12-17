@@ -6,18 +6,11 @@ import { formatBytes } from '../../lib/format';
 import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
+import type { Backup, RestoreResult } from '../../bridge/types';
 import { ResetButton, Row, ScopeTag, Sec, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 const BACKUP_KEYS = ['backupWorlds', 'backupKeep', 'timeMachine'];
 
-interface Backup {
-  name: string;
-  kind: string;
-  at: number;
-  from?: string;
-  to?: string;
-  worlds: string[];
-}
 const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
 const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 서버 모드 ${b.from} → ${b.to} 업데이트 전`);
 
@@ -35,7 +28,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
   const openRestore = async () => {
     setRestoreMessage('');
     setRestoreError('');
-    const list: Backup[] = await window.launcher.listBackups();
+    const list = await window.launcher.listBackups();
     setBackups(list);
     setBackupIndex('0');
     setWorld(list[0]?.worlds[0] ?? '');
@@ -50,7 +43,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
     setRestoreError('');
     const dialog = restoreDialog.current!;
     dialog.dataset.busy = 'true'; // 복원이 끝날 때까지 창이 닫히지 않게 한다
-    let result: { ok: boolean; error?: string; safety?: string };
+    let result: RestoreResult;
     try {
       result = await window.launcher.restoreWorld(backup.name, world);
     } catch (error) {

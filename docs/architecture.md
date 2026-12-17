@@ -78,6 +78,7 @@
   - `components/`: 여러 화면이 같이 쓰는 부품 (`RamSlider`, `Dropdown`, `HomePills`(연결 상태 알약), `HeroSlides`, `UpdatePill`, 위의 `PlayButton`·`TasksButton`·`MoreMenu`·`AccountCard`·`FaceBox`·`QuickFind`·`Toast`).
   - `lib/`: 작은 도우미. `tauri.ts`(Rust 부르기), `ui.ts`, `format.ts`, `menuKeys.ts`, `usePresence.ts`.
   - `bridge/launcher.ts`: `window.launcher` 창구. 인스턴스가 바뀌면 `lib/play/playFlow.ts`의 `instanceChanged()`가 홈의 버전·플레이 버튼·모드 목록을 맞춘다.
+  - `bridge/types.ts`: `window.launcher`가 Rust에서 받는 값의 모양(명령마다 하나). Rust 명령의 json!을 바꾸면 여기도 같이 고친다. `any`는 쓰지 않는다.
   - `src/styles/theme.css`(색·글자 변수) + `src/styles/css/*.css`(불러오는 순서는 `main.tsx`, 새 틀은 `shell/01~09-*.css`(옛 shell.css를 구역별로 나눈 것, 번호 순서대로 불러온다), 콘텐츠·설정 칸은 `ihome.css`). 움직임은 `motion.css`, `tauri.css`는 직접 그리는 창 버튼만. 색은 `theme.css`의 변수에서만 정한다. 알림 점은 빨강 `--notice`(사진 위는 `--notice-photo`)이고 소식·↓·(로그인 전) 계정에만 둔다. 글자 굵기는 600 이하, 간격은 4px 눈금(2px 허용), 글자 크기는 12·13·14·16·20·24·32·34만 쓴다. 유리 효과(반투명 + 흐림)는 홈의 사진 위에만 쓴다. 왼쪽 여백은 `shell/01-frame.css`의 --side(목록의 칸)와 --edge(그 안의 글자·위쪽 줄의 이름·홈)로 맞춘다. 스크롤되는 큰 칸에는 `scrollbar-gutter: stable`을 주고 오른쪽 여백을 12px 줄인다(스크롤 막대가 생겨도 내용이 밀리지 않게).
 - `src-tauri/src/`
   - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교

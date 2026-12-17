@@ -7,27 +7,16 @@ import { openRestoreServer, playInstance } from '../lib/play/playFlow';
 import { josa } from '../lib/josa';
 import { invoke } from '../lib/tauri';
 import { startBisect } from '../lib/mods/bisect';
+import type { CrashCause, CrashGroup } from '../bridge/types';
 
-interface Cause {
-  id: string;
-  title: string;
-  advice: string;
-}
-// 같은 원인으로 튕긴 묶음 (O, Rust game/play/crash_groups.rs on_crash)
-interface Group {
-  fp: string; // 튕김 지문 (튕기는 모드 찾기가 같은 이유인지 본다)
-  title: string; // 원인 줄
-  count: number; // 이번 것까지 같은 원인으로 튕긴 수
-  fixes: string[]; // 지난번에 고친 방법 (최근 것 먼저)
-  mods: { file: string; name: string }[]; // 이 인스턴스에 있는 관련 모드 (끄고 다시 시작)
-}
+// 튕김 알림(game:crashed)의 모양은 bridge/types.ts의 GameCrash. 아래는 화면이 쓰려고 다듬은 값이다.
 interface Crash {
   id: string; // 튕긴 인스턴스
-  group: Group | null;
+  group: CrashGroup | null;
   server: boolean; // 튕긴 인스턴스가 RPG 서버 인스턴스
   code: number | null;
   hasReport: boolean;
-  causes: Cause[];
+  causes: CrashCause[];
 }
 
 export default function CrashDialog() {
@@ -39,14 +28,14 @@ export default function CrashDialog() {
 
   useEffect(
     () =>
-      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server, id, group }: { code: number | null; crashReport?: string | null; reportSaved?: boolean; causes?: Cause[]; server?: boolean; id?: string; group?: Group }) => {
+      window.launcher.onGameCrashed(({ code, crashReport, reportSaved: savedFile, causes, server, id, group }) => {
         setCrash({
           id: typeof id === 'string' ? id : '',
           group: group && typeof group.count === 'number' ? { fp: typeof group.fp === 'string' ? group.fp : '', title: typeof group.title === 'string' ? group.title : '', count: group.count, fixes: Array.isArray(group.fixes) ? group.fixes.map(String) : [], mods: Array.isArray(group.mods) ? group.mods : [] } : null,
           server: server === true,
           code,
           hasReport: Boolean(crashReport),
-          causes: Array.isArray(causes) ? causes.map((c: Cause) => ({ id: String(c.id), title: String(c.title), advice: String(c.advice) })) : [],
+          causes: Array.isArray(causes) ? causes.map((c) => ({ id: String(c.id), title: String(c.title), advice: String(c.advice) })) : [],
         });
         setSaved(savedFile === true);
         setStatus('');
