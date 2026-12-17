@@ -106,7 +106,7 @@ pub async fn mods_restore_server(app: AppHandle, dry_run: bool) -> Value {
     if dry_run {
         return view(&p, true);
     }
-    let Some(control) = crate::game::begin_task(&app) else { return fail("게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요.") };
+    let Some(control) = crate::game::begin_task(&app) else { return fail("게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.") };
     let log = {
         let app = app.clone();
         move |t: &str| logbus::log(&app, t)

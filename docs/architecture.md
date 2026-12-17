@@ -82,10 +82,10 @@
 - `src-tauri/src/`
   - `core/` 경로·JSON 파일·로그·인터넷·DPAPI·트레이·오류 기록·버전 비교
   - `account/` 로그인·스킨
-  - `game/`: `instance.rs`(인스턴스), `versions.rs`(고를 수 있는 버전 목록), `install.rs`(본체 + Forge·NeoForge·Fabric·Quilt 설치),
-    `java.rs`(버전에 맞는 Java), `launch.rs`(실행 명령, 옛 버전 minecraftArguments 포함), 설정·백업·스크린샷·문제 보고·용량
-  - `packs/`: 모드팩. `mod.rs`(설치 흐름·경로 검사·검색 필터 검사 `Filters`), `modrinth.rs`, `curseforge.rs`
-  - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용: `list.rs`·`sync.rs` 등) + 인스턴스 화면의 칸·찾기 화면용 (`instance_mods.rs`, `instance_packs.rs`, `modrinth_find.rs`, `curseforge_find.rs`)
+  - `game/`: `instances/instance.rs`(인스턴스), `setup/versions.rs`(고를 수 있는 버전 목록), `setup/install.rs`(본체 + Forge·NeoForge·Fabric·Quilt 설치),
+    `play/java.rs`(버전에 맞는 Java), `play/launch.rs`(실행 명령, 옛 버전 minecraftArguments 포함), 설정(`config/`)·백업(`safety/`)·스크린샷(`instances/screenshots.rs`)·문제 보고(`problem.rs`·`play/report.rs`)·용량(`perf/usage.rs`)
+  - `packs/`: 모드팩. 선언·시험은 `mod.rs`, 설치 흐름은 `run.rs`, 공용 모양·경로 검사는 `types.rs`, 검색 필터 검사 `Filters`는 `browse.rs`, 설치 명령은 `commands.rs`, 받는 곳별로 `modrinth.rs`·`curseforge.rs`(·`ftb.rs`·`github.rs`)
+  - `mods/`: 서버 모드 동기화 (기본 인스턴스 전용: `serverlist/`의 `manifest.rs`·`sync.rs` 등) + 인스턴스 화면의 칸·찾기 화면용 (`local/instance_mods.rs`, `local/instance_packs.rs`, `finder/modrinth_find.rs`, `finder/curseforge_find.rs`)
   - `game/instances/instance_files.rs`: 인스턴스의 월드(백업·지우기)·스크린샷 탭
   - `game/play/hooks.rs` + 화면 `pages/settings/HooksCard.tsx`: 직접 적는 실행 설정 4칸(`preLaunchCmd`·`postExitCmd`·`wrapperCmd`·`envVars`, 인스턴스 `Overrides`에도 있음).
     **직접 적은 값만 실행한다**: 모드팩·공유 코드·다른 런처 가져오기는 이 칸을 채우지 않는다(`import_local`은 maxRam만). 값 검사는 `settings::normalize`.
@@ -94,7 +94,7 @@
   - 캐시·임시 파일 `game/perf/usage.rs`의 `cache_info`·`cache_clear_all`(mod-meta·mod-online·받다 만 `.part`만, 휴지통으로)
   - `home/`: 소식·패치노트·서버 상태, 홈 배경(`background.rs`), Wallpaper Engine 가져오기(`wallpaper_engine.rs`), card-duel 게임 창(`card_duel.rs`)
   - `update/`: 런처 업데이트. `mod.rs`, `manifest.rs`(서명된 목록), `config.rs`(서명된 원격 설정), `pending.rs`(받아 둔 업데이트·되돌리기)
-  - 저장 파일 `core/jsonfile.rs`: 쓰기는 임시 파일 → 디스크 기록(sync) → 이름 바꾸기. 중요한 파일(전체 설정·`instance.json`·`server.json`)은 `write_json_protected`/`read_json_protected`: 바로 전 것을 `.bak`로 두고, 깨졌으면 `.bak`로 되살리고, 둘 다 안 되면 `.broken`으로 보관한 뒤 `logsauncher.log`에 남긴다(`crash_log::write_plain`). 모드팩 파일은 이 이름들(`packs::safe_rel`)과 8.3 짧은 이름 모양을 덮어쓰지 못한다.
+  - 저장 파일 `core/jsonfile.rs`: 쓰기는 임시 파일 → 디스크 기록(sync) → 이름 바꾸기. 중요한 파일(전체 설정·`instance.json`·`server.json`)은 `write_json_protected`/`read_json_protected`: 바로 전 것을 `.bak`로 두고, 깨졌으면 `.bak`로 되살리고, 둘 다 안 되면 `.broken`으로 보관한 뒤 `logs\launcher.log`에 남긴다(`crash_log::write_plain`). 읽기 입출력 오류(백신이 잠깐 잡음 등)는 깨짐이 아니라서 몇 번 다시 읽고, 그래도 안 되면 파일을 그대로 두고 None. 모드팩 파일은 이 이름들(`packs::safe_rel`)과 8.3 짧은 이름 모양을 덮어쓰지 못한다.
   - **집 서버 목록(`mods/serverlist/home.rs`)**: 서명된 원격 설정에 `homeServer {url, publicKey, certSha256}`가 있으면 정식 목록은 집 서버(홈 서버 컨트롤의 "런처 배포", 기본 포트 7481)에서 먼저 받는다. https인데 인증서는 스스로 만든 것이라 인증 기관 대신 `certSha256`(인증서 SHA-256)만 믿고, 프록시·넘어가기는 쓰지 않는다. 목록 서명 머리말 `MyLauncher-Web home-pack`(`update/config.rs` `verify_home_pack`), 번호 `seq`가 지난번(`<데이터 폴더>home-pack-seq.json`, 공개키가 바뀌면 처음부터)보다 작으면 거부. 파일 주소 `files/<sha256>`는 목록 주소 기준으로 바꾸고, 그 호스트·포트의 `/files/<64자>`만 `is_allowed_url`이 허용한다. 받지 못하면 이유(`homeError`)를 로그에 남기고 GitHub 목록으로. 시험판 목록(preview)은 GitHub만. 형식: 홈 서버 컨트롤 저장소 `docs/launcher-distribution.md`.
   - 서버 모드 동기화가 GitHub 목록을 받지 못하면, 지난번에 끝까지 맞춘 목록(`<인스턴스>/mylauncher-last-manifest.json`)과 기록·파일(크기·sha256)이 모두 맞을 때만 그대로 켜고 "알림: 모드 목록을 확인하지 못해 지난번 모드로 켜요."를 띄운다(`mods/serverlist/sync.rs` `last_sync_still_ok`, 무결성 검사 때는 안 함).
 - `scripts/`: `release.mjs`(릴리스 한 번에), `sign-update.mjs`, `make-changelog.mjs`, `make-manifest.mjs`, `make-remote-config.mjs`
@@ -104,7 +104,7 @@
   공개키·서명 머리말·허용 주소가 `update/`와 `installer/src-tauri/src/net.rs` 두 곳에 있다. 고칠 때 둘 다.
 
 ## 2026-12 추가 기능 (docs/archive/next-plan.md의 A~F)
-- **다른 런처에서 가져오기**: Rust `packs/import_local/`(명령·가져오기 `mod.rs`, 런처별 읽기 `read.rs`, 찾기 `scan.rs`, 크기·복사 `copy.rs`; `import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "파일 복사 중"은 Rust와 `playFlow.ts` 두 곳.
+- **다른 런처에서 가져오기**: Rust `packs/import_local/`(명령·가져오기 `mod.rs`, 런처별 읽기 `read.rs`, 찾기 `scan.rs`, 크기·복사 `copy.rs`; `import_scan`·`import_pick_folder`·`import_run`; CurseForge 앱 `minecraftinstance.json`, Modrinth 앱 `app.db`(rusqlite, 임시 복사본을 읽음)·옛 `profile.json`, 프리즘 `instance.cfg`+`mmc-pack.json`). 원본은 읽기만, 링크는 따라가지 않고, 실패·취소하면 만든 폴더를 지운다. 인스턴스의 `origin`으로 "이미 가져옴"을 알아본다. 화면은 `components/ImportLocal`(처음 설정 마지막 단계 `SetupWizard`·`dialogs/ImportDialog`)이고, `playFlow.openImportLocal()`로 연다. 켤 때 한 번 묻기는 `first-run.json`의 `importAsked`(`core/first_run.rs`). 진행 단계 이름 "가져오면서 게임 받는 중"은 Rust와 `playFlow.ts` 두 곳.
 - **자동 접속은 서버가 켜져 있을 때만**: `game/play/autoconnect.rs`(켜기 직전 상태 확인 최대 3초). 설정 `autoConnectOnlyOnline`(기본 켜짐, 인스턴스 `Overrides`에도 있음). Rust 로그 줄 "알림: …"은 화면이 토스트로 보인다(`playFlow.readPlayLog`).
 - **모드팩 첫 시작 메모리 창**: `Instance.ram_asked`, `settings_cmd::settings_first_ram`·`instance_ram_answer`, 화면 `dialogs/FirstRamDialog`(`startGame`이 받기 전에 띄움). 어림 기준 `settings::ram_for_mods`는 Rust 한 곳.
 - **직접 넣은 모드 불일치 경고**: `mods/check/compat.rs`(`inst_mods_check` → 화면이 "그래도 넣기"를 묻고 `inst_mods_add_paths`). 막지 않는다.
@@ -123,6 +123,9 @@
   - `is_busy(id)` = 그 인스턴스의 게임이 켜짐 / 그 인스턴스를 준비 중 / 어느 인스턴스인지 모를 긴 작업 중 → **인스턴스 하나**: 지우기·버전 바꾸기, 월드·백업(`instance_files`), 모드·팩·셰이더 칸(`server/content::blocked`, `mods/local/list.rs`, `shaders.rs`), 로그 정리(고른 인스턴스), 서버 모드 되돌리기(rpg-server), 월드 복사(보내는 쪽·받는 쪽 둘 다), 모드팩 업데이트(target).
   - `is_preparing()` → 인스턴스 고르기·RPG 서버 추가 (게임 중에는 된다).
   - `begin_task`(모드팩 설치·가져오기·서버 모드 되돌리기)는 다른 prep만 없으면 게임 중에도 된다. `begin_exclusive_task`(같은 파일 합치기)는 게임이 하나라도 켜져 있으면 거부.
+  - 게임 폴더를 옮기는 중(`Flags.library_moving`, 거울 `state::set_library_moving`)에는 `begin()`·`is_busy()`가 모두 거부하고, `instance_create`·`instance_add_server`도 직접 거부한다(옛 위치에 만든 것이 옮기기 끝에서 지워지므로).
+  - 창 X 버튼: `Flags.busy`면 트레이 "런처 종료"와 같은 안내(`main.rs show_busy_notice`)를 띄우고 닫지 않는다(트레이로 숨기는 설정이면 숨기기만).
+  - 설치 끝 표시: `setup/install.rs is_installed`는 바닐라도 `version_id`가 있어야 설치됨으로 본다(받다 멈춘 jar만 있는 상태를 거름).
   - `game_start`: 받기·준비 중이면 거부, 같은 인스턴스가 켜져 있으면 거부, 다른 게임이 켜져 있으면 설정 `multiGame`(기본 켜짐)이 꺼졌을 때와 받기만·검사일 때 거부. 거부 이유는 `알림: ` 로그(화면 토스트).
   - 이벤트 `game:runs` `{prep, prepId, games:[{id,name}], allowMulti}` ↔ `lib/play/gameRuns.ts` (명령 `game_runs`로 처음 한 번). 옛 `game:state`는 하나라도 하는 중이면 running (화면은 더 듣지 않음). 플레이 바(`playFlow.applyRuns`)는 고른 인스턴스 기준이고, 다른 게임이 켜져 있으면 "같이 켜기".
   - 같이 켜기 전 `game_check_second`: 최대 메모리 합 + 2GB > PC 메모리, 같은 서버 주소에 자동 접속 → 토스트 [그래도 켜기] (막지 않음).

@@ -80,7 +80,7 @@ struct Tx {
 
 impl Tx {
     fn save(&self) -> std::io::Result<()> {
-        std::fs::write(self.staging.join(JOURNAL_FILE), serde_json::to_string(&self.journal).unwrap())
+        crate::core::jsonfile::write_atomic(&self.staging.join(JOURNAL_FILE), serde_json::to_string(&self.journal).unwrap().as_bytes()).map_err(std::io::Error::other)
     }
     fn begin(&mut self, dest: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(self.staging.join("old"))?;

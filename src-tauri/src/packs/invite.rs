@@ -76,7 +76,7 @@ fn percent_decode(s: &str) -> Option<String> {
 
 // 실행 인자 중 초대 링크를 찾는다 (처음 것만)
 pub fn find_in_args<I: IntoIterator<Item = String>>(args: I) -> Option<Value> {
-    args.into_iter().filter(|a| a.len() > SCHEME.len() && a[..SCHEME.len()].eq_ignore_ascii_case(SCHEME)).find_map(|a| parse_link(&a))
+    args.into_iter().filter(|a| a.len() > SCHEME.len() && a.as_bytes()[..SCHEME.len()].eq_ignore_ascii_case(SCHEME.as_bytes())).find_map(|a| parse_link(&a))
 }
 
 // 켤 때·다른 실행이 넘겨 줄 때: 링크가 있으면 기억해 두고 화면에 알린다
@@ -163,5 +163,8 @@ mod tests {
         let args = vec![r"C:\ML\mylauncher-tauri.exe".to_string(), "--flag".into(), format!("mylauncher://pack/{c}")];
         assert_eq!(find_in_args(args).unwrap()["code"].as_str(), Some(c.as_str()));
         assert!(find_in_args(vec!["x.exe".to_string(), "mylauncher://evil".into()]).is_none());
+        // 한글 경로: 10바이트째가 글자 중간이어도 패닉하지 않는다
+        let args = vec![r"C:\Users\홍길동\AppData\mylauncher-tauri.exe".to_string(), "가나다라마바사아자차".into(), format!("mylauncher://pack/{c}")];
+        assert_eq!(find_in_args(args).unwrap()["code"].as_str(), Some(c.as_str()));
     }
 }

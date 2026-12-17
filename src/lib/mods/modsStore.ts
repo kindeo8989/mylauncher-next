@@ -111,8 +111,12 @@ async function fetchModMeta() {
 }
 
 let loading = false;
+let queued: { force: boolean } | null = null; // 읽는 중 들어온 요청: 끝난 뒤 한 번 더 읽는다 (확인 요청은 합친다)
 export async function loadModList(forceRefresh = false) {
-  if (loading) return;
+  if (loading) {
+    queued = { force: forceRefresh || (queued?.force ?? false) };
+    return;
+  }
   loading = true;
   // 직접 "확인"을 눌렀을 때만 아이콘을 돌린다 (화면을 열 때 하는 조용한 확인은 돌리지 않는다)
   set({ loading: true, spinning: forceRefresh });
@@ -137,5 +141,8 @@ export async function loadModList(forceRefresh = false) {
   } finally {
     loading = false;
     set({ loading: false, spinning: false });
+    const next = queued;
+    queued = null;
+    if (next) void loadModList(next.force);
   }
 }

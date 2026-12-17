@@ -23,7 +23,7 @@ fn cut(v: &Value) -> String {
     v.as_str().unwrap_or("").chars().take(MAX_TEXT).collect()
 }
 
-// 사진 주소는 정해진 서버만 (화면의 img-src와 같다)
+// 대표 사진 주소는 정해진 서버만 (tauri.conf.json img-src·richText.tsx IMAGE_HOSTS 중 앞의 3곳)
 const IMAGE_HOSTS: [&str; 3] = ["cdn.modrinth.com", "media.forgecdn.net", "cdn.feed-the-beast.com"];
 fn image(v: &Value) -> Option<String> {
     v.as_str().filter(|u| https_host_in(u, &IMAGE_HOSTS)).map(String::from)

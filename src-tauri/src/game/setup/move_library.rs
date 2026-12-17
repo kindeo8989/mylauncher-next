@@ -332,6 +332,7 @@ pub async fn library_move(app: AppHandle) -> Value {
     };
     let flags = app.state::<Flags>();
     flags.library_moving.store(true, Ordering::SeqCst);
+    crate::game::set_library_moving(true);
     let token = CancellationToken::new();
     *CANCEL.lock().unwrap() = Some(token.clone());
     let a = app.clone();
@@ -357,6 +358,7 @@ pub async fn library_move(app: AppHandle) -> Value {
     .await
     .unwrap_or_else(|e| Err(e.to_string()));
     flags.library_moving.store(false, Ordering::SeqCst);
+    crate::game::set_library_moving(false);
     *CANCEL.lock().unwrap() = None;
     let close_after = flags.close_after_move.swap(false, Ordering::SeqCst);
     let out = match r {

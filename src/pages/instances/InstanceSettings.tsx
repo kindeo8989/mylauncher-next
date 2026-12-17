@@ -52,7 +52,7 @@ interface SettingsInfo {
   ramCeiling: number;
 }
 
-const JAVA_SLOTS = [8, 17, 21, 25]; // 전체 설정의 Java 칸과 같다 (MemoryPanel.tsx)
+const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/config/settings.rs의 JAVA_SLOTS·전체 설정(GameSection.tsx)의 Java 칸과 같다
 const SIZE_PRESETS = ['854x480', '1280x720', '1600x900', '1920x1080'];
 const enterToBlur = (e: KeyboardEvent<HTMLInputElement>) => {
   if (e.key === 'Enter') e.currentTarget.blur();

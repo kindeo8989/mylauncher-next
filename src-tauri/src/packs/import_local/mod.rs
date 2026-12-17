@@ -369,7 +369,7 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
         return json!({ "ok": false, "error": "이미 가져온 인스턴스예요." });
     }
     let Some(control) = crate::game::begin_task(&app) else {
-        return json!({ "ok": false, "error": "게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요." });
+        return json!({ "ok": false, "error": "게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요." });
     };
     let first = picked[0].name.clone();
     let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": null, "name": first, "text": "준비하는 중", "percent": null, "detail": "" }));

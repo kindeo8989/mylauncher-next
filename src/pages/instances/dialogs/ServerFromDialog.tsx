@@ -34,11 +34,15 @@ export default function ServerFromDialog({ inst, open, onClose }: { inst: Instan
     setPlan(null);
     setSkip(new Set());
     let stale = false;
-    void invoke<Plan>('server_from_instance_plan', { id: inst.id }).then((r) => {
-      if (stale) return;
-      setPlan(r);
-      setSkip(new Set((r.mods ?? []).filter((m) => m.clientOnly).map((m) => m.file)));
-    });
+    invoke<Plan>('server_from_instance_plan', { id: inst.id })
+      .then((r) => {
+        if (stale) return;
+        setPlan(r);
+        setSkip(new Set((r.mods ?? []).filter((m) => m.clientOnly).map((m) => m.file)));
+      })
+      .catch(() => {
+        if (!stale) setPlan({ ok: false, error: '모드 목록을 읽지 못했어요. 창을 닫고 다시 열어 주세요.' });
+      });
     return () => {
       stale = true;
     };

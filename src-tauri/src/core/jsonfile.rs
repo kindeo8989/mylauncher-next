@@ -6,6 +6,9 @@ use serde::{de::DeserializeOwned, Serialize};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+const IO_RETRIES: u32 = 4;
+const IO_RETRY_MS: u64 = 80;
+
 pub fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
@@ -65,11 +68,31 @@ pub fn write_json_protected<T: Serialize>(file: &Path, value: &T, pretty: bool) 
 // - 깨졌으면 .bak에서 되살린다(되살린 내용을 원래 자리에 다시 쓴다).
 // - .bak도 없거나 깨졌으면 깨진 파일을 "이름.broken"으로 옮겨 보관하고 Ok(None) (조용히 덮어써 잃지 않게).
 // 무슨 일이 있었는지는 logs\launcher.log에 남긴다.
+// 파일을 읽다가 입출력 오류(백신이 잠깐 잡음·권한·공유 위반 등)가 나면 깨진 것이 아니다: 복구·.broken 이동은 하지 않고,
+// 잠깐 기다리며 몇 번 다시 읽어 본다. 그래도 못 읽으면 None만 돌려주고 파일은 그대로 둔다.
 pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
-    let main_err = match std::fs::read_to_string(file) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(e) => e.to_string(),
-        Ok(text) => match serde_json::from_str::<serde_json::Value>(strip_bom(&text)) {
+    let mut text = None;
+    for attempt in 0..IO_RETRIES {
+        match std::fs::read(file) {
+            Ok(bytes) => {
+                // 글자로 읽을 수 없는 내용(UTF-8이 아님)은 입출력 오류가 아니라 깨진 파일이다
+                text = Some(String::from_utf8(bytes).map_err(|e| e.to_string()));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) => {
+                if attempt + 1 == IO_RETRIES {
+                    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    crate::core::crash_log::write_plain("file-read", &format!("{name}을(를) 읽지 못했어요({e}). 깨진 것이 아니라서 파일은 그대로 뒀어요."));
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(IO_RETRY_MS));
+            }
+        }
+    }
+    let main_err = match text? {
+        Err(e) => e,
+        Ok(t) => match serde_json::from_str::<serde_json::Value>(strip_bom(&t)) {
             Ok(v) => return Some(v),
             Err(e) => e.to_string(),
         },
@@ -133,6 +156,25 @@ mod tests {
         std::fs::write(&f, "garbage").unwrap();
         write_json_protected(&f, &serde_json::json!({"k": 3}), true).unwrap();
         assert_eq!(read_json::<serde_json::Value>(&backup_path(&f)).unwrap()["k"], 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn protected_io_error_is_not_corruption() {
+        let dir = temp_dir("io");
+        let f = dir.join("s.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(backup_path(&f), "{\"k\": 1}").unwrap();
+        // 파일 자리에 폴더가 있어 읽기가 입출력 오류로 실패: .bak 복구도 .broken 이동도 하지 않는다
+        std::fs::create_dir_all(&f).unwrap();
+        assert!(read_json_protected(&f).is_none());
+        assert!(f.is_dir());
+        assert!(!with_suffix(&f, ".broken").exists());
+        assert_eq!(std::fs::read_to_string(backup_path(&f)).unwrap(), "{\"k\": 1}");
+        // UTF-8이 아닌 내용은 깨진 파일이라 .bak로 되살린다
+        std::fs::remove_dir_all(&f).unwrap();
+        std::fs::write(&f, [0xff, 0xfe, 0x00, 0x9f]).unwrap();
+        assert_eq!(read_json_protected(&f).unwrap()["k"], 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 

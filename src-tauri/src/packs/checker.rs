@@ -175,7 +175,7 @@ pub async fn packs_checker_fetch(app: AppHandle, id: String) -> Value {
     if crate::game::is_busy(&id) {
         return fail("이 인스턴스의 게임이 켜져 있어요. 게임을 끈 뒤 다시 해 주세요.");
     }
-    let Some(control) = crate::game::begin_task(&app) else { return fail("게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요.") };
+    let Some(control) = crate::game::begin_task(&app) else { return fail("게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.") };
     let (app2, id2, control2) = (app.clone(), id.clone(), control.clone());
     // 따로 돌려서, 비정상 종료해도 '받는 중' 상태가 남지 않게 한다
     let r = tauri::async_runtime::spawn(async move {

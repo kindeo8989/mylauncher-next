@@ -155,7 +155,11 @@ export async function saveSettings(changes: Record<string, unknown>, opts: SaveO
     return saved;
   } catch {
     // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.
-    fillSettings((await window.launcher.getSettings()).settings);
+    try {
+      fillSettings((await window.launcher.getSettings()).settings);
+    } catch {
+      // 저장된 값도 못 읽으면 화면 값을 그대로 두고 안내만 한다
+    }
     showToast('저장하지 못했어요. 원래 값으로 돌려놨어요. 다시 해 보세요.', true);
     return null;
   }

@@ -37,7 +37,15 @@ pub fn is_running() -> bool {
 // 이 인스턴스의 파일을 바꾸면 안 되는 때: 이 인스턴스의 게임이 켜져 있거나, 이 인스턴스를 준비하는 중,
 // 또는 어느 인스턴스인지 정해지지 않은 긴 작업(모드팩 받기 등) 중. 인스턴스 하나만 바꾸는 명령은 이것으로 막는다.
 pub fn is_busy(id: &str) -> bool {
-    with_state(|s| busy_in(s, id))
+    // 게임 폴더를 옮기는 중에도 모든 인스턴스의 파일을 바꾸지 못하게 한다 (옛 위치에 쓴 것이 옮기기 끝에서 지워진다)
+    LIBRARY_MOVING.load(std::sync::atomic::Ordering::SeqCst) || with_state(|s| busy_in(s, id))
+}
+
+// Flags.library_moving의 거울: AppHandle 없이 is_busy가 볼 수 있게 한다 (move_library가 맞춰 둔다)
+static LIBRARY_MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_library_moving(on: bool) {
+    LIBRARY_MOVING.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
 pub(super) fn busy_in(s: &GameState, id: &str) -> bool {
@@ -91,6 +99,10 @@ pub fn begin_exclusive_task(app: &AppHandle) -> Option<Arc<RunControl>> {
 }
 
 pub(super) fn begin(app: &AppHandle, exclusive: bool) -> Option<Arc<RunControl>> {
+    // 게임 폴더를 옮기는 중에는 새 작업을 받지 않는다 (옛 위치에 만든 것이 옮기기 끝에서 지워진다)
+    if app.state::<Flags>().library_moving.load(Ordering::SeqCst) {
+        return None;
+    }
     let control = with_state(|s| {
         if s.prep || (exclusive && !s.games.is_empty()) {
             return None;

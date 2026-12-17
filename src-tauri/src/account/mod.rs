@@ -117,18 +117,20 @@ pub async fn auth_login(app: AppHandle) -> Value {
     {
         let mut running = LOGIN_RUNNING.lock().unwrap();
         if *running {
-            return json!({ "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) });
+            return json!({ "ok": false, "cancelled": true, "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) });
         }
         *running = true;
     }
     let log = |t: &str| logbus::log(&app, t);
     let result = do_login(&app, &log).await;
     *LOGIN_RUNNING.lock().unwrap() = false;
+    // 돌려주는 값: { ok, name, error?, cancelled? } (cancelled: 사용자가 로그인 창을 직접 닫음)
     match result {
-        Ok(name) => json!({ "name": name }),
+        Ok(name) => json!({ "ok": true, "name": name }),
         Err(text) => {
             log(&text); // 앱 ID가 막혔으면 쉬운 안내, 아니면 긴 글자를 가린 오류 내용
-            json!({ "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) })
+            let cancelled = text.contains("로그인 창이 닫혔어요");
+            json!({ "ok": false, "cancelled": cancelled, "error": text, "name": auth::load_for(&auth::get_provider()).and_then(|s| s.name) })
         }
     }
 }

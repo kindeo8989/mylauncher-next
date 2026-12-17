@@ -182,7 +182,7 @@ pub async fn inst_world_delete(id: String, name: String) -> Value {
         Ok(p) => p,
         Err(e) => return fail(e),
     };
-    let moved = tauri::async_runtime::spawn_blocking(move || system::move_to_trash(&p)).await;
+    let moved = tauri::async_runtime::spawn_blocking(move || system::move_dir_to_trash_warn(&p)).await;
     if !matches!(moved, Ok(Ok(()))) {
         return fail("휴지통으로 보내지 못했어요. 게임이나 다른 프로그램이 쓰고 있는지 확인해 주세요.");
     }

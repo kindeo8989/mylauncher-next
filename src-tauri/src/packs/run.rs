@@ -333,7 +333,7 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
         return json!({ "ok": false, "error": "이 인스턴스의 게임이 켜져 있어요. 게임을 끈 뒤 업데이트해 주세요." });
     }
     let Some(control) = crate::game::begin_task(&app) else {
-        return json!({ "ok": false, "error": "게임이 켜져 있거나 다른 것을 받는 중이에요. 끝난 뒤 다시 해 주세요." });
+        return json!({ "ok": false, "error": "게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요." });
     };
     // 화면에 보낼 진행 상태: 어느 인스턴스인지(아직 없으면 null), 이름, 지금 하는 일, 퍼센트(모르면 null)
     let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "모드팩".into());

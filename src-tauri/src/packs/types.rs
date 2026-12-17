@@ -70,7 +70,7 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
     Some(out)
 }
 
-// 확인 없이 브라우저로 열어도 되는 곳 (src/lib/richText.tsx의 LINK_HOSTS와 같다)
+// 확인 없이 브라우저로 열어도 되는 곳 (링크 허용 목록은 여기 한 곳뿐이다. 화면에는 없다)
 pub const LINK_HOSTS: &[&str] = &["www.curseforge.com", "legacy.curseforge.com", "modrinth.com", "github.com", "www.youtube.com"];
 
 pub fn https_host_in(url: &str, hosts: &[&str]) -> bool {

@@ -442,8 +442,16 @@ pub async fn instances_list() -> Value {
     view_all()
 }
 
+fn moving_library(app: &AppHandle) -> bool {
+    use tauri::Manager;
+    app.state::<crate::Flags>().library_moving.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 #[tauri::command]
-pub fn instance_create(name: String, mc_version: String, loader: String, loader_version: String, icon: Option<String>) -> Value {
+pub fn instance_create(app: AppHandle, name: String, mc_version: String, loader: String, loader_version: String, icon: Option<String>) -> Value {
+    if moving_library(&app) {
+        return fail("게임 폴더를 옮기는 중이라 지금은 만들 수 없어요. 끝난 뒤 다시 해 주세요.");
+    }
     match create(&name, &mc_version, &loader, &loader_version, None, icon).and_then(|mut i| {
         i.first_options = true; // 직접 만든 인스턴스: 처음 켤 때 기본 옵션을 넣는다
         write(&i).map(|_| i)
@@ -459,7 +467,10 @@ pub fn instance_create(name: String, mc_version: String, loader: String, loader_
 
 // RPG 서버 추가: 없으면 만들고 고른다. 이미 있으면 고르기만 한다.
 #[tauri::command]
-pub fn instance_add_server() -> Value {
+pub fn instance_add_server(app: AppHandle) -> Value {
+    if moving_library(&app) {
+        return fail("게임 폴더를 옮기는 중이라 지금은 추가할 수 없어요. 끝난 뒤 다시 해 주세요.");
+    }
     // 게임 중에도 된다 (켜진 게임은 그대로). 받기·준비 중에는 고른 인스턴스가 바뀌면 안 돼서 막는다.
     if crate::game::is_preparing() {
         return fail("받거나 준비하는 중이에요. 끝난 뒤 추가할 수 있어요.");

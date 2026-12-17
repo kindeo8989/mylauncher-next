@@ -94,7 +94,7 @@ pub async fn server_world_delete(id: String, name: String) -> Value {
     };
     let mut all = dimension_folders(&dir, &name);
     all.insert(0, p);
-    if !matches!(tauri::async_runtime::spawn_blocking(move || all.iter().try_for_each(|p| system::move_to_trash(p))).await, Ok(Ok(()))) {
+    if !matches!(tauri::async_runtime::spawn_blocking(move || all.iter().try_for_each(|p| system::move_dir_to_trash_warn(p))).await, Ok(Ok(()))) {
         return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
     }
     view(dir).await

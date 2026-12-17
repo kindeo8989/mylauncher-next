@@ -12,6 +12,12 @@ interface AccountList {
   active: string | null;
   list: SavedAccount[];
 }
+interface LoginResult {
+  ok: boolean;
+  name: string | null;
+  error?: string;
+  cancelled?: boolean; // 사용자가 로그인 창을 직접 닫음 (안내 없이 조용히)
+}
 export const MAX_ACCOUNTS = 5; // Rust auth::MAX_ACCOUNTS와 같다
 
 export interface AccountState {
@@ -62,8 +68,15 @@ export async function updateSkin() {
   }
 }
 
+let refreshRequest = 0; // 늦게 도착한 옛 결과가 새 결과를 덮어쓰지 않게 번호를 붙인다
 export async function refreshAccount() {
-  const status = await window.launcher.authStatus();
+  const request = ++refreshRequest;
+  let status: { name?: string | null; id?: string | null };
+  try {
+    status = await window.launcher.authStatus();
+  } catch {
+    return; // 못 읽으면 지금 보이는 상태를 그대로 둔다
+  }
   const name: string | null = status.name || null;
   let accounts: SavedAccount[] = [];
   try {
@@ -71,6 +84,7 @@ export async function refreshAccount() {
   } catch {
     accounts = []; // 목록을 못 읽어도 지금 계정은 보인다
   }
+  if (request !== refreshRequest) return;
   set({ name, uuid: name ? status.id || null : null, accounts });
   updateSkin();
 }
@@ -91,8 +105,11 @@ export async function doLogin() {
   if (state.loginRunning) return;
   set({ loginRunning: true });
   try {
-    await window.launcher.login();
+    const r = await invoke<LoginResult>('auth_login');
+    if (!r.ok && !r.cancelled) showToast(r.error ?? '로그인하지 못했어요.', true);
     await refreshAccount();
+  } catch {
+    showToast('로그인하지 못했어요.', true);
   } finally {
     set({ loginRunning: false });
   }

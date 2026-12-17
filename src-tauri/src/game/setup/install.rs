@@ -30,10 +30,10 @@ fn version_json(meta: &Path, id: &str) -> PathBuf {
 pub fn is_installed(meta: &Path, inst: &Instance) -> bool {
     let mc = &inst.mc_version;
     let vanilla = version_json(meta, mc).exists() && meta.join("versions").join(mc).join(format!("{mc}.jar")).exists();
-    match (&inst.version_id, inst.loader.as_str()) {
-        (_, "vanilla") => vanilla,
-        (Some(id), _) => vanilla && version_json(meta, id).exists(),
-        (None, _) => false,
+    // 설치 끝 표시(version_id)가 있어야 설치됨으로 본다. 바닐라도 같다: json과 jar만 있고 받다 멈춘 경우를 거른다.
+    match &inst.version_id {
+        Some(id) => vanilla && version_json(meta, id).exists(),
+        None => false,
     }
 }
 
@@ -421,6 +421,23 @@ pub fn library_file(meta: &Path, lib: &Value) -> Option<PathBuf> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn vanilla_needs_install_mark() {
+        let dir = std::env::temp_dir().join(format!("ml-inst-{}", std::process::id()));
+        let v = dir.join("versions").join("1.20.1");
+        std::fs::create_dir_all(&v).unwrap();
+        std::fs::write(v.join("1.20.1.json"), "{}").unwrap();
+        std::fs::write(v.join("1.20.1.jar"), "x").unwrap();
+        let mut inst = Instance { mc_version: "1.20.1".into(), loader: "vanilla".into(), ..Default::default() };
+        // json과 jar만 있고 설치 끝 표시가 없으면(받다 멈춤) 설치됨이 아니다
+        assert!(!is_installed(&dir, &inst));
+        inst.version_id = Some("1.20.1".into());
+        assert!(is_installed(&dir, &inst));
+        std::fs::remove_file(v.join("1.20.1.jar")).unwrap();
+        assert!(!is_installed(&dir, &inst));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn maven_paths() {

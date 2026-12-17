@@ -22,14 +22,14 @@ Success: a member opens the launcher, presses Play, and is in the RPG server wit
 
 ## Positioning
 
-Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 + Forge 47.4.26) syncs its mods from the server's mod list automatically and cannot be deleted. Prism or CurseForge cannot offer that for this server.
+Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 + Forge 47.4.26) syncs its mods from the server's mod list automatically. It is optional: new installs do not get it unless they add it (empty-home card or New Instance), and deleting it sends it to the trash and it does not come back by itself. Prism or CurseForge cannot offer that for this server.
 
 ## Operating Context
 
 - Windows PC, launched before a play session; used briefly, then the game takes over.
 - Home screen: server status, news and patch notes, account, Play button, over a photo background.
 - Instances screen: create instances (vanilla, Forge, NeoForge, Fabric, Quilt), install modpacks from Modrinth, CurseForge and FTB, or import files.
-- The sidebar "서버 모드" page is for the default RPG server instance only. Every other instance's mods, packs, worlds, screenshots and settings live in that instance's Manage view; cards and Manage have their own Play button.
+- There is no left sidebar: navigation is the top menu bar, which doubles as the title bar. Every instance's mods, packs, worlds, screenshots and settings, the RPG server instance's included, live in that instance's Manage view; cards and Manage have their own Play button.
 - Microsoft account login, crash guidance and problem reports, signed self-updates.
 
 ## Capabilities and Constraints
@@ -41,9 +41,9 @@ Getting into the RPG server is easy. The default `rpg-server` instance (1.20.1 +
   - spacing uses a 4px grid (2px allowed);
   - font sizes are only 12/13/14/16/20/24/32/34;
   - glass (translucent + blur) is used only on the home screen, over the photo.
-- Legacy screens (`pages/` other than `InstancesPage.tsx`, `dialogs/`, `layout/`) get their behavior from `src/legacy/*.ts`. Their DOM structure, ids and classes must survive restyling.
-- Title bar height is 31 in both `theme.css --titlebar-height` and `main.rs TITLEBAR_HEIGHT`.
-- Progress-step labels appear in both Rust and `src/legacy/play.ts`.
+- Screen logic lives in `src/lib/` (the play flow is `src/lib/play/playFlow.ts`) and the screens in `src/pages/`; there is no `src/legacy`.
+- Title bar (the top menu bar) height is 44 in both `theme.css --titlebar-height` and `main.rs TITLEBAR_HEIGHT`.
+- Progress-step labels appear in both Rust and `src/lib/play/playFlow.ts`.
 
 ## Brand Commitments
 

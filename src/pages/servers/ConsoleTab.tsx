@@ -136,11 +136,15 @@ export default function ConsoleTab({ server }: { server: Server }) {
       if (e.payload.id === id) pending.push(e.payload.line);
     });
     // 이미 쌓인 줄을 받는다. 받는 동안 모인 줄은 그 안에 이미 들어 있으니 버리고, 그 뒤에 오는 줄부터 더한다.
-    invoke<{ ok: boolean; lines?: string[] }>('server_log', { id }).then((r) => {
-      if (!alive) return;
-      pending = [];
-      setLines((r.lines ?? []).slice(-MAX_LINES));
-    });
+    invoke<{ ok: boolean; lines?: string[] }>('server_log', { id })
+      .then((r) => {
+        if (!alive) return;
+        pending = [];
+        setLines((r.lines ?? []).slice(-MAX_LINES));
+      })
+      .catch(() => {
+        if (alive) showToast('서버 로그를 불러오지 못했어요. 새 줄은 계속 보여 드려요.', true);
+      });
     return () => {
       alive = false;
       window.clearInterval(timer);
@@ -165,8 +169,16 @@ export default function ConsoleTab({ server }: { server: Server }) {
     setText('');
     cursor.current = -1;
     if (history.current[0] !== cmd) history.current = [cmd, ...history.current].slice(0, 50);
-    const r = await invoke<Reply>('server_command', { id, text: cmd });
-    if (!r.ok) showToast(r.error ?? '명령을 보내지 못했어요.', true);
+    try {
+      const r = await invoke<Reply>('server_command', { id, text: cmd });
+      if (!r.ok) {
+        showToast(r.error ?? '명령을 보내지 못했어요.', true);
+        setText((cur) => cur || cmd); // 보내지 못했으니 입력한 글을 되돌린다
+      }
+    } catch {
+      showToast('명령을 보내지 못했어요.', true);
+      setText((cur) => cur || cmd);
+    }
     stick.current = true;
   };
 

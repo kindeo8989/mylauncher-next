@@ -26,7 +26,7 @@ const DEFAULT_OPTIONS: { key: OptKey; title: string; desc: string }[] = [
   { key: 'optNarratorOff', title: '내레이터 끄기', desc: '채팅을 읽어 주는 음성을 꺼 둬요' },
 ];
 
-const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/config/settings.rs의 JAVA_SLOTS와 같다 (MemoryPanel이 있던 자리)
+const JAVA_SLOTS = [8, 17, 21, 25]; // Rust game/config/settings.rs의 JAVA_SLOTS·인스턴스 설정(InstanceSettings.tsx)과 같다
 const JAVA_SLOT_HINT: Record<number, string> = { 8: '마인크래프트 1.16 이하', 17: '마인크래프트 1.17 ~ 1.20.4', 21: '마인크래프트 1.20.5 이상', 25: 'Java 25가 필요한 최신 버전' };
 
 // 지금 게임에 쓰일 Java를 메인 프로세스가 실제로 실행해 보고 알려 준다.
