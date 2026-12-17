@@ -194,6 +194,10 @@ pub async fn inst_pack_delete(id: String, kind: String, name: String) -> Value {
         Ok(x) => x,
         Err(e) => return fail(e),
     };
+    let _lock = match crate::game::server::content::lock_for_edit(&id) {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
     crate::game::timemachine::auto(&id, "팩 지우기 전").await;
     // 목록에 있는 이름만 지운다 (경로 문자가 섞인 이름은 목록에 없다)
     if !list_packs(&dir).iter().any(|p| p["name"] == name.as_str()) {
@@ -231,6 +235,11 @@ pub async fn inst_packs_add(app: AppHandle, id: String, kind: String) -> Value {
     if picked.is_empty() {
         return json!({ "ok": false, "canceled": true });
     }
+    // 고르는 창이 열려 있는 동안은 잡지 않고, 고른 뒤에 다시 검사하며 잡는다
+    let _lock = match crate::game::server::content::lock_for_edit(&id) {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
     add_and_view(dir, k.max_bytes(), picked).await
 }
 
@@ -239,6 +248,10 @@ pub async fn inst_packs_add(app: AppHandle, id: String, kind: String) -> Value {
 pub async fn inst_packs_add_paths(id: String, kind: String, files: Vec<String>) -> Value {
     let (k, dir) = match editable(&id, &kind) {
         Ok(x) => x,
+        Err(e) => return fail(e),
+    };
+    let _lock = match crate::game::server::content::lock_for_edit(&id) {
+        Ok(l) => l,
         Err(e) => return fail(e),
     };
     crate::game::timemachine::auto(&id, "팩 넣기 전").await;

@@ -55,6 +55,8 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
     let refused = with_state(|s| {
         if s.prep {
             Some("다른 것을 받거나 준비하는 중이에요. 끝난 뒤 다시 눌러 주세요.")
+        } else if s.locks.contains_key(&active.id) {
+            Some("이 인스턴스의 모드·팩을 받거나 바꾸는 중이에요. 끝난 뒤 다시 눌러 주세요.")
         } else if s.games.contains_key(&active.id) {
             Some("이 인스턴스는 이미 켜져 있어요.")
         } else if !s.games.is_empty() && (!multi || mode != "play") {
@@ -149,8 +151,8 @@ pub async fn install_game(
         install::install_vanilla(&meta, &inst.mc_version, &version, verify, control.token(), log).await?;
         control.check()?;
         let id = install::install_loader(&meta, inst, &choice.java, verify, control.token(), log).await?;
-        inst.version_id = Some(id.clone());
-        instance::write(inst)?;
+        // 받는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 설치 끝 표시만 바꿔 쓴다
+        instance::update(inst, |c| c.version_id = Some(id.clone()))?;
         id
     };
     Ok((choice, fid))

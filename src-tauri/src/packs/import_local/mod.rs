@@ -312,18 +312,25 @@ async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &
     };
     let result = match super::together::run_together(copy_fut, game_fut).await {
         Ok((stats, game)) => async {
-            inst.origin = Some(c.origin.clone());
-            if let Some(ram) = c.max_ram {
-                inst.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..inst.settings.clone() };
-            }
             // 모드팩 로고 (못 받아도 가져오기는 계속한다)
-            if let Some(p) = &c.pack {
-                inst.icon = pack_icon(&p.provider, &p.project_id).await;
-            }
-            if game.is_ok() {
-                inst.version_id = game_inst.version_id.clone();
-            }
-            instance::write(&inst)?;
+            let icon = match &c.pack {
+                Some(p) => Some(pack_icon(&p.provider, &p.project_id).await),
+                None => None,
+            };
+            let version_id = game.is_ok().then(|| game_inst.version_id.clone());
+            // 복사하는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 가져오기가 정하는 칸만 바꿔 쓴다
+            instance::update(&mut inst, |cur| {
+                cur.origin = Some(c.origin.clone());
+                if let Some(ram) = c.max_ram {
+                    cur.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..cur.settings.clone() };
+                }
+                if let Some(i) = icon {
+                    cur.icon = i;
+                }
+                if let Some(v) = version_id {
+                    cur.version_id = v;
+                }
+            })?;
             if let Some(list) = &c.tracked {
                 jsonfile::write_json(&dir.join(super::TRACK_FILE), &json!({ "files": list }), false)?;
             }

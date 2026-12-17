@@ -191,9 +191,8 @@ pub fn changed_since(list: &[Got], g: &Got) -> bool {
 
 // 넣기: 받기 → 모드인지 확인 → 같은 저장소에서 받았던 옛 jar는 휴지통 → 새 jar 놓기 → 기록
 async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Value) -> Result<Value, String> {
-    if crate::game::is_busy(id) {
-        return Err("게임이 켜져 있거나 받는 중이에요.".into());
-    }
+    // 받기가 끝날 때까지 이 인스턴스를 잡는다 (그 사이 [플레이]가 눌리지 않게)
+    let _lock = crate::game::lock_instance(id).map_err(|_| "게임이 켜져 있거나 받는 중이에요.".to_string())?;
     let inst = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
     if inst.managed.is_some() || inst.loader == "vanilla" {
         return Err("RPG 서버·바닐라 인스턴스에는 넣을 수 없어요.".into());

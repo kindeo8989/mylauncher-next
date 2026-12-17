@@ -75,10 +75,12 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
     if source.title.is_empty() {
         source.title = req.title.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| plan.name.clone());
     }
+    let mut loader_changed = false; // 업데이트로 마인크래프트 버전·모드 로더가 바뀌는가 (끝에서 저장할 때 쓴다)
     let (mut inst, created) = match &req.target {
         Some(id) => {
             let mut i = instance::read(id).filter(|i| i.managed.is_none()).ok_or("업데이트할 인스턴스를 찾지 못했어요.")?;
             if i.mc_version != plan.mc || i.loader != plan.loader || i.loader_version != plan.loader_version {
+                loader_changed = true;
                 i.mc_version = plan.mc.clone();
                 i.loader = plan.loader.clone();
                 i.loader_version = plan.loader_version.clone();
@@ -244,12 +246,26 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         }
     };
     manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
-    inst.recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
-    inst.source = Some(source);
-    if let Some(Ok(())) = early_game {
-        inst.version_id = game_inst.version_id.clone(); // 같이 받은 모드 로더 정보
-    }
-    instance::write(&inst)?;
+    let recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
+    let early_version_id = matches!(early_game, Some(Ok(()))).then(|| game_inst.version_id.clone()); // 같이 받은 모드 로더 정보
+    // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다
+    let (mc, loader, loader_version) = (inst.mc_version.clone(), inst.loader.clone(), inst.loader_version.clone());
+    instance::update(&mut inst, |c| {
+        if loader_changed {
+            c.mc_version = mc;
+            c.loader = loader;
+            c.loader_version = loader_version;
+            c.version_id = None; // 다음 실행 때 새 로더를 설치한다
+        }
+        c.recommended_ram = recommended_ram;
+        c.source = Some(source);
+        if created {
+            c.first_options = true;
+        }
+        if let Some(v) = early_version_id {
+            c.version_id = v;
+        }
+    })?;
     log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
     let game_result = match early_game {
         Some(r) => r,

@@ -31,6 +31,13 @@ fn editable_dir(id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+// 바꾸는 명령용: editable_dir + 그 인스턴스 잡기. 돌려받은 표시를 명령이 끝날 때까지 들고 있는다 (타임머신 기록·복사 동안 [플레이]가 눌리지 않게).
+fn editable_lock(id: &str) -> Result<(PathBuf, Option<crate::game::InstanceLock>), String> {
+    let dir = editable_dir(id)?;
+    let lock = crate::game::server::content::lock_for_edit(id)?;
+    Ok((dir, lock))
+}
+
 // 목록 한 줄: 파일 정보 + jar 안에서 읽은 이름·버전·설명·제작자·아이콘
 // quick: 기억해 둔 정보만 붙여 바로 돌려준다. 아직 안 읽은 파일이 있으면 pending이 true (화면이 이어서 다시 부른다).
 fn view(id: &str, mods: &Path, quick: bool) -> Value {
@@ -70,7 +77,7 @@ pub async fn inst_mods_list(id: String, quick: Option<bool>) -> Value {
 
 #[tauri::command]
 pub async fn inst_mod_set_enabled(id: String, file_name: String, enabled: bool) -> Value {
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -84,7 +91,7 @@ pub async fn inst_mod_set_enabled(id: String, file_name: String, enabled: bool) 
 
 #[tauri::command]
 pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -105,7 +112,7 @@ pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
 // 여러 개를 한꺼번에 켜거나 끈다. 하나라도 실패하면 어디서 멈췄는지 알리고, 이미 바꾼 것은 그대로 둔다.
 #[tauri::command]
 pub async fn inst_mods_set_enabled_many(id: String, files: Vec<String>, enabled: bool) -> Value {
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -121,7 +128,7 @@ pub async fn inst_mods_set_enabled_many(id: String, files: Vec<String>, enabled:
 // 여러 개를 한꺼번에 휴지통으로 보낸다. 이름이 이상한 것·목록에 없는 것이 하나라도 있으면 아무것도 지우지 않는다.
 #[tauri::command]
 pub async fn inst_mods_delete_many(id: String, files: Vec<String>) -> Value {
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -210,7 +217,7 @@ async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value 
 // 끌어다 놓기: 화면이 알려 준 경로 중 파일만, 같은 규칙으로 복사한다.
 #[tauri::command]
 pub async fn inst_mods_add_paths(id: String, files: Vec<String>) -> Value {
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -249,7 +256,7 @@ pub async fn inst_mods_copy_from(id: String, from: String, files: Vec<String>, f
     if id == from {
         return fail("같은 인스턴스예요.");
     }
-    let dir = match editable_dir(&id) {
+    let (dir, _lock) = match editable_lock(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };

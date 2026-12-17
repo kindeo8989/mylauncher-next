@@ -36,7 +36,9 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let temp = with_suffix(file, ".tmp");
+    // 임시 이름이 쓸 때마다 달라야 같은 파일을 동시에 써도 서로의 임시 파일을 덮지 않는다 (끝은 .tmp 그대로: 타임머신이 .tmp를 건너뛴다)
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let temp = with_suffix(file, &format!(".{}-{}.tmp", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let written = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&temp)?;
         f.write_all(data)?;
@@ -46,7 +48,10 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> Result<(), String> {
         let _ = std::fs::remove_file(&temp);
         return Err(e.to_string());
     }
-    std::fs::rename(&temp, file).map_err(|e| e.to_string())
+    std::fs::rename(&temp, file).map_err(|e| {
+        let _ = std::fs::remove_file(&temp); // 이름을 못 바꿔도 임시 파일은 남기지 않는다
+        e.to_string()
+    })
 }
 
 pub fn write_json<T: Serialize>(file: &Path, value: &T, pretty: bool) -> Result<(), String> {
@@ -131,10 +136,31 @@ mod tests {
         let dir = temp_dir("bom");
         let f = dir.join("a").join("x.json");
         write_json(&f, &serde_json::json!({"k": 1}), true).unwrap();
-        assert!(!with_suffix(&f, ".tmp").exists());
+        let leftovers = |d: &Path| std::fs::read_dir(d).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
+        assert_eq!(leftovers(f.parent().unwrap()), 0);
         std::fs::write(&f, "\u{feff}{\"k\":2}").unwrap();
         let v: serde_json::Value = read_json(&f).unwrap();
         assert_eq!(v["k"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn concurrent_writes_do_not_share_temp_file() {
+        let dir = temp_dir("conc");
+        let f = dir.join("c.json");
+        let threads: Vec<_> = (0..8)
+            .map(|t| {
+                let f = f.clone();
+                std::thread::spawn(move || (0..30).map(|i| write_json(&f, &serde_json::json!({ "t": t, "i": i }), false)).filter(|r| r.is_err()).count())
+            })
+            .collect();
+        // 같은 파일을 동시에 써도 임시 파일이 겹쳐 실패하지 않고, 마지막 결과는 온전한 JSON이다 (윈도우는 바꿔 끼우는 순간 잠깐 거부할 수 있어 실패 수는 따지지 않는다)
+        for t in threads {
+            let _ = t.join().unwrap();
+        }
+        assert!(read_json::<serde_json::Value>(&f).is_ok());
+        let left = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
+        assert_eq!(left, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

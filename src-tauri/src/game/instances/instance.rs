@@ -205,7 +205,11 @@ pub fn read(id: &str) -> Option<Instance> {
     if !safe_id(id) {
         return None;
     }
-    let mut i: Instance = serde_json::from_value(jsonfile::read_json_protected(&dir_of(id).join(INFO_FILE))?).ok()?;
+    read_at(id, &dir_of(id).join(INFO_FILE))
+}
+
+fn read_at(id: &str, file: &std::path::Path) -> Option<Instance> {
+    let mut i: Instance = serde_json::from_value(jsonfile::read_json_protected(file)?).ok()?;
     i.id = id.to_string(); // 폴더 이름이 기준이다
     i.look = i.look.take().and_then(Look::cleaned); // 파일을 손으로 고쳤어도 이상한 값은 버린다
     (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
@@ -216,6 +220,24 @@ pub fn write(i: &Instance) -> Result<(), String> {
         return Err("인스턴스 이름표(id)가 올바르지 않아요.".into());
     }
     jsonfile::write_json_protected(&dir_of(&i.id).join(INFO_FILE), i, true)
+}
+
+// 오래 걸리는 일(받기·설치)이 끝날 때 instance.json을 쓰는 방법: 처음 읽어 둔 Instance를 통째로 쓰면 그 사이 사용자가 바꾼
+// 이름·설정·꾸미기·메모리가 사라지므로, 쓰기 직전에 디스크에서 다시 읽어 `change`가 만지는 칸만 바꿔 저장한다.
+// 저장한 최신 모습을 `inst`에 되돌려 담는다. 디스크에서 못 읽으면(처음 만드는 중 등) 가진 것을 기준으로 한다.
+pub fn update(inst: &mut Instance, change: impl FnOnce(&mut Instance)) -> Result<(), String> {
+    if !safe_id(&inst.id) {
+        return Err("인스턴스 이름표(id)가 올바르지 않아요.".into());
+    }
+    update_at(inst, &dir_of(&inst.id).join(INFO_FILE), change)
+}
+
+fn update_at(inst: &mut Instance, file: &std::path::Path, change: impl FnOnce(&mut Instance)) -> Result<(), String> {
+    let mut cur = read_at(&inst.id, file).unwrap_or_else(|| inst.clone());
+    change(&mut cur);
+    jsonfile::write_json_protected(file, &cur, true)?;
+    *inst = cur;
+    Ok(())
 }
 
 pub fn list() -> Vec<Instance> {
@@ -639,6 +661,38 @@ mod tests {
 
     fn look(palette: Option<&str>, custom: Option<&str>, theme: Option<&str>) -> Look {
         Look { palette: palette.map(Into::into), custom: custom.map(Into::into), theme: theme.map(Into::into) }
+    }
+
+    #[test]
+    fn update_keeps_fields_the_user_changed_meanwhile() {
+        let dir = std::env::temp_dir().join(format!("mlw-inst-update-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join(INFO_FILE);
+        let started = Instance { id: "t1".into(), name: "처음 이름".into(), mc_version: "1.20.1".into(), loader: "forge".into(), loader_version: "47.2.0".into(), ..Default::default() };
+        jsonfile::write_json_protected(&file, &started, true).unwrap();
+        // 오래 걸리는 설치가 처음 읽어 둔 사본
+        let mut held = read_at("t1", &file).unwrap();
+        // 그 사이 사용자가 이름·메모리·꾸미기를 바꿨다
+        let mut edited = held.clone();
+        edited.name = "바꾼 이름".into();
+        edited.settings.max_ram = Some(6144);
+        edited.look = Some(look(Some("forest"), None, None));
+        jsonfile::write_json_protected(&file, &edited, true).unwrap();
+        // 설치가 끝나면서 version_id만 바꿔 저장한다
+        update_at(&mut held, &file, |c| c.version_id = Some("1.20.1-forge-47.2.0".into())).unwrap();
+        let after = read_at("t1", &file).unwrap();
+        assert_eq!(after.version_id.as_deref(), Some("1.20.1-forge-47.2.0"));
+        assert_eq!(after.name, "바꾼 이름");
+        assert_eq!(after.settings.max_ram, Some(6144));
+        assert_eq!(after.look, Some(look(Some("forest"), None, None)));
+        // 가진 사본도 최신 모습으로 맞춰진다
+        assert_eq!(held.name, "바꾼 이름");
+        // 디스크에 파일이 없으면 가진 것을 기준으로 쓴다
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut fresh = started.clone();
+        update_at(&mut fresh, &file, |c| c.version_id = Some("x".into())).unwrap();
+        assert_eq!(read_at("t1", &file).unwrap().name, "처음 이름");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

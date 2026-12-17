@@ -66,9 +66,8 @@ pub async fn inst_e4mc_enable(id: String) -> Value {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
-    if crate::game::is_busy(&id) {
-        return fail("이 인스턴스의 게임이 켜져 있거나 받는 중이에요. 게임을 끈 뒤 해 주세요.");
-    }
+    // 받기가 끝날 때까지 이 인스턴스를 잡는다 (그 사이 [플레이]가 눌리지 않게)
+    let Ok(_lock) = crate::game::lock_instance(&id) else { return fail("이 인스턴스의 게임이 켜져 있거나 받는 중이에요. 게임을 끈 뒤 해 주세요.") };
     let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     let (id2, dir2) = (id.clone(), dir.clone());
     let files = tauri::async_runtime::spawn_blocking(move || e4mc_files(&id2, &dir2)).await.unwrap_or_default();

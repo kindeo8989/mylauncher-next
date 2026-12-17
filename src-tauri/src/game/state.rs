@@ -15,6 +15,7 @@ pub(super) struct GameState {
     pub(super) prep: bool,
     pub(super) prep_id: Option<String>, // 게임 준비면 그 인스턴스. 모드팩 받기 같은 다른 긴 작업이면 None (모든 인스턴스를 바꾸지 못하게 막는다)
     pub(super) games: HashMap<String, GameRun>,
+    pub(super) locks: HashMap<String, usize>, // 파일을 바꾸는 짧은 명령(모드 받기·지우기 등)이 잡은 인스턴스 → 개수. 이 동안 그 인스턴스 게임 시작·다른 긴 작업을 막는다
     pub(super) control: Option<Arc<RunControl>>,
     pub(super) last_crash: Option<(report::CrashFiles, PathBuf)>, // (오류 파일, 게임 로그)
     pub(super) last_exit: Option<(Option<i32>, String)>,
@@ -31,14 +32,51 @@ pub(super) fn with_state<T>(f: impl FnOnce(&mut GameState) -> T) -> T {
 
 // 게임이 하나라도 켜져 있거나 받기·준비·긴 작업 중. 공용 파일(meta·게임 폴더·런처 업데이트 등)을 바꾸는 명령은 이것으로 막는다.
 pub fn is_running() -> bool {
-    with_state(|s| s.prep || !s.games.is_empty())
+    // 모드 받기 같은 인스턴스 잡기(locks)도 센다: 그 사이 게임 폴더 옮기기·캐시 지우기·업데이트 설치가 끼어들지 않게
+    with_state(|s| s.prep || !s.games.is_empty() || !s.locks.is_empty())
 }
 
 // 이 인스턴스의 파일을 바꾸면 안 되는 때: 이 인스턴스의 게임이 켜져 있거나, 이 인스턴스를 준비하는 중,
 // 또는 어느 인스턴스인지 정해지지 않은 긴 작업(모드팩 받기 등) 중. 인스턴스 하나만 바꾸는 명령은 이것으로 막는다.
 pub fn is_busy(id: &str) -> bool {
+    game_busy(id) || with_state(|s| s.locks.contains_key(id))
+}
+
+// is_busy에서 "파일을 바꾸는 명령이 잡은 표시(InstanceLock)"를 뺀 것. 모드 받기 같은 명령끼리는 서로 막지 않으려고 이것으로 검사한다.
+pub fn game_busy(id: &str) -> bool {
     // 게임 폴더를 옮기는 중에도 모든 인스턴스의 파일을 바꾸지 못하게 한다 (옛 위치에 쓴 것이 옮기기 끝에서 지워진다)
     LIBRARY_MOVING.load(std::sync::atomic::Ordering::SeqCst) || with_state(|s| busy_in(s, id))
+}
+
+// 파일을 바꾸는 명령이 오래 걸리는 일(받기·타임머신 기록) 동안 그 인스턴스 하나만 잡는 표시. 버려지면(끝·실패·패닉) 저절로 풀린다.
+pub struct InstanceLock(String);
+
+impl Drop for InstanceLock {
+    fn drop(&mut self) {
+        let mut g = STATE.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(s) = g.as_mut() {
+            if let Some(n) = s.locks.get_mut(&self.0) {
+                *n -= 1;
+                if *n == 0 {
+                    s.locks.remove(&self.0);
+                }
+            }
+        }
+    }
+}
+
+// 그 인스턴스가 게임 켜짐·준비 중·폴더 옮기는 중이 아닐 때만 잡는다 (검사와 잡기가 한 번에 일어난다). 같은 인스턴스에 여러 명령이 같이 잡아도 된다.
+pub fn lock_instance(id: &str) -> Result<InstanceLock, String> {
+    if LIBRARY_MOVING.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err("게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.".into());
+    }
+    with_state(|s| {
+        if busy_in(s, id) {
+            return Err("이 인스턴스의 게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".to_string());
+        }
+        *s.locks.entry(id.to_string()).or_insert(0) += 1;
+        Ok(InstanceLock(id.to_string()))
+    })
 }
 
 // Flags.library_moving의 거울: AppHandle 없이 is_busy가 볼 수 있게 한다 (move_library가 맞춰 둔다)
@@ -104,7 +142,7 @@ pub(super) fn begin(app: &AppHandle, exclusive: bool) -> Option<Arc<RunControl>>
         return None;
     }
     let control = with_state(|s| {
-        if s.prep || (exclusive && !s.games.is_empty()) {
+        if s.prep || !s.locks.is_empty() || (exclusive && !s.games.is_empty()) {
             return None;
         }
         s.prep = true;
@@ -217,6 +255,30 @@ mod tests {
         // 어느 인스턴스인지 모를 긴 작업(모드팩 받기)은 모두 막는다
         s.prep_id = None;
         assert!(busy_in(&s, "c"));
+    }
+
+    #[test]
+    fn instance_lock_is_per_instance_and_released_on_drop() {
+        // 시험끼리 전역 상태를 나누므로 이 시험만 쓰는 이름을 쓴다
+        let (a, b) = ("lock-test-a", "lock-test-b");
+        let l1 = lock_instance(a).unwrap();
+        let l2 = lock_instance(a).unwrap(); // 같은 인스턴스에 명령 둘이 같이 잡아도 된다
+        assert!(is_busy(a) && !is_busy(b));
+        assert!(!game_busy(a)); // 모드 명령끼리는 서로 막지 않는다
+        drop(l1);
+        assert!(is_busy(a)); // 아직 하나가 남았다
+        drop(l2);
+        assert!(!is_busy(a));
+        // 게임이 켜져 있으면 잡을 수 없다
+        with_state(|s| s.games.insert(b.into(), run("B", 1024, None)));
+        assert!(lock_instance(b).is_err());
+        with_state(|s| s.games.remove(b));
+        // 패닉으로 풀리는 경우에도 표시가 남지 않는다
+        let r = std::panic::catch_unwind(|| {
+            let _l = lock_instance("lock-test-c").unwrap();
+            panic!("중간에 멈춤");
+        });
+        assert!(r.is_err() && !is_busy("lock-test-c"));
     }
 
     #[test]

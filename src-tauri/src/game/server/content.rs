@@ -53,9 +53,21 @@ pub fn blocked(id: &str) -> Option<String> {
         Some(sid) if run::state_of(sid).is_some() => Some("서버가 켜져 있어요. 서버를 끈 뒤에 바꿀 수 있어요.".into()),
         Some(sid) if run::is_installing(sid) => Some("서버 파일을 받는 중이에요.".into()),
         Some(_) => None,
-        None if crate::game::is_busy(id) => Some("이 인스턴스의 게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into()),
+        None if crate::game::game_busy(id) => Some("이 인스턴스의 게임이 켜져 있거나 받는 중에는 바꿀 수 없어요.".into()),
         None => crate::mods::bisect::active(id).then(|| "튕기는 모드를 찾는 중이에요. 찾기를 끝낸 뒤에 바꿀 수 있어요.".into()),
     }
+}
+
+// blocked 검사 + 그 인스턴스 잡기. 받기·타임머신 기록처럼 오래 걸리는 파일 바꾸기 명령은 처음에 이것을 받아 끝까지 들고 있는다
+// (그 사이 [플레이]·인스턴스 지우기 같은 것이 끼어들지 못하게). 서버(srv.)는 서버 쪽 검사만 한다.
+pub fn lock_for_edit(id: &str) -> Result<Option<crate::game::InstanceLock>, String> {
+    if let Some(why) = blocked(id) {
+        return Err(why);
+    }
+    if server_id(id).is_some() {
+        return Ok(None);
+    }
+    crate::game::lock_instance(id).map(Some)
 }
 
 #[cfg(test)]

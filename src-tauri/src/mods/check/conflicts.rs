@@ -579,6 +579,10 @@ fn fix_one(id: &str, key: &str) -> Result<String, String> {
 // 고치기: key는 mods_check_conflicts가 돌려준 문제의 key. 돌려주는 값: { ok, message } 또는 { ok: false, error }
 #[tauri::command]
 pub async fn mods_fix_conflict(id: String, key: String) -> Value {
+    let _lock = match content::lock_for_edit(&id) {
+        Ok(l) => l,
+        Err(e) => return json!({ "ok": false, "error": e }),
+    };
     crate::game::timemachine::auto(&id, "모드 문제 고치기 전").await;
     tauri::async_runtime::spawn_blocking(move || match fix_one(&id, &key) {
         Ok(m) => json!({ "ok": true, "message": m }),
