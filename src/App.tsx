@@ -29,7 +29,6 @@ import { startPackWatch } from './lib/instances/packTaskStore';
 import { startMemoryWarnings } from './lib/play/memoryWatch';
 import { startFriendPlayWatch } from './lib/friendPlay';
 import { startServerWakeWatch } from './lib/play/serverWake';
-import { startGameOptionsWatch } from './lib/play/gameOptions';
 import { runNetCheck, startServerStatus } from './lib/statusStores';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import DedupOfferDialog from './dialogs/DedupOfferDialog';
@@ -134,7 +133,6 @@ export default function App() {
   useEffect(() => startMemoryWarnings(), []);
   useEffect(() => startFriendPlayWatch(), []); // 친구와 같이 하기: e4mc 주소 알림
   useEffect(() => startServerWakeWatch(), []); // 서버 켜 달라고 하기: 켜지면 알림·접속
-  useEffect(() => startGameOptionsWatch(), []); // 게임 안에서 키·감도를 바꿨으면 런처 게임 설정에 저장할지 묻기
   // 서버 상태는 켤 때 바로 확인하고 30초마다 다시 확인한다. 연결 진단도 켤 때 한 번 한다 (그 뒤에는 누를 때만)
   const { list } = useInstances();
   const server = list.some((i) => i.managed); // RPG 서버를 쓰는 사람만 서버 상태를 확인한다

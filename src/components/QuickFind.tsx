@@ -45,7 +45,7 @@ const SETTING_SPOTS: [string, string, string][] = [
   ['account', '계정', '로그인 마이크로소프트'],
   ['memory', '메모리', '램 ram 최대 최소'],
   ['window', '게임 창', '창 크기 전체 화면 해상도'],
-  ['options', '게임 옵션', '감도 fov 언어 키 배치 소리'],
+  ['options', '게임 옵션', '감도 fov 언어 소리'],
   ['java', 'Java', '자바 jdk jre jvm 옵션'],
   ['behave', '게임 실행', '닫기 시작 트레이 여러 개 모드 확인'],
   ['backup', '월드 백업', '세계 저장 세이브 복원'],

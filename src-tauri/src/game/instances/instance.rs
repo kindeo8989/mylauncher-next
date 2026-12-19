@@ -96,13 +96,10 @@ pub struct Overrides {
     // 실행 전 모드 확인 (mods/check/conflicts.rs). 없으면 전체 설정을 따른다
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_check: Option<bool>,
-    // 런처 게임 설정(키 배치·감도 등, game/play/game_options.rs) 따르기. 없으면 따른다
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub game_options_sync: Option<bool>,
 }
 
-const OVERRIDE_KEYS: [&str; 15] = [
-    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars", "modCheck", "gameOptionsSync",
+const OVERRIDE_KEYS: [&str; 14] = [
+    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars", "modCheck",
 ];
 
 // 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.

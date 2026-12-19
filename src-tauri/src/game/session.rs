@@ -231,10 +231,6 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
     if s["syncGameLanguage"] == true {
         sync_language(&game, LAUNCHER_LANG, log);
     }
-    // 런처 게임 설정(키 배치·감도 등)을 맞춘다 (인스턴스 설정에서 끌 수 있다)
-    if s["gameOptionsSync"] != false {
-        game_options::apply(&game, &inst.mc_version, log);
-    }
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));
     extra.retain(|a| !launch::UTF8_JVM_ARGS.contains(&a.as_str()));

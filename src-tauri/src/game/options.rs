@@ -60,6 +60,36 @@ pub fn first_option_lines(s: &serde_json::Value) -> Vec<(String, String)> {
     out
 }
 
+// options.txt 글의 줄을 주어진 (키, 값)에 맞춘다. 없는 키는 끝에 더하고, 나머지 줄·순서·BOM·CRLF는 그대로. 돌려주는 값: (새 글, 바꾼 줄 수)
+fn merge(text: &str, want: &[(String, String)]) -> (String, usize) {
+    let bom = text.starts_with('\u{feff}');
+    let body = text.trim_start_matches('\u{feff}');
+    let nl = if body.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut lines: Vec<String> = body.lines().map(String::from).collect();
+    let mut changed = 0;
+    for (k, v) in want {
+        let want_line = format!("{k}:{v}");
+        match lines.iter().position(|l| l.split_once(':').is_some_and(|(lk, _)| lk == k)) {
+            Some(i) if lines[i] == want_line => {}
+            Some(i) => {
+                lines[i] = want_line;
+                changed += 1;
+            }
+            None => {
+                lines.push(want_line);
+                changed += 1;
+            }
+        }
+    }
+    let mut out = String::new();
+    if bom {
+        out.push('\u{feff}');
+    }
+    out.push_str(&lines.join(nl));
+    out.push_str(nl);
+    (out, changed)
+}
+
 // 처음 켜는 새 인스턴스(Instance.first_options)면 위 값을 options.txt에 한 번 넣는다. 줄 순서·나머지 값은 그대로.
 // 돌려주는 값: 넣은 줄 수
 pub fn apply_first_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str)) -> usize {
@@ -69,7 +99,7 @@ pub fn apply_first_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str
     }
     let path = game.join("options.txt");
     let text = std::fs::read_to_string(&path).unwrap_or_default();
-    let (out, changed) = game_options::merge(&text, &want);
+    let (out, changed) = merge(&text, &want);
     if changed == 0 {
         return 0;
     }
@@ -125,6 +155,23 @@ pub fn sync_language(game: &Path, lang: &str, log: &dyn Fn(&str)) -> bool {
             log(&format!("게임 언어를 맞추지 못했어요. ({e})"));
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+
+    #[test]
+    fn merge_keeps_other_lines() {
+        let text = "\u{feff}version:3465\r\nkey_key.jump:key.keyboard.space\r\nrenderDistance:12\r\nkey_key.modx:key.keyboard.g\r\n";
+        let (out, n) = merge(text, &[("key_key.jump".into(), "key.keyboard.j".into()), ("mouseSensitivity".into(), "0.7".into())]);
+        assert_eq!(n, 2);
+        assert_eq!(out, "\u{feff}version:3465\r\nkey_key.jump:key.keyboard.j\r\nrenderDistance:12\r\nkey_key.modx:key.keyboard.g\r\nmouseSensitivity:0.7\r\n");
+        // 이미 같으면 바꾸지 않는다
+        assert_eq!(merge(&out, &[("key_key.jump".into(), "key.keyboard.j".into())]).1, 0);
+        // 빈 파일
+        assert_eq!(merge("", &[("lang".into(), "ko_kr".into())]).0, "lang:ko_kr\n");
     }
 }
 

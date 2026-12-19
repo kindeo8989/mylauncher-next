@@ -132,14 +132,6 @@ pub(super) fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: Sys
         std::thread::spawn(move || startup_time::record(&id)); // 로딩 시간 기록 (P)
     }
     let game = instance::dir_of(&id);
-    // 게임 안에서 맞춰 둔 키·감도를 바꿨으면 화면이 런처 설정에도 저장할지 묻는다
-    if let Some(inst) = instance::read(&id) {
-        let on = instance::effective_settings(&settings::load(), &inst.settings)["gameOptionsSync"] != false;
-        let n = if on { game_options::changed_in_game(&game, &inst.mc_version) } else { 0 };
-        if n > 0 {
-            let _ = app.emit("game:options-changed", json!({ "id": id, "name": inst.name, "count": n }));
-        }
-    }
     let crash = report::find_crash_files(&game, started);
     with_state(|s| s.last_exit = Some((code, system::now_ko())));
     if bisecting {

@@ -8,7 +8,6 @@ import { pickJosa } from '../../lib/josa';
 import { fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
-import GameOptionsCard from './GameOptionsCard';
 import type { JavaInfo } from '../../bridge/types';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, TextField, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
@@ -236,8 +235,7 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
         <Row def={['syncGameLanguage']} k="한국어 영어 언어 한글" title="게임 언어를 런처에 맞추기" desc="켤 때마다 마인크래프트 언어를 한국어로 맞춰요">
           <Switch id="set-sync-language" label="게임 언어를 런처에 맞추기" checked={s?.syncGameLanguage ?? true} onChange={(v) => saveSettings({ syncGameLanguage: v }, { label: `게임 언어를 런처에 맞추기: ${onOff(v)}` })} />
         </Row>
-        <GameOptionsCard />
-        <Fold title="새 인스턴스에만 넣을 옵션" sum="새로 만든 인스턴스를 처음 켤 때 한 번만 넣어요. 위의 [켤 때마다 맞추기]에 저장해 둔 값이 있으면 그쪽이 이겨요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 감도 마우스 fov 시야각 gui 옵션">
+        <Fold title="새 인스턴스에만 넣을 옵션" sum="새로 만든 인스턴스를 처음 켤 때 한 번만 넣어요" k="소리 음악 볼륨 튜토리얼 자동점프 내레이터 감도 마우스 fov 시야각 gui 옵션">
           <SliderRow settings={s} k="optVolume" title="전체 소리 크기" keywords="볼륨 소리" fallback={100} />
           <SliderRow settings={s} k="optMusic" title="배경 음악 크기" keywords="볼륨 음악 bgm" fallback={0} />
           {/* 아래 네 개는 모드팩에도 들어간다: 직접 만들거나 모드팩으로 새로 설치한 인스턴스를 처음 켤 때 한 번. 게임 기본값이면 넣지 않는다 */}

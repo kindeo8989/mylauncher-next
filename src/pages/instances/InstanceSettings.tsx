@@ -39,14 +39,13 @@ interface Overrides {
   wrapperCmd?: string;
   envVars?: string;
   modCheck?: boolean; // 실행 전 모드 확인 (없으면 전체 설정)
-  gameOptionsSync?: boolean; // 런처 게임 설정(키·감도 등) 따르기 (없으면 따른다)
 }
 interface SettingsInfo {
   ok: boolean;
   error?: string;
   name: string;
   overrides: Overrides;
-  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string; autoConnectOnlyOnline?: boolean; modCheck?: boolean; gameOptionsSync?: boolean } & Partial<Record<HookKey, string>>;
+  global: { maxRam: number; minRam: number; width: number; height: number; fullScreen: boolean; javaPath: string | null; jvmArgs: string; autoConnectOnlyOnline?: boolean; modCheck?: boolean } & Partial<Record<HookKey, string>>;
   ramStep: number;
   ramFloor: number;
   ramCeiling: number;
@@ -574,14 +573,6 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
         )}
 
         <Sec id="is-manage" icon={''} title="관리">
-          <Row title="런처 게임 설정 따르기" desc="켤 때마다 설정 › 게임의 키 배치·감도·언어 등을 이 인스턴스에 맞춰요">
-            <Switch
-              id={`iset-gopt-${inst.id}`}
-              label="런처 게임 설정 따르기"
-              checked={ov.gameOptionsSync ?? g?.gameOptionsSync ?? true}
-              onChange={(v) => save(v === (g?.gameOptionsSync ?? true) ? without('gameOptionsSync') : { ...ov, gameOptionsSync: v }, '저장했어요.')}
-            />
-          </Row>
           {inst.loader !== 'vanilla' && (
             <Row title="실행 전 모드 확인" desc="켜기 전에 같은 모드 두 개·빠진 필수 모드·안 맞는 모드를 찾아 알려 줘요">
               <Switch

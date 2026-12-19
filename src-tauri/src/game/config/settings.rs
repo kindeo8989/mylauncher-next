@@ -28,7 +28,7 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     });
     merge(&mut d, normalize_home_bg(&Map::new()));
-    merge(&mut d, json!({ "dedupNew": true, "multiGame": true, "e4mcAgreed": false, "modCheck": true, "gameOptionsSync": true, "timeMachine": true }));
+    merge(&mut d, json!({ "dedupNew": true, "multiGame": true, "e4mcAgreed": false, "modCheck": true, "timeMachine": true }));
     d
 }
 
@@ -392,7 +392,7 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
         "downloadLimitMB": clamp_int(&g("downloadLimitMB"), 0, MAX_DOWNLOAD_LIMIT_MB, 0),
     });
     merge(&mut out, normalize_home_bg(s));
-    merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed"), "modCheck": on("modCheck"), "gameOptionsSync": on("gameOptionsSync"), "timeMachine": on("timeMachine") })); // modCheck: 실행 전 모드 확인 (mods/check/conflicts.rs)
+    merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed"), "modCheck": on("modCheck"), "timeMachine": on("timeMachine") })); // modCheck: 실행 전 모드 확인 (mods/check/conflicts.rs)
     // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
     // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (게임 기본값과 같으면 넣지 않는다. game/options.rs first_option_lines)
     merge(&mut out, json!({ "optMouseSens": clamp_int(&g("optMouseSens"), 0, 200, 100), "optInvertMouse": t("optInvertMouse"), "optFov": clamp_int(&g("optFov"), 30, 110, 70), "optGuiScale": clamp_int(&g("optGuiScale"), 0, 4, 0) }));

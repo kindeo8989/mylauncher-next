@@ -25,7 +25,6 @@ export interface Settings {
   e4mcAgreed: boolean; // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (Rust mods/e4mc.rs)
   modCheck: boolean; // 실행 전 모드 확인 (Rust mods/check/conflicts.rs). 인스턴스마다 바꿀 수 있다
   timeMachine: boolean; // 모드·팩·버전을 바꾸기 전에 타임머신 기록 남기기 (Rust game/safety/timemachine.rs)
-  gameOptionsSync: boolean; // 런처 게임 설정(키·감도 등) 맞추기 (Rust game/play/game_options.rs). 인스턴스 설정에서 끈다
   gpuHighPerf: boolean; // 노트북에서 게임을 고성능(외장) 그래픽으로 켜기 (Rust game/play/gpu.rs)
   // 새 인스턴스를 처음 켤 때 options.txt에 넣을 기본 옵션 (기본 켜짐)
   optMusic: number; // 배경 음악 0~100
