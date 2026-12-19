@@ -389,7 +389,13 @@ pub async fn bg_remove(app: AppHandle, id: String) -> Value {
             return fail(e);
         }
     }
-    let mut s = settings::load();
+    // 설정 파일을 못 읽었으면 기본값에 합쳐 저장하지 않는다 (원래 설정을 지키고, 쓰던 배경 표시는 다음에 정리된다)
+    let loaded = settings::load_for_save();
+    if let Err(e) = &loaded {
+        crate::core::crash_log::write(&app, "settings-save", e);
+        crate::core::logbus::log(&app, "경고: 설정 파일을 읽지 못해서 지운 배경 표시를 설정에 반영하지 않았어요.");
+    }
+    let mut s = loaded.clone().unwrap_or(Value::Null);
     let mut changed = false;
     if s["homeBg"] == id.as_str() {
         s["homeBg"] = "".into();
@@ -404,7 +410,7 @@ pub async fn bg_remove(app: AppHandle, id: String) -> Value {
             }
         }
     }
-    if changed {
+    if changed && loaded.is_ok() {
         if let Err(e) = settings::save(&s) {
             crate::core::crash_log::write(&app, "settings-save", &e);
         }

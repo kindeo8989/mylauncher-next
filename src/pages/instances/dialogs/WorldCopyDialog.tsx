@@ -76,7 +76,7 @@ export default function WorldCopyDialog({ inst, world, onClose }: { inst: Instan
             <Dropdown value={to} onChange={setTo} labelledBy="wcopy-to-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
           </div>
         )}
-        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {!res && to && <p className="versions">월드를 살펴보는 중…</p>}
         {ok && (
           <ul className="wcopy-checks">

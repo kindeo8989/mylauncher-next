@@ -2,7 +2,7 @@
 
 /* ===== 인스턴스의 받기 (모드·리소스 팩·셰이더 팩) ===== */
 .fs-inst {
-  padding: 26px var(--side) 12px;
+  padding: 24px var(--side) 12px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -41,7 +41,7 @@
   background: var(--log-bg);
 }
 .fs-kinds button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   padding: 0 4px;
   flex: 1;
   background: none;
@@ -170,7 +170,7 @@
   gap: 4px;
 }
 .lg-show button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   padding: 0 12px;
   background: none;
   color: var(--text-muted);
@@ -351,7 +351,7 @@
 .ip-body.fill .cv-tool .search-box,
 .ip-body.fill .cv-tool .dd-button,
 .ip-body.fill .cv-tool .cv-folder {
-  height: 36px;
+  height: var(--btn-h);
   min-height: 0;
 }
 .cv-tool .dd {
@@ -362,7 +362,7 @@
   flex: 1;
   min-height: 0;
   margin-right: -16px;
-  padding-right: 6px;
+  padding-right: 8px;
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
@@ -390,7 +390,7 @@
   white-space: nowrap;
 }
 .ct-table th button {
-  min-height: 40px;
+  min-height: var(--btn-h-lg);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -483,7 +483,7 @@
   height: 32px;
 }
 .ct-acts .fm-sq:disabled {
-  opacity: 0.3;
+  opacity: var(--disabled-opacity);
 }
 .ct-del:hover:not(:disabled) {
   color: var(--danger);
@@ -507,7 +507,7 @@
   color: var(--text);
 }
 .ct-more .outline-button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   font-size: 13px;
 }
@@ -558,7 +558,7 @@
   text-align: right;
 }
 .ct-acts .outline-button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   font-size: 13px;
 }
@@ -908,7 +908,7 @@
   white-space: nowrap;
 }
 .ov-pack .outline-button {
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0 16px;
   flex: none;
   gap: 8px;
@@ -930,7 +930,7 @@
 
 /* 인스턴스 내보내기 창 */
 .ex-dialog {
-  width: min(560px, 94vw);
+  width: min(var(--dlg-w), 94vw);
 }
 .ex-dialog:has(.ex-bundle) .ex-tree {
   height: clamp(120px, calc(100vh - 604px), 320px);
@@ -1002,7 +1002,7 @@
   font-size: 12px;
 }
 .ex-tile:disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity);
 }
 .ex-two {
   display: flex;
@@ -1116,7 +1116,7 @@
 }
 .outline-button.ex-pick {
   width: 40px;
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0;
   flex: none;
   display: grid;
@@ -1187,7 +1187,7 @@
   font-weight: 600;
 }
 .ct-bulk .outline-button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   font-size: 13px;
 }
@@ -1219,13 +1219,6 @@
   color: var(--text-title);
   font-weight: 600;
 }
-/* 찾기에서 결과가 없을 때 */
-.fm-scroll .cv-empty .icon {
-  width: auto;
-  color: var(--text-muted);
-  font-size: 32px;
-}
-
 /* 넣을 곳 고르기 창 (pages/find/TargetDialog.tsx): 인스턴스 줄 목록. 넣을 수 없는 줄은 흐리게 + 이유 */
 .td-list {
   margin: 0;
@@ -1256,7 +1249,7 @@
   background: var(--hover-strong);
 }
 .td-row:disabled {
-  opacity: 0.5;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .td-row .inst-icon {
@@ -1286,7 +1279,7 @@
 }
 /* 버전 고르기 창 (두 사이트에 같이 있는 것): 위에 받을 곳·고르기 칸, 아래 버전 표 (누를 곳은 줄 끝 버튼 하나) */
 .vp-dialog {
-  width: min(760px, 92vw);
+  width: min(var(--dlg-w-xl), 94vw);
 }
 .vp-bar {
   display: flex;
@@ -1431,7 +1424,7 @@
 
 /* 월드를 다른 인스턴스로 복사 (AD) */
 .wcopy-dialog {
-  width: min(560px, 94vw);
+  width: min(var(--dlg-w), 94vw);
 }
 .wcopy-checks {
   display: grid;
@@ -1456,7 +1449,7 @@
 
 /* 두 인스턴스 비교 창 (AF) */
 .cmp-dialog {
-  width: min(760px, 94vw);
+  width: min(var(--dlg-w-xl), 94vw);
 }
 .cmp-dialog .notice-dialog-body {
   max-height: min(80vh, 760px);
@@ -1692,7 +1685,7 @@
 
 /* 공유·멀티플레이 (ShareDialog): 묶음 제목(모드팩 공유·같이 플레이) 아래 줄마다 이름·설명 + 버튼 하나 */
 .share-dialog {
-  width: min(520px, calc(100vw - 48px));
+  width: min(var(--dlg-w), 94vw);
 }
 .share-group + .share-group {
   margin-top: 16px;
@@ -1748,4 +1741,20 @@
 .cmp-list small,
 .mc-files {
   font-variant-numeric: tabular-nums;
+}
+/* 받기 줄: "N/M 완료"와 기다리는 것의 [취소] */
+.fm-queue {
+  margin: 0 0 12px;
+  padding: 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.fm-queue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }

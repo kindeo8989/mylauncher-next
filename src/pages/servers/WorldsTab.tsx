@@ -77,7 +77,7 @@ export default function WorldsTab({ server, onMarket }: { server: Server; onMark
             </button>
           </div>
           {!data ? (
-            <p className="versions">불러오는 중...</p>
+            <p className="versions">불러오는 중…</p>
           ) : worlds.length === 0 ? (
             <p className="versions sv-note">아직 월드가 없어요. 서버를 처음 켜면 만들어져요. (월드 이름: {data.levelName ?? 'world'})</p>
           ) : (

@@ -5,7 +5,7 @@
 /* 큰 패널 */
 #log {
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: var(--radius-panel);
   background: var(--card-bg);
 }
 

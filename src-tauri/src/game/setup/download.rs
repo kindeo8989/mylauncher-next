@@ -129,6 +129,11 @@ impl Pace {
     }
 }
 
+// 지문이 없고 크기를 아는 파일이 받은 크기와 같은지. 지문이 있거나 크기를 모르면 따지지 않는다.
+fn size_matches(has_sha1: bool, size: Option<u64>, got: u64) -> bool {
+    has_sha1 || size.is_none_or(|s| s == got)
+}
+
 async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
     // 같은 파일이 저장돼 있으면 받지 않고 하드 링크로 잇는다 (인스턴스의 모드·팩만, game/setup/dedup.rs). 링크한 파일도 지문을 확인한다.
     if let Some(want) = f.sha1.clone() {
@@ -187,6 +192,11 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
             }
             out.flush().await.map_err(|e| e.to_string())?;
             drop(out);
+            // 지문 없이 크기만 아는 파일은 크기로 끊긴 것을 가린다 (지문이 있으면 지문이 확인한다)
+            if !size_matches(f.sha1.is_some(), f.size, got) {
+                let _ = tokio::fs::remove_file(&tmp).await;
+                return Err(format!("받은 파일 크기가 달라요 ({got}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
+            }
             if let Some(want) = &f.sha1 {
                 let have = hex::encode(hasher.finalize());
                 if !have.eq_ignore_ascii_case(want) {
@@ -283,6 +293,15 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn size_check_only_without_sha1() {
+        assert!(size_matches(false, Some(10), 10));
+        assert!(!size_matches(false, Some(10), 4)); // 끊긴 파일
+        assert!(!size_matches(false, Some(10), 11));
+        assert!(size_matches(false, None, 4)); // 크기를 모르면 따지지 않는다
+        assert!(size_matches(true, Some(10), 4)); // 지문이 있으면 지문이 확인한다 (동작 그대로)
+    }
 
     #[test]
     fn first_hop_policy() {

@@ -538,6 +538,11 @@ pub async fn instance_delete(id: String) -> Value {
     if crate::game::is_busy(&id) {
         return fail("게임이 켜져 있거나 받는 중에는 지울 수 없어요.");
     }
+    // 지우는 동안 이 인스턴스를 잡아 둔다 (그 사이 플레이·모드 받기가 시작되지 않게)
+    let _lock = match crate::game::lock_instance(&id) {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
     if read(&id).is_none() {
         return fail("인스턴스를 찾지 못했어요.");
     }

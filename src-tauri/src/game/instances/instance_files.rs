@@ -178,6 +178,11 @@ pub async fn inst_world_delete(id: String, name: String) -> Value {
         Ok(s) => s,
         Err(e) => return fail(e),
     };
+    // 검사 뒤 끝날 때까지 이 인스턴스를 잡아 둔다 (그 사이 플레이가 시작되지 않게)
+    let _lock = match crate::game::lock_instance(&id) {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
     let p = match world_path(&saves, &name) {
         Ok(p) => p,
         Err(e) => return fail(e),
@@ -210,6 +215,11 @@ pub(crate) fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), S
 pub async fn inst_world_backup(id: String, name: String) -> Value {
     let (root, saves) = match inst_dir(&id).and_then(|d| not_running(&id).map(|_| d)) {
         Ok(d) => (d.join(backup::BACKUP_DIR), d.join("saves")),
+        Err(e) => return fail(e),
+    };
+    // 백업이 끝날 때까지 이 인스턴스를 잡아 둔다 (복사 도중 플레이가 시작되면 반쯤 바뀐 월드가 백업된다)
+    let _lock = match crate::game::lock_instance(&id) {
+        Ok(l) => l,
         Err(e) => return fail(e),
     };
     let p = match world_path(&saves, &name) {

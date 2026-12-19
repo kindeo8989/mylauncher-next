@@ -81,3 +81,21 @@ export interface DedupOfferRequest {
   files: number;
 }
 export const dedupOfferRequests = makeRequestStore<DedupOfferRequest>();
+
+// 다른 게임이 켜져 있을 때 "그래도 켤까요?" 확인 창 (dialogs/ConfirmDialog). 확인하면 onOk를 실행한다
+export interface SecondLaunchRequest {
+  lines: string[];
+  onOk: () => void;
+}
+export const secondLaunchRequests = makeRequestStore<SecondLaunchRequest>();
+
+// 일반 확인 창 (서버 밖 접속 켜기·강제 종료·모드팩 설치 등). 확인을 눌러야 onOk가 돈다
+export interface ConfirmRequest {
+  title: string;
+  lines: string[];
+  okLabel: string;
+  danger?: boolean;
+  extra?: { label: string; checked: boolean }; // 같이 고르는 체크 한 칸 (onOk에 체크 여부가 넘어간다)
+  onOk: (extra: boolean) => void;
+}
+export const confirmRequests = makeRequestStore<ConfirmRequest>();

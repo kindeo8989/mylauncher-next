@@ -91,7 +91,7 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
             "memory",
             "메모리가 부족해서 꺼진 것 같아요.".into(),
             if can_raise {
-                format!("설정 → 게임에서 최대 메모리를 올려 보세요. (지금 {max}MB, 이 PC는 {total}MB) 브라우저 같은 다른 프로그램을 끄는 것도 도움이 돼요.")
+                format!("인스턴스 설정 › 메모리에서 최대 메모리를 올려 보세요. (지금 {max}MB, 이 PC는 {total}MB) 브라우저 같은 다른 프로그램을 끄는 것도 도움이 돼요.")
             } else {
                 "다른 프로그램(브라우저 등)을 끄고 다시 해 보세요. 이 PC에서는 최대 메모리를 더 올리기 어려울 수 있어요.".into()
             },
@@ -101,7 +101,7 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
         add(
             "duplicate",
             "같은 모드가 두 개 들어 있는 것 같아요.".into(),
-            "모드 화면에서 \"같은 모드가 두 개\" 알림이 있으면 직접 넣은 파일을 옮겨 주세요. 모르겠으면 게임 폴더의 mods에서 직접 넣은 모드를 빼 보세요.".into(),
+            "인스턴스의 모드 탭에서 같은 모드 두 개 중 하나를 끄거나 지워 주세요. 보통 버전이 낮은 쪽을 빼면 돼요.".into(),
         );
     }
     if crate::re!(r"(?i)MissingModsException|Missing or unsupported mandatory dependencies|Missing mods?:").is_match(&all) {
@@ -113,11 +113,11 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
             } else {
                 format!("필요한 모드가 없거나 버전이 맞지 않아요: {}", list_names(&missing))
             },
-            "모드 화면에서 \"지금 확인\"을 누르고, 안 되면 업데이트 메뉴의 파일 검사(무결성 검사)로 모드를 다시 맞춰 보세요.".into(),
+            "인스턴스의 모드 탭에서 빠진 모드를 받아 주세요. 모드 파일이 깨진 것 같으면 플레이 버튼 옆 ⌃ › 게임 파일 고치기를 눌러 보세요.".into(),
         );
     }
     if crate::re!(r"(?i)UnsupportedClassVersionError|compiled by a more recent version of the Java Runtime|Unsupported (class file )?major\.minor").is_match(&all) {
-        add("java-version", "Java 버전이 모드와 맞지 않는 것 같아요.".into(), "설정 → 게임 → 고급 설정에서 Java를 \"자동\"으로 되돌려 런처 전용 Java 17을 쓰게 해 보세요.".into());
+        add("java-version", "Java 버전이 모드와 맞지 않는 것 같아요.".into(), "인스턴스 설정 › 고급 설정의 Java 버전을 \"자동\"으로 되돌려 보세요. 런처가 이 마인크래프트 버전에 맞는 Java를 골라요.".into());
     }
     let graphics_wide = crate::re!(
         r"(?i)EXCEPTION_ACCESS_VIOLATION|Problematic frame:\s*C\s+\[(ig\d|nvoglv|atio6axx|atioglxx|aticfx)|GLFW error|Pixel format not accelerated|Failed to create (the )?window|Could not create context|OpenGL (error|driver)"
@@ -134,7 +134,7 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
             hints.push(json!({
                 "id": "suspect-mod",
                 "title": format!("이 모드가 원인일 수 있어요: {}", list_names(&s)),
-                "advice": "모드 화면에서 \"지금 확인\"을 누르고 모드가 서버 목록과 같은지 확인해 보세요. 계속 튕기면 이 이름과 문제 보고 파일을 관리자에게 보내 주세요."
+                "advice": "인스턴스의 모드 탭에서 이 모드를 업데이트하거나 꺼 보세요. 계속 튕기면 이 이름과 문제 보고 파일을 모드팩 관리자에게 보내 주세요."
             }));
         }
     }

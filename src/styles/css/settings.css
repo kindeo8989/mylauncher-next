@@ -576,16 +576,6 @@ textarea.ex-notes {
   }
 }
 
-/* 업데이트 목록 오류: 보통 설명 글(회색)과 구분되게 주의 색 */
-#versions-status.error {
-  color: var(--warn);
-}
-#size-custom {
-  align-items: flex-end;
-}
-#size-custom > .versions {
-  margin: 0 0 var(--space-3);
-}
 
 /* 저장 위치의 읽기 전용 경로 칸: 넘치면 "…" */
 #set-library-folder,

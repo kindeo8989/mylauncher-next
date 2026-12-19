@@ -168,6 +168,9 @@ pub type PreStep = Box<dyn for<'a> FnOnce(CancellationToken, &'a (dyn Fn(&str) +
 pub async fn install_now_pre(app: &AppHandle, id: &str, cancel: CancellationToken, pre: Option<PreStep>) -> Result<ServerInfo, String> {
     {
         let mut m = INSTALLS.lock().unwrap();
+        if crate::game::library_moving() {
+            return Err(model::MOVING.into());
+        }
         if m.contains_key(id) {
             return Err("이미 받는 중이에요.".into());
         }
@@ -269,6 +272,9 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
     super::sleep::emit(app, id);
     let (token, cmd_rx) = {
         let mut map = RUNNING.lock().unwrap();
+        if crate::game::library_moving() {
+            return fail(model::MOVING);
+        }
         if map.contains_key(id) {
             return fail("이미 켜져 있어요.");
         }
@@ -623,6 +629,11 @@ pub fn summary() -> Value {
     let total = settings::total_ram();
     // 메모리 슬라이더 범위(서버 설정 칸)도 같이 알려 준다
     json!({ "ok": true, "servers": servers, "sumRam": sum, "totalRam": total, "ramStep": settings::RAM_STEP, "ramFloor": 1024, "ramCeiling": settings::ram_ceiling(total).max(1024) })
+}
+
+// 켜진 서버가 있거나 서버 파일을 받는 중 (게임 폴더를 옮기면 안 되는 때)
+pub fn any_active() -> bool {
+    running_count() > 0 || !INSTALLS.lock().unwrap().is_empty()
 }
 
 pub fn running_count() -> usize {

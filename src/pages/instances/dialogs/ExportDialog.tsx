@@ -314,7 +314,7 @@ export default function ExportDialog({ inst, open, onClose }: { inst: Instance; 
                   />
                 </div>
               )}
-              <div className="ex-tree">{error && !kids[''] ? <p className="versions bad">{error}</p> : kids[''] ? rows('', 0) : <p className="versions ex-wait">읽는 중…</p>}</div>
+              <div className="ex-tree">{error && !kids[''] ? <p className="versions bad" role="alert">{error}</p> : kids[''] ? rows('', 0) : <p className="versions ex-wait">읽는 중…</p>}</div>
             </div>
             {linkKind && (
               <div className="ex-bundle">

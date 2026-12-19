@@ -33,7 +33,7 @@
   font-weight: 600;
 }
 .fs-head .link-button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   font-size: 13px;
 }
 .fs-scroll {
@@ -224,7 +224,7 @@
   gap: 4px;
 }
 .outline-button.fm-new {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
   flex: none;
   font-size: 13px;

@@ -152,7 +152,7 @@ export default function PlayersTab({ server }: { server: Server }) {
           </form>
           {!live && !k.ip && <p className="versions sv-note">서버가 꺼져 있어서 파일에 바로 적어요. 정품 서버는 이름으로 Mojang에 계정을 확인해요.</p>}
           {!data ? (
-            <p className="versions">불러오는 중...</p>
+            <p className="versions">불러오는 중…</p>
           ) : list.length === 0 ? (
             <p className="versions sv-note">비어 있어요.</p>
           ) : (

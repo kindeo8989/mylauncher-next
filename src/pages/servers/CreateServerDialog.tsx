@@ -1,5 +1,5 @@
 // 새 서버 창: 이름 · 종류(바닐라·Forge·NeoForge·Fabric·Quilt·Paper·Purpur·Folia) · 게임 버전 · 로더 버전 · 포트. EULA는 여기서 묻지 않고 처음 [시작]할 때 따로 묻는다.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '../../lib/tauri';
 import { isPluginLoader, loaderLabel } from '../instances/types';
 import { useDialog } from '../instances/parts';
@@ -20,6 +20,7 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
   const [taken, setTaken] = useState<number[]>([]);
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const making = useRef(false); // 두 번 만들기 방지
 
   // 열 때마다 비어 있는 포트를 받는다
   useEffect(() => {
@@ -44,9 +45,16 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
   const portUsed = !portBad && taken.includes(portNum);
   const autoName = p.mc ? `${p.loader === 'vanilla' ? '바닐라' : loaderLabel(p.loader)} ${p.mc} 서버` : '';
   const ready = p.complete && !portBad && !portUsed && !busy;
+  // 포트가 잘못되면 칸을 펼쳐 둔다. 고치는 동안 접히지 않게 다시 접는 것은 사용자만 한다
+  const [portOpen, setPortOpen] = useState(false);
+  useEffect(() => {
+    if (portBad || portUsed) setPortOpen(true);
+  }, [portBad, portUsed]);
   const status = msg || (portBad ? '포트는 1024~65535 사이로 적어 주세요.' : portUsed ? `포트 ${portNum}은(는) 다른 서버가 쓰고 있어요.` : p.status);
 
   const create = async () => {
+    if (making.current) return;
+    making.current = true;
     setBusy(true);
     setMsg('');
     try {
@@ -61,13 +69,20 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
     } catch (e) {
       setMsg(String(e));
     } finally {
+      making.current = false;
       setBusy(false);
     }
   };
 
+  // 이름 칸에서 Enter로도 만든다. 버전 찾기 칸의 Enter는 만들지 않는다
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (ready) void create();
+  };
+
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="sv-create-title" onClose={onClose}>
-      <div className="notice-dialog-body">
+      <form className="notice-dialog-body" onSubmit={submit} onKeyDown={(e) => e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'search' && e.preventDefault()}>
         <h2 id="sv-create-title">새 서버</h2>
         <div className="inst-form">
           <label className="inst-field inst-span">
@@ -84,10 +99,16 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
                 : '모드 없는 일반 클라이언트로 접속해요. 기능은 모드 대신 플러그인(plugins 폴더)으로 더해요.'}
             </p>
           )}
-          <label className="inst-field inst-span">
-            <span>포트</span>
-            <input className={`text-input sv-port${portBad || portUsed ? ' bad' : ''}`} inputMode="numeric" value={port} maxLength={5} aria-invalid={portBad || portUsed} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
-          </label>
+          <details className="sv-fold inst-span" open={portOpen} onToggle={(e) => {
+              setPortOpen(e.currentTarget.open);
+              if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'end' }); // 펼친 칸이 창 아래에 가려지지 않게
+            }}>
+            <summary>고급: 포트</summary>
+            <label className="inst-field">
+              <span>포트 (친구가 접속할 때 쓰는 번호예요. 잘 모르면 그대로 두세요)</span>
+              <input className={`text-input sv-port${portBad || portUsed ? ' bad' : ''}`} inputMode="numeric" value={port} maxLength={5} aria-invalid={portBad || portUsed} onChange={(e) => setPort(e.target.value.replace(/\D/g, ''))} />
+            </label>
+          </details>
         </div>
         <div className="logout-foot">
           <p className={`versions foot-note${portBad || portUsed ? ' bad' : ''}`} role="status">
@@ -96,11 +117,11 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
           <button className="secondary-button" type="button" onClick={onClose}>
             취소
           </button>
-          <button className="outline-button inst-primary" type="button" disabled={!ready} onClick={create}>
+          <button className="outline-button inst-primary" type="submit" disabled={!ready}>
             만들기
           </button>
         </div>
-      </div>
+      </form>
     </dialog>
   );
 }

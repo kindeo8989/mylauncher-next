@@ -50,6 +50,7 @@ pub fn level_name(id: &str) -> Option<String> {
 // 파일을 바꾸는 명령 앞에서: 서버면 꺼져 있을 때만, 인스턴스면 게임이 꺼져 있을 때만. 안 되면 이유.
 pub fn blocked(id: &str) -> Option<String> {
     match server_id(id) {
+        Some(_) if crate::game::library_moving() => Some(super::model::MOVING.into()),
         Some(sid) if run::state_of(sid).is_some() => Some("서버가 켜져 있어요. 서버를 끈 뒤에 바꿀 수 있어요.".into()),
         Some(sid) if run::is_installing(sid) => Some("서버 파일을 받는 중이에요.".into()),
         Some(_) => None,

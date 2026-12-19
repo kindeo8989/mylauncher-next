@@ -139,7 +139,7 @@
   background: var(--hover-strong);
 }
 .sv-play:disabled {
-  opacity: 0.6;
+  opacity: var(--disabled-opacity);
 }
 
 /* ---- 콘솔 칸 ---- */
@@ -298,6 +298,15 @@
 }
 .sv-fold {
   padding: 12px 0;
+  scroll-margin-bottom: 96px; /* 창 아래에 붙은 버튼 줄 높이만큼 더 올린다 (새 서버 창) */
+}
+/* 접힌 칸 안의 설정 줄: 바깥 줄보다 촘촘하게, 맨 아래 줄은 선 없이 (접는 칸의 간격이 두 겹이 되지 않게) */
+.sv-fold .is-row {
+  min-height: 0;
+  padding: 12px 0;
+}
+.sv-fold .is-row:last-child {
+  border-bottom: 0;
 }
 .sv-fold summary {
   cursor: pointer;
@@ -343,7 +352,7 @@
   margin: 8px 0;
 }
 .sv-seg button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   display: inline-flex;
   align-items: center;

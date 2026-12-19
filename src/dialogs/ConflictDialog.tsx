@@ -84,8 +84,12 @@ export default function ConflictDialog() {
     if (rows.length) {
       const c = counts(id);
       for (const p of rows) c[p.key] = (c[p.key] ?? 0) + 1;
-      localStorage.setItem(`mylauncher:modcheck-count:${id}`, JSON.stringify(c));
-      if (hide) localStorage.setItem(`mylauncher:modcheck-ignore:${id}`, JSON.stringify([...new Set([...modCheckIgnored(id), ...rows.map((p) => p.key)])]));
+      try {
+        localStorage.setItem(`mylauncher:modcheck-count:${id}`, JSON.stringify(c));
+        if (hide) localStorage.setItem(`mylauncher:modcheck-ignore:${id}`, JSON.stringify([...new Set([...modCheckIgnored(id), ...rows.map((p) => p.key)])]));
+      } catch {
+        // 기억하지 못해도 게임은 켠다
+      }
     }
     await closeDialog(dialog.current!);
     getPlayActions().launch('play', { skipModCheck: true });

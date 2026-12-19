@@ -76,7 +76,7 @@ export default function RestoreDialog() {
         <h2 id="restore-title">서버 기준으로 되돌릴까요?</h2>
         <p className="versions">서버 모드 폴더를 서버 목록과 똑같이 맞춰요. 골라 쓰는 모드의 선택과 config 폴더는 그대로 둬요.</p>
         {plan === null && <p className="versions">바뀔 것을 확인하는 중…</p>}
-        {plan && !plan.ok && <p className="versions bad m-step">{plan.error}</p>}
+        {plan && !plan.ok && <p className="versions bad m-step" role="alert">{plan.error}</p>}
         {plan?.ok && total === 0 && <p className="versions m-step">이미 서버와 같아요. 바꿀 것이 없어요.</p>}
         {plan?.ok && total > 0 && (
           <div className="rs-list m-step">

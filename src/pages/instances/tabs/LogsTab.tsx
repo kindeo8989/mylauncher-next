@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
+import { EmptyState } from '../../../components/EmptyState';
 import { getLogLines, subscribeLog } from '../../../lib/logStore';
 import { newsDate } from '../../../lib/news/newsFeed';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
@@ -76,9 +77,13 @@ export function LogsTab({ inst, active: shown, start }: { inst: Instance; active
   const file = files?.find((f) => keyOf(f) === value) ?? null;
   const kind = file?.kind;
   const name = file?.name;
+  const wanted = useRef(''); // 지금 보려는 파일 (늦게 온 옛 응답을 버리는 데 쓴다)
+  wanted.current = `${id}|${kind}|${name}`;
   const load = useCallback(async () => {
     if (!kind || !name) return;
+    const mine = `${id}|${kind}|${name}`;
     const r = await invoke<{ ok: boolean; error?: string; text?: string }>('inst_logs_read', { id, kind, name }).catch((e) => ({ ok: false, error: String(e), text: undefined }));
+    if (wanted.current !== mine) return; // 그 사이 파일·인스턴스가 바뀌었으면 버린다
     setError(r.ok ? '' : (r.error ?? '로그를 읽지 못했어요.'));
     if (r.ok) setText(r.text ?? '');
   }, [id, kind, name]);
@@ -132,7 +137,7 @@ export function LogsTab({ inst, active: shown, start }: { inst: Instance; active
     return (
       <div className="lg">
         <div className="lg-tool">{views}</div>
-        <PerfPanel inst={inst} />
+        <PerfPanel inst={inst} active={shown} />
       </div>
     );
 
@@ -184,15 +189,13 @@ export function LogsTab({ inst, active: shown, start }: { inst: Instance; active
         }}
       >
         {error ? (
-          <p className="versions bad">{error}</p>
+          <p className="versions bad" role="alert">{error}</p>
         ) : value !== LAUNCHER && text === null ? (
           <p className="versions">읽는 중…</p>
         ) : empty ? (
-          <div className="cv-empty">
-            <Ico g={G.log} />
-            <h2>아직 기록이 없어요</h2>
+          <EmptyState icon={G.log} title="아직 기록이 없어요">
             <p className="versions">{value === LAUNCHER ? '게임을 시작하거나 모드를 받으면 여기에 과정이 적혀요.' : '게임을 켜면 여기에 기록이 쌓여요.'}</p>
-          </div>
+          </EmptyState>
         ) : lines.length ? (
           lines.map((l, n) => (
             <div key={n} className={l.lv || undefined}>

@@ -78,7 +78,7 @@ interface Props {
 
 export default function InstanceSettings({ inst, start, busy, update, askUser, onChanged, onRename, onRemove, onServerMods }: Props) {
   const fixed = fixedVersion(inst);
-  const canChangeVersion = !fixed && inst.loader !== 'vanilla';
+  const canChangeVersion = !fixed; // 바닐라도 모드 로더를 고를 수 있다 (모드 칸의 안내 버튼이 여기로 온다)
 
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   // 이 인스턴스만의 홈 배경 (게임 설정이 아니라 인스턴스 정보에 저장한다)
@@ -211,7 +211,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   const [lvBusy, setLvBusy] = useState(false);
   useEffect(() => {
     setLvList([]);
-    if (!canChangeVersion) return;
+    if (!canChangeVersion || inst.loader === 'vanilla') return;
     let stale = false;
     invoke<{ ok: boolean; versions?: LoaderVersion[] }>('versions_loader', { loader: inst.loader, mcVersion: inst.mcVersion })
       .then((r) => !stale && r.ok && setLvList(r.versions ?? []))
@@ -408,7 +408,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
             <p className="versions">불러오는 중…</p>
           ) : (
             <div className="is-adv">
-              {canChangeVersion && (
+              {canChangeVersion && inst.loader !== 'vanilla' && (
                 <div className="is-field">
                   <span id="is-lv-label">현재 모드 로더 버전</span>
                   <Dropdown

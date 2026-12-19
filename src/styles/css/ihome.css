@@ -30,7 +30,7 @@
   overflow: hidden;
 }
 .play2 > button {
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0;
   display: flex;
   align-items: center;
@@ -174,7 +174,7 @@
   flex: 1;
 }
 .outline-button.cv-folder {
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0 12px;
   gap: 8px;
   font-weight: 400;
@@ -316,7 +316,7 @@ span.ichip.cv-upd {
   font-weight: 600;
 }
 .srv-status .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
   font-size: 13px;
 }
@@ -449,7 +449,7 @@ span.ichip.cv-upd {
 }
 /* 스킨 창 (K): 왼쪽 입체 미리 보기, 오른쪽 내 스킨·기본 스킨 카드 */
 .skin-dialog {
-  width: min(880px, calc(100vw - 48px));
+  width: min(var(--dlg-w-xxl), 94vw);
 }
 .skin-head {
   display: flex;
@@ -689,7 +689,7 @@ span.ichip.cv-upd {
   gap: 8px;
 }
 .me-account-btns .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   font-size: 13px;
 }
 @keyframes tasks-bob {
@@ -774,9 +774,6 @@ span.ichip.cv-upd {
   padding: 12px 8px;
   border-top: 1px solid var(--border);
 }
-.task-done.bad {
-  color: var(--danger);
-}
 .upd-row {
   padding: 12px 8px;
   display: flex;
@@ -804,7 +801,7 @@ span.ichip.cv-upd {
   font-weight: 400;
 }
 .upd-row .outline-button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   font-size: 13px;
 }
@@ -919,9 +916,6 @@ span.ichip.cv-upd {
   margin: 0;
   font-size: 12px;
 }
-.imp-error {
-  color: var(--danger, var(--text));
-}
 .imp-saves {
   margin: 0;
 }
@@ -931,7 +925,7 @@ span.ichip.cv-upd {
   gap: 8px;
 }
 .imp-dialog {
-  width: min(640px, 94vw);
+  width: min(var(--dlg-w-lg), 94vw);
 }
 
 /* ---- 서버 기준으로 되돌리기 창 ---- */
@@ -1009,7 +1003,7 @@ span.ichip.cv-upd {
   color: var(--text);
 }
 .fr-dialog {
-  width: min(640px, 94vw);
+  width: min(var(--dlg-w-lg), 94vw);
 }
 
 /* 모드팩 버전 표 (인스턴스의 버전 칸) */

@@ -7,6 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
 import { backToInstances, openNewInstance, packStarted } from '../lib/play/playFlow';
 import { showToast } from '../lib/toast';
+import { confirmRequests } from '../lib/play/playDialogs';
+import { installConfirmLines } from './find/installConfirm';
 import { openServers } from '../lib/play/serverFlow';
 import { reloadServers } from '../lib/play/serverStore';
 import { Dropdown } from '../components/Dropdown';
@@ -243,7 +245,7 @@ export default function FindPage({ active }: { active: boolean }) {
     setAuthor(a);
   };
 
-  // 줄의 [설치]: 가장 새 정식 버전을 바로 설치한다 (버전을 고르려면 줄을 눌러 상세에서)
+  // 줄의 [설치]: 가장 새 정식 버전을 (확인 창을 거쳐) 설치한다 (버전을 고르려면 줄을 눌러 상세에서)
   const quickInstall = async (h: Found) => {
     if (h.alt) return setPicker(h); // 두 사이트에 같이 있으면 버전과 받을 곳을 고르게 한다
     setStarting(keyOf(h));
@@ -259,6 +261,24 @@ export default function FindPage({ active }: { active: boolean }) {
         showToast('모드 로더가 여러 개인 모드팩이에요. 받을 버전을 골라 주세요.');
         return choose(h, 'versions');
       }
+      // 수 GB일 수 있어서 시작 전에 이름·버전을 보여 주고 한 번 묻는다
+      confirmRequests.open({
+        title: '이 모드팩을 설치할까요?',
+        lines: installConfirmLines({ title: h.title, number: pickVersion.number || pickVersion.name, mc: pickVersion.mc[0], loader: (pickVersion.loaders ?? []).slice(0, 1).map(loaderLabel)[0] }),
+        okLabel: '설치',
+        onOk: () => void startInstall(h, pickVersion),
+      });
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
+
+  // 확인을 받은 뒤 실제로 설치를 시작한다
+  const startInstall = async (h: Found, pickVersion: PackVersion) => {
+    setStarting(keyOf(h));
+    try {
       const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: h.provider, projectId: h.id, versionId: pickVersion.id, title: h.title, icon: h.icon });
       if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
       packStarted(h.title, h.icon);

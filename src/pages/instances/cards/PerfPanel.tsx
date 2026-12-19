@@ -2,6 +2,7 @@
 // 개요에는 PerfSummary 한 줄만 있고 [자세히]를 누르면 여기로 온다 (탭 'logs:perf').
 import { useEffect, useState } from 'react';
 import { G, Ico } from '../../../components/Ico';
+import { EmptyState } from '../../../components/EmptyState';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
 import { inTauri, invoke } from '../../../lib/tauri';
 import LoadTimeCard from './LoadTimeCard';
@@ -10,22 +11,20 @@ import SparkCard from './SparkCard';
 import StartupCard from './StartupCard';
 import type { Instance, LoadTimes, StartupTime } from '../types';
 
-export default function PerfPanel({ inst }: { inst: Instance }) {
+export default function PerfPanel({ inst, active = true }: { inst: Instance; active?: boolean }) {
   const running = instanceBusy(inst.id, useGameRuns());
   return (
     <div className="perf">
       <div className="perf-list">
         <StartupCard id={inst.id} running={running} />
-        <MemoryCard id={inst.id} running={running} />
+        <MemoryCard id={inst.id} running={running} active={active} />
         {inst.loader === 'forge' && <LoadTimeCard id={inst.id} running={running} />}
         <SparkCard id={inst.id} running={running} />
       </div>
       {/* 위 카드가 하나도 없을 때만 보인다 (CSS :empty) */}
-      <div className="cv-empty perf-none">
-        <Ico g={G.log} />
-        <h2>아직 기록이 없어요</h2>
+      <EmptyState className="perf-none" icon={G.log} title="아직 기록이 없어요">
         <p className="versions">{running ? '게임이 끝나면 로딩 시간을 보여 드려요.' : '게임을 한 번 켜고 끄면 로딩 시간이 여기에 쌓여요.'}</p>
-      </div>
+      </EmptyState>
     </div>
   );
 }

@@ -170,7 +170,7 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
           </div>
         )}
         {(world ? versions === null : !version && list.some((i) => (data || marketOk(i, kind)) && !byKey[keyOf(i)])) && !loadError && <p className="versions">맞는 인스턴스를 확인하는 중…</p>}
-        {loadError && <p className="versions bad">{loadError}</p>}
+        {loadError && <p className="versions bad" role="alert">{loadError}</p>}
         {!list.length ? (
           <div className="td-empty">
             <p className="versions">{plugin ? '플러그인 서버가 없어요. 내 서버에서 Paper 같은 플러그인 서버를 먼저 만들어야 플러그인을 넣을 수 있어요.' : `인스턴스가 없어요. 먼저 만들어야 ${josa(noun, '을/를')} 넣을 수 있어요.`}</p>

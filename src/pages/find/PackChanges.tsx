@@ -37,7 +37,7 @@ export function Changes({ hit, versions, version, setVersion }: { hit: Found; ve
           <h2>{v ? versionName(v) : ''}</h2>
           <p className="versions">{v ? [day(v.date), TYPE_LABEL[v.type] ?? v.type, v.mc.slice(0, 2).join(', ')].filter(Boolean).join(' · ') : ''}</p>
         </header>
-        {!cur ? <p className="versions">불러오는 중…</p> : !cur.ok ? <p className="versions bad">{cur.error}</p> : cur.text?.trim() ? <div className="m-load"><TranslatableText text={cur.text} format={cur.format ?? 'md'} /></div> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
+        {!cur ? <p className="versions">불러오는 중…</p> : !cur.ok ? <p className="versions bad" role="alert">{cur.error}</p> : cur.text?.trim() ? <div className="m-load"><TranslatableText text={cur.text} format={cur.format ?? 'md'} /></div> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
       </article>
     </div>
   );
@@ -67,7 +67,7 @@ export function LogDialog({ hit, version, onClose }: { hit: Found; version: Pack
           <p className="versions">{[day(version.date), TYPE_LABEL[version.type] ?? version.type, version.mc.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}</p>
         </header>
         <div className="pd-log-text">
-          {!log ? <p className="versions">불러오는 중…</p> : !log.ok ? <p className="versions bad">{log.error}</p> : log.text?.trim() ? <TranslatableText text={log.text} format={log.format ?? 'md'} /> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
+          {!log ? <p className="versions">불러오는 중…</p> : !log.ok ? <p className="versions bad" role="alert">{log.error}</p> : log.text?.trim() ? <TranslatableText text={log.text} format={log.format ?? 'md'} /> : <p className="versions">이 버전은 바뀐 점을 적어 두지 않았어요.</p>}
         </div>
         <div className="logout-foot">
           <button className="secondary-button" type="button" onClick={() => closeDialog(dialog.current!)}>

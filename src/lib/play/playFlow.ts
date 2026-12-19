@@ -5,10 +5,11 @@ import { invoke } from '../tauri';
 import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from '../toast';
 
+import { explainStartError } from './startError';
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from '../updateStore';
 import { hasServer } from '../instances/instancesStore';
-import { backupRequests, conflictRequests, dedupOfferRequests, firstRamRequests, memoryRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
+import { backupRequests, conflictRequests, dedupOfferRequests, firstRamRequests, memoryRequests, secondLaunchRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
 import type { ModListResult } from '../mods/modTypes';
 import { loadModList, onModResult, setDownloadState } from '../mods/modsStore';
 import { formatSize, patchDate } from '../format';
@@ -113,17 +114,6 @@ export async function applyInstanceInfo(data: SettingsData) {
     // 확인하지 못해도 플레이는 그대로 할 수 있다
   }
   renderPlay();
-}
-
-// 시작이 오류로 끝났을 때 이유를 쉬운 말로 바꾼다. retry는 "받다가 멈춘 것이라 다시 받으면 이어서 된다"는 뜻이다.
-// 이미 받은 정상 파일은 건너뛰고 깨졌거나 못 받은 파일만 받는 구조라서, 버튼을 다시 누르면 된다.
-function explainStartError(text: string) {
-  const t = String(text || '').toLowerCase();
-  if (/불안정|서버 응답 오류|\(5\d\d\)|\b50[234]\b/.test(t)) return { reason: '서버가 잠깐 불안정했어요', retry: true };
-  if (/시간 초과|연결|dns|받기 실패|인터넷|끊/.test(t)) return { reason: '인터넷이 끊겼거나 느려요', retry: true };
-  if (/디스크|공간/.test(t)) return { reason: '디스크 공간이 모자라요', retry: false };
-  if (/로그인|만료/.test(t)) return { reason: '로그인을 다시 해야 해요', retry: false };
-  return { reason: '예상하지 못한 문제가 있었어요', retry: false };
 }
 
 // 단계별 안내 줄 (받는 중 플레이 바의 둘째 줄)
@@ -421,7 +411,7 @@ async function modsLookOk(): Promise<boolean> {
   return false;
 }
 
-// 다른 게임이 켜져 있을 때: Rust가 막거나(같이 켜기 꺼짐) 알릴 것(메모리·같은 서버)을 돌려준다. 알릴 것이 있으면 토스트로 한 번 묻는다.
+// 다른 게임이 켜져 있을 때: Rust가 막거나(같이 켜기 꺼짐) 알릴 것(메모리·같은 서버)을 돌려준다. 알릴 것이 있으면 확인 창(dialogs/ConfirmDialog)으로 한 번 묻는다.
 interface SecondCheck {
   ok: boolean;
   error?: string;
@@ -443,7 +433,7 @@ async function checkSecondLaunch(): Promise<boolean> {
     w.kind === 'memory' ? `메모리가 모자라 둘 다 느려질 수 있어요 (필요 ${formatRam(w.needMb)} · PC ${formatRam(w.totalMb)})` : `'${w.other}'와 같은 계정으로 같은 서버에 들어가요. 먼저 들어간 쪽이 튕겨요`,
   );
   if (!lines.length) return true;
-  showToast(lines.join(' / '), true, { label: '그래도 켜기', run: () => launchGame('play') });
+  secondLaunchRequests.open({ lines, onOk: () => launchGame('play') });
   return false;
 }
 

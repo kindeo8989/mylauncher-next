@@ -126,7 +126,7 @@ export default function CompareDialog({ inst, open, onClose }: { inst: Instance;
             <Dropdown value={other} onChange={setOther} labelledBy="cmp-other-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
           </div>
         )}
-        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {!res && other && <p className="versions">비교하는 중… (모드가 많으면 처음엔 조금 걸려요)</p>}
         {ok && a && b && (
           <div className="cmp-body">

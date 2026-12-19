@@ -79,7 +79,9 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
     window.setTimeout(onDone, 200); // 사라지는 움직임이 끝난 뒤
   };
 
-  const nextLabel = !last ? '다음' : step === 'import' ? '가져오지 않고 시작' : mode === 'look' && step === 'look' ? '확인' : '시작';
+  // 계정 단계는 건너뛸 수 있다: 로그인하지 않아도 둘러보기·모드팩 찾기는 된다 (로그인은 나중에 홈에서)
+  const skipLogin = step === 'account' && !name;
+  const nextLabel = skipLogin ? '나중에 로그인' : !last ? '다음' : step === 'import' ? '가져오지 않고 시작' : mode === 'look' && step === 'look' ? '확인' : '시작';
 
   return (
     <div ref={root} tabIndex={-1} className={`setup${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-labelledby="setup-title">
@@ -103,8 +105,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
           </button>
         )}
         <span className="setup-foot-gap"></span>
-        {/* 계정 단계에서는 로그인해야 다음으로 넘어간다 */}
-        <button className={step === 'import' ? 'setup-skip' : undefined} type="button" disabled={busy || (step === 'account' && !name) || needLogin === null} onClick={() => (last ? finish() : setIndex(index + 1))}>
+        <button className={step === 'import' || skipLogin ? 'setup-skip' : undefined} type="button" disabled={busy || needLogin === null} onClick={() => (last ? finish() : setIndex(index + 1))}>
           {nextLabel}
         </button>
       </div>
@@ -276,7 +277,7 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
   return (
     <section className="card setup-card">
       <h2 id="setup-title">계정</h2>
-      <p className="versions">마인크래프트 자바 에디션을 산 Microsoft 계정으로 로그인해야 다음으로 넘어갈 수 있어요.</p>
+      <p className="versions">마인크래프트 자바 에디션을 산 Microsoft 계정으로 로그인해요. 지금 하지 않아도 나중에 홈에서 로그인할 수 있어요.</p>
       <div className="setup-account">
         <span className="setup-face">
           <FaceBox canvasId="setup-face-canvas" iconId="setup-face-icon" />

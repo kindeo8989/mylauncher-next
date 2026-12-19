@@ -398,7 +398,7 @@
 }
 .pager button {
   min-width: 36px;
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 8px;
   display: grid;
   place-items: center;
@@ -418,7 +418,7 @@
   color: var(--text-title);
 }
 .pager button:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .pager .icon {
@@ -526,12 +526,12 @@
   width: auto;
 }
 .pd-act .link-button {
-  min-height: 36px;
+  min-height: var(--btn-h);
   padding: 0 12px;
   font-size: 13px;
 }
 .pd-act .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
   gap: 8px;
   display: inline-flex;
@@ -572,7 +572,7 @@
 }
 /* 버전 줄에서 띄우는 바뀐 점 창: 제목·닫기는 그대로 두고 글만 넘긴다 */
 .pd-log-dialog {
-  width: min(760px, 92vw);
+  width: min(var(--dlg-w-xl), 94vw);
 }
 .pd-log-dialog .notice-dialog-body {
   max-height: calc(100vh - 48px);
@@ -662,7 +662,7 @@
 }
 .pd-vbar button {
   width: 40px;
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0;
   display: grid;
   place-items: center;
@@ -869,7 +869,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   font-size: 13px;
   line-height: 1;
@@ -899,7 +899,7 @@
   align-items: center;
   justify-content: center;
   width: 32px;
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0;
   border: 0;
   border-radius: var(--radius-control);

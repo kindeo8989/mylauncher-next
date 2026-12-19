@@ -153,6 +153,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
             for (const t of tabsFor(cur))
               list.push({ id: `tab:${t.id}`, group: `'${cur.name}'`, label: t.label, keys: cur.managed && t.id === 'mods' ? '서버 모드' : '', run: () => openInstanceManage(cur.id, t.id) });
             if (!cur.managed && cur.loader !== 'vanilla') list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '이 인스턴스에 맞는 모드', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'mods', id: cur.id }) });
+            else if (!cur.managed) list.push({ id: 'find:mods', group: `'${cur.name}'`, label: '모드 받기', sub: '모드 로더를 먼저 골라요', keys: '찾기 설치 다운로드', run: () => openInstanceManage(cur.id, 'mods') });
             list.push({ id: 'find:rp', group: `'${cur.name}'`, label: '리소스 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'resourcepacks', id: cur.id }) });
             list.push({ id: 'find:sp', group: `'${cur.name}'`, label: '셰이더 팩 받기', keys: '찾기 설치 다운로드', run: () => openFind({ kind: 'shaderpacks', id: cur.id }) });
             list.push({ id: 'folder', group: `'${cur.name}'`, label: '인스턴스 폴더 열기', keys: 'mods saves config 탐색기', run: () => invoke('instance_open_folder', { id: cur.id }) });

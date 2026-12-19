@@ -62,7 +62,7 @@
   gap: 4px;
 }
 .ip-sort button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   padding: 0 12px;
   border-radius: var(--radius-sm);
   background: none;
@@ -191,7 +191,7 @@
   gap: 8px;
 }
 .mp-btn {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 12px;
   border-radius: var(--radius-control);
   background: none;
@@ -226,7 +226,7 @@
   background: var(--nav-active);
 }
 .ip-name[role='checkbox']:disabled {
-  opacity: 0.5;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .ip-row:has(.ip-name[role='checkbox']:disabled):hover {
@@ -415,7 +415,7 @@
   gap: 16px;
 }
 .ov-head .link-button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   font-size: 13px;
 }
 .ov-line {
@@ -477,7 +477,7 @@ button.ov-line:hover::before {
   font-size: 12px;
 }
 .ov-line .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
   gap: 8px;
   font-size: 13px;

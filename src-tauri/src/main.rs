@@ -30,16 +30,26 @@ pub struct Flags {
     pub asking_close: AtomicBool,     // 그 물음 창이 떠 있다
 }
 
+// 런처를 끄면 안 되는 때: 게임을 받거나 하는 중, 또는 모드·팩을 받는 중(인스턴스 잡기 locks는 Flags.busy에 안 들어간다)
+fn app_busy(flags: &Flags) -> bool {
+    flags.busy.load(Ordering::SeqCst) || game::is_running()
+}
+
 // 받기·모드팩 설치 같은 작업 중이라 런처를 끌 수 없다는 안내 (트레이 종료·창 X 버튼이 같이 쓴다)
 fn show_busy_notice(app: &AppHandle) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-    app.dialog().message("게임을 받거나 하는 중에는 런처를 끌 수 없어요.\n\n게임이 끝난 뒤 다시 시도해 주세요.").title("MyLauncher").kind(MessageDialogKind::Info).show(|_| {});
+    let text = if game::game_playing() {
+        "게임이 켜져 있어서 런처를 끌 수 없어요.\n\n게임을 끈 뒤 다시 닫아 주세요."
+    } else {
+        "받거나 설치하는 중이라 런처를 끌 수 없어요.\n\n끝날 때까지 기다리거나, 위쪽 ↓ 버튼에서 취소한 뒤 다시 닫아 주세요."
+    };
+    app.dialog().message(text).title("MyLauncher").kind(MessageDialogKind::Info).show(|_| {});
 }
 
 // 트레이 메뉴의 "런처 종료": 게임을 받거나 하는 중에는 런처만 끄면 곤란해서 막는다.
 pub fn request_quit(app: &AppHandle) {
     let flags = app.state::<Flags>();
-    if flags.busy.load(Ordering::SeqCst) {
+    if app_busy(&flags) {
         show_busy_notice(app);
         return;
     }
@@ -83,7 +93,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
                 return;
             }
             // 받는 중·모드팩 설치 중에는 창을 닫아 런처가 꺼지게 두지 않는다 (트레이로 숨기는 설정이면 숨기기만 한다).
-            if !flags.quitting.load(Ordering::SeqCst) && !flags.close_to_tray.load(Ordering::SeqCst) && flags.busy.load(Ordering::SeqCst) {
+            if !flags.quitting.load(Ordering::SeqCst) && !flags.close_to_tray.load(Ordering::SeqCst) && app_busy(&flags) {
                 api.prevent_close();
                 show_busy_notice(&handle);
                 return;

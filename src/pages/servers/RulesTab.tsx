@@ -73,7 +73,7 @@ export default function RulesTab({ server }: { server: Server }) {
     showToast(r.needsRestart ? '저장했어요. 서버를 다시 켜면 적용돼요.' : '저장했어요.');
   };
 
-  if (!values) return <p className="versions">설정을 불러오는 중...</p>;
+  if (!values) return <p className="versions">설정을 불러오는 중…</p>;
   const get = (r: Rule) => values[r.key] ?? r.def;
   const q = find.trim().toLowerCase();
   const match = (r: Rule) => !q || r.label.toLowerCase().includes(q) || r.key.includes(q) || (r.desc ?? '').toLowerCase().includes(q);

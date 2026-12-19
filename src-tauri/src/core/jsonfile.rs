@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 const IO_RETRIES: u32 = 4;
 const IO_RETRY_MS: u64 = 80;
+const RENAME_RETRIES: u32 = 5;
+const RENAME_RETRY_MS: u64 = 40;
 
 pub fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
@@ -48,10 +50,24 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> Result<(), String> {
         let _ = std::fs::remove_file(&temp);
         return Err(e.to_string());
     }
-    std::fs::rename(&temp, file).map_err(|e| {
+    rename_retry(&temp, file).map_err(|e| {
         let _ = std::fs::remove_file(&temp); // 이름을 못 바꿔도 임시 파일은 남기지 않는다
         e.to_string()
     })
+}
+
+// 이름 바꾸기: 백신·OneDrive 등이 잠깐 잡은 것(윈도우 오류 5 접근 거부·32 공유 위반·33 잠금 위반)이면 짧게 몇 번 다시 해 본다. 다른 오류는 바로 실패.
+fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries < RENAME_RETRIES && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(RENAME_RETRY_MS));
+            }
+            r => return r,
+        }
+    }
 }
 
 pub fn write_json<T: Serialize>(file: &Path, value: &T, pretty: bool) -> Result<(), String> {
@@ -76,6 +92,22 @@ pub fn write_json_protected<T: Serialize>(file: &Path, value: &T, pretty: bool) 
 // 파일을 읽다가 입출력 오류(백신이 잠깐 잡음·권한·공유 위반 등)가 나면 깨진 것이 아니다: 복구·.broken 이동은 하지 않고,
 // 잠깐 기다리며 몇 번 다시 읽어 본다. 그래도 못 읽으면 None만 돌려주고 파일은 그대로 둔다.
 pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
+    match read_json_protected_status(file) {
+        Protected::Ok(v) => Some(v),
+        Protected::Missing | Protected::Unreadable => None,
+    }
+}
+
+// read_json_protected의 결과를 셋으로 나눈 것: 읽음 / 파일이 없음(깨져서 .broken으로 옮긴 것 포함) / 파일이 있는데 못 읽음(입출력 오류·옮기지도 못한 깨진 파일).
+// 못 읽은 것(Unreadable)에는 기본값을 합쳐 저장하면 안 된다: 원래 파일이 그 값으로 덮인다.
+#[derive(Debug)]
+pub enum Protected {
+    Ok(serde_json::Value),
+    Missing,
+    Unreadable,
+}
+
+pub fn read_json_protected_status(file: &Path) -> Protected {
     let mut text = None;
     for attempt in 0..IO_RETRIES {
         match std::fs::read(file) {
@@ -84,21 +116,22 @@ pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
                 text = Some(String::from_utf8(bytes).map_err(|e| e.to_string()));
                 break;
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Protected::Missing,
             Err(e) => {
                 if attempt + 1 == IO_RETRIES {
                     let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                     crate::core::crash_log::write_plain("file-read", &format!("{name}을(를) 읽지 못했어요({e}). 깨진 것이 아니라서 파일은 그대로 뒀어요."));
-                    return None;
+                    return Protected::Unreadable;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(IO_RETRY_MS));
             }
         }
     }
-    let main_err = match text? {
+    let Some(text) = text else { return Protected::Unreadable };
+    let main_err = match text {
         Err(e) => e,
         Ok(t) => match serde_json::from_str::<serde_json::Value>(strip_bom(&t)) {
-            Ok(v) => return Some(v),
+            Ok(v) => return Protected::Ok(v),
             Err(e) => e.to_string(),
         },
     };
@@ -108,7 +141,7 @@ pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(strip_bom(&text)) {
             let restored = std::fs::read(&bak).map_err(|e| e.to_string()).and_then(|bytes| write_atomic(file, &bytes));
             crate::core::crash_log::write_plain("file-restore", &format!("{name}이(가) 깨져서({main_err}) 바로 전 저장본(.bak)으로 되살렸어요. {}", restored.err().unwrap_or_default()));
-            return Some(v);
+            return Protected::Ok(v);
         }
     }
     let broken = with_suffix(file, ".broken");
@@ -118,7 +151,7 @@ pub fn read_json_protected(file: &Path) -> Option<serde_json::Value> {
         "file-broken",
         &format!("{name}이(가) 깨졌고({main_err}) 되살릴 저장본도 없어요. {}", if moved.is_ok() { "깨진 파일은 .broken으로 보관했어요." } else { "깨진 파일을 옮기지 못했어요." }),
     );
-    None
+    if moved.is_ok() { Protected::Missing } else { Protected::Unreadable }
 }
 
 #[cfg(test)]
@@ -141,6 +174,34 @@ mod tests {
         std::fs::write(&f, "\u{feff}{\"k\":2}").unwrap();
         let v: serde_json::Value = read_json(&f).unwrap();
         assert_eq!(v["k"], 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 파일을 공유 없이 열어 잠깐 잡고 있어도(백신 흉내) 저장이 다시 해 보고 성공한다. 오래 잡으면 실패하고 임시 파일은 남지 않는다.
+    #[cfg(windows)]
+    #[test]
+    fn write_atomic_retries_while_target_is_locked() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = temp_dir("lock");
+        let f = dir.join("l.json");
+        write_json(&f, &serde_json::json!({"k": 1}), false).unwrap();
+        let hold = |ms: u64| {
+            let h = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(ms));
+                drop(h);
+            })
+        };
+        let t = hold(100);
+        write_json(&f, &serde_json::json!({"k": 2}), false).expect("잠깐 잡힌 건 다시 해 보고 성공해야 한다");
+        t.join().unwrap();
+        assert_eq!(read_json::<serde_json::Value>(&f).unwrap()["k"], 2);
+        let t = hold(1500);
+        assert!(write_json(&f, &serde_json::json!({"k": 3}), false).is_err());
+        t.join().unwrap();
+        assert_eq!(read_json::<serde_json::Value>(&f).unwrap()["k"], 2);
+        let left = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
+        assert_eq!(left, 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -201,6 +262,22 @@ mod tests {
         std::fs::remove_dir_all(&f).unwrap();
         std::fs::write(&f, [0xff, 0xfe, 0x00, 0x9f]).unwrap();
         assert_eq!(read_json_protected(&f).unwrap()["k"], 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn protected_status_tells_missing_from_unreadable() {
+        let dir = temp_dir("status");
+        let f = dir.join("s.json");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(matches!(read_json_protected_status(&f), Protected::Missing)); // 없음
+        std::fs::write(&f, "not json").unwrap();
+        assert!(matches!(read_json_protected_status(&f), Protected::Missing)); // 깨져서 .broken으로 옮김
+        std::fs::create_dir_all(&f).unwrap();
+        assert!(matches!(read_json_protected_status(&f), Protected::Unreadable)); // 있는데 못 읽음
+        std::fs::remove_dir_all(&f).unwrap();
+        std::fs::write(&f, "{\"k\":1}").unwrap();
+        assert!(matches!(read_json_protected_status(&f), Protected::Ok(_)));
         let _ = std::fs::remove_dir_all(dir);
     }
 

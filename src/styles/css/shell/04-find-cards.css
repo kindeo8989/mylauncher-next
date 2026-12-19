@@ -109,7 +109,7 @@
   white-space: nowrap;
 }
 .fd-foot .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
   font-size: 13px;
 }

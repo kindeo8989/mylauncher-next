@@ -9,6 +9,7 @@ import { clearFailed, reloadServers, useServers } from '../../lib/play/serverSto
 import { joinServer, requestStart } from '../../lib/play/serverFlow';
 import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
 import { invoke } from '../../lib/tauri';
+import { confirmRequests } from '../../lib/play/playDialogs';
 import { showToast } from '../../lib/toast';
 import { usePresence } from '../../lib/usePresence';
 import type { FindKind } from '../instances/content';
@@ -19,6 +20,7 @@ import RulesTab from './RulesTab';
 import ServerSettings from './ServerSettings';
 import ModsTab from './ModsTab';
 import WorldsTab from './WorldsTab';
+import { stopConfirm, type StopKind } from './stopConfirm';
 import { STATE_LABEL, type Reply, type Server } from './types';
 
 const TABS = [
@@ -75,8 +77,8 @@ function MoreMenu({ server, onRename, onRemove }: { server: Server; onRename: ()
   const items = [
     ...(live
       ? [
-          { label: '강제 종료', sub: '저장하지 않고 바로 꺼요', icon: '', run: () => invoke('server_kill', { id: server.id }), danger: true },
-          { label: '다시 시작', sub: '멈춘 뒤 다시 켜요', icon: G.refresh, run: () => void restart(server), off: server.state !== 'running' },
+          { label: '강제 종료', sub: '저장하지 않고 바로 꺼요', icon: '', run: () => confirmThen('kill', server, () => void invoke('server_kill', { id: server.id })), danger: true },
+          { label: '다시 시작', sub: '멈춘 뒤 다시 켜요', icon: G.refresh, run: () => confirmThen('restart', server, () => void restart(server)), off: server.state !== 'running' },
         ]
       : []),
     { label: '이름 바꾸기', icon: '', run: onRename },
@@ -130,6 +132,13 @@ function MoreMenu({ server, onRename, onRemove }: { server: Server; onRename: ()
         )}
     </>
   );
+}
+
+// 강제 종료는 늘, 멈추기·다시 시작은 접속자가 있을 때만 확인 창을 거친다 (src/dialogs/ConfirmDialog)
+function confirmThen(kind: StopKind, server: Server, go: () => void) {
+  const c = stopConfirm(kind, server.state === 'running' ? server.players.length : 0);
+  if (!c) return go();
+  confirmRequests.open({ ...c, onOk: go });
 }
 
 // 멈춘 뒤 다시 켠다 (꺼질 때까지 기다린다)
@@ -225,10 +234,11 @@ export default function ServerPane({ server, tab, onTab, onRename, onRemove, onR
       reloadServers();
     }
   };
-  const stop = async () => {
-    const r = await invoke<Reply>('server_stop', { id: server.id });
-    if (!r.ok) showToast(r.error ?? '멈추지 못했어요.', true);
-  };
+  const stop = () =>
+    confirmThen('stop', server, async () => {
+      const r = await invoke<Reply>('server_stop', { id: server.id });
+      if (!r.ok) showToast(r.error ?? '멈추지 못했어요.', true);
+    });
 
   return (
     <>

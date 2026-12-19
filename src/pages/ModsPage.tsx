@@ -4,6 +4,7 @@
 import { Fragment, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Dropdown } from '../components/Dropdown';
 import { G, Ico } from '../components/Ico';
+import { EmptyState } from '../components/EmptyState';
 import { formatSize } from '../lib/format';
 import { josa } from '../lib/josa';
 import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/mods/modsStore';
@@ -356,9 +357,9 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
           <p className="versions cv-pad">목록을 읽는 중…</p>
         ) : !total ? (
           list && (
-            <div className="cv-empty">
+            <EmptyState>
               <p className="versions">찾는 모드가 없어요.</p>
-            </div>
+            </EmptyState>
           )
         ) : (
           <table className="ct-table">

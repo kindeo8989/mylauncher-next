@@ -159,7 +159,7 @@
   line-height: 20px;
 }
 .is-v .dd.is-pick .dd-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 12px;
   border-radius: var(--radius-control);
   font-size: 14px;
@@ -288,7 +288,7 @@
   background: var(--card-bg-soft);
 }
 .is-seg button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 12px;
   border-radius: var(--radius-control);
   color: var(--text-muted);
@@ -375,7 +375,7 @@
   background: none;
 }
 .is-row .switch:has(input:disabled) {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity);
 }
 /* 정보 표의 아이콘 줄: 작은 미리 보기 */
 .is-v .inst-icon {

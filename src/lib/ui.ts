@@ -20,6 +20,13 @@ export function stopSpin(button: HTMLElement) {
 }
 
 // 열려 있는 창(dialog) 중 맨 위. 공지 크게보기가 전체 소식 위에 겹쳐 뜨므로 그것이 가장 위다.
+// 글자를 적는 칸 안에서 눌렀는지 (체크 상자·슬라이더 같은 칸은 아니다)
+export function isTyping(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLInputElement) return !['checkbox', 'radio', 'range', 'button', 'color', 'file'].includes(target.type);
+  return target instanceof HTMLTextAreaElement || target.isContentEditable;
+}
+
 export function topDialog(): HTMLDialogElement | null {
   const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
   return open.find((d) => d.id === 'notice-dialog') || open[open.length - 1] || null;

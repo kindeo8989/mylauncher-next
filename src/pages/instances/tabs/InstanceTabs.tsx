@@ -4,6 +4,7 @@ import { invoke } from '../../../lib/tauri';
 import { loaderLabel, type Instance, type ListResult } from '../types';
 import type { Ask } from '../parts';
 import ModsPage from '../../ModsPage';
+import { EmptyState } from '../../../components/EmptyState';
 import { LogsTab } from './LogsTab';
 import { ShotsTab } from './ShotsTab';
 import ContentView from './ContentView';
@@ -34,7 +35,7 @@ export const fixedVersion = (i: Instance) => i.locked || Boolean(i.managed);
 const isPack = (i: Instance) => Boolean(i.source && i.source.provider !== 'file');
 
 // 위쪽 칸 줄에 보일 칸: 버전·변경내역은 모드팩에만 있다 (직접 만든 것의 마인크래프트 버전·로더 고르기는 설정 칸)
-export const tabsFor = (i: Instance) => TABS.filter((t) => !(t.id === 'version' && !isPack(i)) && !(t.id === 'changes' && !isPack(i)) && !(t.id === 'mods' && i.loader === 'vanilla' && !i.managed));
+export const tabsFor = (i: Instance) => TABS.filter((t) => !(t.id === 'version' && !isPack(i)) && !(t.id === 'changes' && !isPack(i)));
 
 export type AskUser = (a: Omit<Ask, 'resolve'>) => Promise<string | null>;
 
@@ -113,11 +114,26 @@ export function VersionTab({ inst, busy, askUser, onChanged, hideNow }: { inst: 
   );
 }
 
+// 바닐라 인스턴스의 모드 칸: 모드를 쓰려면 모드 로더가 필요하다는 안내 + 버전·모드 로더 바꾸는 곳으로 가는 버튼
+function VanillaMods({ onChangeVersion }: { onChangeVersion?: () => void }) {
+  return (
+    <EmptyState icon={'\uE7B8'} title="모드를 쓰려면 모드 로더가 필요해요">
+      <p className="versions">바닐라 인스턴스에는 모드를 넣을 수 없어요. Forge·Fabric 같은 모드 로더를 고르면 모드를 받을 수 있어요.</p>
+      {onChangeVersion && (
+        <button type="button" className="outline-button inst-primary" onClick={onChangeVersion}>
+          버전·모드 로더 바꾸기
+        </button>
+      )}
+    </EmptyState>
+  );
+}
+
 // 탭 내용. key: 다른 인스턴스로 바꾸면 탭 안의 입력을 새로 시작한다
-export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onMarket, latest, onUpdatePack }: { inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void; latest?: string; onUpdatePack: (versionId: string) => void }) {
+export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onMarket, latest, onUpdatePack, onTab }: { onTab?: (tab: string) => void; inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void; latest?: string; onUpdatePack: (versionId: string) => void }) {
   // 서버 인스턴스의 모드는 서버 모드 화면 (콘텐츠 틀과 같은 도구 줄. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
   if (tab === 'mods' && inst.managed) return <ModsPage inst={inst} active={active} />;
   // 모드팩은 모드팩 버전만 고른다 (마인크래프트 버전·모드 로더는 모드팩이 정한다). 직접 만든 것은 마인크래프트 버전·모드 로더를 고른다.
+  if (tab === 'mods' && inst.loader === 'vanilla') return <VanillaMods onChangeVersion={onTab && !fixedVersion(inst) && !isPack(inst) ? () => onTab('settings:version') : undefined} />;
   if (tab === 'version' && isPack(inst)) return <PackVersionTab key={inst.id} inst={inst} latest={latest} busy={busy} mcLine={versionLine(inst)} onUpdate={onUpdatePack} />;
   if (tab === 'changes') return <PackChangesTab key={inst.id} inst={inst} />;
   if (tab === 'mods' || tab === 'resourcepacks' || tab === 'shaderpacks' || tab === 'worlds') return <ContentView key={`${inst.id}:${tab}`} inst={inst} kind={tab} busy={busy} askUser={askUser} onMarket={(q) => onMarket(tab, q)} />;

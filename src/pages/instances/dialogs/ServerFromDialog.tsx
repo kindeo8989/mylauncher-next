@@ -89,7 +89,7 @@ export default function ServerFromDialog({ inst, open, onClose }: { inst: Instan
               {!plan ? (
                 <p className="versions ex-wait">모드를 확인하는 중…</p>
               ) : !plan.ok ? (
-                <p className="versions bad">{plan.error}</p>
+                <p className="versions bad" role="alert">{plan.error}</p>
               ) : mods.length === 0 ? (
                 <p className="versions ex-wait">넣을 모드가 없어요.</p>
               ) : (

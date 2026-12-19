@@ -1,6 +1,15 @@
+/* ---- 대화상자 폭 다섯 단계: 작음 / 보통 / 큼 / 아주 큼 / 가장 큼(스킨 창만). 비슷한 값은 합쳤다 ---- */
+:root {
+  --dlg-w-sm: 440px;
+  --dlg-w: 520px;
+  --dlg-w-lg: 640px;
+  --dlg-w-xl: 760px;
+  --dlg-w-xxl: 880px;
+}
+
 /* ---- 공지 크게보기 창 ---- */
 .notice-dialog {
-  width: min(720px, calc(100vw - 48px));
+  width: min(var(--dlg-w-xl), 94vw);
   max-height: calc(100vh - 48px);
   padding: 0;
   border: 1px solid var(--border);
@@ -63,7 +72,7 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  height: 40px;
+  height: var(--btn-h-lg);
   padding: 0 20px;
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
@@ -83,7 +92,7 @@
 
 /* ---- 런처 업데이트 뒤 "바뀐 점" 팝업 ---- */
 .whatsnew-dialog {
-  width: min(520px, calc(100vw - 48px));
+  width: min(var(--dlg-w), 94vw);
 }
 
 .whatsnew-dialog .notice-dialog-body {
@@ -113,7 +122,7 @@
 
 /* ---- 로그아웃 확인 창 ---- */
 .logout-dialog {
-  width: min(440px, calc(100vw - 48px));
+  width: min(var(--dlg-w-sm), 94vw);
 }
 
 .logout-dialog .versions {
@@ -147,9 +156,17 @@
   gap: var(--space-2);
 }
 
+/* 아래 버튼 줄: 같은 줄의 버튼은 높이가 같다 (큰 버튼 한 단계). 취소 = secondary-button 왼쪽, 확인 = 주 버튼 오른쪽, 위험한 확인 = danger-button */
+.logout-foot > button,
+.whatsnew-foot button,
+.crash-actions > button {
+  height: var(--btn-h-lg);
+  padding-block: 0;
+}
+
 /* ---- 비정상 종료 안내 창 ---- */
 .crash-dialog {
-  width: min(480px, calc(100vw - 48px));
+  width: min(var(--dlg-w), 94vw);
 }
 
 .crash-dialog .versions {

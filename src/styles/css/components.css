@@ -1,4 +1,11 @@
 /* ---- 공통 부품 ---- */
+/* 버튼 높이 세 단계: 작은(줄 안의 도구·분류 칸) / 보통(보조 버튼·입력 칸과 같은 줄) / 큰(테두리 큰 버튼). 화면마다 숫자를 새로 적지 않는다 */
+:root {
+  --btn-h-sm: 32px;
+  --btn-h: 36px;
+  --btn-h-lg: 40px;
+  --disabled-opacity: 0.6; /* 꺼진 칸의 흐림 한 값 */
+}
 button {
   padding: var(--space-3) 28px;
   border: 0;
@@ -129,6 +136,15 @@ button:focus-visible {
   color: var(--text-muted);
 }
 
+/* 오류 글자: 어디에 있든 같은 색·크기 (dialogs.css의 '.창 .versions' 색보다 앞서도록 p까지 적는다) */
+.versions.versions.bad,
+.sp-err,
+.imp-error,
+.task-done.bad {
+  color: var(--danger);
+  font-size: var(--font-small);
+}
+
 .versions {
   margin: 0;
   color: var(--text-muted);
@@ -177,7 +193,7 @@ button:focus-visible {
 }
 
 .switch input:disabled + .slider {
-  opacity: 0.6;
+  opacity: var(--disabled-opacity);
 }
 
 /* 카드 (설정·모드 화면) */
@@ -255,7 +271,7 @@ button:focus-visible {
 .text-input:disabled,
 select:disabled {
   color: var(--text-muted);
-  opacity: 0.6;
+  opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
 
@@ -266,6 +282,7 @@ select:disabled {
   background: var(--secondary-bg);
   color: var(--text);
   line-height: 18px;
+  min-height: var(--btn-h);
 }
 
 /* 색약 모드(<html class="cvd">): 색만으로 상태를 가르던 점은 모양도 다르게 한다 (정상 = 동그라미, 오류 = 마름모, 주의/준비 = 삼각형).

@@ -27,7 +27,7 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
   // 마인크래프트 버전 목록
   useEffect(() => {
     if (!active || versions.length) return;
-    setNote('버전 목록을 받는 중...');
+    setNote('버전 목록을 받는 중…');
     invoke<{ ok: boolean; error?: string; versions?: McVersion[]; latest?: { release: string } }>('versions_minecraft')
       .then((r) => {
         if (!r.ok || !r.versions) return setNote(r.error ?? '버전 목록을 받지 못했어요.');
@@ -48,7 +48,7 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
     setLoaderNote('');
     if (!active || loader === 'vanilla' || !mc) return;
     let stale = false;
-    setLoaderNote(`${loaderLabel(loader)} 버전 목록을 받는 중...`);
+    setLoaderNote(`${loaderLabel(loader)} 버전 목록을 받는 중…`);
     invoke<{ ok: boolean; error?: string; versions?: LoaderVersion[] }>('versions_loader', { loader, mcVersion: mc })
       .then((r) => {
         if (stale) return;
@@ -74,6 +74,9 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
     if (first) setMc(first.id);
   }, [query, versions, snapshots, beta, alpha, mc]);
 
+  // 찾는 글자에 맞는 버전이 하나도 없다 (빈 목록이 고장 난 것처럼 보이지 않게 안내한다)
+  const noMatch = query.trim() !== '' && versions.length > 0 && !versions.some((v) => allowed(v.type) && v.id.includes(query.trim()));
+
   const shown = useMemo(() => {
     const q = query.trim();
     return versions.filter((v) => v.id === mc || (allowed(v.type) && (!q || v.id.includes(q))));
@@ -82,8 +85,17 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
   const complete = mc !== '' && (loader === 'vanilla' || lv !== '');
   // 고르지 못한 이유 한 줄 (받는 중 안내가 있으면 그것을 먼저)
   const status = note || loaderNote || (mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '');
-  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, beta, setBeta, alpha, setAlpha, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote };
+  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, beta, setBeta, alpha, setAlpha, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote, noMatch };
 }
+
+// 모드 로더 한 줄 설명 (처음 쓰는 사람용)
+const LOADER_HINT: Record<string, string> = {
+  vanilla: '모드 없이 마인크래프트 그대로 즐겨요. 나중에 로더를 바꿀 수도 있어요.',
+  forge: '가장 오래된 모드 로더예요. 옛 버전용 모드가 특히 많아요.',
+  neoforge: 'Forge에서 갈라져 나온 새 로더예요. 최신 버전의 새 모드가 많이 나와요.',
+  fabric: '가볍고 빨라요. 새 마인크래프트 버전에 빨리 맞춰지고 모드도 많아요.',
+  quilt: 'Fabric과 비슷한 로더예요. Fabric 모드를 거의 그대로 쓸 수 있어요.',
+};
 
 const TYPE_NOTE: Record<string, string> = { snapshot: ' (스냅샷)', old_beta: ' (베타)', old_alpha: ' (알파)' };
 
@@ -127,6 +139,11 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
             <input type="search" value={p.query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => p.setQuery(e.target.value)} />
           </label>
         </div>
+        {p.noMatch && (
+          <p className="versions" role="status">
+            찾는 버전이 없어요. 글자를 바꾸거나, 아래에서 스냅샷·알파·베타를 켜 보세요.
+          </p>
+        )}
         <div className="ver-chips" role="group" aria-label="보일 버전 종류">
           {([['스냅샷', p.snapshots, p.setSnapshots], ['알파', p.alpha, p.setAlpha], ['베타', p.beta, p.setBeta]] as const).map(([label, on, set]) => (
             <button key={label} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => set(!on)}>
@@ -146,6 +163,11 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
           ))}
         </div>
       </div>
+      {LOADER_HINT[p.loader] && (
+        <p className="versions inst-span" id={`${uid}-hint`}>
+          {LOADER_HINT[p.loader]}
+        </p>
+      )}
       {PLUGIN_LOADERS.some((l) => loaders?.includes(l.id)) && (
         <div className="inst-field inst-span">
           <span>플러그인 서버 (모드 없이 접속)</span>

@@ -34,7 +34,7 @@
 
 /* 창(dialog) */
 .inst-dialog {
-  width: min(520px, 92vw);
+  width: min(var(--dlg-w), 94vw);
 }
 
 .inst-dialog .notice-dialog-body {
@@ -208,12 +208,12 @@
   flex: 1;
 }
 .dd-field .dd-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 12px;
   background: var(--log-bg);
 }
 .dd-field .dd-button:disabled {
-  opacity: 0.6;
+  opacity: var(--disabled-opacity);
   cursor: default;
 }
 .dd-button > span {
@@ -321,7 +321,7 @@
 
 /* 새 인스턴스 창: 한 화면에 들어오게 넓게 쓰고(스크롤 없이), 만드는 방법은 한 줄, 이름·버전은 나란히 */
 .inst-dialog:has(.new-ways) {
-  width: min(680px, 94vw);
+  width: min(var(--dlg-w-xl), 94vw);
 }
 .inst-dialog .new-ways,
 .inst-dialog .new-ways:has(> :nth-child(4)) {
@@ -359,7 +359,7 @@
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
 }
 .inst-dialog .new-ways button {
-  min-height: 40px;
+  min-height: var(--btn-h-lg);
   padding: 0 12px;
   justify-content: center;
 }
@@ -542,7 +542,7 @@
   image-rendering: pixelated;
 }
 .inst-dialog.paint-dialog {
-  width: min(640px, 92vw);
+  width: min(var(--dlg-w-lg), 94vw);
 }
 .paint {
   flex-wrap: wrap; /* 좁은 창에서는 색 칸이 그림판 아래로 내려간다 */

@@ -12,11 +12,13 @@ interface State {
 let state: State = { list: [], active: '', loaded: false };
 const listeners = new Set<() => void>();
 
+let reloadSeq = 0; // 늦게 온 옛 응답이 새 목록을 덮지 않게 하는 번호표
 export async function reloadInstances() {
   if (!inTauri) return;
+  const mine = ++reloadSeq;
   try {
     const r = await invoke<ListResult>('instances_list');
-    if (!r.ok) return;
+    if (mine !== reloadSeq || !r.ok) return;
     const next: State = { list: r.instances ?? [], active: r.active ?? '', loaded: true };
     if (JSON.stringify(next) === JSON.stringify(state)) return; // 그대로면 다시 그리지 않는다
     state = next;

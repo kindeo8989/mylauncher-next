@@ -1,5 +1,5 @@
 // 새 인스턴스 직접 만들기 창: 이름을 적고 마인크래프트 버전과 모드 로더(버전)를 고른다. 모드팩 찾기·파일 불러오기는 인스턴스 화면 위쪽 버튼에 있다.
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { invoke } from '../../../lib/tauri';
 import { loaderLabel, type ListResult } from '../types';
 import { useDialog } from '../parts';
@@ -16,6 +16,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   const p = useVersionPicker(open);
   const [msg, setMsg] = useState(''); // 만들기 실패 안내
   const [busy, setBusy] = useState(false);
+  const making = useRef(false); // 두 번 만들기 방지 (busy는 다음 그림부터 보여서)
 
   const [icon, setIcon] = useState(''); // 직접 고른 사진 (128px로 줄인 data 주소)
   const fileRef = useRef<HTMLInputElement>(null);
@@ -49,6 +50,8 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   const status = msg || p.status;
 
   const create = async () => {
+    if (making.current) return;
+    making.current = true;
     setBusy(true);
     setMsg('');
     try {
@@ -61,13 +64,20 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     } catch (e) {
       setMsg(String(e));
     } finally {
+      making.current = false;
       setBusy(false);
     }
   };
 
+  // 이름 칸에서 Enter로도 만든다. 버전 찾기 칸의 Enter는 만들지 않는다
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (ready) void create();
+  };
+
   return (
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="inst-create-title" onClose={onClose}>
-      <div className="notice-dialog-body">
+      <form className="notice-dialog-body" onSubmit={submit} onKeyDown={(e) => e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'search' && e.preventDefault()}>
         <h2 id="inst-create-title">새 인스턴스</h2>
         {/* 만드는 방법: 직접 만들기(이 창) / 모드팩 찾기 / 파일 불러오기 / (없으면) RPG 서버 추가 */}
         <div className="new-ways" role="group" aria-label="만드는 방법">
@@ -176,11 +186,11 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
           <button className="secondary-button" type="button" onClick={onClose}>
             취소
           </button>
-          <button className="outline-button inst-primary" type="button" disabled={!ready} onClick={create}>
+          <button className="outline-button inst-primary" type="submit" disabled={!ready}>
             만들기
           </button>
         </div>
-      </div>
+      </form>
     </dialog>
   );
 }

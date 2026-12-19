@@ -44,6 +44,9 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const [waiting, setWaiting] = useState<string[]>([]); // 받는 중·차례를 기다리는 것 (맨 앞이 받는 중)
   const [failed, setFailed] = useState<{ title: string; text: string; openUrl?: string } | null>(null);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const titles = useRef(new Map<string, string>()); // 줄 선 것의 이름 (취소 줄에 보인다)
+  const cancelled = useRef(new Set<string>()); // 차례가 오기 전에 취소한 것
+  const [batch, setBatch] = useState({ total: 0, done: 0, failed: 0 }); // "N/M 완료, 실패 K"
   const layout = useFindLayout();
   const { grid, side } = layout;
 
@@ -110,15 +113,24 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       setGot((s) => new Set(s).add(key));
       setFailed(null);
     } else setFailed({ title: h.title, text: r.error, openUrl: r.openUrl });
+    setBatch((b) => ({ ...b, done: b.done + 1, failed: b.failed + (r.ok ? 0 : 1) }));
     setWaiting((l) => l.filter((x) => x !== key));
   };
   const install = (h: Found, versionId?: string, site?: PickSite) => {
     const key = keyOf(h);
     if (waiting.includes(key)) return Promise.resolve();
     setWaiting((l) => [...l, key]);
-    const job = chain.current.then(() => run(h, versionId, site));
+    titles.current.set(key, h.title);
+    setBatch((b) => (waiting.length ? { ...b, total: b.total + 1 } : { total: 1, done: 0, failed: 0 })); // 줄이 비어 있었으면 새로 센다
+    const job = chain.current.then(() => (cancelled.current.delete(key) ? undefined : run(h, versionId, site)));
     chain.current = job;
     return job;
+  };
+  // 아직 차례가 안 온 것만 뺄 수 있다 (이미 받는 중인 파일을 멈추는 명령은 Rust에 없다)
+  const cancelQueued = (key: string) => {
+    cancelled.current.add(key);
+    setWaiting((l) => l.filter((x) => x !== key));
+    setBatch((b) => ({ ...b, total: Math.max(b.done, b.total - 1) }));
   };
   const stateOf = (h: Found) => {
     const n = waiting.indexOf(keyOf(h));
@@ -154,6 +166,21 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const fit = fitLine(inst, kind);
   const kinds = useMemo<FindKind[]>(() => kindList ?? KINDS.filter((k) => marketOk(inst, k)), [inst, kindList]);
 
+  const queue = waiting.length > 0 && (
+    <div className="fm-queue" role="status">
+      <span>
+        {batch.done}/{batch.total} 완료{batch.failed ? `, 실패 ${batch.failed}` : ''}
+      </span>
+      {waiting.slice(1).map((key) => (
+        <span key={key} className="fm-queue-row">
+          <small>{titles.current.get(key) ?? key} · 기다리는 중</small>
+          <button type="button" className="link-button" aria-label={`${titles.current.get(key) ?? key} 받기 취소`} onClick={() => cancelQueued(key)}>
+            취소
+          </button>
+        </span>
+      ))}
+    </div>
+  );
   const problem = failed && (
     <p className="versions bad fm-fail" role="status">
       <span>
@@ -245,7 +272,12 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
           <FindResults
             find={find}
             grid={grid}
-            top={problem}
+            top={
+              <>
+                {queue}
+                {problem}
+              </>
+            }
             onOpen={(h) => choose(h)}
             onVersions={(h) => choose(h, 'versions')}
             onGet={(h) => (h.alt ? setPicker(h) : install(h))}

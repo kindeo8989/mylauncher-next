@@ -1,97 +1,115 @@
-// 화면 아래에 잠깐 뜨는 안내 한 줄. 띄우기는 lib/toast.ts의 showToast.
-// 버튼(되돌리기)이 있는 안내는 6초 동안 있고, 마우스나 초점이 안내 위에 있으면 사라지지 않는다.
-// 버튼이 있는 안내가 떠 있을 때 Ctrl+Z를 누르면(글자 칸 밖에서) 그 버튼을 누른 것과 같다.
+// 화면 아래에 잠깐 뜨는 안내. 띄우기는 lib/toast.ts의 showToast.
+// 여러 개가 오면 최대 3개까지 쌓아 보인다. 오류는 8초, 버튼 있는 안내는 6초, 그 밖은 3초.
+// 마우스나 초점이 안내 위에 있으면 그 안내는 사라지지 않고, 안내마다 ×로 닫을 수 있다.
+// [되돌리기] 안내가 떠 있을 때 Ctrl+Z(글자 칸 밖)를 누르면 가장 최근 [되돌리기]를 누른 것과 같다.
 import { useEffect, useRef, useState } from 'react';
-import type { ToastAction } from '../lib/toast';
-
-interface Shown {
-  text: string;
-  bad: boolean;
-  action?: ToastAction;
-  n: number;
-  leaving?: boolean;
-}
+import { isUndoAction, pushToast, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
 
 export default function Toast() {
-  const [t, setT] = useState<Shown | null>(null);
-  const cur = useRef<Shown | null>(null);
-  cur.current = t;
-  const timers = useRef({ leave: 0, end: 0, life: 3000 });
-  const held = useRef(false); // 마우스·초점이 안내 위에 있다
+  const [list, setList] = useState<ToastItem[]>([]);
+  const cur = useRef<ToastItem[]>([]);
+  cur.current = list;
+  const seq = useRef(0);
+  const timers = useRef(new Map<number, { leave: number; end: number }>());
+  const held = useRef(new Set<number>()); // 마우스·초점이 올라가 있는 안내
 
-  const stop = () => {
-    window.clearTimeout(timers.current.leave);
-    window.clearTimeout(timers.current.end);
+  const stop = (key: number) => {
+    const t = timers.current.get(key);
+    if (t) {
+      window.clearTimeout(t.leave);
+      window.clearTimeout(t.end);
+      timers.current.delete(key);
+    }
   };
-  const schedule = () => {
-    stop();
-    if (held.current) return;
-    const life = timers.current.life;
-    // 사라지기 0.5초 전부터 흐려진다. 그 사이 새 안내가 오면 흐림 없이 바로 바뀐다
-    timers.current.leave = window.setTimeout(() => setT((c) => (c ? { ...c, leaving: true } : c)), life - 500);
-    timers.current.end = window.setTimeout(() => setT(null), life);
+  const remove = (key: number) => {
+    stop(key);
+    held.current.delete(key);
+    setList((l) => l.filter((t) => t.key !== key));
+  };
+  const schedule = (t: ToastItem) => {
+    stop(t.key);
+    if (held.current.has(t.key)) return;
+    const life = toastLife(t);
+    // 사라지기 0.5초 전부터 흐려진다
+    const leave = window.setTimeout(() => setList((l) => l.map((x) => (x.key === t.key ? { ...x, leaving: true } : x))), life - 500);
+    const end = window.setTimeout(() => remove(t.key), life);
+    timers.current.set(t.key, { leave, end });
+  };
+
+  const run = (t: ToastItem) => {
+    const a = t.action;
+    if (!a) return;
+    setList((l) => l.map((x) => (x.key === t.key ? { ...x, action: undefined } : x))); // 한 번만 누를 수 있다
+    a.run();
   };
 
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<{ text: string; bad: boolean; action?: ToastAction }>).detail;
-      held.current = false;
-      timers.current.life = d.action ? 6000 : d.bad ? 5000 : 3000;
-      setT({ ...d, n: Date.now() });
-      schedule();
+      const item: ToastItem = { key: (seq.current += 1), text: d.text, bad: d.bad, action: d.action };
+      const next = pushToast(cur.current, item);
+      cur.current.forEach((t) => {
+        if (!next.some((n) => n.key === t.key)) stop(t.key); // 밀려난 안내의 타이머 정리
+      });
+      cur.current = next; // 다시 그리기 전에 안내가 또 와도 앞의 것을 잃지 않게 바로 적는다
+      setList(next);
+      schedule(item);
     };
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
-      const a = cur.current?.action;
-      if (!a || cur.current?.leaving) return;
+      const t = undoTarget(cur.current);
+      if (!t) return;
       const el = document.activeElement;
       // 글자 칸 안의 Ctrl+Z는 글자 되돌리기라서 건드리지 않는다
       if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio')) return;
       e.preventDefault();
-      run(a);
+      run(t);
     };
     window.addEventListener('mylauncher:toast', on);
     document.addEventListener('keydown', key);
+    const all = timers.current;
     return () => {
       window.removeEventListener('mylauncher:toast', on);
       document.removeEventListener('keydown', key);
-      stop();
+      all.forEach((_, k) => stop(k));
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const run = (a: ToastAction) => {
-    setT((c) => (c ? { ...c, action: undefined } : c)); // 한 번만 누를 수 있다
-    a.run();
-  };
-  const hold = (on: boolean) => {
-    held.current = on;
+  const hold = (t: ToastItem, on: boolean) => {
     if (on) {
-      stop();
-      setT((c) => (c?.leaving ? { ...c, leaving: false } : c));
-    } else schedule();
+      held.current.add(t.key);
+      stop(t.key);
+      setList((l) => l.map((x) => (x.key === t.key && x.leaving ? { ...x, leaving: false } : x)));
+    } else {
+      held.current.delete(t.key);
+      schedule(t);
+    }
   };
 
   return (
     <div className="toast-box" role="status" aria-live="polite">
-      {t && (
+      {list.map((t) => (
         <div
-          key={t.n}
+          key={t.key}
           className={`toast${t.bad ? ' bad' : ''}${t.leaving ? ' leaving' : ''}${t.action ? ' has-action' : ''}`}
-          onMouseEnter={() => hold(true)}
-          onMouseLeave={() => hold(false)}
-          onFocus={() => hold(true)}
-          onBlur={() => hold(false)}
+          onMouseEnter={() => hold(t, true)}
+          onMouseLeave={() => hold(t, false)}
+          onFocus={() => hold(t, true)}
+          onBlur={() => hold(t, false)}
         >
           <span>{t.text}</span>
           {t.action && (
-            <button type="button" className="toast-action" aria-keyshortcuts="Control+Z" onClick={() => run(t.action!)}>
+            <button type="button" className="toast-action" aria-keyshortcuts={isUndoAction(t.action) ? 'Control+Z' : undefined} onClick={() => run(t)}>
               {t.action.label}
-              <kbd>Ctrl+Z</kbd>
+              {isUndoAction(t.action) && <kbd>Ctrl+Z</kbd>}
             </button>
           )}
+          <button type="button" className="toast-close" aria-label="안내 닫기" onClick={() => remove(t.key)}>
+            ×
+          </button>
         </div>
-      )}
+      ))}
     </div>
   );
 }

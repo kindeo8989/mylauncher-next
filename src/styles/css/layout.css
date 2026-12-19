@@ -81,7 +81,7 @@ h1 {
 
 /* 빠른 찾기 창: 화면 위쪽에 뜨는 검색칸 + 목록 */
 .quick-dialog {
-  width: min(560px, calc(100vw - 48px));
+  width: min(var(--dlg-w), 94vw);
   max-height: min(520px, calc(100vh - 120px));
   margin: 80px auto auto;
   padding: 0;

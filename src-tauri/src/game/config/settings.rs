@@ -435,18 +435,73 @@ pub fn total_ram() -> i64 {
     crate::core::system::total_ram_mb() as i64
 }
 
+// 마지막으로 잘 읽거나 저장한 설정. 파일이 순간적으로 안 읽힐 때 읽기용 load()가 기본값 대신 이것을 쓴다.
+static LAST_GOOD: std::sync::Mutex<Option<Value>> = std::sync::Mutex::new(None);
+
+fn last_good() -> Option<Value> {
+    LAST_GOOD.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+fn remember(v: &Value) {
+    *LAST_GOOD.lock().unwrap_or_else(|p| p.into_inner()) = Some(v.clone());
+}
+
+// 파일 읽기: 없음(처음 켬)·깨져서 .broken으로 옮긴 것은 기본값으로 Ok, 파일이 있는데 못 읽었으면 Err (깨졌으면 .bak로 되살린다)
+fn read_file(file: &std::path::Path, total: i64) -> Result<Value, String> {
+    match jsonfile::read_json_protected_status(file) {
+        jsonfile::Protected::Ok(raw) => Ok(normalize(&raw, total)),
+        jsonfile::Protected::Missing => Ok(normalize(&Value::Null, total)),
+        jsonfile::Protected::Unreadable => Err("설정 파일이 있는데 읽지 못했어요.".into()),
+    }
+}
+
+// 읽기용: 못 읽었으면 마지막으로 잘 읽은 값, 그것도 없으면 기본값
 pub fn load() -> Value {
-    let raw = jsonfile::read_json_protected(&settings_path()).unwrap_or(Value::Null); // 깨졌으면 .bak로 되살린다
-    normalize(&raw, total_ram())
+    let total = total_ram();
+    match read_file(&settings_path(), total) {
+        Ok(v) => {
+            remember(&v);
+            v
+        }
+        Err(_) => last_good().unwrap_or_else(|| normalize(&Value::Null, total)),
+    }
+}
+
+// 바꿔서 저장하려고 읽을 때: 파일이 있는데 못 읽었으면 Err. 이때 기본값에 합쳐 저장하면 설정이 다 날아가므로 저장하지 않는다.
+pub fn load_for_save() -> Result<Value, String> {
+    let v = read_file(&settings_path(), total_ram())?;
+    remember(&v);
+    Ok(v)
 }
 
 pub fn save(v: &Value) -> Result<(), String> {
-    jsonfile::write_json_protected(&settings_path(), v, true)
+    jsonfile::write_json_protected(&settings_path(), v, true)?;
+    remember(v);
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 설정 파일이 없거나 깨져 옮긴 것은 기본값으로 저장해도 되지만, 있는데 못 읽은 것은 Err (저장 거부 근거)
+    #[test]
+    fn read_file_tells_missing_from_unreadable() {
+        let dir = std::env::temp_dir().join(format!("mlw-settings-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("launcher-settings.json");
+        assert_eq!(read_file(&f, 16384).unwrap()["width"], 854); // 처음 켬: 기본값
+        std::fs::write(&f, "{\"width\": 1000}").unwrap();
+        assert_eq!(read_file(&f, 16384).unwrap()["width"], 1000);
+        std::fs::write(&f, "깨짐").unwrap();
+        assert_eq!(read_file(&f, 16384).unwrap()["width"], 854); // 깨져서 .broken으로 옮김: 기본값
+        assert!(dir.join("launcher-settings.json.broken").exists());
+        std::fs::create_dir_all(&f).unwrap(); // 파일 자리에 폴더: 못 읽음
+        assert!(read_file(&f, 16384).is_err());
+        assert!(f.is_dir());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn normalizes_bad_values() {

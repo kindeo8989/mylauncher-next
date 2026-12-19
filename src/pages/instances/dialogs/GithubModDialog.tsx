@@ -100,7 +100,11 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
         danger: true,
       });
       if (ok === null) return;
-      localStorage.setItem(trustKey(repoName), '1');
+      try {
+        localStorage.setItem(trustKey(repoName), '1');
+      } catch {
+        // 기억하지 못하면 다음에 다시 묻는다
+      }
     }
     setBusy(true);
     try {
@@ -163,7 +167,7 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
             불러오기
           </button>
         </form>
-        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {res?.ok && !res.releases?.length && <p className="versions">jar가 올라온 릴리스가 없어요.</p>}
         {res?.ok && release && (
           <div className="gh-pick">

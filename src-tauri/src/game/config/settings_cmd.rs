@@ -168,10 +168,23 @@ fn save_or_report(app: &AppHandle, s: &Value) {
     }
 }
 
+// 바꿔서 저장할 설정을 읽는다. 파일이 있는데 못 읽었으면 저장을 거부한다(기본값에 합쳐 저장하면 설정이 다 날아간다): 기록·로그를 남기고 None.
+fn load_for_change(app: &AppHandle) -> Option<Value> {
+    match settings::load_for_save() {
+        Ok(v) => Some(v),
+        Err(e) => {
+            crate::core::crash_log::write(app, "settings-save", &e);
+            crate::core::logbus::log(app, "경고: 설정 파일을 읽지 못해서 저장하지 않았어요. 원래 파일은 그대로 뒀어요. 잠시 뒤 다시 해 주세요.");
+            None
+        }
+    }
+}
+
 // 바뀐 항목만 받아서 합친 뒤 검사하고 저장한다. 모르는 항목은 버려진다.
 #[tauri::command]
 pub fn settings_set(app: AppHandle, changes: Value) -> Value {
-    let merged = settings::apply_changes(&settings::load(), &changes, settings::total_ram());
+    let Some(cur) = load_for_change(&app) else { return settings::load() }; // 못 읽었으면 저장하지 않고 지금 값을 돌려준다
+    let merged = settings::apply_changes(&cur, &changes, settings::total_ram());
     save_or_report(&app, &merged);
     apply_live(&app, &merged);
     merged
@@ -180,7 +193,7 @@ pub fn settings_set(app: AppHandle, changes: Value) -> Value {
 // Java 되돌리기: slot(8·17·21·25)을 주면 그 칸만 비우고(런처 기본으로), 안 주면 예전에 고른 Java(모든 버전용)를 지운다.
 #[tauri::command]
 pub fn settings_reset_java(app: AppHandle, slot: Option<u32>) -> Value {
-    let mut cur = settings::load();
+    let Some(mut cur) = load_for_change(&app) else { return settings::load() };
     match slot {
         Some(s) if settings::JAVA_SLOTS.contains(&s) => {
             if let Some(o) = cur["javaPaths"].as_object_mut() {
@@ -219,7 +232,9 @@ pub async fn settings_pick_java(app: AppHandle, slot: u32) -> Value {
         Err(_) => json!({ "ok": false, "error": "이 파일은 Java로 실행되지 않아요.", "settings": settings::load() }),
         Ok((major, _)) if major != slot => json!({ "ok": false, "error": format!("Java {slot} 칸에는 Java {slot}을(를) 골라 주세요. (고른 파일은 Java {major})"), "settings": settings::load() }),
         Ok(_) => {
-            let mut cur = settings::load();
+            let Some(mut cur) = load_for_change(&app) else {
+                return json!({ "ok": false, "error": "설정 파일을 읽지 못해서 저장하지 않았어요. 잠시 뒤 다시 해 주세요.", "settings": settings::load() });
+            };
             cur["javaPaths"][slot.to_string()] = Value::String(norm);
             let merged = settings::normalize(&cur, settings::total_ram());
             save_or_report(&app, &merged);

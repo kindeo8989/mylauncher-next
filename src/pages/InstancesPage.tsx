@@ -180,9 +180,19 @@ export default function InstancesPage({ active }: { active: boolean }) {
   }, [reload, setNote, openTab]);
 
   // 다운로드 폴더에서 찾아 가져온다. 다 가져오면 칸을 닫는다.
+  const importing = useRef(false); // 3초 조회가 겹치지 않게 (앞 조회가 끝나기 전에는 다음을 건너뛴다)
   const importManual = useCallback(
     async (id: string) => {
-      const r = await invoke<{ ok: boolean; error?: string; imported?: string[]; remaining?: Manual[] }>('packs_manual_import', { id });
+      if (importing.current) return;
+      importing.current = true;
+      let r: { ok: boolean; error?: string; imported?: string[]; remaining?: Manual[] };
+      try {
+        r = await invoke<{ ok: boolean; error?: string; imported?: string[]; remaining?: Manual[] }>('packs_manual_import', { id });
+      } catch (e) {
+        return setManual((m) => (m && m.id === id ? { ...m, note: String(e) } : m));
+      } finally {
+        importing.current = false;
+      }
       if (!r.ok) return setManual((m) => (m && m.id === id ? { ...m, note: r.error ?? '가져오지 못했어요.' } : m));
       const got = r.imported ?? [];
       const left = r.remaining ?? [];
@@ -539,21 +549,24 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <h1>아직 인스턴스가 없어요</h1>
                 <p className="versions">인스턴스는 버전과 모드를 따로 담아 두는 게임 하나예요. 추가하면 왼쪽 목록에 나와요.</p>
                 <div className="inst-actions">
+                  <button type="button" className="outline-button inst-primary" onClick={() => openFind({ kind: 'modpacks' })}>
+                    모드팩 찾기
+                  </button>
+                  <button type="button" className="outline-button" onClick={() => setCreating(true)}>
+                    직접 만들기
+                  </button>
+                </div>
+                <div className="ip-empty-more">
+                  <p className="versions">이 런처의 RPG 서버에 바로 들어갈 수 있게 준비된 인스턴스예요. 마인크래프트 1.20.1 + Forge이고, 모드는 런처가 알아서 받아요.</p>
                   <button
                     type="button"
-                    className="outline-button inst-primary"
+                    className="outline-button"
                     onClick={async () => {
                       const err = await addServer();
                       if (err) setNote(err, true);
                     }}
                   >
                     RPG 서버 추가
-                  </button>
-                  <button type="button" className="outline-button" onClick={() => openFind({ kind: 'modpacks' })}>
-                    모드팩 찾기
-                  </button>
-                  <button type="button" className="outline-button" onClick={() => setCreating(true)}>
-                    직접 만들기
                   </button>
                 </div>
               </>

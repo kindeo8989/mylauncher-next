@@ -69,6 +69,21 @@
 .eh-card strong {
   font-size: 16px;
 }
+/* 큰 첫 카드(모드팩 찾기)와 작은 카드(RPG 서버) */
+.eh-lead {
+  padding: 16px;
+}
+.eh-lead img {
+  width: 160px;
+  height: 96px;
+}
+.eh-lead strong {
+  font-size: 20px;
+}
+.eh-small {
+  margin-top: 16px;
+  padding: 8px 12px;
+}
 .ip-empty {
   margin: auto;
   padding: 32px;
@@ -126,3 +141,19 @@
   font-size: 16px;
 }
 
+/* 빈 인스턴스 화면: 큰 [모드팩 찾기] 아래에 작은 선택지 */
+.ip-empty .ip-empty-more {
+  margin: 24px auto 0;
+  padding: 16px;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+.ip-empty .ip-empty-more p {
+  margin: 0;
+  font-size: 13px;
+}

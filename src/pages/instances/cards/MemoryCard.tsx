@@ -13,10 +13,10 @@ function path(points: [number, number][], t0: number, t1: number, top: number) {
   return points.map(([t, mb], i) => `${i ? 'L' : 'M'}${(((t - t0) / span) * W).toFixed(1)},${(H - (Math.min(mb, top) / top) * H).toFixed(1)}`).join(' ');
 }
 
-export default function MemoryCard({ id, running }: { id: string; running: boolean }) {
+export default function MemoryCard({ id, running, active = true }: { id: string; running: boolean; active?: boolean }) {
   const [m, setM] = useState<GameMemory | null>(null);
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || !active) return; // 화면이 안 보이면 조회하지 않고, 다시 보이면 바로 한 번 조회한다
     let stop = false;
     const load = () => invoke<GameMemory>('game_memory', { id }).then((r) => !stop && setM(r), () => {});
     load();
@@ -25,7 +25,7 @@ export default function MemoryCard({ id, running }: { id: string; running: boole
       stop = true;
       window.clearInterval(timer);
     };
-  }, [id, running]);
+  }, [id, running, active]);
 
   const pts = m?.points ?? [];
   if (!m?.has || pts.length < 2 || !m.totalMb || !m.maxMb) return null;

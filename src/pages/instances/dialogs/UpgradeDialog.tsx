@@ -82,7 +82,7 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
           <span>새 인스턴스 이름</span>
           <input className="text-input" value={name} maxLength={60} placeholder={target ? `${inst.name} (${target.mc})` : ''} disabled={busy} onChange={(e) => setName(e.target.value)} />
         </label>
-        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {!res && <p className="versions">모드마다 새 버전이 있는지 찾는 중… (모드가 많으면 조금 걸려요)</p>}
         {ok && sum && (
           <>

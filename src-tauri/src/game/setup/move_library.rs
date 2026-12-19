@@ -11,7 +11,7 @@ use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio_util::sync::CancellationToken;
 
-const FOLDERS: [&str; 5] = ["runtime", "meta", "instances", crate::home::background::FOLDER, crate::game::dedup::STORE_PARENT];
+const FOLDERS: [&str; 6] = ["runtime", "meta", "instances", crate::game::server::model::FOLDER, crate::home::background::FOLDER, crate::game::dedup::STORE_PARENT];
 const SPACE_MARGIN: u64 = system::GB / 2;
 
 fn drive_of(p: &Path) -> String {
@@ -248,6 +248,8 @@ fn busy_error(app: &AppHandle) -> Option<&'static str> {
         Some("월드를 복원하는 중이라 옮길 수 없어요. 끝난 뒤 다시 해 주세요.")
     } else if app.state::<Flags>().library_moving.load(Ordering::SeqCst) {
         Some("이미 옮기는 중이에요.")
+    } else if crate::game::server::run::any_active() {
+        Some("내 서버가 켜져 있거나 서버 파일을 받는 중이라 옮길 수 없어요. 서버를 끈 뒤 다시 해 주세요.")
     } else if crate::home::background::copying() {
         Some("홈 배경을 가져오는 중이라 옮길 수 없어요. 끝난 뒤 다시 해 주세요.")
     } else {
@@ -333,6 +335,12 @@ pub async fn library_move(app: AppHandle) -> Value {
     let flags = app.state::<Flags>();
     flags.library_moving.store(true, Ordering::SeqCst);
     crate::game::set_library_moving(true);
+    // 표시를 세우는 사이에 켜진 서버·시작한 받기가 있으면 물러난다 (표시를 세운 뒤로는 새로 시작하지 못한다)
+    if crate::game::is_running() || crate::game::server::run::any_active() {
+        flags.library_moving.store(false, Ordering::SeqCst);
+        crate::game::set_library_moving(false);
+        return json!({ "ok": false, "error": "방금 게임·서버·받기가 시작돼서 옮기지 않았어요. 끝난 뒤 다시 해 주세요." });
+    }
     let token = CancellationToken::new();
     *CANCEL.lock().unwrap() = Some(token.clone());
     let a = app.clone();
@@ -430,6 +438,22 @@ mod tests {
         move_library(&from, &to, &|_| Ok(()), &|_, _| {}, &CancellationToken::new(), true).unwrap();
         assert!(to.join("backgrounds").join("bg-a.mp4").is_file() && !from.join("backgrounds").exists());
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 내 서버(servers)도 같이 옮겨야 목록에서 사라지지 않는다 (같은 드라이브·다른 드라이브 둘 다)
+    #[test]
+    fn servers_move_with_the_library() {
+        for copy_only in [false, true] {
+            let d = tmp(&format!("servers-{copy_only}"));
+            let (from, to) = (d.join("from"), d.join("to"));
+            let world = from.join("servers").join("my").join("world");
+            std::fs::create_dir_all(&world).unwrap();
+            std::fs::write(world.join("level.dat"), b"abc").unwrap();
+            assert_eq!(library_bytes(&from).unwrap(), 3);
+            move_library(&from, &to, &|_| Ok(()), &|_, _| {}, &CancellationToken::new(), copy_only).unwrap();
+            assert!(to.join("servers").join("my").join("world").join("level.dat").is_file() && !from.join("servers").exists());
+            let _ = std::fs::remove_dir_all(d);
+        }
     }
 
     fn tmp(n: &str) -> PathBuf {

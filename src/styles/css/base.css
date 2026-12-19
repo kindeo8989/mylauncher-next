@@ -79,6 +79,16 @@ input[type='radio'] {
 dialog {
   user-select: none;
 }
+/* 창 안의 오류 글·경로는 복사할 수 있게 */
+dialog .bad,
+dialog [role='alert'],
+dialog .inst-mono,
+dialog .mono,
+dialog .sp-err,
+dialog .imp-error,
+dialog code {
+  user-select: text;
+}
 
 /* 사진·아이콘을 끌어서 떼어 내는 것도 막는다 */
 img,

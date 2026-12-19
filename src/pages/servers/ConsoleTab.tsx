@@ -33,15 +33,37 @@ function uptimeText(secs: number): string {
   return `${Math.floor(m / 60)}시간 ${m % 60}분`;
 }
 
-// 켜진 서버의 메모리·CPU·켜진 시간 (2초마다 묻는다)
+// 화면에 보이는가: 다른 칸·다른 화면으로 가려지거나(display:none) 창이 숨으면 false. ServerPane을 고치지 않고 스스로 알아낸다.
+function useShown(ref: React.MutableRefObject<Element | null>, remount: unknown): boolean {
+  const [inView, setInView] = useState(true);
+  const [tabOpen, setTabOpen] = useState(() => !document.hidden);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((rows) => setInView(rows[rows.length - 1].isIntersecting));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref, remount]); // 보는 요소가 바뀌면(꺼짐 ↔ 켜짐) 다시 붙인다
+  useEffect(() => {
+    const on = () => setTabOpen(!document.hidden);
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+  return inView && tabOpen;
+}
+
+// 켜진 서버의 메모리·CPU·켜진 시간 (보이는 동안 2초마다 묻는다)
 function ResourcePanel({ server }: { server: Server }) {
   const [m, setM] = useState<Metrics | null>(null);
+  const root = useRef<Element | null>(null);
+  const shown = useShown(root, server.state === 'stopped');
   useEffect(() => setM(null), [server.id]); // 서버를 바꿀 때만 비운다 (켜지는 중 → 켜짐에서 "…"로 돌아가면 깜빡여 보인다)
   useEffect(() => {
     if (server.state === 'stopped') {
       setM(null);
       return;
     }
+    if (!shown) return; // 안 보이면 조회를 멈추고, 다시 보이면 바로 한 번 조회한다
     let alive = true;
     const poll = () =>
       invoke<Metrics>('server_metrics', { id: server.id }).then(
@@ -54,10 +76,10 @@ function ResourcePanel({ server }: { server: Server }) {
       alive = false;
       window.clearInterval(t);
     };
-  }, [server.id, server.state]);
-  if (server.state === 'stopped') return <p className="versions">서버를 켜면 보입니다.</p>;
+  }, [server.id, server.state, shown]);
+  if (server.state === 'stopped') return <p className="versions" ref={(el) => void (root.current = el)}>서버를 켜면 보입니다.</p>;
   return (
-    <dl className="sv-res">
+    <dl className="sv-res" ref={(el) => void (root.current = el)}>
       <dt>메모리</dt>
       <dd>{m?.memMb != null ? `${(m.memMb / 1024).toFixed(2) + 'GB'} / ${(server.maxRam / 1024).toFixed(2) + 'GB'}` : '…'}</dd>
       <dt>CPU</dt>

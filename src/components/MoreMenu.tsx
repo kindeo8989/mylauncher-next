@@ -1,7 +1,8 @@
-// 위쪽 줄의 ⋯ 더 보기: 새로고침 · 문제 보고. (로그는 인스턴스 화면의 로그 칸) (업데이트는 ↓ 창에 있다)
+// 위쪽 줄의 ⋯ 더 보기: 새로고침 · 로그 보기 · 문제 보고. (업데이트는 ↓ 창에 있다)
 import { useEffect, useRef } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+import { openLogs } from '../lib/play/playFlow';
 import { showToast } from '../lib/toast';
 import { useDrop } from '../lib/useDrop';
 import { G, Ico } from './Ico';
@@ -33,6 +34,10 @@ export default function MoreMenu({ onRefresh }: { onRefresh: () => void }) {
           <button type="button" role="menuitem" onClick={go(onRefresh)}>
             <Ico g={G.refresh} />이 화면 새로고침
             <kbd>F5</kbd>
+          </button>
+          <button type="button" role="menuitem" onClick={go(() => openLogs())}>
+            <Ico g={G.log} />
+            로그 보기
           </button>
           <button type="button" role="menuitem" onClick={report}>
             <Ico g={G.report} />

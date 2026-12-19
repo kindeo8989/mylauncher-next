@@ -49,8 +49,12 @@ pub struct ServerInfo {
     pub remote_key: String, // 그 링크의 열쇠 (base64url 32바이트). 바꾸면 예전 링크는 안 된다
 }
 
+// 게임 폴더 안의 서버 폴더 이름 (게임 폴더 옮기기 move_library.rs도 쓴다)
+pub const FOLDER: &str = "servers";
+pub const MOVING: &str = "게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.";
+
 pub fn servers_dir() -> PathBuf {
-    library::root().join("servers")
+    library::root().join(FOLDER)
 }
 
 pub fn dir_of(id: &str) -> PathBuf {
@@ -142,6 +146,9 @@ pub fn clean_ram(max: i64, min: i64, total: i64) -> (i64, i64) {
 }
 
 pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, port: u16) -> Result<ServerInfo, String> {
+    if crate::game::library_moving() {
+        return Err(MOVING.into());
+    }
     let name = instance::clean_name(name).ok_or("이름을 입력해 주세요.")?;
     check_version(mc_version, loader, loader_version)?;
     if !super::install::SUPPORTED.contains(&loader) {

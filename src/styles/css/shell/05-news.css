@@ -151,12 +151,12 @@
   gap: 4px;
 }
 .nw-bar > button {
-  height: 32px;
+  height: var(--btn-h-sm);
   padding: 0 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-muted);
   font-size: 14px;
@@ -176,7 +176,7 @@
   gap: 12px;
 }
 .nw-tools .link-button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   font-size: 13px;
 }
 .nw-tools .search-box {
@@ -188,7 +188,7 @@
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-muted);
 }
@@ -290,9 +290,9 @@
   gap: 4px;
 }
 .nw-seg button {
-  min-height: 32px;
+  min-height: var(--btn-h-sm);
   padding: 0 12px;
-  border-radius: 16px;
+  border-radius: var(--radius-control);
   background: none;
   color: var(--text-muted);
   font-size: 13px;
@@ -449,7 +449,7 @@ ul.nw-body {
   gap: 8px;
 }
 .nw-foot .outline-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 16px;
 }
 /* 소식 읽기: 이전·다음 버전 */
@@ -493,7 +493,7 @@ ul.nw-body {
   white-space: nowrap;
 }
 .nw-step .outline-button:disabled {
-  opacity: 0.4;
+  opacity: var(--disabled-opacity);
 }
 
 /* ===== 좁은 창 ===== */

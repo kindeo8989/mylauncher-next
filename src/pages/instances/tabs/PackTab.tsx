@@ -50,7 +50,7 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
           </div>
         </div>
         {inst.packUntracked && <p className="versions">다른 런처에서 가져온 모드팩이라, 바꿀 때 예전 파일을 지우지 못할 수 있어요. 새 버전에서 빠진 모드가 남아 있으면 모드 칸에서 지워 주세요.</p>}
-        {error && <p className="versions bad">{error}</p>}
+        {error && <p className="versions bad" role="alert">{error}</p>}
         {!versions && !error && <p className="versions">버전을 확인하는 중…</p>}
       </div>
       {versions && (

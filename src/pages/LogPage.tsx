@@ -62,7 +62,7 @@ export default function LogPage({ active }: { active: boolean }) {
 
   const diagnose = async () => {
     setNetBusy(true);
-    addLog('연결 진단을 시작해요...');
+    addLog('연결 진단을 시작해요…');
     const result = await runNetCheck();
     if (result) {
       result.lines.forEach((line: string) => addLog(`  ${line}`));

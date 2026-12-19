@@ -105,7 +105,7 @@ export default function MergeDialog({ inst, open, onClose }: { inst: Instance; o
             <Dropdown value={other} onChange={setOther} labelledBy="merge-other-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
           </div>
         )}
-        {res && !res.ok && <p className="versions bad">{res.error}</p>}
+        {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {!res && other && <p className="versions">모드를 살펴보는 중… (모드가 많으면 처음엔 조금 걸려요)</p>}
         {res?.ok && (
           <div className="cmp-body">

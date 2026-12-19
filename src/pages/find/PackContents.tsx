@@ -52,7 +52,7 @@ export function Contents({ hit, versions, version, setVersion }: { hit: Found; v
       {!cur ? (
         <p className="versions pd-wait">목록을 읽는 중이에요… 모드팩을 통째로 받지 않고 목록만 읽어요.</p>
       ) : cur.error ? (
-        <p className="versions bad pd-wait">{cur.error}</p>
+        <p className="versions bad pd-wait" role="alert">{cur.error}</p>
       ) : (
         <>
           {/* 줄을 누르면 그 모드의 페이지가 브라우저에서 열린다 */}

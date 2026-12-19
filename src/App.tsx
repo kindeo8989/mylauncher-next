@@ -6,7 +6,7 @@ import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
 import { startPlay, refreshHome, setSetupShowing } from './lib/play/playFlow';
 import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
-import { closeDialog, topDialog } from './lib/ui';
+import { closeDialog, isTyping, topDialog } from './lib/ui';
 import TopBar from './layout/TopBar';
 import HomePageBody from './pages/HomePage';
 import InstancesPageBody from './pages/InstancesPage';
@@ -34,6 +34,7 @@ import { runNetCheck, startServerStatus } from './lib/statusStores';
 import WhatsnewDialog from './dialogs/WhatsnewDialog';
 import DedupOfferDialog from './dialogs/DedupOfferDialog';
 import LogoutDialog from './dialogs/LogoutDialog';
+import ConfirmDialog from './dialogs/ConfirmDialog';
 import MemoryDialog from './dialogs/MemoryDialog';
 import BackupDialog from './dialogs/BackupDialog';
 import CrashDialog from './dialogs/CrashDialog';
@@ -199,7 +200,8 @@ export default function App() {
         else goForward();
       } else if (event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey) {
         // Ctrl+Enter: 어느 화면에서든 고른 인스턴스를 플레이
-        if (topDialog() || getPlayView()?.mainDisabled !== false) return;
+        // 글자를 적는 중이거나 처음 설정 화면이 덮고 있으면 무시한다 (모르고 게임이 켜지지 않게)
+        if (topDialog() || isTyping(event.target) || document.documentElement.classList.contains('setup-open') || getPlayView()?.mainDisabled !== false) return;
         event.preventDefault();
         getPlayActions().primary();
       } else if (event.key === 'F5') {
@@ -248,6 +250,7 @@ export default function App() {
       <WhatsnewDialog />
       <DedupOfferDialog />
       <LogoutDialog />
+      <ConfirmDialog />
       <MemoryDialog />
       <FirstRamDialog />
       <ConflictDialog />

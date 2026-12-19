@@ -474,10 +474,6 @@
   margin-top: 4px;
   color: var(--text);
 }
-.sp-err {
-  color: var(--danger);
-  font-size: 13px;
-}
 .sp-t > .sp-err {
   display: block;
   margin-top: 4px;
@@ -534,7 +530,7 @@
 
 /* 버튼 (전역 button의 주황 바탕을 덮는다) */
 .sp .sp-b {
-  height: 36px; /* 입력 칸·목록과 같은 높이 */
+  height: var(--btn-h); /* 입력 칸·목록과 같은 높이 */
   padding: 0 16px;
   min-width: 88px; /* 짧은 글자 버튼도 폭이 같게 */
   justify-content: center;
@@ -569,7 +565,7 @@
   justify-content: center;
 }
 .sp .sp-b:disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity);
   background: var(--hover-strong);
   color: var(--text);
 }
@@ -597,7 +593,7 @@
   color: var(--text);
 }
 .sp .sp-link:disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity);
   background: none;
   cursor: default;
 }
@@ -629,7 +625,7 @@
   background: transparent;
   border-style: dashed;
   color: var(--text-muted);
-  opacity: 0.6;
+  opacity: var(--disabled-opacity);
   cursor: not-allowed;
 }
 .sp-field.narrow {
@@ -681,7 +677,7 @@ textarea.sp-field {
   flex: none;
 }
 .sp .sp-row .dd-button {
-  height: 36px;
+  height: var(--btn-h);
   padding: 0 12px;
   border-radius: var(--radius-control);
   border-color: var(--field-border);
@@ -694,7 +690,7 @@ textarea.sp-field {
   border-color: var(--text-muted);
 }
 .sp .sp-row .dd-button:disabled {
-  opacity: 0.45;
+  opacity: var(--disabled-opacity);
 }
 
 /* 나란히 고르기: 고른 것만 주황 테두리 */
@@ -948,7 +944,7 @@ textarea.sp-field {
   margin-right: 16px;
   width: 40px;
   height: 40px;
-  border-radius: 20px;
+  border-radius: 50%;
   display: grid;
   place-items: center;
   flex: none;
@@ -1239,8 +1235,8 @@ textarea.sp-field {
 }
 /* Wallpaper Engine에서 가져오기 창 (dialogs/WallpaperImportDialog.tsx) */
 .we-dialog {
-  width: min(760px, 92vw);
-  max-width: min(760px, 92vw);
+  width: min(var(--dlg-w-xl), 92vw);
+  max-width: min(var(--dlg-w-xl), 92vw);
 }
 .we-grid {
   display: grid;

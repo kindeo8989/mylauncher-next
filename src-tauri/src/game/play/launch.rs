@@ -62,9 +62,18 @@ fn expand_args(list: &Value, features: &dyn Fn(&str) -> bool) -> Vec<String> {
     out
 }
 
-// natives(윈도우용 dll이 든 jar)를 풀어 둔다. 폴더 위치: versions/<id>/<id>-natives
+// natives 폴더 위치: versions/<id>/<id>-natives (같은 버전을 켜는 모든 인스턴스가 나눠 쓴다)
+fn natives_dir(meta: &Path, version_id: &str) -> PathBuf {
+    meta.join("versions").join(version_id).join(format!("{version_id}-natives"))
+}
+
+// natives(윈도우용 dll이 든 jar)를 풀어 둔다. 임시 이름에 푼 뒤 이름을 바꿔 끼워서, 풀다 멈춰도 반쯤 쓰인 dll이 제자리에 남지 않는다.
+// 이미 있는 파일도 크기가 jar 안의 것과 다르면 다시 푼다. 다른 게임이 쓰는 중이라 바꿔 끼우지 못하면 있던 것을 그대로 둔다(깨뜨리지 않는다).
 fn extract_natives(jars: &[PathBuf], dir: &Path) -> Result<(), String> {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    // 64비트·32비트·ARM용 jar에 이름이 같은 dll이 들어 있다. 목록에서 먼저 나온 것(64비트)만 쓰고 뒤의 것이 덮지 않게 한다.
+    let mut taken = HashSet::new();
     for jar in jars {
         let Ok(f) = std::fs::File::open(jar) else { continue };
         let Ok(mut zip) = zip::ZipArchive::new(f) else { continue };
@@ -75,14 +84,41 @@ fn extract_natives(jars: &[PathBuf], dir: &Path) -> Result<(), String> {
                 continue;
             }
             let file = dir.join(Path::new(&name).file_name().unwrap_or_default());
-            if file.exists() {
+            if !taken.insert(file.to_string_lossy().to_lowercase()) {
                 continue;
             }
-            let mut out = std::fs::File::create(&file).map_err(|e| e.to_string())?;
-            std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
+            if std::fs::metadata(&file).is_ok_and(|m| m.len() == entry.size()) {
+                continue;
+            }
+            let mut tmp_name = file.file_name().unwrap_or_default().to_os_string();
+            tmp_name.push(format!(".{}-{}.tmp", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+            let tmp = dir.join(tmp_name);
+            let written = std::fs::File::create(&tmp).and_then(|mut out| std::io::copy(&mut entry, &mut out).and_then(|_| out.sync_all()));
+            if let Err(e) = written {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e.to_string());
+            }
+            if let Err(e) = std::fs::rename(&tmp, &file) {
+                let _ = std::fs::remove_file(&tmp);
+                if !file.exists() {
+                    return Err(e.to_string());
+                }
+                // 있던 파일이 다른 게임에 쓰이는 중이라 못 바꿈: 그대로 둔다
+            }
         }
     }
     Ok(())
+}
+
+// 게임 파일 고치기(verify): 풀어 둔 dll을 지워 다음 실행 때 다시 풀게 한다. 다른 게임이 쓰는 중인 dll은 지워지지 않아 그대로 남는다.
+pub fn reset_natives(meta: &Path, version_id: &str) {
+    let Ok(rd) = std::fs::read_dir(natives_dir(meta, version_id)) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        if n.ends_with(".dll") || n.ends_with(".tmp") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
 }
 
 // 실행 명령 인자를 만든다.
@@ -127,7 +163,7 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
         }
     }
     classpath.push(own_jar.to_string_lossy().to_string());
-    let natives_dir = i.meta.join("versions").join(i.version_id).join(format!("{}-natives", i.version_id));
+    let natives_dir = natives_dir(i.meta, i.version_id);
     extract_natives(&natives, &natives_dir)?;
 
     let quick_mp = i.quick_play_multiplayer.is_some();
@@ -341,6 +377,58 @@ mod tests {
         let args = build_args(&input(&meta, &game, "fabric-x")).unwrap();
         assert!(args.contains(&"net.fabricmc.Knot".to_string()) && args.contains(&"-DfabricX=1".to_string()) && args.contains(&"--fab".to_string()));
         assert!(v("fabric-x").join("fabric-x.jar").exists()); // 본체 jar를 복사해 둔다
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 네이티브 dll 풀기: 반쯤 쓰인(크기가 다른) 파일은 다시 풀고, 임시 파일은 남지 않고, 쓰이는 중이라 못 바꾸면 그대로 둔다, 고치기(reset)는 dll을 지운다
+    #[test]
+    fn natives_extract_is_atomic_and_repairs() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("mln-natives-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let jar = d.join("n.jar");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&jar).unwrap());
+        z.start_file("lwjgl.dll", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"FULL-DLL-CONTENT").unwrap();
+        z.finish().unwrap();
+        let dir = d.join("meta").join("versions").join("v").join("v-natives");
+        let tmps = || std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
+        extract_natives(&[jar.clone()], &dir).unwrap();
+        assert_eq!(std::fs::read(dir.join("lwjgl.dll")).unwrap(), b"FULL-DLL-CONTENT");
+        // 반쯤 쓰인 파일(크기가 다름)은 다시 푼다
+        std::fs::write(dir.join("lwjgl.dll"), b"FULL").unwrap();
+        extract_natives(&[jar.clone()], &dir).unwrap();
+        assert_eq!(std::fs::read(dir.join("lwjgl.dll")).unwrap(), b"FULL-DLL-CONTENT");
+        assert_eq!(tmps(), 0);
+        // 다른 게임이 쓰는 중(공유 없이 열림)이면 깨뜨리지 않고 그대로 두고, 임시 파일도 남기지 않는다
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::write(dir.join("lwjgl.dll"), b"FULL").unwrap();
+            let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(dir.join("lwjgl.dll")).unwrap(); // 읽기 공유만: 지우기·바꾸기는 막힘
+            extract_natives(&[jar.clone()], &dir).unwrap(); // 못 바꿔도 오류 없이 그대로 둔다
+            assert_eq!(std::fs::read(dir.join("lwjgl.dll")).unwrap(), b"FULL");
+            assert_eq!(tmps(), 0);
+            drop(held);
+            extract_natives(&[jar.clone()], &dir).unwrap(); // 풀리면 다시 고친다
+            assert_eq!(std::fs::read(dir.join("lwjgl.dll")).unwrap(), b"FULL-DLL-CONTENT");
+        }
+        // 다른 기종용 jar에 같은 이름의 dll이 있어도 먼저 나온 것을 지킨다 (처음 풀 때도, 다시 켤 때도)
+        let arm = d.join("arm.jar");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&arm).unwrap());
+        z.start_file("windows/arm64/lwjgl.dll", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"ARM").unwrap();
+        z.finish().unwrap();
+        for _ in 0..2 {
+            extract_natives(&[jar.clone(), arm.clone()], &dir).unwrap();
+            assert_eq!(std::fs::read(dir.join("lwjgl.dll")).unwrap(), b"FULL-DLL-CONTENT");
+        }
+        // 고치기: dll을 지워 다음에 다시 풀게 한다
+        reset_natives(&d.join("meta"), "v");
+        assert!(!dir.join("lwjgl.dll").exists());
+        extract_natives(&[jar], &dir).unwrap();
+        assert!(dir.join("lwjgl.dll").exists());
         let _ = std::fs::remove_dir_all(d);
     }
 }

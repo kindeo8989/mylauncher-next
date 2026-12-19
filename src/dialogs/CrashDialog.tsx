@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { makeProblemReport, reportSaved } from '../lib/problemReport';
 import { closeDialog } from '../lib/ui';
-import { openRestoreServer, playInstance } from '../lib/play/playFlow';
+import { openInstanceManage, openRestoreServer, playInstance, selectInstance, startGame } from '../lib/play/playFlow';
 import { josa } from '../lib/josa';
 import { invoke } from '../lib/tauri';
 import { startBisect } from '../lib/mods/bisect';
@@ -87,7 +87,22 @@ export default function CrashDialog() {
     setStatus('');
     await closeDialog(dialog.current!);
   };
+  // 원인을 찾지 못했을 때도 다음에 해 볼 것을 바로 누를 수 있게: 게임 파일 고치기 / 메모리·Java 설정
+  const openSettings = async (part: string) => {
+    await closeDialog(dialog.current!);
+    void openInstanceManage(crash.id, `settings:${part}`);
+  };
+  const repair = async () => {
+    setBusy(true);
+    const err = await selectInstance(crash.id);
+    setBusy(false);
+    if (err) return setStatus(err);
+    await closeDialog(dialog.current!);
+    void startGame('verify');
+  };
   const g = crash.group;
+  const has = (id: string) => crash.causes.some((c) => c.id === id);
+  const unknown = crash.causes.length === 0;
 
   return (
     <dialog ref={dialog} id="crash-dialog" className="notice-dialog crash-dialog" aria-labelledby="crash-title">
@@ -112,7 +127,23 @@ export default function CrashDialog() {
             </div>
           ))}
         </div>
+        {unknown && <p className="versions">원인을 찾지 못했어요. 아래에서 하나씩 해 보세요: 게임 파일 고치기 → 메모리 늘리기 → 튕기는 모드 찾기.</p>}
         <div className="crash-actions">
+          {crash.id && (unknown || has('missing-mod')) && (
+            <button className="outline-button" type="button" disabled={busy} title="깨진 파일만 다시 받아요. 모드·월드는 그대로 둬요" onClick={() => void repair()}>
+              게임 파일 고치기
+            </button>
+          )}
+          {crash.id && (unknown || has('memory')) && (
+            <button className="outline-button" type="button" onClick={() => void openSettings('memory')}>
+              메모리 설정
+            </button>
+          )}
+          {crash.id && has('java-version') && (
+            <button className="outline-button" type="button" onClick={() => void openSettings('java')}>
+              Java 설정
+            </button>
+          )}
           <button className="outline-button" id="crash-open" type="button" onClick={open}>
             <span className="icon" aria-hidden="true">{''}</span>
             <span id="crash-open-label">{crash.hasReport ? '오류 보고서 열기' : '게임 로그 열기'}</span>

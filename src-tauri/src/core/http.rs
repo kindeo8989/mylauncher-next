@@ -188,6 +188,10 @@ pub fn is_transient_status(s: u16) -> bool {
 pub fn status_message(what: &str, s: u16) -> String {
     if is_transient_status(s) {
         format!("{what} 서버(GitHub)가 일시적으로 불안정해요. 잠시 뒤에 다시 시도해 주세요. ({s})")
+    } else if s == 429 {
+        format!("요청이 너무 많아서 서버가 잠깐 막았어요. 몇 분 뒤에 다시 시도해 주세요. ({s})")
+    } else if s == 401 || s == 403 {
+        format!("서버가 {what} 요청을 거절했어요. 잠시 뒤에 다시 시도해 주세요. ({s})")
     } else {
         format!("서버에서 {what}{} 찾지 못했어요. 아직 올라오지 않았을 수 있어요. ({s})", eul(what))
     }
@@ -243,6 +247,7 @@ mod tests {
         assert!(status_message("설치 파일", 504).contains("일시적으로 불안정"));
         assert!(status_message("설치 파일", 504).contains("(504)"));
         assert_eq!(status_message("설치 파일", 410), "서버에서 설치 파일을 찾지 못했어요. 아직 올라오지 않았을 수 있어요. (410)");
+        assert!(status_message("설치 파일", 429).contains("너무 많아서") && status_message("설치 파일", 403).contains("거절"));
         assert!(status_message("패치노트", 404).starts_with("서버에서 패치노트를 찾지"));
         assert!(is_transient_error_text("연결 실패: dns") && is_transient_error_text("시간 초과"));
         assert!(!is_transient_error_text("서명이 맞지 않아요"));

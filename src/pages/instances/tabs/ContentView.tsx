@@ -12,6 +12,7 @@ import { josa } from '../../../lib/josa';
 import { takeStartFilter } from '../../../lib/searchJump';
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
+import { EmptyState } from '../../../components/EmptyState';
 import { GLYPH, Icon, RowSwitch } from '../../mods/helpers';
 import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from '../types';
 import { showToast } from '../../../lib/toast';
@@ -69,7 +70,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const [query, setQuery] = useState(() => takeStartFilter(`${inst.id}:${kind}`) ?? ''); // 빠른 찾기에서 왔으면 그 이름으로 걸러 둔다
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
-  const locked = working || busy;
+  const [bulk, setBulk] = useState(false); // [모두 업데이트]가 도는 중 (사이사이에 버튼이 켜지지 않게)
+  const locked = working || busy || bulk;
   const tasks = useContentTasks().filter((t) => t.instId === id && (t.kind === kind || (kind === 'worlds' && t.kind === 'datapacks'))); // 찾기 화면에서 시작한 받기 (받는 중인 것을 이 칸에서 보인다)
 
   // ---- 설치된 것 ----
@@ -230,17 +232,27 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         return rest;
       });
   };
+  // 하나가 실패해도 나머지를 계속하고, 끝에 실패한 이름을 알려 준다
   const updateAll = async () => {
+    const todo = Object.values(updates).filter((x) => !x.pinned);
     let done = 0;
-    for (const u of Object.values(updates).filter((x) => !x.pinned)) {
-      if (!(await run('inst_mod_update', { fileName: u.file, versionId: u.versionId }))) return;
-      setUpdates((cur) => {
-        const { [u.file]: _gone, ...rest } = cur;
-        return rest;
-      });
-      done++;
+    const bad: string[] = [];
+    setBulk(true);
+    try {
+      for (const [n, u] of todo.entries()) {
+        setNote(`업데이트하는 중… ${n}/${todo.length} 완료${bad.length ? `, 실패 ${bad.length}` : ''}`);
+        if (await run('inst_mod_update', { fileName: u.file, versionId: u.versionId })) {
+          setUpdates((cur) => {
+            const { [u.file]: _gone, ...rest } = cur;
+            return rest;
+          });
+          done++;
+        } else bad.push(u.file);
+      }
+    } finally {
+      setBulk(false);
     }
-    setNote(`${done}개를 새 버전으로 바꿨어요. 옛 파일은 휴지통에 있어요.`);
+    setNote(`${done}개를 새 버전으로 바꿨어요.${bad.length ? ` 바꾸지 못한 ${bad.length}개: ${bad.join(', ')}` : ' 옛 파일은 휴지통에 있어요.'}`);
   };
   const toggle = (it: Item, on: boolean) => run('inst_mod_set_enabled', { fileName: it.key, enabled: on });
   const remove = async (it: Item) => {
@@ -456,11 +468,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   if (items === null) list = <p className="versions cv-pad">목록을 읽는 중…</p>;
   else if (!items.length)
     list = (
-      <div className="cv-empty">
-        <span className="icon" aria-hidden="true">
-          {isWorlds ? '\uE909' : '\uE7B8'}
-        </span>
-        <h2>{w.empty}</h2>
+      <EmptyState icon={isWorlds ? '\uE909' : '\uE7B8'} title={w.empty}>
         {marketOk ? (
           <>
             <p className="versions">받기에서 찾아 받거나, 파일을 이 창으로 끌어다 놓으세요.</p>
@@ -474,18 +482,18 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           <p className="versions">바닐라에는 모드를 넣을 수 없어요. 버전에서 Forge·Fabric 같은 모드 로더를 고르면 돼요.</p>
         ) : null}
         {kind === 'shaderpacks' && <p className="versions">셰이더 팩은 Iris·Oculus 같은 셰이더 모드가 있어야 쓸 수 있어요.</p>}
-      </div>
+      </EmptyState>
     );
   else if (!shown.length)
     list = (
-      <div className="cv-empty">
+      <EmptyState>
         <p className="versions">맞는 것이 없어요.</p>
         {q && marketOk && (
           <button type="button" className="outline-button" onClick={() => onMarket(query.trim())}>
             받기에서 '{query.trim()}' 찾기
           </button>
         )}
-      </div>
+      </EmptyState>
     );
   else
     list = (

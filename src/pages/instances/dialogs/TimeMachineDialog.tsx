@@ -128,7 +128,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
           {list?.on === false && ' (설정 › 저장 공간에서 자동 기록이 꺼져 있어요)'}
         </p>
         {!list && <p className="versions">읽는 중…</p>}
-        {list && !list.ok && <p className="versions bad">{list.error}</p>}
+        {list && !list.ok && <p className="versions bad" role="alert">{list.error}</p>}
         {/* 기록 줄 머리: 몇 개 · [지금 기록하기]. 기록이 없으면 안내 문장 옆에 같은 버튼 */}
         {list?.ok && (
           <div className="tm-head">
@@ -160,7 +160,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
               지금과 다른 점 <small>되돌리면 이렇게 바뀌어요</small>
             </h3>
             {!prev && <p className="versions">비교하는 중…</p>}
-            {prev && !prev.ok && <p className="versions bad">{prev.error}</p>}
+            {prev && !prev.ok && <p className="versions bad" role="alert">{prev.error}</p>}
             {m && f && (
               <>
                 <p className="versions">

@@ -31,12 +31,12 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
     };
     let flags = app.state::<Flags>();
     if flags.restoring.load(Ordering::SeqCst) {
-        log("월드를 복원하는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
+        log("알림: 월드를 복원하는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
         let _ = app.emit("game:state", "idle");
         return;
     }
     if flags.library_moving.load(Ordering::SeqCst) {
-        log("게임 폴더를 옮기는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
+        log("알림: 게임 폴더를 옮기는 중이라 지금은 시작할 수 없어요. 끝난 뒤 다시 눌러 주세요.");
         let _ = app.emit("game:state", "idle");
         return;
     }
@@ -46,7 +46,7 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
     };
     let active = instance::active();
     if active.id.is_empty() {
-        log("켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
+        log("알림: 켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
         publish(&app);
         return;
     }
@@ -209,6 +209,9 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
         control.check()?;
     }
 
+    if verify {
+        launch::reset_natives(&meta, &fid); // 풀어 둔 네이티브 dll도 다음 실행 때 다시 풀게 한다
+    }
     if update_only {
         log(if verify { "무결성 검사 완료. 게임은 켜지 않았어요." } else { "업데이트 완료. 게임은 켜지 않았어요." });
         with_state(|st| st.control = None);

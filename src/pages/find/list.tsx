@@ -5,6 +5,7 @@ import { G, Ico, ServerIco } from '../../components/Ico';
 import { count } from '../instances/types';
 import { InstIcon } from '../instances/parts';
 import { ProviderIcon } from '../../components/ProviderIcon';
+import { EmptyState } from '../../components/EmptyState';
 import { sortsFor, categoryLabel, hitTags } from './labels';
 import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
@@ -224,9 +225,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
         {none || failed ? '' : note || (total > 0 ? `${count(total)}개 찾음` : '')}
       </p>
       {(none || failed) && (
-        <div className="cv-empty" role="status">
-          <Ico g={none ? G.search : G.refresh} />
-          <h2>{none ? noneTitle : '찾지 못했어요'}</h2>
+        <EmptyState role="status" icon={none ? G.search : G.refresh} title={none ? noneTitle : '찾지 못했어요'}>
           <p className="versions">{none ? '다른 말로 찾거나 필터를 풀어 보세요.' : note}</p>
           {none ? (
             onClear && (
@@ -239,7 +238,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
               다시 찾기
             </button>
           )}
-        </div>
+        </EmptyState>
       )}
       <ul className={`${grid ? 'fd-grid' : 'fr-list'}${refreshing ? ' refreshing' : ''}`} key={grid ? 'g' : 'r'}>
         {hits.map((h, n) => {

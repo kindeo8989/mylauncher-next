@@ -272,6 +272,26 @@
 - 이미 있는 파일 확인(`download.rs` `download_with`, 무결성 검사의 sha1 포함)은 `par_map`으로 나눠 한다.
 - 모드 칸의 인터넷 정보(`inst_mods_online`)는 켜기·끄기(`.disabled`)만 바뀌면 다시 묻지 않는다(`ContentView`의 `sameFile`·`onlineOf`).
 
+## 점검 3차에서 바뀐 구조 (2026-12-19, docs/audit-2026-12-18.md)
+
+**화면**
+- 확인 창: `dialogs/ConfirmDialog.tsx` 하나가 `playDialogs.ts`의 `confirmRequests`(일반 확인, 체크 한 칸 가능)와 `secondLaunchRequests`(다른 게임이 켜져 있을 때)를 그린다. 실수하면 되돌리기 어려운 일(서버 밖 접속 켜기, 강제 종료, 접속자 있는 서버 멈추기, 모드팩 설치)은 토스트가 아니라 이 창으로 묻는다. 글은 `servers/stopConfirm.ts`·`find/installConfirm.ts`(순수 함수, 시험이 본다).
+- 토스트: 최대 3개까지 쌓인다. 오류 8초, 버튼 있는 것 6초, 그 밖 3초. 규칙은 `lib/toast.ts`(시험이 본다). Ctrl+Z는 라벨이 '되돌리기'인 버튼에만.
+- 오류 글: `lib/tauri.ts`의 `invoke`가 `lib/friendlyError.ts`로 영어·OS 오류를 쉬운 말로 바꾼다. 게임 시작 오류의 이유는 `lib/play/startError.ts`(디스크·권한을 인터넷보다 먼저 본다). 오류 줄은 `versions bad` + `role="alert"`, 색은 `components.css` 한 곳.
+- 빈 화면: `components/EmptyState.tsx`(아이콘·제목·설명·버튼). 홈과 "하나도 없을 때"의 큰 첫 화면은 따로다.
+- 버튼 높이 `--btn-h-sm/--btn-h/--btn-h-lg`(32/36/40)와 `--disabled-opacity`는 `components.css`, 대화상자 폭 `--dlg-w-*`는 `dialogs.css`.
+- Ctrl+Enter(플레이)는 글자 칸 안(`lib/ui.ts isTyping`)과 처음 설정 화면에서는 무시한다. 처음 설정의 계정 단계는 건너뛸 수 있다.
+- 바닐라 인스턴스에도 "모드" 칸이 있고 로더를 고르라고 안내한다(바닐라 모드팩은 버튼 없이 안내만). 로그는 ⋯ 메뉴 "로그 보기"로도 연다.
+- 서버 설정 "친구가 들어오려면"은 같은 집 → 밖에서(playit) → 고급(UPnP) 순서. 화이트리스트를 같이 켜기로 했는데 실패하면 서버를 열지 않는다.
+- 새 버전 확인 기억은 25분 뒤 만료(`updateStore.ts`). 숨은 화면은 조회를 멈춘다. 늦게 온 응답은 요청 번호표로 버린다.
+
+**Rust**
+- `jsonfile`: rename이 OS 오류 5·32·33이면 40ms 간격으로 5번까지 다시 한다. 읽기는 `Protected::{Ok, Missing, Unreadable}`로 나뉘고, 설정 저장은 `settings::load_for_save()`를 써서 읽지 못했으면 저장을 거부한다(기본값으로 덮지 않게).
+- 네이티브 dll: 임시 이름에 풀고 rename. 크기가 다르면 다시 푼다. 이름이 같은 dll은 목록에서 먼저 나온 jar(64비트)만 쓴다. "게임 파일 고치기"는 `reset_natives`로 비운다.
+- 받기: 크기를 아는 파일은 받은 뒤 크기를 맞춰 본다(`download.rs size_matches`).
+- 잠금: 인스턴스 지우기·월드 지우기·월드 백업도 `lock_instance`를 끝까지 잡는다. 창 닫기 검사는 `busy`와 `game::is_running()`을 함께 본다.
+- 게임 폴더 옮기기는 `servers`도 옮긴다. 서버가 켜져 있거나 설치 중이면 거부하고, 옮기는 동안 서버 만들기·켜기·설치를 거부한다.
+
 ## 업데이트 (런처)
 - 서명 확인(Ed25519)·서명된 목록·예비 서버·서명 머리말(`MyLauncher-Web update/manifest/config`)·열쇠는 1.x와 같다.
 - 릴리스 저장소 `kindeo8989/mylauncher-releases`, Supabase 경로 `releases/`, 설치 파일 이름 `MyLauncher-Web-Tauri-Setup.exe` (1.x와 같다).

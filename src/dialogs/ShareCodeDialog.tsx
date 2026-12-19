@@ -36,26 +36,34 @@ export default function ShareCodeDialog() {
   const [found, setFound] = useState<Found | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checked, setChecked] = useState(''); // found가 확인된 코드
   const [invite, setInvite] = useState<Invite | null>(null);
+  const seq = useRef(0); // 확인 요청 번호표: 코드를 고치거나 창을 다시 열면 옛 결과를 버린다
 
   const check = useCallback(async (text: string) => {
+    const mine = ++seq.current;
     setBusy(true);
     setMessage('');
     setFound(null);
     try {
       const r = await invoke<Found>('packs_decode_share', { code: text });
+      if (mine !== seq.current) return;
       if (!r.ok) setMessage(r.error ?? '코드를 확인하지 못했어요.');
-      else setFound(r);
+      else {
+        setFound(r);
+        setChecked(text.trim());
+      }
     } catch (e) {
-      setMessage(String(e));
+      if (mine === seq.current) setMessage(String(e));
     } finally {
-      setBusy(false);
+      if (mine === seq.current) setBusy(false);
     }
   }, []);
 
   useEffect(() => {
     const open = (e: Event) => {
       const inv = (e as CustomEvent<Invite | undefined>).detail ?? null;
+      seq.current++;
       setCode(inv?.code ?? '');
       setInvite(inv);
       setFound(null);
@@ -87,7 +95,7 @@ export default function ShareCodeDialog() {
   }, []);
 
   const install = async () => {
-    if (!found) return;
+    if (!found || checked !== code.trim()) return; // 화면에 적힌 코드로 확인된 결과만 설치한다
     setBusy(true);
     try {
       const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: found.provider, projectId: found.projectId, versionId: found.versionId, title: found.title, icon: null });
@@ -115,6 +123,8 @@ export default function ShareCodeDialog() {
             autoFocus
             spellCheck={false}
             onChange={(e) => {
+              seq.current++;
+              setBusy(false);
               setCode(e.target.value);
               setInvite(null);
               setFound(null);

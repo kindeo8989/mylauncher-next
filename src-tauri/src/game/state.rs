@@ -82,6 +82,11 @@ pub fn lock_instance(id: &str) -> Result<InstanceLock, String> {
 // Flags.library_moving의 거울: AppHandle 없이 is_busy가 볼 수 있게 한다 (move_library가 맞춰 둔다)
 static LIBRARY_MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+// 게임 폴더를 옮기는 중인지 (AppHandle이 없는 곳에서: 서버 만들기·받기·켜기)
+pub fn library_moving() -> bool {
+    LIBRARY_MOVING.load(std::sync::atomic::Ordering::SeqCst)
+}
+
 pub fn set_library_moving(on: bool) {
     LIBRARY_MOVING.store(on, std::sync::atomic::Ordering::SeqCst);
 }
@@ -93,6 +98,11 @@ pub(super) fn busy_in(s: &GameState, id: &str) -> bool {
 // 받기·준비·긴 작업 중 (켜진 게임과 상관없이)
 pub fn is_preparing() -> bool {
     with_state(|s| s.prep)
+}
+
+// 게임 프로세스가 하나라도 켜져 있다 (받기·준비는 빼고)
+pub fn game_playing() -> bool {
+    with_state(|s| !s.games.is_empty())
 }
 
 // 그 인스턴스의 게임 프로세스가 켜져 있다

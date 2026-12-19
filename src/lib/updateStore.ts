@@ -24,7 +24,9 @@ const subscribe = (fn: () => void) => {
 };
 export const useUpdates = () => useSyncExternalStore(subscribe, () => state);
 
-const known = new Map<string, UpdateInfo>(); // 모드팩은 버전마다 한 번만 확인한다 (열쇠: 인스턴스·버전)
+// 모드팩 확인 결과는 버전마다 기억하되 25분 뒤 만료한다 (30분 자동 확인에서는 다시 확인, 짧은 사이 다시 부를 때만 기억을 씀)
+const KNOWN_TTL = 25 * 60 * 1000;
+const known = new Map<string, { info: UpdateInfo; at: number }>(); // 열쇠: 인스턴스·버전
 let running: Promise<void> | null = null;
 let again = false;
 
@@ -60,8 +62,8 @@ async function run(force: boolean) {
         .map(async (i: Instance) => {
           const key = `${i.id}:${i.source?.versionId ?? ''}`;
           const old = known.get(key);
-          if (!force && !i.managed && old) {
-            next[i.id] = old;
+          if (!force && !i.managed && old && Date.now() - old.at < KNOWN_TTL) {
+            next[i.id] = old.info;
             return;
           }
           try {
@@ -72,7 +74,7 @@ async function run(force: boolean) {
               return;
             }
             next[i.id] = r;
-            if (!i.managed) known.set(key, r);
+            if (!i.managed) known.set(key, { info: r, at: Date.now() });
           } catch {
             failed.push(i.id); // 한 인스턴스를 못 확인해도 나머지는 보여 준다
           }

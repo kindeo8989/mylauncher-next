@@ -4,6 +4,7 @@ import { invoke } from '../../../lib/tauri';
 import { recall, remember } from '../../../lib/lastSeen';
 import { formatSize } from '../../../lib/format';
 import { G, Ico } from '../../../components/Ico';
+import { EmptyState } from '../../../components/EmptyState';
 import { GLYPH, Icon } from '../../mods/helpers';
 import type { InstShot, InstShotsResult, Instance } from '../types';
 
@@ -93,7 +94,7 @@ export function ShotsTab({ inst }: { inst: Instance }) {
 
   const q = query.trim().toLowerCase();
   const shown = (shots ?? []).filter((s) => !q || s.name.toLowerCase().includes(q));
-  const status = note || (shots ? '' : '스크린샷을 읽는 중...');
+  const status = note || (shots ? '' : '스크린샷을 읽는 중…');
 
   return (
     <div className="cv">
@@ -115,11 +116,9 @@ export function ShotsTab({ inst }: { inst: Instance }) {
       )}
       <div className="ct-scroll">
         {shots && shots.length === 0 && (
-          <div className="cv-empty">
-            <Ico g={G.photo} />
-            <h2>아직 스크린샷이 없어요</h2>
+          <EmptyState icon={G.photo} title="아직 스크린샷이 없어요">
             <p className="versions">게임 중에 F2를 누르면 찍혀요.</p>
-          </div>
+          </EmptyState>
         )}
         <div className="shot-grid inst-shot-grid">
           {shown.map((s, n) => (
