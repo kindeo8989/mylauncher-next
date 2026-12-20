@@ -736,19 +736,6 @@ async function doSelect(id: string): Promise<string | null> {
   await instanceChanged(false);
   return null;
 }
-// RPG 서버 추가 (빈 홈의 추천 카드·새 인스턴스 창). 실패하면 이유를 돌려준다.
-export async function addServer(): Promise<string | null> {
-  let r: { ok: boolean; error?: string };
-  try {
-    r = await invoke<{ ok: boolean; error?: string }>('instance_add_server');
-  } catch (e) {
-    return String(e);
-  }
-  if (!r.ok) return r.error ?? '추가하지 못했어요.';
-  await instanceChanged();
-  return null;
-}
-
 // 홈에서 화살표로 빠르게 넘기는 동안(아직 고르기 전) 플레이를 막는다
 export function holdPlay(on: boolean) {
   holds += on ? 1 : -1;

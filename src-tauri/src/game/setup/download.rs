@@ -276,35 +276,180 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
         0 => todo.len().max(1),
         n => n,
     };
-    let mut work = stream::iter(todo.into_iter().map(|f| {
+    // 진행률: 실패한 시도의 바이트는 fetch_one이 done에서 빼므로 다시 받아도 두 번 세지 않는다
+    let mut tick = || {
+        if total > 0 && last.elapsed() >= Duration::from_secs(1) {
+            last = Instant::now();
+            let d = done.load(Ordering::Relaxed).min(total);
+            let speed = meter.update(d, total);
+            log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
+        }
+    };
+    let fetch = |f: DlFile, tries: u64| {
         let (client, done, cancel, pace) = (client.clone(), done.clone(), cancel.clone(), pace.clone());
-        async move { fetch_one(&client, key, &pace, &f, &done, &cancel, 3).await }
+        async move { fetch_one(&client, key, &pace, &f, &done, &cancel, tries).await }
+    };
+    run_rounds(todo, parallel, ROUND2_PAUSE, &cancel, fetch, &mut tick).await
+}
+
+// 첫 바퀴는 파일마다 3번, 못 받은 파일만 다시 도는 둘째 바퀴는 2번(조금 쉬었다가, 동시에 적게) 시도한다.
+const ROUND1_TRIES: u64 = 3;
+const ROUND2_TRIES: u64 = 2;
+const ROUND2_PARALLEL: usize = 4;
+const ROUND2_PAUSE: Duration = Duration::from_secs(2);
+
+fn file_name(f: &DlFile) -> String {
+    f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+// 파일 하나가 실패해도 나머지는 계속 받는다. 취소(CANCELLED)가 나오면 바로 멈추고, 그 밖의 실패는 모아서 돌려준다.
+async fn run_batch<F, Fut>(files: Vec<DlFile>, parallel: usize, tries: u64, fetch: &F, tick: &mut (dyn FnMut() + Send)) -> Result<Vec<(DlFile, String)>, String>
+where
+    F: Fn(DlFile, u64) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let mut failed = Vec::new();
+    let mut work = stream::iter(files.into_iter().map(|f| {
+        let fut = fetch(f.clone(), tries);
+        async move { (f, fut.await) }
     }))
-    .buffer_unordered(parallel);
+    .buffer_unordered(parallel.max(1));
     let mut ticker = tokio::time::interval(Duration::from_millis(250));
     loop {
         tokio::select! {
             r = work.next() => match r {
-                Some(Ok(())) => {}
-                Some(Err(e)) => return Err(e),
+                Some((_, Ok(()))) => {}
+                Some((_, Err(e))) if e == crate::game::control::CANCELLED => return Err(e),
+                Some((f, Err(e))) => failed.push((f, e)),
                 None => break,
             },
-            _ = ticker.tick() => {
-                if total > 0 && last.elapsed() >= Duration::from_secs(1) {
-                    last = Instant::now();
-                    let d = done.load(Ordering::Relaxed).min(total);
-                    let speed = meter.update(d, total);
-                    log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
-                }
-            }
+            _ = ticker.tick() => tick(),
         }
     }
-    Ok(())
+    Ok(failed)
+}
+
+// 받기 전체: 첫 바퀴 → 못 받은 파일만 둘째 바퀴 → 그래도 남으면 몇 개인지 알리는 오류.
+async fn run_rounds<F, Fut>(todo: Vec<DlFile>, parallel: usize, retry_pause: Duration, cancel: &CancellationToken, fetch: F, tick: &mut (dyn FnMut() + Send)) -> Result<(), String>
+where
+    F: Fn(DlFile, u64) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let failed = run_batch(todo, parallel, ROUND1_TRIES, &fetch, tick).await?;
+    if failed.is_empty() {
+        return Ok(());
+    }
+    tokio::select! {
+        _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
+        _ = tokio::time::sleep(retry_pause) => {}
+    }
+    let retry: Vec<DlFile> = failed.into_iter().map(|(f, _)| f).collect();
+    let failed = run_batch(retry, parallel.min(ROUND2_PARALLEL), ROUND2_TRIES, &fetch, tick).await?;
+    if failed.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<String> = failed.iter().take(3).map(|(f, _)| file_name(f)).collect();
+    let more = failed.len() - names.len();
+    let list = if more > 0 { format!("{} 외 {more}개", names.join(", ")) } else { names.join(", ") };
+    Err(format!("파일 {}개를 받지 못했어요 ({list}). 마지막 오류: {}. 다시 누르면 못 받은 파일만 이어서 받아요", failed.len(), failed[0].1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn df(name: &str) -> DlFile {
+        DlFile { url: format!("https://x/{name}"), path: PathBuf::from(name), sha1: None, size: None }
+    }
+
+    #[tokio::test]
+    async fn one_failure_does_not_stop_others_and_retry_fixes_it() {
+        use std::sync::Mutex;
+        let calls: Mutex<Vec<(String, u64)>> = Mutex::new(vec![]);
+        let seen: Mutex<std::collections::HashMap<String, u32>> = Mutex::new(Default::default());
+        let files: Vec<DlFile> = ["a", "b", "c", "d"].iter().map(|n| df(n)).collect();
+        let fetch = |f: DlFile, tries: u64| {
+            let n = file_name(&f);
+            calls.lock().unwrap().push((n.clone(), tries));
+            // b는 첫 바퀴에서 실패하고 둘째 바퀴에서 성공
+            let c = {
+                let mut m = seen.lock().unwrap();
+                let c = m.entry(n.clone()).or_insert(0);
+                *c += 1;
+                *c
+            };
+            async move {
+                if n == "b" && c <= 1 {
+                    Err("HTTP 500".to_string())
+                } else {
+                    Ok(())
+                }
+            }
+        };
+        let cancel = CancellationToken::new();
+        let r = run_rounds(files, 2, Duration::ZERO, &cancel, fetch, &mut || {}).await;
+        assert!(r.is_ok(), "{r:?}");
+        let c = calls.lock().unwrap();
+        // 나머지 셋은 한 번씩만, b만 다시 (둘째 바퀴 시도 횟수)
+        assert_eq!(c.iter().filter(|(n, _)| n == "a" || n == "c" || n == "d").count(), 3);
+        assert_eq!(c.iter().filter(|(n, t)| n == "b" && *t == ROUND2_TRIES).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn persistent_failure_is_reported_and_others_finish() {
+        use std::sync::Mutex;
+        let finished: Mutex<Vec<String>> = Mutex::new(vec![]);
+        let files: Vec<DlFile> = ["a", "bad1", "c", "bad2", "e", "bad3", "bad4"].iter().map(|n| df(n)).collect();
+        let fetch = |f: DlFile, _t: u64| {
+            let n = file_name(&f);
+            if !n.starts_with("bad") {
+                finished.lock().unwrap().push(n.clone());
+            }
+            async move {
+                if n.starts_with("bad") {
+                    Err("HTTP 404".to_string())
+                } else {
+                    Ok(())
+                }
+            }
+        };
+        let cancel = CancellationToken::new();
+        let e = run_rounds(files, 3, Duration::ZERO, &cancel, fetch, &mut || {}).await.unwrap_err();
+        assert_eq!(finished.lock().unwrap().len(), 3); // 실패가 있어도 나머지는 끝까지 받음
+        assert!(e.contains("파일 4개를 받지 못했어요"), "{e}");
+        assert!(e.contains("외 1개"), "{e}"); // 이름은 세 개까지만
+        assert!(e.contains("HTTP 404") && e.contains("다시 누르면"), "{e}");
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_without_second_round() {
+        use std::sync::atomic::AtomicUsize;
+        let calls = AtomicUsize::new(0);
+        let files: Vec<DlFile> = ["a", "b", "c"].iter().map(|n| df(n)).collect();
+        let fetch = |f: DlFile, _t: u64| {
+            calls.fetch_add(1, Ordering::Relaxed);
+            let n = file_name(&f);
+            async move {
+                if n == "b" {
+                    Err(crate::game::control::CANCELLED.to_string())
+                } else {
+                    Err("HTTP 500".to_string())
+                }
+            }
+        };
+        let cancel = CancellationToken::new();
+        let r = run_rounds(files, 1, Duration::ZERO, &cancel, fetch, &mut || {}).await;
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+        assert_eq!(calls.load(Ordering::Relaxed), 2); // a 실패 → b 취소에서 멈춤, c는 시작 안 함
+    }
+
+    #[tokio::test]
+    async fn cancel_during_pause_stops() {
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let r = run_rounds(vec![df("a")], 1, Duration::from_secs(60), &cancel, |_f, _t| async { Err("x".to_string()) }, &mut || {}).await;
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+    }
 
     #[test]
     fn size_check_only_without_sha1() {

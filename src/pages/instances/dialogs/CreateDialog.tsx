@@ -4,14 +4,11 @@ import { invoke } from '../../../lib/tauri';
 import { loaderLabel, type ListResult } from '../types';
 import { useDialog } from '../parts';
 import { VersionFields, useVersionPicker } from '../VersionPicker';
-import { useInstances } from '../../../lib/instances/instancesStore';
-import { showToast } from '../../../lib/toast';
-import { addServer, openFind, openImportLocal, openNewInstance, openShareInstall } from '../../../lib/play/playFlow';
+import { openFind, openImportLocal, openNewInstance, openShareInstall } from '../../../lib/play/playFlow';
 
 // ---- 새 인스턴스 만들기 ----
 export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (r: ListResult) => void }) {
   const ref = useDialog(open);
-  const { list } = useInstances();
   const [name, setName] = useState('');
   const p = useVersionPicker(open);
   const [msg, setMsg] = useState(''); // 만들기 실패 안내
@@ -79,7 +76,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="inst-create-title" onClose={onClose}>
       <form className="notice-dialog-body" onSubmit={submit} onKeyDown={(e) => e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'search' && e.preventDefault()}>
         <h2 id="inst-create-title">새 인스턴스</h2>
-        {/* 만드는 방법: 직접 만들기(이 창) / 모드팩 찾기 / 파일 불러오기 / (없으면) RPG 서버 추가 */}
+        {/* 만드는 방법: 직접 만들기(이 창) / 모드팩 찾기 / 파일 불러오기 */}
         <div className="new-ways" role="group" aria-label="만드는 방법">
           <button type="button" className="on" aria-pressed="true">
             <strong>
@@ -135,22 +132,6 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             </strong>
             <span>친구가 준 코드로 설치</span>
           </button>
-          {!list.some((i) => i.managed) && (
-            <button
-              type="button"
-              onClick={async () => {
-                const err = await addServer();
-                if (err) return setMsg(err);
-                onClose();
-                showToast('RPG 서버를 추가했어요.');
-              }}
-            >
-              <strong>
-                <span className="icon" aria-hidden="true">{'\uE774'}</span>RPG 서버
-              </strong>
-              <span>추천 서버 추가하기</span>
-            </button>
-          )}
         </div>
         {/* 이름(왼쪽)과 버전(오른쪽)을 나란히 두어 스크롤 없이 한 화면에 들어오게 한다 */}
         <div className="inst-form">

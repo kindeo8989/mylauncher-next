@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { getNews, subscribeNews, hasNoticePhoto, type Notice } from './newsStore';
 import { inTauri, invoke } from '../tauri';
 import { packItemsOrKept, type KeptPack } from './keepPack';
+import { wantsServerNotes } from './serverNotes';
 import type { Instance, ListResult } from '../../pages/instances/types';
 import type { PatchEntry, PatchNotesResult } from '../../bridge/types';
 
@@ -136,7 +137,10 @@ export async function loadNews(fresh = false): Promise<void> {
   try {
     const list = await invoke<ListResult>('instances_list').catch((): ListResult => ({ ok: false }));
     const packs: Instance[] = (list.instances ?? []).filter((i) => i.source && i.source.provider !== 'file');
-    const [server, launcher, ...rest] = await Promise.all([getNotes('server', fresh), getNotes('launcher', fresh), ...packs.map((i) => getNotes('pack', fresh, i.id))]);
+    // RPG 패치노트는 RPG 서버 인스턴스가 있는 사람만 받는다 (없으면 요청도 오류 알림도 없다). 목록을 못 읽었으면 받지 않고 지난번 것을 둔다.
+    const want = wantsServerNotes(list);
+    const none: PatchNotesResult = { ok: true, entries: [] };
+    const [server, launcher, ...rest] = await Promise.all([want === true ? getNotes('server', fresh) : none, getNotes('launcher', fresh), ...packs.map((i) => getNotes('pack', fresh, i.id))]);
     if (!server.ok) bad.push('RPG 패치노트');
     if (!launcher.ok) bad.push('런처 패치노트');
     rest.forEach((r, n) => !r.ok && bad.push(`${packs[n].name} 변경 내역`));
@@ -159,6 +163,7 @@ export async function loadNews(fresh = false): Promise<void> {
       packItems.push(...[...keptPacks.values()].map((k) => k.items)); // 인스턴스 목록을 못 읽었으면 보이던 모드팩 소식을 그대로 둔다
     }
     notes = [
+      ...(want === 'unknown' ? notes.filter((i) => i.kind === 'server') : []), // 목록을 못 읽었으면 보이던 RPG 패치노트 유지
       ...server.entries.slice(0, KEEP.server).map((e) => toItem('server', e, 'RPG 모드')),
       ...launcher.entries.slice(0, KEEP.launcher).map((e) => toItem('launcher', e, '런처')),
       ...packItems.flat(),

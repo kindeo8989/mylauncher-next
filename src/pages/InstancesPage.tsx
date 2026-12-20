@@ -6,7 +6,7 @@ import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
-import { addServer, holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
+import { holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
 import { loadModList } from '../lib/mods/modsStore';
 import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/gameRuns';
 import InstArt from '../components/InstArt';
@@ -589,19 +589,6 @@ export default function InstancesPage({ active }: { active: boolean }) {
                   </button>
                   <button type="button" className="outline-button" onClick={() => setCreating(true)}>
                     직접 만들기
-                  </button>
-                </div>
-                <div className="ip-empty-more">
-                  <p className="versions">이 런처의 RPG 서버에 바로 들어갈 수 있게 준비된 인스턴스예요. 마인크래프트 1.20.1 + Forge이고, 모드는 런처가 알아서 받아요.</p>
-                  <button
-                    type="button"
-                    className="outline-button"
-                    onClick={async () => {
-                      const err = await addServer();
-                      if (err) setNote(err, true);
-                    }}
-                  >
-                    RPG 서버 추가
                   </button>
                 </div>
               </>

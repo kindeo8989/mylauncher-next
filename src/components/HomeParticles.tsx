@@ -1,11 +1,11 @@
 // 홈 배경 위·글자 아래에 계절·기념일 입자(벚꽃잎·반딧불·낙엽·눈·반짝이·불씨)를 은은하게 떨어뜨리는 <canvas> 하나.
 // 코드로 그린 작은 원·타원뿐이다(그림 파일 없음). 색은 theme.css의 --season-* 변수에서 읽는다. 결정은 lib/settings/season.ts(시험 있음).
-// 끄는 때: 홈이 아닌 화면, 게임이 켜져 있을 때(html.game-running), 움직임 줄이기, 배터리로 돌 때, 창이 안 보일 때, 설정에서 끔.
+// 끄는 때: 홈이 아닌 화면, 게임이 켜져 있을 때(html.game-running), 움직임 줄이기, 배터리로 돌 때, 창이 안 보일 때(최소화·트레이: 창에 직접 물어 그림 반복을 멈춤), 설정에서 끔.
 import { useEffect, useRef } from 'react';
 import { PARTICLE_COUNT, particleFor, type ParticleKind } from '../lib/settings/season';
 import { useSeasonSettings, useSeasonTheme } from '../lib/settings/seasonStore';
 import { usePeriod } from '../lib/settings/timeStore';
-import { useOnBattery } from './HomeBackdrop';
+import { useOnBattery, useWindowState } from './HomeBackdrop';
 
 interface P {
   x: number;
@@ -51,7 +51,10 @@ export default function HomeParticles({ active }: { active: boolean }) {
   const onBattery = useOnBattery();
   const canvas = useRef<HTMLCanvasElement>(null);
   const kind = s.particles ? particleFor(theme.id, period) : null;
-  const run = Boolean(kind) && active && !onBattery;
+  const want = Boolean(kind) && active && !onBattery;
+  // 창을 최소화·숨겨도 document.hidden은 그대로라서 창에 직접 묻는다 (want일 때만 묻고, 안 보이면 그림 반복 자체를 멈춘다)
+  const { away } = useWindowState(want);
+  const run = want && !away;
 
   useEffect(() => {
     const el = canvas.current;
@@ -105,6 +108,7 @@ export default function HomeParticles({ active }: { active: boolean }) {
     raf = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(raf);
+      ctx.clearRect(0, 0, w, h);
       ro.disconnect();
       themeWatch.disconnect();
     };

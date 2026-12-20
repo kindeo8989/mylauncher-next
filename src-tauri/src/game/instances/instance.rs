@@ -500,27 +500,27 @@ pub fn instance_create(app: AppHandle, name: String, mc_version: String, loader:
     }
 }
 
-// RPG 서버 추가: 없으면 만들고 고른다. 이미 있으면 고르기만 한다.
+// RPG 서버: 개발이 멈춰서 새로 추가하는 길은 막았다. 이미 있는 사람은 그대로 쓰므로 있으면 고르기만 한다.
+// (화면에는 더 이상 이 명령을 부르는 곳이 없다. 만약 부르면 없을 때 거절한다.)
 #[tauri::command]
 pub fn instance_add_server(app: AppHandle) -> Value {
     if moving_library(&app) {
-        return fail("게임 폴더를 옮기는 중이라 지금은 추가할 수 없어요. 끝난 뒤 다시 해 주세요.");
+        return fail("게임 폴더를 옮기는 중이라 지금은 할 수 없어요. 끝난 뒤 다시 해 주세요.");
     }
-    // 게임 중에도 된다 (켜진 게임은 그대로). 받기·준비 중에는 고른 인스턴스가 바뀌면 안 돼서 막는다.
     if crate::game::is_preparing() {
-        return fail("받거나 준비하는 중이에요. 끝난 뒤 추가할 수 있어요.");
+        return fail("받거나 준비하는 중이에요. 끝난 뒤 다시 해 주세요.");
     }
     if read(SERVER_ID).is_none() {
-        let made = std::fs::create_dir_all(dir_of(SERVER_ID)).map_err(|e| e.to_string()).and_then(|_| write(&server_default()));
-        if let Err(e) = made {
-            return fail(format!("추가하지 못했어요. ({e})"));
-        }
+        return fail(NO_NEW_SERVER);
     }
     let _ = set_active(SERVER_ID);
     let mut v = view_all();
     v["created"] = SERVER_ID.into();
     v
 }
+
+// RPG 서버를 새로 추가하려 할 때의 안내
+const NO_NEW_SERVER: &str = "RPG 서버는 더 이상 새로 추가할 수 없어요. 이미 쓰고 있던 사람만 계속 쓸 수 있어요.";
 
 #[tauri::command]
 pub async fn instance_select(id: String) -> Value {
@@ -544,7 +544,7 @@ pub fn instance_rename(id: String, name: String) -> Value {
     }
 }
 
-// 인스턴스 지우기: 폴더째 휴지통으로 보낸다. RPG 서버도 지울 수 있고, 홈의 추천 카드나 새 인스턴스 창에서 다시 추가할 수 있다.
+// 인스턴스 지우기: 폴더째 휴지통으로 보낸다. RPG 서버도 지울 수 있다(새로 추가하는 길은 막혀 있어서 지우면 되살릴 수 없다).
 // id는 read()가 검사해서 인스턴스 폴더 밖의 경로는 올 수 없다.
 #[tauri::command]
 pub async fn instance_delete(id: String) -> Value {
