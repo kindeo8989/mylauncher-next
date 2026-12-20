@@ -149,9 +149,18 @@ async fn fetch_manifest(component: &str, cancel: &CancellationToken) -> Result<V
     let target = &index[key][component][0];
     let url = target["manifest"]["url"].as_str().ok_or_else(|| format!("이 컴퓨터({key})용 Java를 Mojang에서 찾지 못했어요."))?;
     let detail = tokio::select! { _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()), r = get(url.into()) => r? };
-    let dir = bundled_dir(component);
+    manifest_files(&detail, &bundled_dir(component))
+}
+
+// Java 목록(files)에서 받을 파일 목록을 만들고 폴더를 만든다.
+fn manifest_files(detail: &serde_json::Value, dir: &Path) -> Result<Vec<DlFile>, String> {
     let mut files = vec![];
-    for (name, f) in detail["files"].as_object().ok_or("Java 목록 모양이 이상해요.")? {
+    // 이름을 먼저 전부 검사한다 (폴더를 만들기 전에). 이상한 이름은 건너뛰지 않고 오류로 멈춘다.
+    let entries = detail["files"].as_object().ok_or("Java 목록 모양이 이상해요.")?;
+    if let Some(bad) = entries.keys().find(|n| !crate::core::relpath::is_safe_rel(n)) {
+        return Err(format!("Java 목록의 파일 경로가 이상해요. ({})", bad.chars().filter(|c| !c.is_control()).take(80).collect::<String>()));
+    }
+    for (name, f) in entries {
         if f["type"] == "directory" {
             let _ = std::fs::create_dir_all(dir.join(name));
             continue;
@@ -161,9 +170,6 @@ async fn fetch_manifest(component: &str, cancel: &CancellationToken) -> Result<V
         }
         let raw = &f["downloads"]["raw"];
         let (Some(url), Some(sha1)) = (raw["url"].as_str(), raw["sha1"].as_str()) else { continue };
-        if name.contains("..") {
-            continue;
-        }
         files.push(DlFile { url: url.into(), path: dir.join(name), sha1: Some(sha1.into()), size: raw["size"].as_u64() });
     }
     Ok(files)
@@ -247,6 +253,62 @@ mod tests {
     fn java_rules() {
         assert!(java_ok(17, 17) && java_ok(17, 21) && !java_ok(17, 8) && java_ok(8, 8) && !java_ok(8, 17) && !java_ok(21, 17));
         assert!(safe_component("java-runtime-gamma") && safe_component("jre-legacy") && !safe_component("../x") && !safe_component(""));
+    }
+
+    // 이상한 이름이 하나라도 있으면 폴더도 만들기 전에 오류 (폴더 갈래에서 먼저 만들던 구멍)
+    #[test]
+    fn manifest_rejects_bad_names_before_creating_dirs() {
+        let d = std::env::temp_dir().join(format!("mln-javam-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let file = |n: &str| (n.to_string(), serde_json::json!({"type":"file","downloads":{"raw":{"url":"https://x/y","sha1":"0","size":1}}}));
+        let dir_entry = |n: &str| (n.to_string(), serde_json::json!({"type":"directory"}));
+        let mk = |items: Vec<(String, serde_json::Value)>| serde_json::json!({ "files": items.into_iter().collect::<serde_json::Map<_, _>>() });
+        let ok = mk(vec![dir_entry("bin"), file("bin/java.exe"), file("legal/java.base/LICENSE"), file("lib/jrt-fs.jar")]);
+        assert_eq!(manifest_files(&ok, &d.join("a")).unwrap().len(), 3);
+        assert!(d.join("a").join("bin").is_dir());
+        for bad in ["..", "../x", "C:/x", "C:x", "/abs", "a\\b", "x/nul", "a/../b", ""] {
+            let m = mk(vec![dir_entry("zz-first"), dir_entry(bad), file("bin/java.exe")]);
+            let e = manifest_files(&m, &d.join("b")).unwrap_err();
+            assert!(e.contains("파일 경로가 이상해요"), "{bad:?}");
+        }
+        assert!(!d.join("b").exists(), "이상한 이름이 있는데 폴더를 만들었어요");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 진짜 Java 목록의 모든 이름이 검사를 통과하는지 (인터넷 필요: cargo test live_ -- --ignored)
+    #[test]
+    #[ignore]
+    fn live_java_manifest_names() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let client = http::client();
+        let (mut names, mut bad) = (0usize, vec![]);
+        rt.block_on(async {
+            let get = |url: String| {
+                let c = client.clone();
+                async move { http::get_json_limited(&c, &url, 20 << 20, Duration::from_secs(60)).await.unwrap() }
+            };
+            let index = get(JAVA_INDEX_URL.into()).await;
+            for (platform, comps) in index.as_object().unwrap() {
+                if !platform.starts_with("windows") {
+                    continue;
+                }
+                for (comp, list) in comps.as_object().unwrap() {
+                    let Some(url) = list[0]["manifest"]["url"].as_str() else { continue };
+                    let detail = get(url.into()).await;
+                    for name in detail["files"].as_object().unwrap().keys() {
+                        names += 1;
+                        if !crate::core::relpath::is_safe_rel(name) {
+                            bad.push(format!("{platform}/{comp}: {name}"));
+                        }
+                    }
+                }
+            }
+        });
+        println!("검사한 Java 파일 이름 {names}개, 거부 {}개", bad.len());
+        for b in &bad {
+            println!("거부됨: {b}");
+        }
+        assert!(names > 100 && bad.is_empty());
     }
 
     #[test]

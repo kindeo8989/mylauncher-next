@@ -84,6 +84,7 @@ pub(super) fn watch_game(app: AppHandle, l: Launched) {
         logbus::log_many(&app, batch);
         }
     };
+    let mask_token = token.clone();
     let t1 = tauri::async_runtime::spawn(pump(app.clone(), token.clone(), stdout.map(|s| Box::new(s) as _)));
     let t2 = tauri::async_runtime::spawn(pump(app.clone(), token, stderr.map(|s| Box::new(s) as _)));
     tauri::async_runtime::spawn(async move {
@@ -96,6 +97,9 @@ pub(super) fn watch_game(app: AppHandle, l: Launched) {
         };
         let _ = t1.await;
         let _ = t2.await;
+        // Java가 튕기며 만든 hs_err 파일에 든 토큰을 가린다. 끝난 뒤 명령·튕김 안내·문제 보고가 그 파일을 읽기 전에 해야 한다.
+        let dir = instance::dir_of(&id);
+        let _ = tauri::async_runtime::spawn_blocking(move || jvmlog::mask_dir(&dir, started, Some(&mask_token))).await;
         let others = with_state(|s| {
             s.games.remove(&id);
             s.games.len()

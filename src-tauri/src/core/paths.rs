@@ -15,6 +15,10 @@ pub fn user_data() -> PathBuf {
     USER_DATA
         .get_or_init(|| {
             let dir = from_args().or_else(|| std::env::var_os("MYLAUNCHER_USER_DATA").map(PathBuf::from)).unwrap_or_else(|| {
+                // 시험(cargo test)은 폴더를 정해 주지 않으면 임시 폴더를 쓴다: live_ 시험이 실제 데이터(고른 인스턴스 등)를 바꾼 일이 있었다
+                if cfg!(test) {
+                    return std::env::temp_dir().join(format!("mylauncher-test-data-{}", std::process::id()));
+                }
                 let appdata = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
                 appdata.join(APP_NAME)
             });

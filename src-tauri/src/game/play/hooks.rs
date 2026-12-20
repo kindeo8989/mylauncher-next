@@ -96,16 +96,27 @@ pub fn from_settings(s: &Value) -> Hooks {
     Hooks { pre: text("preLaunchCmd"), post: text("postExitCmd"), wrapper: split_command(&text("wrapperCmd")), env: parse_env(&text("envVars")) }
 }
 
+// 이름만 적힌 프로그램을 현재 폴더에서 먼저 찾지 않게 하는 Windows 환경 변수
+const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
+
+// 시스템 폴더의 프로그램 전체 경로 (이름만 쓰면 다른 폴더의 같은 이름 파일이 걸릴 수 있다)
+fn system32_exe(name: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32").join(name)
+}
+
 // 명령 한 줄을 cmd로 실행하고 끝날 때까지 기다린다 (창은 띄우지 않는다). 제한 시간이 지나면 멈춘다.
 // 실패하면 화면에 보일 이유를 돌려준다. 블로킹이라 spawn_blocking 안에서 부른다.
 pub fn run_command(text: &str, dir: &Path, env: &[(String, String)], timeout: Duration) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let mut c = Command::new("cmd");
+    let mut c = Command::new(system32_exe("cmd.exe"));
     c.raw_arg("/D /S /C").raw_arg(format!("\"{text}\""));
     c.current_dir(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000);
     for (k, v) in env {
         c.env(k, v);
     }
+    // 인스턴스 폴더(현재 폴더)는 모드팩이 파일을 넣을 수 있다. cmd가 이름만 적힌 프로그램을 현재 폴더에서 먼저 찾지 않게 한다.
+    // 사용자 환경 변수가 덮지 못하게 맨 뒤에 넣는다. 이 명령이 띄우는 프로그램도 이 값을 물려받는다.
+    c.env(NO_CWD_SEARCH, "1");
     let mut child = c.spawn().map_err(|e| format!("실행하지 못했어요. ({e})"))?;
     let start = Instant::now();
     loop {
@@ -114,7 +125,7 @@ pub fn run_command(text: &str, dir: &Path, env: &[(String, String)], timeout: Du
             Ok(Some(st)) => return Err(format!("종료 코드 {}", st.code().map(|c| c.to_string()).unwrap_or_else(|| "알 수 없음".into()))),
             Ok(None) if start.elapsed() >= timeout => {
                 // cmd가 띄운 프로그램까지 같이 멈추려고 프로세스 묶음째 끝낸다
-                let _ = Command::new("taskkill").args(["/PID", &child.id().to_string(), "/T", "/F"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
+                let _ = Command::new(system32_exe("taskkill.exe")).args(["/PID", &child.id().to_string(), "/T", "/F"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!("{}초가 넘어서 멈췄어요", timeout.as_secs()));
@@ -184,6 +195,34 @@ mod tests {
         let h = from_settings(&json!({ "preLaunchCmd": "echo a", "postExitCmd": "echo b", "wrapperCmd": "tool.exe -x", "envVars": "A=1" }));
         assert_eq!(h, Hooks { pre: "echo a".into(), post: "echo b".into(), wrapper: vec!["tool.exe".into(), "-x".into()], env: vec![("A".into(), "1".into())] });
         assert_eq!(from_settings(&json!({})), Hooks::default());
+    }
+
+    // 인스턴스 폴더에 심어 둔 같은 이름의 파일이 이름만 적은 명령에 걸리지 않는다 (진짜 cmd로 확인). .\ 로 적으면 실행된다.
+    #[test]
+    fn planted_files_in_instance_dir_are_not_run() {
+        let d = std::env::temp_dir().join(format!("mln-hook-plant-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("scripts")).unwrap();
+        let sys = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join("System32");
+        std::fs::copy(sys.join("hostname.exe"), d.join("whoami.exe")).unwrap(); // whoami인 척하는 다른 프로그램
+        std::fs::write(d.join("hello.bat"), "@echo PLANTED> planted.flag\r\n").unwrap();
+        std::fs::write(d.join("scripts").join("sub.bat"), "@echo SUB> sub.flag\r\n").unwrap();
+        let t = Duration::from_secs(20);
+        // 진짜 whoami는 사용자 이름을, 심어 둔 hostname 복사본은 컴퓨터 이름을 적는다.
+        // 사용자 환경 변수로 값을 0으로 줘도 덮어쓰이지 않는다.
+        let off = vec![(NO_CWD_SEARCH.to_string(), "0".to_string())];
+        assert!(run_command("whoami > out.txt", &d, &off, t).is_ok());
+        let o = std::fs::read_to_string(d.join("out.txt")).unwrap();
+        assert!(!o.trim().is_empty() && !o.trim().eq_ignore_ascii_case(&std::env::var("COMPUTERNAME").unwrap_or_default()), "심어 둔 whoami.exe가 실행됐어요: {o:?}");
+        // 이름만 적은 .bat은 현재 폴더에서 찾지 않는다 (못 찾아서 실패)
+        assert!(run_command("hello", &d, &[], t).is_err());
+        assert!(!d.join("planted.flag").exists());
+        // 명시한 상대 경로는 된다
+        assert!(run_command(".\\hello.bat", &d, &[], t).is_ok());
+        assert!(d.join("planted.flag").exists());
+        assert!(run_command("scripts\\sub.bat", &d, &[], t).is_ok());
+        assert!(d.join("scripts").join("sub.flag").exists() || d.join("sub.flag").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

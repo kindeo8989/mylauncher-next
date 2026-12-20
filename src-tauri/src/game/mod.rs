@@ -2,7 +2,7 @@
 pub mod instances;
 pub use instances::{instance, instance_files, instance_export, instance_logs, layout_upgrade, screenshots};
 pub mod play;
-pub use play::{launch, control, autoconnect, hooks, java, gpu, report, crash_groups};
+pub use play::{launch, control, autoconnect, hooks, java, gpu, report, crash_groups, jvmlog};
 pub mod setup;
 pub use setup::{install, download, versions, library, move_library, dedup};
 pub mod perf;

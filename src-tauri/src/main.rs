@@ -208,6 +208,8 @@ fn main() {
             }
             // 같은 파일 합치기를 하다 꺼졌으면 남은 파일을 되돌린다 (게임을 켜기 전에)
             game::dedup::recover_all();
+            // 런처를 닫고 켠 게임이 튕겼을 수 있다: 최근 hs_err 파일 속 토큰을 뒤에서 가린다
+            std::thread::spawn(game::jvmlog::sweep_recent);
             let settings = game::settings::load();
             game::server::sleep::start(handle.clone()); // 친구가 켤 수 있는 서버: 꺼져 있으면 포트를 지키고, 비면 10분 뒤 끈다 (Q)
             // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update

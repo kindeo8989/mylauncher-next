@@ -282,6 +282,9 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
         quick_play_multiplayer: auto_address.clone(),
         quick_play_singleplayer: world,
     };
+    // log4j 안전 설정 파일: 없거나 지문이 틀리면 다시 받는다 (뚫린 log4j를 쓰는 버전은 못 받으면 켜지 않는다)
+    install::ensure_log_config(&meta, &fid, &control.token(), log).await?;
+    control.check()?;
     let args = launch::build_args(&input)?;
     // 시작 전 명령 (직접 적은 것만). 실패하거나 30초가 넘어도 게임은 그대로 켠다.
     let hooks = hooks::from_settings(&s);

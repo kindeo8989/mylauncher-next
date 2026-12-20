@@ -4,8 +4,8 @@ import { saveSettings, type Settings } from '../../lib/settings/settingsStore';
 // 직접 적는 실행 설정 4칸의 이름·설명 (Rust game/play/hooks.rs와 같은 규칙. 인스턴스 설정도 같은 목록을 쓴다)
 export type HookKey = 'preLaunchCmd' | 'postExitCmd' | 'wrapperCmd' | 'envVars';
 export const HOOK_FIELDS: { key: HookKey; title: string; desc: string; placeholder: string; multiline?: boolean }[] = [
-  { key: 'preLaunchCmd', title: '게임 시작 전 명령', desc: '게임을 켜기 직전에 한 번 실행해요. 30초가 넘거나 실패해도 게임은 그대로 켜져요.', placeholder: '예: "C:\\Tools\\backup.bat"' },
-  { key: 'postExitCmd', title: '게임이 끝난 뒤 명령', desc: '게임이 꺼지면 실행해요. 런처를 닫고 게임을 켠 경우에는 실행되지 않아요.', placeholder: '예: "C:\\Tools\\after.bat"' },
+  { key: 'preLaunchCmd', title: '게임 시작 전 명령', desc: '게임을 켜기 직전에 한 번 실행해요. 30초가 넘거나 실패해도 게임은 그대로 켜져요. 이 인스턴스 폴더 안의 파일은 앞에 .\\ 를 붙여 적어요. (예: .\\backup.bat)', placeholder: '예: "C:\\Tools\\backup.bat"' },
+  { key: 'postExitCmd', title: '게임이 끝난 뒤 명령', desc: '게임이 꺼지면 실행해요. 런처를 닫고 게임을 켠 경우에는 실행되지 않아요. 이 인스턴스 폴더 안의 파일은 앞에 .\\ 를 붙여 적어요.', placeholder: '예: "C:\\Tools\\after.bat"' },
   { key: 'wrapperCmd', title: 'Java 앞에 붙일 명령', desc: '게임을 켤 때 Java 앞에 붙여요. 그래픽 카드를 지정하는 도구처럼 다른 프로그램을 거쳐 켜야 할 때 써요.', placeholder: '예: "C:\\Tools\\gpu-run.exe" --high' },
   { key: 'envVars', title: '환경 변수', desc: '게임에 줄 값을 한 줄에 하나씩 "이름=값"으로 적어요. 최대 20줄. JAVA_TOOL_OPTIONS 같은 Java 옵션용 이름은 쓸 수 없어요.', placeholder: 'MY_NAME=값', multiline: true },
 ];

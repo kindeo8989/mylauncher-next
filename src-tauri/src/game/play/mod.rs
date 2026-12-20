@@ -6,3 +6,4 @@ pub mod java;
 pub mod gpu;
 pub mod report;
 pub mod crash_groups;
+pub mod jvmlog;

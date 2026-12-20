@@ -2,6 +2,7 @@
 // 게임 본체·라이브러리·에셋은 공용 폴더(meta)에서 읽고, 게임 폴더(game)는 인스턴스 폴더다.
 // 새 버전(1.13+)은 버전 정보의 arguments를, 옛 버전은 minecraftArguments 한 줄을 쓴다.
 use crate::game::install::{self, rules_allow};
+use crate::core::relpath;
 use crate::core::system::HiddenWindow;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -138,13 +139,16 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
             continue;
         }
         // 옛 버전의 네이티브 파일(classifiers): 풀어 두기만 하고 실행 목록에는 넣지 않는다
-        if let Some(path) = install::legacy_native(lib).and_then(|n| n["path"].as_str()).filter(|p| !p.contains("..")) {
+        if let Some(path) = install::legacy_native(lib).and_then(|n| n["path"].as_str()) {
+            if !relpath::is_safe_rel(path) {
+                return Err(install::bad_path_error(path));
+            }
             natives.push(i.meta.join("libraries").join(path));
         }
         if lib["natives"].is_object() && lib["downloads"]["artifact"].is_null() {
             continue; // 네이티브만 있는 옛 라이브러리
         }
-        let Some(file) = install::library_file(i.meta, lib) else { continue };
+        let file = install::library_file(i.meta, lib)?;
         if name.contains(":natives-windows") {
             natives.push(file.clone());
         }
@@ -216,11 +220,13 @@ pub fn build_args(i: &LaunchInput) -> Result<Vec<String>, String> {
         args.extend(jvm.iter().map(|a| substitute(a, &vars)));
     }
     // 게임 로그 설정 (log4j)
-    let logging = &get("logging")["client"];
-    if let (Some(arg), Some(id)) = (logging["argument"].as_str(), logging["file"]["id"].as_str()) {
-        let cfg = i.meta.join("assets").join("log_configs").join(id);
-        if cfg.exists() {
-            args.push(arg.replace("${path}", &cfg.to_string_lossy()));
+    // 로더 버전 정보는 logging을 비우거나 `{}`로 두므로 쓸 수 있는 쪽(로더 → 본체)을 고른다. 파일이 없거나 지문이 틀린데
+    // log4j가 뚫린 버전이면 말없이 빼지 않고 오류로 멈춘다 (켜기 전에 session이 먼저 다시 받지만, 여기가 마지막 방어선이다).
+    if let Some(c) = install::log_config(i.meta, &child, &parent)? {
+        if install::log_config_ok(&c) {
+            args.push(c.arg.replace("${path}", &c.path.to_string_lossy()));
+        } else if install::log4j_vulnerable(&child, &parent) {
+            return Err("게임 로그 안전 설정 파일이 없거나 망가졌어요. 이 버전은 그 파일이 없으면 위험해서 게임을 켜지 않았어요.".into());
         }
     }
     args.push(main_class);
@@ -378,6 +384,92 @@ mod tests {
         assert!(args.contains(&"net.fabricmc.Knot".to_string()) && args.contains(&"-DfabricX=1".to_string()) && args.contains(&"--fab".to_string()));
         assert!(v("fabric-x").join("fabric-x.jar").exists()); // 본체 jar를 복사해 둔다
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    fn sha1_hex(b: &[u8]) -> String {
+        use sha1::Digest;
+        hex::encode(sha1::Sha1::digest(b))
+    }
+
+    // 게임용 log4j 설정 파일: 뚫린 log4j(2.14.1)는 파일이 없거나 지문이 틀리면 오류, 안 뚫린 버전(2.17.1)은 빼고 계속, 로더가 logging을 비워 두면 본체 것을 쓴다
+    #[test]
+    fn log_config_rules() {
+        let d = std::env::temp_dir().join(format!("mln-logcfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (meta, game) = (d.join("meta"), d.join("inst"));
+        let cfgdir = meta.join("assets").join("log_configs");
+        let body = b"<Configuration/>";
+        let logging = |id: &str| json!({"client":{"argument":"-Dlog4j.configurationFile=${path}","file":{"id":id,"sha1":sha1_hex(body),"size":body.len(),"url":"https://127.0.0.1:9/x.xml"}}});
+        let write_ver = |id: &str, log4j: &str, lg: serde_json::Value, inherits: Option<&str>| {
+            let v = meta.join("versions").join(id);
+            std::fs::create_dir_all(&v).unwrap();
+            let mut j = json!({"id":id,"mainClass":"M","minecraftArguments":"--x","libraries":[{"name":format!("org.apache.logging.log4j:log4j-core:{log4j}")}]});
+            j["logging"] = lg;
+            if let Some(p) = inherits {
+                j["inheritsFrom"] = p.into();
+            } else {
+                std::fs::write(v.join(format!("{id}.jar")), b"j").unwrap();
+            }
+            std::fs::write(v.join(format!("{id}.json")), j.to_string()).unwrap();
+        };
+        let has_arg = |args: &[String]| args.iter().any(|a| a.starts_with("-Dlog4j.configurationFile="));
+        write_ver("vuln", "2.14.1", logging("client-1.12.xml"), None);
+        write_ver("safe", "2.17.1", logging("client-1.12.xml"), None);
+        // 파일 없음: 뚫린 버전은 오류, 안 뚫린 버전은 인자 없이 계속
+        assert!(build_args(&input(&meta, &game, "vuln")).unwrap_err().contains("로그 안전 설정"));
+        assert!(!has_arg(&build_args(&input(&meta, &game, "safe")).unwrap()));
+        // 지문이 틀린 파일도 같다
+        std::fs::create_dir_all(&cfgdir).unwrap();
+        std::fs::write(cfgdir.join("client-1.12.xml"), b"evil").unwrap();
+        assert!(build_args(&input(&meta, &game, "vuln")).is_err());
+        assert!(!has_arg(&build_args(&input(&meta, &game, "safe")).unwrap()));
+        // 맞는 파일이면 인자가 붙는다 (인터넷 없이)
+        std::fs::write(cfgdir.join("client-1.12.xml"), body).unwrap();
+        let a = build_args(&input(&meta, &game, "vuln")).unwrap();
+        assert!(a.iter().any(|x| x.starts_with("-Dlog4j.configurationFile=") && x.ends_with("client-1.12.xml")));
+        // 로더(logging 없음·`{}`)는 본체 것을 물려받는다
+        write_ver("loader-a", "2.14.1", json!({}), Some("vuln"));
+        write_ver("loader-b", "2.14.1", serde_json::Value::Null, Some("vuln"));
+        for l in ["loader-a", "loader-b"] {
+            assert!(has_arg(&build_args(&input(&meta, &game, l)).unwrap()), "{l}");
+        }
+        std::fs::remove_file(cfgdir.join("client-1.12.xml")).unwrap();
+        assert!(build_args(&input(&meta, &game, "loader-a")).is_err()); // 물려받은 것도 같은 규칙
+        // 이상한 id는 경로에 붙이기 전에 거부
+        for bad in ["..\\..\\x", "../x", "C:evil.xml", "a/b.xml", ".."] {
+            write_ver("badid", "2.14.1", logging(bad), None);
+            assert!(build_args(&input(&meta, &game, "badid")).unwrap_err().contains("파일 경로"), "{bad}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 켜기 전 다시 받기: 맞는 파일이면 인터넷 없이 통과, 못 받으면 뚫린 버전만 멈춘다
+    #[test]
+    fn ensure_log_config_offline() {
+        let d = std::env::temp_dir().join(format!("mln-logcfg2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let meta = d.join("meta");
+        let body = b"<Configuration/>";
+        let mk = |id: &str, log4j: &str| {
+            let v = meta.join("versions").join(id);
+            std::fs::create_dir_all(&v).unwrap();
+            let j = json!({"id":id,"libraries":[{"name":format!("org.apache.logging.log4j:log4j-core:{log4j}")}],
+                "logging":{"client":{"argument":"-Dx=${path}","file":{"id":"c.xml","sha1":sha1_hex(body),"size":body.len(),"url":"https://127.0.0.1:9/c.xml"}}}});
+            std::fs::write(v.join(format!("{id}.json")), j.to_string()).unwrap();
+        };
+        mk("v", "2.14.1");
+        mk("s", "2.17.1");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let cancel = tokio_util::sync::CancellationToken::new();
+        let logs = std::sync::Mutex::new(vec![]);
+        let log = |m: &str| logs.lock().unwrap().push(m.to_string());
+        assert!(rt.block_on(install::ensure_log_config(&meta, "v", &cancel, &log)).unwrap_err().contains("게임을 켜지 않았어요"));
+        rt.block_on(install::ensure_log_config(&meta, "s", &cancel, &log)).unwrap();
+        assert!(logs.lock().unwrap().iter().any(|l| l.contains("알림")));
+        std::fs::create_dir_all(meta.join("assets").join("log_configs")).unwrap();
+        std::fs::write(meta.join("assets").join("log_configs").join("c.xml"), body).unwrap();
+        rt.block_on(install::ensure_log_config(&meta, "v", &cancel, &log)).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     // 네이티브 dll 풀기: 반쯤 쓰인(크기가 다른) 파일은 다시 풀고, 임시 파일은 남지 않고, 쓰이는 중이라 못 바꾸면 그대로 둔다, 고치기(reset)는 dll을 지운다

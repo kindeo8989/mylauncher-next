@@ -16,6 +16,7 @@ pub mod img;
 pub mod jsonfile;
 pub mod logbus;
 pub mod paths;
+pub mod relpath;
 pub mod speed;
 pub mod system;
 pub mod translate;
