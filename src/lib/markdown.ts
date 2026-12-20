@@ -4,7 +4,8 @@
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // 한 줄 안의 모양: 코드 · 그림 · 링크 · 굵게 · 기울임 · 취소선 · 맨 주소
-function inline(text: string): string {
+function inline(raw: string): string {
+  const text = raw.replace(/\u0000/g, ''); // 글 속 NUL로 자리표시를 꾸며내지 못하게
   const keep: string[] = []; // 이미 HTML로 바꾼 조각 (다시 건드리지 않게 빼 둔다)
   const hold = (html: string) => `\u0000${keep.push(html) - 1}\u0000`;
   let s = text
@@ -71,14 +72,21 @@ const row = (line: string) =>
     .split('|')
     .map((c) => c.trim());
 
+const MAX_REF_URL = 2000; // 모아 적은 주소 하나의 최대 길이
+// 글 전체 최대 길이 (넘으면 잘라서 그린다 — 낯선 사람이 쓴 글이 화면을 멈추지 못하게)
+const MAX_SOURCE = 1_000_000;
+
 // [글][1] 처럼 주소를 글 끝에 모아 적은 링크·그림을 [글](주소) 모양으로 바꾼다
 function resolveRefs(text: string): string {
   const refs = new Map<string, string>();
-  const body = text.replace(/^ {0,3}\[([^\]\n^][^\]\n]*|\d)\]:[ \t]*<?(https?:\/\/[^\s>]+)>?.*$/gm, (_, id: string, url: string) => (refs.set(id.toLowerCase(), url), ''));
+  const body = text.replace(/^ {0,3}\[([^\]\n^][^\]\n]*|\d)\]:[ \t]*<?(https?:\/\/[^\s>]+)>?.*$/gm, (_, id: string, url: string) => (url.length <= MAX_REF_URL && refs.set(id.toLowerCase(), url), ''));
   if (!refs.size) return text;
+  let budget = text.length * 2 + 2000; // 주소를 펼치며 늘어나도 되는 글자 수 (글 길이에 비례)
   return body.replace(/(!?)\[([^[\]\n]+)\]\[([^[\]\n]*)\]/g, (all, bang: string, label: string, id: string) => {
     const url = refs.get((id || label).toLowerCase());
-    return url ? `${bang}[${label}](${url})` : all;
+    if (!url || url.length > budget) return all;
+    budget -= url.length;
+    return `${bang}[${label}](${url})`;
   });
 }
 
@@ -86,7 +94,7 @@ function resolveRefs(text: string): string {
 const MAX_QUOTE = 8;
 
 export function markdownToHtml(source: string, depth = 0): string {
-  const lines = resolveRefs(source.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')).split('\n');
+  const lines = resolveRefs(source.slice(0, MAX_SOURCE).replace(/\u0000/g, '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')).split('\n');
   const out: string[] = [];
   let i = 0;
   while (i < lines.length) {

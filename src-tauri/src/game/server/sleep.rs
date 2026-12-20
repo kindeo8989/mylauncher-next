@@ -254,13 +254,26 @@ pub async fn refresh(app: &AppHandle, id: &str) {
     }
     let was = SLEEPING.lock().unwrap().contains_key(id);
     disarm(id).await;
-    if model::read(id).is_some_and(|i| eligible(&i)) {
+    if let Some(info) = model::read(id).filter(eligible) {
+        // 켜 둔 공유기·playit은 arm이 (다시) 열고, 잠자는 중에 끈 것은 바로 닫는다 (arm은 열기만 한다)
         arm(app, id).await;
+        let (close_upnp, close_playit) = to_close(info.upnp, info.playit);
+        if close_upnp {
+            super::upnp::close(app, id).await;
+        }
+        if close_playit {
+            super::playit::close(app, id).await;
+        }
     } else if was {
         super::upnp::close(app, id).await;
         super::playit::close(app, id).await;
     }
     emit(app, id);
+}
+
+// 잠자는 서버의 설정 → (공유기를 닫을까, playit을 닫을까). 꺼 둔 것만 닫는다.
+fn to_close(upnp: bool, playit: bool) -> (bool, bool) {
+    (!upnp, !playit)
 }
 
 async fn serve(id: &str, listener: TcpListener, stop: &CancellationToken) {
@@ -421,6 +434,14 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sleeping_closes_only_what_is_off() {
+        assert_eq!(to_close(true, true), (false, false));
+        assert_eq!(to_close(false, true), (true, false));
+        assert_eq!(to_close(true, false), (false, true));
+        assert_eq!(to_close(false, false), (true, true));
+    }
 
     #[test]
     fn unfinished_pack_server_is_not_woken() {

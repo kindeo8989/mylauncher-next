@@ -405,4 +405,36 @@ mod tests {
         assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty() && !d.join("server.properties").exists());
         let _ = std::fs::remove_dir_all(d);
     }
+
+    // 자바 Properties만 이해하는 모양으로 숨긴 위험한 설정도 같이 고친다
+    #[test]
+    fn pack_hidden_settings_are_cleaned() {
+        let d = std::env::temp_dir().join(format!("mlw-packhide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let cases: [(&str, &str); 6] = [
+            ("\\u0065nable-rcon=true\n\\u0072con.password=x\n\\u006fnline-mode=false\nmanagement-server-enabled=\\u0074rue\n", "유니코드"),
+            ("enable-\\\n   rcon=true\nrcon.\\\npassword=x\nonline-\\\n  mode=false\nmanagement-server-enabled=\\\ntrue\n", "이어붙이기"),
+            ("motd=a\renable-rcon=true\rrcon.password=x\ronline-mode=false\rmanagement-server-enabled=true\r", "홀로 쓴 CR"),
+            ("enable-rcon:true\nrcon.password x\nonline-mode : false\nmanagement-server-enabled\ttrue\n", "구분자"),
+            ("enable-rcon=true\nenable-rcon=false\n  rcon.password=x\nrcon.password=\nonline-mode=true\nonline-mode=false\nmanagement-server-enabled=false\n", "마지막 값이 이김(앞은 안전)"),
+            ("enable-rcon=false\n\\u0065nable-rcon=true\nrcon.password=\nrcon.password=x\nonline-mode=true\nonline-mode=false\nmanagement-server-enabled=true\n", "마지막 값이 이김(뒤가 위험)"),
+        ];
+        for (text, name) in cases {
+            std::fs::write(d.join("server.properties"), text).unwrap();
+            let notes = clean_pack_settings_with(&d, &rm).unwrap();
+            let after = std::fs::read(d.join("server.properties")).unwrap();
+            let after = String::from_utf8_lossy(&after).into_owned();
+            let p = |k: &str| super::super::props::get(&after, k);
+            assert_eq!(p("enable-rcon").as_deref(), Some("false"), "{name}: {after:?}");
+            assert_eq!(p("rcon.password").as_deref(), Some(""), "{name}: {after:?}");
+            assert_ne!(p("management-server-enabled").as_deref(), Some("true"), "{name}: {after:?}");
+            // 고친 뒤 파일에는 숨긴 모양이 남지 않는다
+            assert!(!after.contains('\r'), "{name}: {after:?}");
+            assert!(!super::super::props::flag(&after, "online-mode", true), "{name}: online-mode는 그대로");
+            assert!(notes.iter().any(|n| n.starts_with("경고") && n.contains("online-mode")), "{name}: 경고 없음 {notes:?}");
+            assert!(name.contains("앞은 안전") || notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")), "{name}: {notes:?}");
+        }
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

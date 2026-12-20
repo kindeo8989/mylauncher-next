@@ -15,7 +15,7 @@ hex = "0.4.3"
 # 윈도우 기본 TLS(schannel)를 써서 파일 크기를 줄인다
 reqwest = { version = "0.12", default-features = false, features = ["native-tls", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 sha2 = "0.11.1"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"

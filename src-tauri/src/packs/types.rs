@@ -62,9 +62,9 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
         }
         out.push(part);
     }
-    // 런처가 쓰는 파일(instance.json·server.json과 그 .bak 등)은 모드팩이 덮어쓰지 못한다
+    // 런처가 쓰는 파일(instance.json·server.json과 그 .bak 등)과 런처 전용 이름(mylauncher-backups·mylauncher-staging…, 대소문자 무시)은 모드팩이 덮어쓰지 못한다
     let first = p.split(['/', '\\']).next()?.to_lowercase();
-    if first.starts_with("instance.json") || first.starts_with("server.json") || first.starts_with(".mylauncher") {
+    if first.starts_with("instance.json") || first.starts_with("server.json") || first.starts_with(".mylauncher") || first.starts_with("mylauncher-") {
         return None;
     }
     Some(out)
@@ -82,6 +82,11 @@ pub(crate) fn read_zip_json(zip_path: &Path, name: &str) -> Result<Option<Value>
     let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
     let Ok(entry) = zip.by_name(name) else { return Ok(None) };
     serde_json::from_reader(std::io::Read::take(entry, MAX_API_BYTES as u64)).map(Some).map_err(|e| format!("모드팩 정보({name})를 읽지 못했어요. ({e})"))
+}
+
+// 합계에 크기를 더한다. 넘치거나(zip64는 u64::MAX를 적어 둘 수 있다) 한도를 넘으면 None
+pub(super) fn add_size(total: u64, size: u64) -> Option<u64> {
+    total.checked_add(size).filter(|t| *t <= MAX_OVERRIDE_BYTES)
 }
 
 // 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
@@ -108,9 +113,9 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
                 continue;
             }
             let Some(rel) = safe_rel(rest) else { continue }; // 이상한 경로는 풀지 않는다
-            total += entry.size();
-            if total > MAX_OVERRIDE_BYTES {
-                return Err("모드팩에 든 파일이 너무 커요.".into());
+            match add_size(total, entry.size()) {
+                Some(t) => total = t,
+                None => return Err("모드팩에 든 파일이 너무 커요.".into()),
             }
             let target = dest.join(rel);
             count += 1;
@@ -274,4 +279,42 @@ pub(super) fn fail(e: impl Into<String>) -> Value {
 
 pub(super) fn safe_api_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // C5: 런처 전용 이름(mylauncher-*)은 대소문자와 구분자에 상관없이 막고, 평소 폴더는 그대로 푼다
+    #[test]
+    fn safe_rel_blocks_launcher_owned_names() {
+        for bad in [
+            "mylauncher-backups/saves-a-to-b-20990101-000000/W/level.dat",
+            "MyLauncher-Backups/saves-a-to-b-20990101-000000/x",
+            "MYLAUNCHER-BACKUPS\\x",
+            "mylauncher-staging/a.jar",
+            "mylauncher-replaced/a",
+            "mylauncher-mods.json",
+            "mylauncher-last-manifest.json",
+            "mylauncher-hashes.json",
+            "mylauncher-log4j2-17.xml",
+            ".mylauncher-pins.json",
+            ".MyLauncher-bisect.json",
+        ] {
+            assert!(safe_rel(bad).is_none(), "{bad}");
+        }
+        for ok in ["config/a.toml", "mods/a.jar", "saves/World/level.dat", "resourcepacks/mylauncher-pack.zip", "mylauncher.txt"] {
+            assert!(safe_rel(ok).is_some(), "{ok}");
+        }
+    }
+
+    // C6: 크기 합이 넘치거나 한도를 넘으면 거부한다
+    #[test]
+    fn add_size_rejects_overflow_and_limit() {
+        assert_eq!(add_size(1, 2), Some(3));
+        assert_eq!(add_size(0, MAX_OVERRIDE_BYTES), Some(MAX_OVERRIDE_BYTES));
+        assert_eq!(add_size(0, MAX_OVERRIDE_BYTES + 1), None);
+        assert_eq!(add_size(1, u64::MAX), None);
+        assert_eq!(add_size(u64::MAX, u64::MAX), None);
+    }
 }

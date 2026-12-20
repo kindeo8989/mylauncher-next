@@ -20,7 +20,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rusqlite = { version = "0.32", features = ["bundled"] } # Modrinth 앱의 app.db를 읽기 전용으로 읽는다 (다른 런처에서 가져오기)
 reqwest = { version = "0.12", default-features = false, features = ["gzip", "json", "rustls-tls-native-roots", "stream"] }
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde_json = "1.0.157"
 sha1 = "0.11.0"
 sha2 = "0.11.1"
 tauri = { version = "2", features = ["image-png", "tray-icon"] }

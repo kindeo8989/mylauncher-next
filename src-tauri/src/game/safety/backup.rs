@@ -53,7 +53,10 @@ fn list_files(dir: &Path) -> std::io::Result<(Vec<(PathBuf, u64)>, u64)> {
 
 fn prune(root: &Path, keep: usize, pat: &Regex) -> Vec<String> {
     let Ok(rd) = std::fs::read_dir(root) else { return vec![] };
-    let mut names: Vec<String> = rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| pat.is_match(n)).collect();
+    // 이름의 날짜가 미래(하루 넘게 앞)인 폴더는 가짜일 수 있어 "가장 새 것"으로 치지도, 지우지도 않는다 (진짜 백업을 밀어내지 못하게)
+    let limit = chrono::Local::now().timestamp_millis() + 24 * 3600 * 1000;
+    let mut names: Vec<String> =
+        rd.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| pat.captures(n).is_some_and(|c| parse_stamp_ms(&c[1]) <= limit)).collect();
     names.sort_by(|a, b| pat.captures(b).unwrap()[1].cmp(&pat.captures(a).unwrap()[1]));
     let old: Vec<String> = names.into_iter().skip(keep).collect();
     for n in &old {
@@ -419,6 +422,23 @@ mod tests {
         assert_eq!(std::fs::read(g.join("saves").join("World1").join("level.dat")).unwrap(), b"precious");
         assert!(!std::fs::read_dir(g.join(BACKUP_DIR)).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("restore-before-")));
         let _ = std::fs::remove_dir_all(g);
+    }
+
+    // C5: 미래 날짜로 꾸민 가짜 폴더가 진짜 백업을 밀어내지 못한다
+    #[test]
+    fn prune_ignores_future_dated_fakes() {
+        let root = std::env::temp_dir().join(format!("mlw-prune-fake-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let real: Vec<String> = (1..=2).map(|i| format!("saves-1.{i}-to-1.{}-2026010{i}-000000", i + 1)).collect();
+        let fake = ["saves-a-to-b-20990101-000000", "saves-c-to-d-20991231-235959"];
+        for n in real.iter().map(String::as_str).chain(fake) {
+            std::fs::create_dir_all(root.join(n)).unwrap();
+        }
+        assert!(prune(&root, 2, backup_re()).is_empty());
+        for n in real.iter().map(String::as_str).chain(fake) {
+            assert!(root.join(n).exists(), "{n}");
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

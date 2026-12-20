@@ -1,71 +1,113 @@
 // server.properties 읽고 고치기. 주석과 줄 순서는 그대로 두고, 바꾼 줄만 고친다 (Java Properties 규칙).
 // 포트 맞추기와 서버의 "설정" 칸이 같이 쓴다.
+// 서버(자바 Properties.load)와 같은 눈으로 읽는다: 줄 끝 \n·\r\n·\r, 끝의 백슬래시로 이어붙이기, \uXXXX 같은 백슬래시 표현, 키 끝 = : 공백.
+// 모드팩이 이런 모양으로 위험한 설정을 숨겨도 런처가 같은 키·값을 보게 하려는 것이다.
 
-// 한 줄이 "키=값" 줄이면 (키, 값 시작 위치의 값)을 돌려준다. 주석·빈 줄은 None.
+// 한 논리 줄(이어붙이기가 끝난 줄)이 "키=값" 줄이면 (키, 값)을 돌려준다. 주석·빈 줄은 None.
 fn split_line(line: &str) -> Option<(String, String)> {
-    let t = line.trim_start_matches([' ', '\t', '\u{c}']);
+    let ws = [' ', '\t', '\u{c}'];
+    let t = line.trim_start_matches(ws);
     if t.is_empty() || t.starts_with('#') || t.starts_with('!') {
         return None;
     }
-    let mut key = String::new();
-    let mut chars = t.char_indices();
+    // 키 끝 찾기: 백슬래시 뒤 한 글자는 건너뛴다
     let mut sep: Option<(usize, char)> = None;
-    while let Some((i, c)) = chars.next() {
+    let mut it = t.char_indices();
+    while let Some((i, c)) = it.next() {
         match c {
             '\\' => {
-                if let Some((_, n)) = chars.next() {
-                    key.push(match n {
-                        't' => '\t',
-                        'n' => '\n',
-                        'r' => '\r',
-                        other => other,
-                    });
-                }
+                it.next();
             }
             '=' | ':' | ' ' | '\t' | '\u{c}' => {
-                sep = Some((i + c.len_utf8(), c));
+                sep = Some((i, c));
                 break;
             }
-            _ => key.push(c),
+            _ => {}
         }
     }
-    let ws = [' ', '\t', '\u{c}'];
+    let Some((at, c)) = sep else { return Some((unescape(t), String::new())) };
+    let key = unescape(&t[..at]);
     // 키와 값 사이: 공백 몇 개, = 또는 : 하나, 또 공백
-    let rest = match sep {
-        None => "",
-        Some((at, c)) => {
-            let r = t[at..].trim_start_matches(ws);
-            if ws.contains(&c) {
-                r.strip_prefix(['=', ':']).map(|x| x.trim_start_matches(ws)).unwrap_or(r)
-            } else {
-                r
-            }
-        }
-    };
+    let r = t[at + c.len_utf8()..].trim_start_matches(ws);
+    let rest = if ws.contains(&c) { r.strip_prefix(['=', ':']).map(|x| x.trim_start_matches(ws)).unwrap_or(r) } else { r };
     Some((key, unescape(rest)))
 }
 
+// 백슬래시 표현 풀기: \t \n \r \f, \uXXXX(짝 글자 포함), 그 밖의 \x는 x
 fn unescape(v: &str) -> String {
-    let mut out = String::new();
+    let mut out: Vec<u16> = vec![];
     let mut it = v.chars();
     while let Some(c) = it.next() {
-        if c == '\\' {
+        let ch = if c != '\\' {
+            c
+        } else {
             match it.next() {
-                Some('t') => out.push('\t'),
-                Some('n') => out.push('\n'),
-                Some('r') => out.push('\r'),
+                Some('t') => '\t',
+                Some('n') => '\n',
+                Some('r') => '\r',
+                Some('f') => '\u{c}',
                 Some('u') => {
                     let hex: String = it.by_ref().take(4).collect();
-                    if let Some(ch) = u32::from_str_radix(&hex, 16).ok().and_then(char::from_u32) {
-                        out.push(ch);
+                    if let Ok(u) = u16::from_str_radix(&hex, 16) {
+                        out.push(u);
                     }
+                    continue;
                 }
-                Some(o) => out.push(o),
-                None => {}
+                Some(o) => o,
+                None => continue,
             }
-        } else {
-            out.push(c);
+        };
+        let mut b = [0u16; 2];
+        out.extend_from_slice(ch.encode_utf16(&mut b));
+    }
+    String::from_utf16_lossy(&out)
+}
+
+// 한 논리 줄: 물리 줄들(이어붙은 줄 포함, 줄바꿈 뺀 바이트)과 푼 (키, 값)
+struct Logical<'a> {
+    phys: Vec<&'a [u8]>,
+    kv: Option<(String, String)>,
+}
+
+// 자바 Properties.load처럼 줄을 나눈다: 줄 끝은 \n·\r\n·\r 모두, 끝이 홀수 개 백슬래시면 다음 줄과 이어붙이고(다음 줄 앞 공백은 뺌), 주석(# !)과 빈 줄은 이어붙이지 않는다.
+fn logical_lines(data: &[u8]) -> Vec<Logical<'_>> {
+    let mut phys: Vec<&[u8]> = vec![];
+    let (mut start, mut i) = (0, 0);
+    while i < data.len() {
+        if data[i] == b'\n' || data[i] == b'\r' {
+            phys.push(&data[start..i]);
+            if data[i] == b'\r' && data.get(i + 1) == Some(&b'\n') {
+                i += 1;
+            }
+            start = i + 1;
         }
+        i += 1;
+    }
+    if start < data.len() {
+        phys.push(&data[start..]);
+    }
+    let is_ws = |b: &u8| matches!(b, b' ' | b'\t' | 0x0c);
+    let mut out = vec![];
+    let mut it = phys.into_iter();
+    while let Some(first) = it.next() {
+        let lead: &[u8] = &first[first.iter().take_while(|b| is_ws(b)).count()..];
+        if lead.is_empty() || lead[0] == b'#' || lead[0] == b'!' {
+            out.push(Logical { phys: vec![first], kv: None });
+            continue;
+        }
+        let mut group = vec![first];
+        let mut joined: Vec<u8> = lead.to_vec();
+        loop {
+            if joined.iter().rev().take_while(|b| **b == b'\\').count() % 2 == 0 {
+                break;
+            }
+            joined.pop();
+            let Some(next) = it.next() else { break };
+            group.push(next);
+            joined.extend_from_slice(&next[next.iter().take_while(|b| is_ws(b)).count()..]);
+        }
+        let kv = split_line(&String::from_utf8_lossy(&joined));
+        out.push(Logical { phys: group, kv });
     }
     out
 }
@@ -78,6 +120,8 @@ fn escape_value(v: &str) -> String {
         match c {
             '\\' => out.push_str("\\\\"),
             ' ' if i == 0 => out.push_str("\\ "),
+            '\t' if i == 0 => out.push_str("\\t"),
+            '\u{c}' if i == 0 => out.push_str("\\f"),
             _ => out.push(c),
         }
     }
@@ -85,7 +129,7 @@ fn escape_value(v: &str) -> String {
 }
 
 pub fn get(text: &str, key: &str) -> Option<String> {
-    text.lines().filter_map(split_line).filter(|(k, _)| k == key).map(|(_, v)| v).next_back()
+    logical_lines(text.as_bytes()).into_iter().filter_map(|l| l.kv).filter(|(k, _)| k == key).map(|(_, v)| v).next_back()
 }
 
 // 켜기/끄기 값 읽기. 진짜 서버(자바 Boolean.parseBoolean)처럼 읽는다:
@@ -99,33 +143,28 @@ pub fn flag(text: &str, key: &str, default: bool) -> bool {
 // 키가 있으면 그 줄만 바꾸고(같은 키가 여럿이면 마지막 줄), 없으면 맨 끝에 덧붙인다.
 #[cfg(test)]
 pub fn set(text: &str, key: &str, value: &str) -> String {
-    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let new_line = format!("{}={}", escape_key(key), escape_value(value));
-    let mut lines: Vec<String> = text.lines().map(String::from).collect();
-    if let Some(i) = lines.iter().rposition(|l| split_line(l).is_some_and(|(k, _)| k == key)) {
-        lines[i] = new_line;
-    } else {
-        lines.push(new_line);
-    }
-    let mut out = lines.join(nl);
-    out.push_str(nl);
-    out
+    String::from_utf8_lossy(&set_bytes(text.as_bytes(), key, value)).into_owned()
 }
 
 // 바이트 그대로 고치기: UTF-8이 아닌 파일(메모장 ANSI=CP949 등)도 다른 줄의 바이트는 그대로 두고 바꿀 줄만 새로 쓴다.
 // 줄 끝은 파일에서 \r\n이 보이면 \r\n, 아니면 \n으로 맞춘다.
+// 바꿀 줄은 자바가 쓰는 줄(같은 키가 여럿이면 마지막)을 이어붙은 줄까지 통째로 평범한 "키=값" 한 줄로 바꾼다. \uXXXX로 쓴 키도 같은 키다.
 pub fn set_bytes(data: &[u8], key: &str, value: &str) -> Vec<u8> {
     let nl: &[u8] = if data.windows(2).any(|w| w == b"\r\n") { b"\r\n" } else { b"\n" };
-    let mut lines: Vec<&[u8]> = data.split(|b| *b == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l)).collect();
-    if lines.last().is_some_and(|l| l.is_empty()) {
-        lines.pop(); // 맨 끝의 줄바꿈 뒤는 줄이 아니다
-    }
+    let lines = logical_lines(data);
+    let found = lines.iter().rposition(|l| l.kv.as_ref().is_some_and(|(k, _)| k == key));
     let new_line = format!("{}={}", escape_key(key), escape_value(value)).into_bytes();
-    let found = lines.iter().rposition(|l| split_line(&String::from_utf8_lossy(l)).is_some_and(|(k, _)| k == key));
     let mut out = Vec::with_capacity(data.len() + new_line.len() + 2);
     for (i, l) in lines.iter().enumerate() {
-        out.extend_from_slice(if Some(i) == found { &new_line } else { l });
-        out.extend_from_slice(nl);
+        if Some(i) == found {
+            out.extend_from_slice(&new_line);
+            out.extend_from_slice(nl);
+        } else {
+            for p in &l.phys {
+                out.extend_from_slice(p);
+                out.extend_from_slice(nl);
+            }
+        }
     }
     if found.is_none() {
         out.extend_from_slice(&new_line);
@@ -158,7 +197,7 @@ fn escape_key(k: &str) -> String {
 // 모든 (키, 값). 같은 키가 여럿이면 마지막 값, 순서는 처음 나온 차례.
 pub fn all(text: &str) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = vec![];
-    for (k, v) in text.lines().filter_map(split_line) {
+    for (k, v) in logical_lines(text.as_bytes()).into_iter().filter_map(|l| l.kv) {
         match out.iter_mut().find(|(ek, _)| *ek == k) {
             Some(e) => e.1 = v,
             None => out.push((k, v)),
@@ -439,5 +478,28 @@ mod tests {
         // 하나라도 틀리면 아무것도 바꾸지 않는다
         assert!(apply("pvp=true\n", &[("pvp".into(), "false".into()), ("difficulty".into(), "x".into())]).is_err());
         assert_eq!(apply("pvp=true\n", &[("pvp".into(), "false".into())]).unwrap(), "pvp=false\n");
+    }
+
+    #[test]
+    fn reads_like_java_properties() {
+        // \uXXXX 키, 이어붙이기, 홀로 쓴 \r 줄 끝, : 와 공백 구분자, 앞 공백
+        assert_eq!(get("\\u0065nable-rcon=true\n", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("enable-\\\n   rcon=true\n", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("enable-rcon=\\\n  true\n", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("motd=x\renable-rcon=true\r", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("enable-rcon:true\n", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("enable-rcon   true\n", "enable-rcon").as_deref(), Some("true"));
+        assert_eq!(get("  \t enable-rcon = true\n", "enable-rcon").as_deref(), Some("true"));
+        // 값의 \u 표현: tru\u0065
+        assert!(flag("online-mode=tru\\u0065\n", "online-mode", false));
+        // 끝이 짝수 개 백슬래시면 이어붙이지 않는다 / 주석 줄은 이어붙이지 않는다
+        assert_eq!(get("a=b\\\\\nc=d\n", "c").as_deref(), Some("d"));
+        assert_eq!(get("#x\\\nenable-rcon=true\n", "enable-rcon").as_deref(), Some("true"));
+        // 같은 키가 여럿이면 마지막 (표현이 달라도)
+        assert!(!flag("online-mode=true\n\\u006fnline-mode=false\n", "online-mode", true));
+        assert!(flag("online-mode=false\nonline-mode\\\n=true\n", "online-mode", false));
+        // set은 이어붙은 줄 전체를 평범한 한 줄로 바꾼다
+        assert_eq!(set("a=1\nenable-\\\n  rcon=true\nb=2\n", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
+        assert_eq!(set("a=1\r\\u0065nable-rcon=true\rb=2\r", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
     }
 }
