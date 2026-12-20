@@ -291,6 +291,7 @@ fn main() {
             game::problem_report,
             game::problem_show_report,
             game::clipboard_copy,
+            game::clipboard_copy_log,
             game::game_runs,
             game::game_check_second,
             game::settings_cmd::settings_get,

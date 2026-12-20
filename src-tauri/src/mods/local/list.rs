@@ -466,9 +466,9 @@ pub async fn mods_delete(file_name: String) -> Value {
     r
 }
 
-// 모드의 "원본 링크 열기": 화면은 파일 이름만 보내고, 주소는 서버 목록(우선)이나 jar 정보에서 직접 찾는다. https만 연다.
+// 모드의 "원본 링크 열기": 화면은 파일 이름만 보내고, 주소는 서버 목록(우선)이나 jar 정보에서 직접 찾는다. https만, 내부 주소는 안 된다.
 #[tauri::command]
-pub async fn mods_open_link(app: AppHandle, file_name: String) -> String {
+pub async fn mods_open_link(app: AppHandle, file_name: String, confirmed: Option<bool>) -> Value {
     let mut link = None;
     if let Ok(m) = get_manifest(false).await {
         link = m["files"]
@@ -481,12 +481,9 @@ pub async fn mods_open_link(app: AppHandle, file_name: String) -> String {
     if link.is_none() {
         link = crate::mods::meta::last_url(&file_name);
     }
-    let Some(link) = link else { return "열 수 있는 링크가 없어요.".into() };
-    use tauri_plugin_opener::OpenerExt;
-    match app.opener().open_url(link, None::<&str>) {
-        Ok(()) => String::new(),
-        Err(_) => "링크를 열지 못했어요.".into(),
-    }
+    let Some(link) = link else { return json!({ "ok": false, "error": "열 수 있는 링크가 없어요." }) };
+    // 목록에 없는 사이트는 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다)
+    crate::packs::open_checked(&app, link, confirmed == Some(true))
 }
 
 #[cfg(test)]

@@ -184,7 +184,8 @@ pub fn safe_https_url(v: &str) -> Option<String> {
         return None;
     }
     let s = u.to_string();
-    (s.len() <= MAX_URL).then_some(s)
+    // 내 컴퓨터·공유기 같은 내부 주소와 이상한 포트는 소개 글 링크와 같은 검사로 버린다 (처음 보는 사이트는 열 때 한 번 묻는다)
+    (s.len() <= MAX_URL && crate::packs::web_link_trust(&s).is_some()).then_some(s)
 }
 
 fn safe_logo_path(v: &str) -> Option<String> {
@@ -500,6 +501,11 @@ description: |
         assert_eq!(fix_double_encoded("Café"), "Café"); // 되돌려도 한글이 아니면 그대로
         assert!(safe_https_url("http://x.com").is_none());
         assert!(safe_https_url("https://user:pw@x.com").is_none());
+        for bad in ["https://192.168.0.1/admin", "https://localhost/a", "https://x.com:8443/", "https://router.lan/", "https://[::1]/"] {
+            assert!(safe_https_url(bad).is_none(), "{bad}");
+        }
+        assert_eq!(safe_https_url("https://www.curseforge.com/minecraft/mc-mods/x").unwrap(), "https://www.curseforge.com/minecraft/mc-mods/x");
+        assert!(safe_https_url("https://wiki.example.org/home").is_some());
         assert_eq!(safe_logo_path("/assets/logo.png").unwrap(), "assets/logo.png");
         assert!(safe_logo_path("../logo.png").is_none());
     }

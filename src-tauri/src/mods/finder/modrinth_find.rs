@@ -402,7 +402,7 @@ pub(in crate::mods) async fn post_json(path: &str, body: &Value) -> Result<Value
     if r.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
         return Err("Modrinth의 응답이 너무 커요.".into());
     }
-    r.json::<Value>().await.map_err(|e| format!("Modrinth의 응답을 읽지 못했어요. ({e})"))
+    http::read_json_limited::<Value>(r, MAX_API_BYTES).await.map_err(|e| format!("Modrinth의 응답을 읽지 못했어요. ({e})"))
 }
 
 // 이 버전이 인스턴스의 마인크래프트 버전과 모드 로더에 맞는지

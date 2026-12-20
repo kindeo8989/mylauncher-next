@@ -9,17 +9,20 @@ export default function LogoutDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
   const [clearBrowser, setClearBrowser] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (logoutSeq === 0) return;
     setClearBrowser(false);
+    setError('');
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [logoutSeq]);
 
   const ok = async () => {
     setBusy(true);
     try {
-      await logout(clearBrowser);
+      const err = await logout(clearBrowser);
+      if (err) return setError(err); // 아직 로그인 상태라서 창을 닫지 않고 이유를 보인다
       await closeDialog(dialog.current!);
     } finally {
       setBusy(false);
@@ -38,6 +41,7 @@ export default function LogoutDialog() {
             <small>체크하지 않으면 다음 로그인 때 계정 선택 목록에 바로 보여요.</small>
           </span>
         </label>
+        {error && <p className="versions bad" role="alert">{error}</p>}
         <div className="logout-foot">
           <button className="secondary-button" id="logout-cancel" type="button" onClick={() => closeDialog(dialog.current!)}>취소</button>
           <button className="danger-button" id="logout-ok" type="button" disabled={busy} onClick={ok}>로그아웃</button>

@@ -19,6 +19,7 @@ interface Reply {
   error?: string;
   server?: string;
   already?: boolean; // 이미 켜져 있었다
+  exists?: boolean; // 저장 때: 그 서버에 다른 열쇠가 이미 있어서 저장하지 않았다 (바꿀지 물어야 한다)
 }
 // 링크에서 온 값 (Rust packs/invite.rs parse_wake)
 export interface WakeInvite {
@@ -46,12 +47,19 @@ export async function requestWake(id: string): Promise<boolean> {
 export function offerWakeInvite(inv: WakeInvite) {
   showToast(`친구가 보낸 링크예요: 서버 ${inv.server}가 꺼져 있을 때 이 런처에서 켤 수 있게 돼요. 모르는 사람이 보낸 링크면 무시하세요.`, false, {
     label: '저장',
-    run: () =>
-      void invoke<Reply>('wake_set', { server: inv.server, key: inv.key }).then(
-        (r) => showToast(r.ok ? `저장했어요. ${r.server} 서버에 자동 접속하는 인스턴스의 개요에서 [서버 켜기]를 누르면 돼요.` : (r.error ?? '저장하지 못했어요.'), !r.ok),
-        () => showToast('저장하지 못했어요.', true),
-      ),
+    run: () => saveWakeInvite(inv, false),
   });
+}
+
+// 저장. 같은 서버에 다른 열쇠가 이미 있으면 덮어쓰지 않고 한 번 묻는다 ([바꾸기]를 눌러야 바뀐다)
+function saveWakeInvite(inv: WakeInvite, replace: boolean) {
+  void invoke<Reply>('wake_set', { server: inv.server, key: inv.key, replace }).then(
+    (r) => {
+      if (r.exists) return showToast('이미 저장한 열쇠가 있어요. 바꿀까요?', false, { label: '바꾸기', run: () => saveWakeInvite(inv, true) });
+      showToast(r.ok ? `저장했어요. ${r.server} 서버에 자동 접속하는 인스턴스의 개요에서 [서버 켜기]를 누르면 돼요.` : (r.error ?? '저장하지 못했어요.'), !r.ok);
+    },
+    () => showToast('저장하지 못했어요.', true),
+  );
 }
 
 // 켤 때 한 번 (App.tsx)

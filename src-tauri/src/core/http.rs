@@ -135,6 +135,45 @@ pub fn short_error(e: &reqwest::Error) -> String {
     msg
 }
 
+// 받는 중에 크기를 센다: max_bytes를 넘는 순간 멈추고 TooLarge를 돌려준다 (다 받은 뒤에 재지 않는다).
+// 큰 응답이 메모리를 채우기 전에 끊으려는 것. 순수 함수라 시험이 흉내 낸 조각으로 본다.
+pub async fn collect_limited<S, B, E>(mut stream: S, max_bytes: usize) -> Result<Vec<u8>, FetchError>
+where
+    S: futures_util::Stream<Item = Result<B, E>> + Unpin,
+    B: AsRef<[u8]>,
+    FetchError: From<E>,
+{
+    let mut out = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        let chunk = chunk.as_ref();
+        if chunk.len() > max_bytes.saturating_sub(out.len()) {
+            return Err(FetchError::TooLarge);
+        }
+        out.extend_from_slice(chunk);
+    }
+    Ok(out)
+}
+
+// 이미 받은 응답의 몸통을 최대 max_bytes까지만 읽는다. 적힌 크기(Content-Length)가 크면 읽기 전에 거절한다.
+// (시간 제한은 부르는 쪽이 건다)
+pub async fn read_limited(res: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>, FetchError> {
+    if res.content_length().is_some_and(|l| l > max_bytes as u64) {
+        return Err(FetchError::TooLarge);
+    }
+    collect_limited(res.bytes_stream(), max_bytes).await
+}
+
+// read_limited로 읽어 글자로 (UTF-8이 아니면 깨진 글자로 바꾼다)
+pub async fn read_text_limited(res: reqwest::Response, max_bytes: usize) -> Result<String, FetchError> {
+    Ok(String::from_utf8_lossy(&read_limited(res, max_bytes).await?).into_owned())
+}
+
+// read_limited로 읽어 JSON으로
+pub async fn read_json_limited<T: serde::de::DeserializeOwned>(res: reqwest::Response, max_bytes: usize) -> Result<T, FetchError> {
+    serde_json::from_slice(&read_limited(res, max_bytes).await?).map_err(|e| FetchError::Other(format!("JSON 오류: {e}")))
+}
+
 // GET으로 받아 최대 max_bytes까지만 읽는다. 시간이 timeout을 넘으면 멈춘다.
 pub async fn get_limited(client: &reqwest::Client, url: &str, max_bytes: usize, timeout: Duration, headers: &[(&str, &str)]) -> Result<Vec<u8>, FetchError> {
     let fut = async {
@@ -302,5 +341,51 @@ mod tests {
         .await;
         assert!(r.is_err());
         assert_eq!(n.load(Ordering::SeqCst), 1);
+    }
+
+    fn pieces(sizes: &[usize]) -> impl futures_util::Stream<Item = Result<Vec<u8>, FetchError>> + Unpin {
+        futures_util::stream::iter(sizes.iter().map(|n| Ok(vec![7u8; *n])).collect::<Vec<_>>())
+    }
+
+    #[tokio::test]
+    async fn collect_limited_stops_at_the_limit() {
+        assert_eq!(collect_limited(pieces(&[4, 4, 2]), 10).await.unwrap().len(), 10); // 딱 맞으면 된다
+        assert!(matches!(collect_limited(pieces(&[4, 4, 3]), 10).await, Err(FetchError::TooLarge)));
+        assert!(matches!(collect_limited(pieces(&[11]), 10).await, Err(FetchError::TooLarge)));
+        assert_eq!(collect_limited(pieces(&[]), 0).await.unwrap().len(), 0);
+        // 조각이 오류를 내면 그대로 알린다
+        let bad = futures_util::stream::iter(vec![Ok(vec![1u8]), Err(FetchError::Timeout)]);
+        assert!(matches!(collect_limited(bad, 10).await, Err(FetchError::Timeout)));
+    }
+
+    // 끝없이 보내는 서버(내 PC 안): 한도를 넘는 순간 끊고, 서버는 한도의 몇 배도 보내지 못한다
+    #[tokio::test]
+    async fn read_limited_cuts_an_endless_body_while_streaming() {
+        use tokio::io::AsyncWriteExt;
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let sent = std::sync::Arc::new(AtomicUsize::new(0));
+        let sent2 = sent.clone();
+        let server = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = tokio::io::AsyncReadExt::read(&mut s, &mut buf).await;
+            if s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").await.is_err() {
+                return;
+            }
+            let chunk = vec![b'x'; 16 * 1024];
+            while sent2.load(Ordering::SeqCst) < 256 * 1024 * 1024 {
+                let head = format!("{:x}\r\n", chunk.len());
+                if s.write_all(head.as_bytes()).await.is_err() || s.write_all(&chunk).await.is_err() || s.write_all(b"\r\n").await.is_err() {
+                    return;
+                }
+                sent2.fetch_add(chunk.len(), Ordering::SeqCst);
+            }
+        });
+        let c = reqwest::Client::builder().no_proxy().build().unwrap();
+        let res = c.get(format!("http://127.0.0.1:{port}/")).send().await.unwrap();
+        assert!(matches!(read_limited(res, 100 * 1024).await, Err(FetchError::TooLarge)));
+        let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
+        assert!(sent.load(Ordering::SeqCst) < 64 * 1024 * 1024, "서버가 너무 많이 보냈어요: {}", sent.load(Ordering::SeqCst));
     }
 }

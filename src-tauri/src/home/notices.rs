@@ -90,7 +90,8 @@ pub fn clean_link(v: &Value) -> Option<String> {
         return None;
     }
     let h = u.to_string();
-    (h.len() <= MAX_LINK).then_some(h)
+    // 내부 주소·이상한 포트는 소개 글 링크와 같은 검사로 버린다 (처음 보는 사이트는 열 때 한 번 묻는다)
+    (h.len() <= MAX_LINK && crate::packs::web_link_trust(&h).is_some()).then_some(h)
 }
 
 // 날짜를 "2026-10-17" 모양으로 (이 PC의 시간대 기준)
@@ -205,10 +206,11 @@ async fn fetch_notices() -> Result<Vec<Value>, String> {
     if !res.status().is_success() {
         return Err(format!("공지 서버 응답 오류 ({s})"));
     }
-    let text = res.text().await.map_err(|_| "공지 응답을 읽지 못했어요.".to_string())?;
-    if text.len() > MAX_RESPONSE_CHARS {
-        return Err("공지 응답이 너무 커요.".into());
-    }
+    // 받으면서 크기를 센다 (다 받은 뒤에 재지 않는다)
+    let text = http::read_text_limited(res, MAX_RESPONSE_CHARS).await.map_err(|e| match e {
+        http::FetchError::TooLarge => "공지 응답이 너무 커요.".to_string(),
+        _ => "공지 응답을 읽지 못했어요.".to_string(),
+    })?;
     let v: Value = serde_json::from_str(&text).map_err(|_| "공지 응답을 읽지 못했어요.".to_string())?;
     let rows = v.as_array().ok_or("공지 목록의 모양이 올바르지 않아요.")?;
     Ok(rows.iter().filter_map(to_notice).take(MAX_NOTICES).collect())
@@ -294,13 +296,11 @@ async fn download_image(id: &str) -> Result<Vec<u8>, String> {
             if ty != "image/png" && ty != "image/jpeg" {
                 return Err("PNG나 JPEG 사진이 아니에요.".into());
             }
-            if res.content_length().is_some_and(|l| l as usize > MAX_IMAGE_BYTES) {
-                return Err("사진이 너무 커요.".into());
-            }
-            let bytes = res.bytes().await.map_err(|e| http::short_error(&e))?;
-            if bytes.len() > MAX_IMAGE_BYTES {
-                return Err("사진이 너무 커요.".into());
-            }
+            // 받으면서 크기를 센다 (다 받은 뒤에 재지 않는다)
+            let bytes = http::read_limited(res, MAX_IMAGE_BYTES).await.map_err(|e| match e {
+                http::FetchError::TooLarge => "사진이 너무 커요.".to_string(),
+                e => e.to_string(),
+            })?;
             if !is_png(&bytes) && !is_jpeg(&bytes) {
                 return Err("사진 형식이 올바르지 않아요.".into());
             }
@@ -377,6 +377,9 @@ mod tests {
         assert!(clean_link(&json!("http://x.com")).is_none());
         assert!(clean_link(&json!("https://user:pw@x.com")).is_none());
         assert_eq!(clean_link(&json!("https://x.com/a")).unwrap(), "https://x.com/a");
+        for bad in ["https://192.168.0.1/a", "https://localhost/a", "https://x.com:8443/a", "https://nas.local/a"] {
+            assert!(clean_link(&json!(bad)).is_none(), "{bad}");
+        }
     }
 
     #[test]

@@ -14,6 +14,40 @@ Var MlOldDir
 Var MlOldUninstaller
 Var MlTmp
 
+; 옛 Electron판(electron-builder) 설치 폴더에서 그 프로그램이 설치하는 파일만 지운다 (폴더째 지우지 않는다).
+; 이름은 실제 Electron판 설치 모양(win-unpacked)에서 뽑았다. 모르는 파일·폴더(사용자가 넣은 것 등)는 하나도 지우지 않고,
+; 하위 폴더(locales, resources)와 설치 폴더는 비어 있을 때만 지워진다(RMDir에 /r 없음).
+; 호출하는 쪽이 "Electron 앱 폴더가 맞다"고 확인한 뒤에만 부른다. 설치 폴더 자체의 정리는 호출하는 쪽에서 한다.
+!macro MlWipeOldElectron DIR
+  Delete "${DIR}\MyLauncher-Web.exe"
+  Delete "${DIR}\MyLauncher-Web_wer.dll"
+  Delete "${DIR}\chrome_100_percent.pak"
+  Delete "${DIR}\chrome_200_percent.pak"
+  Delete "${DIR}\resources.pak"
+  Delete "${DIR}\icudtl.dat"
+  Delete "${DIR}\snapshot_blob.bin"
+  Delete "${DIR}\v8_context_snapshot.bin"
+  Delete "${DIR}\d3dcompiler_47.dll"
+  Delete "${DIR}\dxcompiler.dll"
+  Delete "${DIR}\dxil.dll"
+  Delete "${DIR}\ffmpeg.dll"
+  Delete "${DIR}\libEGL.dll"
+  Delete "${DIR}\libGLESv2.dll"
+  Delete "${DIR}\vk_swiftshader.dll"
+  Delete "${DIR}\vk_swiftshader_icd.json"
+  Delete "${DIR}\vulkan-1.dll"
+  Delete "${DIR}\LICENSE.electron.txt"
+  Delete "${DIR}\LICENSES.chromium.html"
+  Delete "${DIR}\LICENSE"
+  Delete "${DIR}\version"
+  Delete "${DIR}\locales\*.pak"
+  RMDir "${DIR}\locales"
+  Delete "${DIR}\resources\app.asar"
+  Delete "${DIR}\resources\app-update.yml"
+  Delete "${DIR}\resources\elevate.exe"
+  RMDir "${DIR}\resources"
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
   ; electron-builder는 appId로 정해지는 고정 열쇠(GUID)에 설치 위치를 적어 둔다.
   ReadRegStr $MlOldDir HKCU "Software\343d23a3-f041-5f1d-8450-245a469471bc" "InstallLocation"
@@ -29,14 +63,16 @@ Var MlTmp
       ${EndIf}
       ; 옛 제거 프로그램이 파일이 사용 중이라며 중간에 멈추는 일이 있었다 (시험에서 확인).
       ; 앱 파일이 아직 남아 있으면 설치 폴더만 직접 지운다. 게임 파일·설정·로그인(%APPDATA%, 레지스트리 LibraryRoot)은 건드리지 않는다.
-      ; 앱 폴더로 확실한 곳(Electron 실행 파일과 resources 폴더가 있는 곳)만 지운다.
+      ; 앱 폴더로 확실한 곳(Electron 실행 파일과 resources 폴더가 있는 곳)에서만, 그 앱이 설치한 파일만 지운다.
+      ; 모르는 파일이 있으면 그대로 남고 폴더도 남는다(폴더째 지우지 않음).
       ${If} ${FileExists} "$MlOldDir\MyLauncher-Web.exe"
       ${AndIf} ${FileExists} "$MlOldDir\resources\*.*"
         DetailPrint "이전 버전 파일을 직접 지우는 중..."
-        RMDir /r "$MlOldDir"
+        !insertmacro MlWipeOldElectron "$MlOldDir"
       ${EndIf}
       Delete "$MlOldUninstaller"
       RMDir "$MlOldDir" ; 비어 있을 때만 지워진다
+      ; 레지스트리 정리는 폴더가 비었는지가 아니라 옛 실행 파일이 없어졌는지로 정한다(모르는 파일이 남아도 옛 앱은 지워진 것).
       ${IfNot} ${FileExists} "$MlOldDir\MyLauncher-Web.exe"
         DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\343d23a3-f041-5f1d-8450-245a469471bc"
         DeleteRegKey HKCU "Software\343d23a3-f041-5f1d-8450-245a469471bc"

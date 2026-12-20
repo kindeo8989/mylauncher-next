@@ -7,6 +7,7 @@
 //
 // 확인 방식: 먼저 서명된 업데이트 목록(latest.json, manifest.rs)을 받아 쓰고, 못 받으면 GitHub 릴리스 목록으로 확인한다.
 pub mod config;
+mod lock;
 mod manifest;
 pub mod pending;
 
@@ -41,6 +42,23 @@ const UPDATE_PUBLIC_KEYS: [&str; 2] = [
 
 fn version_re() -> &'static Regex {
     crate::re!(r"^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.]{1,30})?$")
+}
+
+// 받은 설치 파일을 두는 폴더 (임시 폴더 안). 파일 경로는 항상 "이 폴더 + 확인한 버전"으로 직접 만든다.
+// 기록 파일(update-ready.json 등)에 적힌 경로는 믿지 않는다 (L-9).
+const INSTALLER_DIR_NAME: &str = "mylauncher-web-installer";
+
+pub fn installer_dir() -> PathBuf {
+    std::env::temp_dir().join(INSTALLER_DIR_NAME)
+}
+
+// 버전 모양이 맞을 때만 경로를 만든다 (모양이 맞으면 글자·숫자·점·줄표뿐이라 폴더 밖으로 나갈 수 없다)
+pub fn installer_path_in(dir: &Path, version: &str) -> Option<PathBuf> {
+    version_re().is_match(version).then(|| dir.join(format!("MyLauncher-Web-Tauri-Setup-{version}.exe")))
+}
+
+pub fn installer_path(version: &str) -> Option<PathBuf> {
+    installer_path_in(&installer_dir(), version)
 }
 
 // 서명할(확인할) 글: "MyLauncher-Web update\n<버전>\n<설치 파일의 SHA-512(16진수)>"
@@ -240,33 +258,49 @@ async fn fetch_signature(version: &str) -> Result<Option<String>, String> {
     if !res.status().is_success() {
         return Err(http::status_message("서명 파일", res.status().as_u16()));
     }
-    let text = res.text().await.map_err(|e| http::short_error(&e))?;
-    if text.len() > MAX_SIGNATURE_BYTES {
-        return Err("서명 파일이 너무 커요.".into());
-    }
+    // 받으면서 크기를 센다 (다 받은 뒤에 재지 않는다)
+    let text = http::read_text_limited(res, MAX_SIGNATURE_BYTES).await.map_err(|e| match e {
+        http::FetchError::TooLarge => "서명 파일이 너무 커요.".to_string(),
+        e => e.to_string(),
+    })?;
     Ok(Some(text))
 }
 
-// 받은 설치 파일 검사. 문제가 없으면 None, 있으면 이유. 공개키가 없으면 업데이트를 거부한다.
+// 확인을 마친 설치 파일의 지문(SHA-512)과 서명. 실행 직전에 파일을 잡고 이 지문과 다시 맞춰 본다 (L-7).
+#[derive(Clone, Debug)]
+pub struct Proof {
+    pub sha512: String,
+    pub sig: String,
+}
+
+// 받은 설치 파일 검사. 문제가 없으면 그 증거(지문·서명), 있으면 이유. 공개키가 없으면 업데이트를 거부한다.
 // entry가 있으면(서명된 목록으로 받은 경우) 목록의 지문과 서명으로 확인하고, 없으면 릴리스의 .sig 파일로 확인한다.
-pub async fn verify_installer(file: &Path, version: &str, entry: Option<&manifest::Entry>) -> Option<String> {
-    let r: Result<Option<String>, String> = async {
+pub async fn verify_installer_proof(file: &Path, version: &str, entry: Option<&manifest::Entry>) -> Result<Proof, String> {
+    let r: Result<Result<Proof, String>, String> = async {
         let sig = match entry {
             Some(e) => e.sig.clone(),
             None => {
-                let Some(sig) = fetch_signature(version).await? else { return Ok(Some("업데이트 서명 파일(.sig)이 릴리스에 없어요.".into())) };
+                let Some(sig) = fetch_signature(version).await? else { return Ok(Err("업데이트 서명 파일(.sig)이 릴리스에 없어요.".into())) };
                 sig
             }
         };
         let f = file.to_path_buf();
         let sha = tauri::async_runtime::spawn_blocking(move || sha512_file(&f)).await.map_err(|e| e.to_string())??;
         if entry.is_some_and(|e| e.sha512 != sha) {
-            return Ok(Some("받은 설치 파일이 서명된 업데이트 목록과 달라요.".to_string()));
+            return Ok(Err("받은 설치 파일이 서명된 업데이트 목록과 달라요.".to_string()));
         }
-        Ok((!verify_signature(version, &sha, &sig, &UPDATE_PUBLIC_KEYS)).then(|| "업데이트 파일의 서명이 맞지 않아요.".to_string()))
+        if !verify_signature(version, &sha, &sig, &UPDATE_PUBLIC_KEYS) {
+            return Ok(Err("업데이트 파일의 서명이 맞지 않아요.".to_string()));
+        }
+        Ok(Ok(Proof { sha512: sha, sig }))
     }
     .await;
-    r.unwrap_or_else(|e| Some(format!("업데이트 서명을 확인하지 못했어요. ({e})")))
+    r.unwrap_or_else(|e| Err(format!("업데이트 서명을 확인하지 못했어요. ({e})")))
+}
+
+// 문제가 없으면 None, 있으면 이유.
+pub async fn verify_installer(file: &Path, version: &str, entry: Option<&manifest::Entry>) -> Option<String> {
+    verify_installer_proof(file, version, entry).await.err()
 }
 
 // 설치 파일 응답을 연다. 목록(entry)이 있으면 목록의 받을 주소들을 차례로 시도하고, 모두 안 되면 릴리스 파일 주소(우회 포함)로 받는다.
@@ -327,23 +361,54 @@ async fn download_installer(version: &str, file: &Path, entry: Option<&manifest:
     tokio::time::timeout(Duration::from_secs(600), fut).await.map_err(|_| "시간이 너무 오래 걸려서 멈췄어요.".to_string())?
 }
 
+// 실행 직전의 마지막 확인 (L-7): 파일을 읽기 전용으로 잡고(다른 프로그램은 바꿀 수 없다), 정해 둔 폴더의 파일인지, 크기·지문이
+// 확인했을 때와 같은지 손잡이로 다시 본다. 서명도 한 번 더 맞춰 본다. 맞으면 손잡이를 돌려준다 (실행하는 동안 쥐고 있을 것).
+// 손잡이와 함께 "긴 이름 경로"(실행 중인 프로그램을 알아볼 때 쓴다)를 돌려준다.
+fn lock_for_launch(file: &Path, version: &str, proof: &Proof) -> Result<(std::fs::File, PathBuf), String> {
+    if !verify_signature(version, &proof.sha512, &proof.sig, &UPDATE_PUBLIC_KEYS) {
+        return Err("업데이트 파일의 서명이 맞지 않아요.".into());
+    }
+    // 정해 둔 폴더·이름이어야 한다 (경로는 버전에서 다시 만든 것과 같아야 하고, 폴더가 다른 곳으로 이어진 연결이면 거절한다)
+    let expected = installer_path(version).ok_or("업데이트 버전 모양이 올바르지 않아요.")?;
+    if file != expected {
+        return Err("받은 설치 파일의 위치가 올바르지 않아요.".into());
+    }
+    let long = std::fs::canonicalize(std::env::temp_dir()).map_err(|e| format!("임시 폴더를 찾지 못했어요. ({e})"))?;
+    let name = expected.file_name().ok_or("설치 파일 이름이 올바르지 않아요.")?;
+    let exact = long.join(INSTALLER_DIR_NAME).join(name);
+    let held = lock::open_and_check(&exact, &proof.sha512, MAX_INSTALLER_BYTES)?;
+    Ok((held, exact))
+}
+
 // 설치 프로그램을 띄우고 런처를 끈다. 설치가 끝나면 런처를 다시 켠다 (cmd가 설치를 기다렸다가 켠다).
-async fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> Result<(), String> {
+// proof: 방금 확인한 파일의 지문·서명. 실행 직전에 파일을 잡고 다시 맞춰 본다.
+async fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, proof: &Proof) -> Result<(), String> {
     crate::game::server::shutdown::before_installer(app).await; // 열어 둔 포트·playit부터 닫는다
-    let r = spawn_installer_and_quit(app, file, to_version);
+    let r = launch_locked(app, file, to_version, proof).await;
     if r.is_err() {
         crate::game::server::sleep::resume(app).await; // 런처가 계속 켜져 있으니 잠자는 서버를 다시 지킨다
     }
     r
 }
 
-fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> Result<(), String> {
+// cmd에 넘기는 줄: 설치 프로그램을 띄워 끝날 때까지 기다린 뒤 런처를 다시 켠다. 맨 바깥 따옴표는 cmd /C가 벗겨 내는 용도다.
+// (시험이 같은 줄로 실제 흐름을 확인한다)
+fn installer_chain(file: &Path, args: &str, relaunch: &Path) -> String {
+    format!("/C \"start \"\" /wait \"{}\" {args} & start \"\" \"{}\"\"", file.display(), relaunch.display())
+}
+
+async fn launch_locked(app: &AppHandle, file: &Path, to_version: &str, proof: &Proof) -> Result<(), String> {
+    let (f, v, p) = (file.to_path_buf(), to_version.to_string(), proof.clone());
+    let (held, exact) = tauri::async_runtime::spawn_blocking(move || lock_for_launch(&f, &v, &p)).await.map_err(|e| e.to_string())??;
+    spawn_installer_and_quit(app, file, to_version, held, exact)
+}
+
+fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, held: std::fs::File, exact: PathBuf) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     pending::mark_installing(paths::app_version(), to_version);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     // 따옴표는 Rust가 \" 로 바꾸지 못하게 raw_arg로 그대로 넘긴다 (바꾸면 start "" 의 빈 제목이 깨져 '\\'을 찾을 수 없다는 오류가 난다).
-    // 맨 바깥 따옴표는 cmd /C가 벗겨 내는 용도다.
-    let script = format!("/C \"start \"\" /wait \"{}\" /P & start \"\" \"{}\"\"", file.display(), exe.display());
+    let script = installer_chain(file, "/P", &exe);
     std::process::Command::new("cmd")
         .raw_arg(&script)
         .creation_flags(0x0800_0000 | 0x0000_0008) // 창 없이, 런처와 떨어진 프로세스로
@@ -351,8 +416,12 @@ fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> R
         .map_err(|e| format!("설치 프로그램을 실행하지 못했어요. ({e})"))?;
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // 잡은 파일은 설치 프로그램이 뜬 것을 본 뒤에야 놓는다 (설치 프로그램은 뜨자마자 자기 파일을 스스로 쥔다). 런처가 끝나면 저절로 놓인다.
+        // 못 알아봐도 5초면 예전처럼 그냥 끈다.
+        let seen = tauri::async_runtime::spawn_blocking(move || lock::wait_running(&exact, Duration::from_secs(5))).await.unwrap_or(false);
+        tokio::time::sleep(Duration::from_millis(if seen { 500 } else { 300 })).await;
         a.state::<Flags>().quitting.store(true, Ordering::SeqCst);
+        drop(held);
         a.exit(0);
     });
     Ok(())
@@ -443,7 +512,7 @@ pub async fn check(app: &AppHandle) -> Value {
         return set(app, json!({ "status": "none", "version": null }));
     };
     set(app, json!({ "status": "downloading", "version": v, "percent": 0 }));
-    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{v}.exe"));
+    let Some(file) = installer_path(&v) else { return set(app, json!({ "status": "error", "error": friendly("업데이트 버전 모양이 올바르지 않아요.") })) };
     let a = app.clone();
     let last = Mutex::new(255u8);
     let r = download_installer(&v, &file, entry.as_ref(), &|p| {
@@ -493,7 +562,7 @@ pub async fn install_ready_at_startup(app: &AppHandle) -> bool {
         pending::clear_ready();
         return false;
     }
-    let started = run_installer_and_quit(app, &f, &r.version).await.is_ok();
+    let started = run_installer_and_quit(app, &f, &r.version, &Proof { sha512: r.sha512.clone(), sig: r.sig.clone() }).await.is_ok();
     if started {
         let _ = std::fs::remove_file(paths::user_data().join("update-ready.json"));
         // 설치 파일은 설치 프로그램이 쓰는 중이라 기록만 지운다
@@ -523,16 +592,14 @@ pub async fn offer_rollback_at_startup(app: &AppHandle, p: pending::Pending) -> 
         crate::core::crash_log::write(app, "update-rollback", "되돌릴 버전 모양이 올바르지 않아요.");
         return false;
     }
-    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{}.exe", p.from));
+    let Some(file) = installer_path(&p.from) else { return false }; // 위에서 모양을 확인했다
     let r: Result<(), String> = async {
         let entry = manifest::load().await.ok().and_then(|m| m.versions.into_iter().find(|e| e.version == p.from));
         download_installer(&p.from, &file, entry.as_ref(), &|_| {}).await?;
-        if let Some(problem) = verify_installer(&file, &p.from, entry.as_ref()).await {
-            return Err(problem);
-        }
+        let proof = verify_installer_proof(&file, &p.from, entry.as_ref()).await?;
         pending::block(&p.to); // 되돌린 버전은 자동 업데이트가 다시 깔지 않는다
         pending::clear_ready();
-        run_installer_and_quit(app, &file, &p.from).await?;
+        run_installer_and_quit(app, &file, &p.from, &proof).await?;
         pending::mark_healthy(); // 되돌리기 자체는 지켜보지 않는다
         Ok(())
     }
@@ -562,30 +629,34 @@ pub async fn install(app: &AppHandle) -> bool {
     }
     let Some(file) = app.state::<Updater>().file.lock().unwrap().clone() else { return false };
     let version = state(app)["version"].as_str().unwrap_or("").to_string();
-    if let Some(problem) = recheck_before_install(&file, &version).await {
-        crate::core::crash_log::write(app, "update-signature", &problem);
-        let _ = std::fs::remove_file(&file);
-        pending::clear_ready();
-        *app.state::<Updater>().file.lock().unwrap() = None;
-        set(app, json!({ "status": "error", "error": friendly(&problem) }));
-        return false;
-    }
-    run_installer_and_quit(app, &file, &version).await.is_ok()
+    let proof = match recheck_before_install(&file, &version).await {
+        Ok(p) => p,
+        Err(problem) => {
+            crate::core::crash_log::write(app, "update-signature", &problem);
+            let _ = std::fs::remove_file(&file);
+            pending::clear_ready();
+            *app.state::<Updater>().file.lock().unwrap() = None;
+            set(app, json!({ "status": "error", "error": friendly(&problem) }));
+            return false;
+        }
+    };
+    run_installer_and_quit(app, &file, &version, &proof).await.is_ok()
 }
 
-// 받아 둔 설치 파일을 다시 확인한다. 받을 때 적어 둔 지문·서명 기록이 있으면 그것으로(인터넷 없이), 없으면 서명 목록·릴리스에서 서명을 구해 확인한다. 문제가 있으면 이유.
-async fn recheck_before_install(file: &Path, version: &str) -> Option<String> {
-    if !version_re().is_match(version) {
-        return Some("업데이트 버전 모양이 올바르지 않아요.".into());
+// 받아 둔 설치 파일을 다시 확인한다. 받을 때 적어 둔 지문·서명 기록이 있으면 그것으로(인터넷 없이), 없으면 서명 목록·릴리스에서 서명을 구해 확인한다.
+// 맞으면 그 지문·서명, 문제가 있으면 이유.
+async fn recheck_before_install(file: &Path, version: &str) -> Result<Proof, String> {
+    if installer_path(version).as_deref() != Some(file) {
+        return Err("업데이트 버전 모양이 올바르지 않아요.".into());
     }
-    if let Some(r) = pending::peek_ready().filter(|r| r.version == version && Path::new(&r.file) == file) {
+    if let Some(r) = pending::peek_ready().filter(|r| r.version == version) {
         let f = file.to_path_buf();
         let sha = tauri::async_runtime::spawn_blocking(move || sha512_file(&f)).await.ok().and_then(|x| x.ok());
         let ok = sha.as_deref() == Some(r.sha512.as_str()) && verify_signature(version, &r.sha512, &r.sig, &UPDATE_PUBLIC_KEYS);
-        return (!ok).then(|| "받아 둔 업데이트 파일의 서명이 맞지 않아요.".to_string());
+        return if ok { Ok(Proof { sha512: r.sha512, sig: r.sig }) } else { Err("받아 둔 업데이트 파일의 서명이 맞지 않아요.".to_string()) };
     }
     let entry = manifest::load().await.ok().and_then(|m| m.versions.into_iter().find(|e| e.version == version));
-    verify_installer(file, version, entry.as_ref()).await
+    verify_installer_proof(file, version, entry.as_ref()).await
 }
 
 // 런처를 켜 두는 동안 설정한 간격(기본 30분)마다 확인한다 (설정이 켜져 있고 게임 중이 아닐 때만). 켤 때 확인을 건너뛰었으면 5초 뒤에 한 번 확인한다.
@@ -721,7 +792,8 @@ pub async fn list_releases() -> Result<Vec<Value>, String> {
     if !res.status().is_success() {
         return Err(http::status_message("릴리스 목록", s));
     }
-    parse_releases(&res.json::<Value>().await.map_err(|e| http::short_error(&e))?)
+    // 받으면서 크기를 센다 (릴리스 100개 목록: 8MB까지)
+    parse_releases(&http::read_json_limited::<Value>(res, 8 * 1024 * 1024).await.map_err(|e| e.to_string())?)
 }
 
 static VERSION_INSTALLING: Mutex<bool> = Mutex::new(false);
@@ -783,7 +855,10 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         *VERSION_INSTALLING.lock().unwrap() = false;
         return json!({ "ok": false, "error": "버전 모양이 올바르지 않아요." }); // 파일 경로를 만들기 전에 막는다
     }
-    let file = std::env::temp_dir().join("mylauncher-web-installer").join(format!("MyLauncher-Web-Tauri-Setup-{version}.exe"));
+    let Some(file) = installer_path(&version) else {
+        *VERSION_INSTALLING.lock().unwrap() = false;
+        return json!({ "ok": false, "error": "버전 모양이 올바르지 않아요." });
+    };
     let a = app.clone();
     let v = version.clone();
     let r: Result<(), String> = async {
@@ -796,10 +871,8 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         })
         .await?;
         let _ = a.emit("updater:version-progress", json!({ "version": v, "phase": "verify", "percent": 100 }));
-        if let Some(problem) = verify_installer(&file, &version, entry.as_ref()).await {
-            return Err(problem);
-        }
-        run_installer_and_quit(&app, &file, &version).await
+        let proof = verify_installer_proof(&file, &version, entry.as_ref()).await?;
+        run_installer_and_quit(&app, &file, &version, &proof).await
     }
     .await;
     match r {
@@ -815,6 +888,104 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 실제 흐름(설치 프로그램 대신 윈도우의 작은 프로그램을 복사해서 쓴다. 아무것도 설치하지 않는다):
+    // 파일을 잡은 채 cmd의 start /wait로 띄워지고, 뜬 것이 알아봐지고, 끝난 뒤 다시 켜기(&)가 이어지고, 그동안 바꿔치기는 막힌다.
+    #[test]
+    fn locked_file_runs_through_the_cmd_chain_and_relaunch_follows() {
+        use std::os::windows::process::CommandExt;
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let dir = base.join(format!("mln-chain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        let setup = dir.join("MyLauncher-Web-Tauri-Setup-9.9.9.exe");
+        std::fs::copy(root.join("System32").join("ping.exe"), &setup).unwrap();
+        let relaunch = dir.join("relaunch.cmd");
+        std::fs::write(&relaunch, "@echo off\r\necho ok> \"%~dp0relaunched.txt\"\r\n").unwrap();
+        let sha = sha512_file(&setup).unwrap();
+        let held = lock::open_and_check(&setup, &sha, MAX_INSTALLER_BYTES).unwrap();
+        let script = installer_chain(&setup, "-n 4 127.0.0.1", &relaunch);
+        let mut cmd = std::process::Command::new("cmd").raw_arg(&script).creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("cmd");
+        assert!(lock::wait_running(&setup, Duration::from_secs(5)), "설치 프로그램이 뜬 것을 알아보지 못함");
+        // 떠 있는 동안 바꿔치기·지우기는 안 된다
+        assert!(std::fs::write(&setup, b"evil").is_err() && std::fs::remove_file(&setup).is_err());
+        assert!(!dir.join("relaunched.txt").exists(), "설치가 끝나기 전에 다시 켜짐");
+        cmd.wait().unwrap(); // 설치 프로그램이 끝나고 다시 켜기까지 이어진 뒤에 끝난다
+        let mut ok = false;
+        for _ in 0..40 {
+            ok = dir.join("relaunched.txt").exists();
+            if ok {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(ok, "설치가 끝난 뒤 다시 켜지 않음");
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 진짜 NSIS 설치 파일(아무것도 설치하지 않는 시험용)이 파일을 잡힌 채로 cmd 흐름으로 실행되는지 본다 (NSIS는 시작할 때 자기 파일을 스스로 열어 확인한다).
+    // ML_NSIS_TEST_EXE에 시험용 NSIS 파일 경로를 주고 이름을 하나만 정해서 실행: cargo test live_nsis_held_through_cmd_chain -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn live_nsis_held_through_cmd_chain() {
+        use std::os::windows::process::CommandExt;
+        let src = std::env::var_os("ML_NSIS_TEST_EXE").expect("ML_NSIS_TEST_EXE가 필요해요");
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let dir = base.join(format!("mln-nsis-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let setup = dir.join("MyLauncher-Web-Tauri-Setup-9.9.9.exe");
+        std::fs::copy(src, &setup).unwrap();
+        let relaunch = dir.join("relaunch.cmd");
+        std::fs::write(&relaunch, "@echo off\r\necho ok> \"%~dp0relaunched.txt\"\r\n").unwrap();
+        let sha = sha512_file(&setup).unwrap();
+        let held = lock::open_and_check(&setup, &sha, MAX_INSTALLER_BYTES).unwrap();
+        let script = installer_chain(&setup, "/S", &relaunch);
+        let t = std::time::Instant::now();
+        let mut cmd = std::process::Command::new("cmd").raw_arg(&script).creation_flags(0x0800_0000).spawn().expect("cmd");
+        let seen = lock::wait_running(&setup, Duration::from_secs(5));
+        println!("NSIS가 뜬 것을 알아봄: {seen} ({:?})", t.elapsed());
+        cmd.wait().unwrap();
+        let relaunched = (0..40).any(|_| {
+            std::thread::sleep(Duration::from_millis(100));
+            dir.join("relaunched.txt").exists()
+        });
+        println!("NSIS가 끝난 뒤 다시 켜기: {relaunched} ({:?})", t.elapsed());
+        assert!(relaunched, "잡은 채로 NSIS가 실행되지 않았거나 다시 켜기가 이어지지 않음");
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 확인한 뒤 파일이 바뀌었으면 (잡기 전에 바꿔치기) 실행하지 않는다
+    #[test]
+    fn swapped_file_is_refused_before_launch() {
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let dir = base.join(format!("mln-swap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("setup.exe");
+        std::fs::write(&f, b"verified bytes").unwrap();
+        let sha = sha512_file(&f).unwrap();
+        assert!(lock::open_and_check(&f, &sha, MAX_INSTALLER_BYTES).is_ok());
+        std::fs::write(&f, b"swapped bytes!").unwrap();
+        assert!(lock::open_and_check(&f, &sha, MAX_INSTALLER_BYTES).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 실행 직전 검사는 정해 둔 위치·버전·서명이 아니면 파일을 열기도 전에 거절한다
+    #[test]
+    fn launch_check_rejects_wrong_place_and_signature() {
+        let proof = Proof { sha512: "0".repeat(128), sig: "AAAA".into() };
+        // 서명이 맞지 않음
+        assert!(lock_for_launch(&installer_path("9.9.9").unwrap(), "9.9.9", &proof).is_err());
+        // 버전 모양이 이상함
+        assert!(lock_for_launch(Path::new("C:\\x\\a.exe"), "../x", &proof).is_err());
+        // installer_path가 만드는 이름은 폴더 밖으로 못 나간다
+        assert!(installer_path("1.0.0/../../x").is_none() && installer_path("..").is_none() && installer_path("").is_none());
+        assert_eq!(installer_path("1.2.3-beta.4").unwrap().file_name().unwrap(), "MyLauncher-Web-Tauri-Setup-1.2.3-beta.4.exe");
+    }
 
     #[test]
     fn api_fallback_url_rules() {

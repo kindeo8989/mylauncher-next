@@ -44,10 +44,7 @@ pub async fn request(url: &str, body: Option<&Value>) -> Result<Value, String> {
         if !res.status().is_success() {
             return Err(format!("HTTP {status}"));
         }
-        let bytes = res.bytes().await.map_err(|e| http::short_error(&e))?;
-        if bytes.len() > MAX_API_BYTES {
-            return Err("응답이 너무 커요.".into());
-        }
+        let bytes = http::read_limited(res, MAX_API_BYTES).await.map_err(|e| e.to_string())?;
         serde_json::from_slice::<Value>(&bytes).map_err(|e| format!("JSON 오류: {e}"))
     };
     match tokio::time::timeout(Duration::from_secs(25), fut).await {

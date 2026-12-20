@@ -12,6 +12,7 @@ const MAX_TEXTS: usize = 600; // 한 번에 보낼 수 있는 조각 수
 const MAX_TOTAL_CHARS: usize = 80_000; // 조각 글자 수 합계 한도
 const MAX_ONE_CHARS: usize = 5_000; // 조각 하나의 한도 (넘으면 잘라 보낸다)
 const TIMEOUT: Duration = Duration::from_secs(20);
+const MAX_TRANSLATE_BYTES: usize = 4 * 1024 * 1024; // 번역 서버 답의 한도 (받으면서 센다)
 const DEEPL_BATCH: usize = 40;
 const GOOGLE_PARALLEL: usize = 3; // 묶음을 동시에 보낼 수
 
@@ -76,7 +77,7 @@ async fn google_req(client: &reqwest::Client, q: &str) -> Result<String, String>
         if !(200..300).contains(&status) {
             return Err(format!("번역 서버가 오류를 돌려줬어요 (HTTP {status})."));
         }
-        let v: Value = res.json().await.map_err(|_| "번역 결과를 읽지 못했어요.".to_string())?;
+        let v: Value = http::read_json_limited(res, MAX_TRANSLATE_BYTES).await.map_err(|_| "번역 결과를 읽지 못했어요.".to_string())?;
         return google_text(&v).ok_or_else(|| "번역 결과 모양이 달라요.".to_string());
     }
     Err("번역 서버가 답하지 않아요.".into())
@@ -177,7 +178,7 @@ async fn deepl(key: &str, texts: &[String]) -> Result<Vec<String>, String> {
             429 => return Err("DeepL 요청이 너무 많아요. 잠시 뒤에 다시 해 보세요.".into()),
             s => return Err(format!("DeepL이 오류를 돌려줬어요 (HTTP {s}).")),
         }
-        let v: Value = res.json().await.map_err(|_| "DeepL 결과를 읽지 못했어요.".to_string())?;
+        let v: Value = http::read_json_limited(res, MAX_TRANSLATE_BYTES).await.map_err(|_| "DeepL 결과를 읽지 못했어요.".to_string())?;
         let list = v["translations"].as_array().ok_or("DeepL 결과 모양이 달라요.")?;
         if list.len() != chunk.len() {
             return Err("DeepL 결과 개수가 맞지 않아요.".into());

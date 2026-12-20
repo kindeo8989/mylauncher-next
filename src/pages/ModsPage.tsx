@@ -11,6 +11,7 @@ import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/mod
 import { openRestoreServer } from '../lib/play/playFlow';
 import { getSettingsData } from '../lib/settings/settingsStore';
 import { inTauri, invoke } from '../lib/tauri';
+import { showToast } from '../lib/toast';
 import { startSpin, stopSpin } from '../lib/ui';
 import type { ModListResult, ModRow } from '../lib/mods/modTypes';
 import type { Instance, ModOnline } from './instances/types';
@@ -125,9 +126,10 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
 
   // ---- 줄 만들기 ----
   const list = result && result.ok ? result : null;
-  const openLink = async (file: string) => {
-    const message = await window.launcher.openModLink(file).catch(() => '링크를 열지 못했어요.');
-    if (message) setNote(message);
+  const openLink = async (file: string, confirmed = false) => {
+    const r = await window.launcher.openModLink(file, confirmed).catch(() => null);
+    if (r?.needConfirm) return showToast(`${r.host} 사이트를 브라우저로 열어요.`, false, { label: '열기', run: () => void openLink(file, true) });
+    if (!r?.ok) setNote(r?.error ?? '링크를 열지 못했어요.');
   };
   const modRow = (m: ModRow, right: ReactNode): Row => {
     const o = online[m.fileName];

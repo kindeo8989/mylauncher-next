@@ -116,7 +116,10 @@ export const requestLogout = (target?: SavedAccount) => set({ logoutSeq: state.l
 // 스킨 바꾸기 창 열기 (K)
 export const requestSkinChange = () => set({ skinSeq: state.skinSeq + 1 });
 
-export async function logout(clearBrowserLogin: boolean) {
-  await window.launcher.logout(clearBrowserLogin, state.logoutTarget?.id);
+// 로그아웃이 안 됐으면 그 이유(짧은 글)를, 됐으면 빈 글자를 돌려준다
+export async function logout(clearBrowserLogin: boolean): Promise<string> {
+  const r = await window.launcher.logout(clearBrowserLogin, state.logoutTarget?.id).catch(() => null);
   await refreshAccount();
+  if (!r) return '로그아웃하지 못했어요. 다시 해 보세요.';
+  return r.error ?? '';
 }

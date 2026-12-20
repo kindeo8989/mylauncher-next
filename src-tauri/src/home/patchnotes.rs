@@ -66,10 +66,11 @@ async fn fetch_changelog(url: &str) -> Fetched {
             return Err(http::status_message("패치노트", s));
         }
         let published = res.headers().get("last-modified").and_then(|v| v.to_str().ok()).and_then(|t| chrono::DateTime::parse_from_rfc2822(t).ok()).map(|d| d.timestamp_millis());
-        let text = res.text().await.map_err(|_| "응답을 읽지 못했어요.".to_string())?;
-        if text.len() > MAX_RESPONSE_CHARS {
-            return Err("응답이 너무 커요.".into());
-        }
+        // 받으면서 크기를 센다 (다 받은 뒤에 재지 않는다)
+        let text = http::read_text_limited(res, MAX_RESPONSE_CHARS).await.map_err(|e| match e {
+            http::FetchError::TooLarge => "응답이 너무 커요.".to_string(),
+            _ => "응답을 읽지 못했어요.".to_string(),
+        })?;
         let v: Value = serde_json::from_str(&text).map_err(|_| "응답을 읽지 못했어요.".to_string())?;
         Ok(Fetched::Ok(parse_changelog(&v)?, published))
     }

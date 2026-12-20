@@ -22,6 +22,7 @@ const MOD_SPACE_MARGIN: u64 = 512 * 1024 * 1024;
 const MAX_PARALLEL: usize = 6;
 const STAGING_DIR: &str = "mylauncher-staging";
 const JOURNAL_FILE: &str = "journal.json";
+const KEPT_DIR: &str = "mylauncher-replaced"; // 휴지통으로 보내지 못한 옛 파일을 지우지 않고 두는 폴더
 const RETRY_DELAYS_MS: [u64; 2] = [1000, 3000];
 const LAST_MANIFEST_FILE: &str = "mylauncher-last-manifest.json";
 const OFFLINE_NOTICE: &str = "알림: 모드 목록을 확인하지 못해 지난번 모드로 켜요.";
@@ -29,10 +30,59 @@ pub const MC: &str = crate::game::install::MC_VERSION;
 pub const FORGE: &str = crate::game::install::FORGE_VERSION;
 
 // ---- 적용 기록(journal) ----
-fn undo_journal(entries: &[Value], log: &(dyn Fn(&str) + Sync)) {
+// 기록은 파일이라 믿지 않는다 (L-19): 되돌릴 때 쓰는 경로는 모두 다시 검사한다.
+// - dest(되돌릴 파일): 게임 폴더 안의 안전한 상대 경로여야 하고, 첫 폴더는 mods·config·resourcepacks·shaderpacks 중 하나(또는 상태 파일 하나)여야 하며,
+//   그 아래 길에 바로가기·폴더 연결(링크)이 없어야 한다.
+// - backup(옛 파일을 맡겨 둔 곳): 임시 폴더(staging)의 old 안에 있어야 하고, 링크가 없어야 한다.
+// 이상한 항목은 건너뛰고 알린다 (나머지 안전한 항목은 계속 되돌린다).
+const SYNC_DIRS: [&str; 4] = ["mods", "config", "resourcepacks", "shaderpacks"];
+
+// base 안의 상대 경로 조각들 (안전하지 않으면 None). raw는 base로 시작하는 절대 경로여야 한다.
+fn rel_parts(base: &Path, raw: &str) -> Option<Vec<String>> {
+    use std::path::Component;
+    let rel = Path::new(raw).strip_prefix(base).ok()?;
+    let mut parts = vec![];
+    for c in rel.components() {
+        let Component::Normal(s) = c else { return None };
+        parts.push(s.to_str()?.to_string());
+    }
+    crate::core::relpath::is_safe_rel(&parts.join("/")).then_some(parts)
+}
+
+// skip개의 조각 뒤부터 길에 링크(바로가기·폴더 연결)가 있으면 true
+fn has_link_below(base: &Path, parts: &[String], skip: usize) -> bool {
+    let mut cur = base.to_path_buf();
+    for (i, p) in parts.iter().enumerate() {
+        cur = cur.join(p);
+        if i >= skip && std::fs::symlink_metadata(&cur).is_ok_and(|m| m.file_type().is_symlink()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn journal_dest(game: &Path, raw: &str) -> Option<PathBuf> {
+    let parts = rel_parts(game, raw)?;
+    let top_ok = (parts.len() == 1 && parts[0] == state::STATE_FILE) || (parts.len() >= 2 && SYNC_DIRS.contains(&parts[0].as_str()));
+    // 첫 폴더 자체가 링크인 것(사용자가 모드 폴더를 다른 드라이브로 옮긴 경우)은 사용자의 선택이라 허용한다. 그 아래는 링크 금지.
+    (top_ok && !has_link_below(game, &parts, 1)).then(|| Path::new(raw).to_path_buf())
+}
+
+fn journal_backup(staging: &Path, raw: &str) -> Option<PathBuf> {
+    let parts = rel_parts(staging, raw)?;
+    (parts.len() >= 2 && parts[0] == "old" && !has_link_below(staging, &parts, 0)).then(|| Path::new(raw).to_path_buf())
+}
+
+// 되돌린다. 돌려주는 값은 "되돌리다 실패한 개수"(이상해서 건너뛴 항목은 세지 않는다).
+fn undo_journal(game: &Path, staging: &Path, entries: &[Value], log: &(dyn Fn(&str) + Sync)) -> usize {
+    let mut failed = 0;
     for e in entries.iter().rev() {
         let (Some(dest), Some(backup)) = (e["dest"].as_str(), e["backup"].as_str()) else { continue };
-        let (dest, backup) = (Path::new(dest), Path::new(backup));
+        let (Some(dest), Some(backup)) = (journal_dest(game, dest), journal_backup(staging, backup)) else {
+            log("되돌리기 기록에 이상한 경로가 있어서 그 항목은 건너뛰었어요.");
+            continue;
+        };
+        let (dest, backup) = (dest.as_path(), backup.as_path());
         let r = if e["hadOld"] == true {
             if backup.exists() {
                 let _ = std::fs::remove_file(dest);
@@ -44,9 +94,11 @@ fn undo_journal(entries: &[Value], log: &(dyn Fn(&str) + Sync)) {
             std::fs::remove_file(dest).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
         };
         if let Err(err) = r {
+            failed += 1;
             log(&format!("되돌리기 실패: {} ({err})", dest.file_name().unwrap_or_default().to_string_lossy()));
         }
     }
+    failed
 }
 
 fn rm_dir(d: &Path) {
@@ -59,17 +111,65 @@ fn rm_dir(d: &Path) {
     }
 }
 
-fn recover_staging(staging: &Path, log: &(dyn Fn(&str) + Sync)) {
-    if !staging.exists() {
-        return;
+// 임시 폴더 안 old(바뀌거나 지워진 옛 파일을 맡겨 둔 곳)의 파일들. 링크는 따라가지도 건드리지도 않는다.
+fn old_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        let p = e.path();
+        match std::fs::symlink_metadata(&p) {
+            Ok(m) if m.file_type().is_symlink() => {}
+            Ok(m) if m.is_dir() && depth < 8 => old_files(&p, out, depth + 1),
+            Ok(m) if m.is_file() => out.push(p),
+            _ => {}
+        }
     }
-    if let Some(Value::Array(entries)) = crate::core::jsonfile::read_json_value(&staging.join(JOURNAL_FILE)) {
-        if !entries.is_empty() {
-            log("지난번 모드 적용이 끝나지 않아서 원래대로 되돌려요...");
-            undo_journal(&entries, log);
+}
+
+// 휴지통으로 보내지 못한 옛 파일을 지우지 않고 game/mylauncher-replaced/<시각>/ 으로 옮겨 둔다. 옮겼으면 true.
+fn keep_old(game: &Path, old: &Path) -> bool {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let to = game.join(KEPT_DIR).join(secs.to_string());
+    std::fs::create_dir_all(&to).is_ok() && std::fs::rename(old, to.join("old")).is_ok()
+}
+
+// 임시 폴더를 치운다 (L-20): 바뀌거나 지워진 옛 파일은 영구 삭제하지 않고 한 번에 휴지통으로 보낸다.
+// 휴지통으로 보내지 못하면 파일을 지우지 않고 game/mylauncher-replaced 로 옮겨 두고 알린다. 그것도 못 하면 임시 폴더를 그대로 둔다.
+// trash는 휴지통으로 보내는 일 (시험이 바꿔 끼운다). 상태 기록 파일의 옛 복사본은 보관할 가치가 없어 보내지 않는다.
+fn finish_staging(game: &Path, staging: &Path, log: &(dyn Fn(&str) + Sync), trash: &dyn Fn(&[PathBuf]) -> Result<(), String>) {
+    let old = staging.join("old");
+    let mut files = vec![];
+    old_files(&old, &mut files, 0);
+    files.retain(|f| f.file_name().is_some_and(|n| n != state::STATE_FILE));
+    if !files.is_empty() {
+        match trash(&files) {
+            Ok(()) => log(&format!("바뀌거나 지운 옛 파일 {}개를 휴지통으로 보냈어요.", files.len())),
+            Err(e) => {
+                if !keep_old(game, &old) {
+                    log(&format!("경고: 옛 파일 {}개를 휴지통으로 보내지 못했고 옮겨 두지도 못해서 {} 폴더에 그대로 뒀어요. ({e})", files.len(), STAGING_DIR));
+                    return;
+                }
+                log(&format!("경고: 옛 파일 {}개를 휴지통으로 보내지 못해서 {KEPT_DIR} 폴더에 남겨 뒀어요. ({e})", files.len()));
+            }
         }
     }
     rm_dir(staging);
+}
+
+fn recover_staging(staging: &Path, log: &(dyn Fn(&str) + Sync), trash: &dyn Fn(&[PathBuf]) -> Result<(), String>) {
+    if !staging.exists() {
+        return;
+    }
+    let game = staging.parent().unwrap_or(staging);
+    if let Some(Value::Array(entries)) = crate::core::jsonfile::read_json_value(&staging.join(JOURNAL_FILE)) {
+        if !entries.is_empty() {
+            log("지난번 모드 적용이 끝나지 않아서 원래대로 되돌려요...");
+            if undo_journal(game, staging, &entries, log) > 0 {
+                log("일부를 되돌리지 못해서 임시 폴더를 지우지 않고 두었어요. 다음에 켤 때 다시 시도해요.");
+                return;
+            }
+        }
+    }
+    finish_staging(game, staging, log, trash);
 }
 
 struct Tx {
@@ -83,9 +183,11 @@ impl Tx {
         crate::core::jsonfile::write_atomic(&self.staging.join(JOURNAL_FILE), serde_json::to_string(&self.journal).unwrap().as_bytes()).map_err(std::io::Error::other)
     }
     fn begin(&mut self, dest: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(self.staging.join("old"))?;
+        // 옛 파일은 old/<번호>/<원래 파일 이름> 에 맡긴다 (나중에 휴지통에서 이름이 보이도록)
+        let backup_dir = self.staging.join("old").join(self.counter.to_string());
+        std::fs::create_dir_all(&backup_dir)?;
         let had_old = dest.exists();
-        let backup = self.staging.join("old").join(self.counter.to_string());
+        let backup = backup_dir.join(dest.file_name().unwrap_or_default());
         self.counter += 1;
         self.journal.push(json!({ "dest": dest.to_string_lossy(), "hadOld": had_old, "backup": backup.to_string_lossy() }));
         self.save()?; // 바꾸기 전에 먼저 기록한다
@@ -392,7 +494,7 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
         let _ = std::fs::create_dir_all(game.join(p.kind.pack_dir().unwrap()));
     }
     let staging = game.join(STAGING_DIR);
-    recover_staging(&staging, log);
+    recover_staging(&staging, log, &system::move_many_to_trash);
 
     let (mut downloaded, mut skipped, mut removed, mut configs_dl, mut packs_dl) = (0, 0, 0, 0, 0);
     let total_n = everything.len();
@@ -555,10 +657,18 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
         Ok(())
     })();
     match applied {
-        Ok(()) => rm_dir(&staging),
+        Ok(()) => {
+            // 다 끝났으니 되돌릴 것이 없다고 먼저 적고(도중에 꺼져도 되돌리지 않게), 옛 파일을 휴지통으로 보낸 뒤 임시 폴더를 치운다
+            tx.journal.clear();
+            let _ = tx.save();
+            finish_staging(game, &staging, log, &system::move_many_to_trash);
+        }
         Err(e) => {
-            undo_journal(&tx.journal, log);
-            rm_dir(&staging);
+            if undo_journal(game, &staging, &tx.journal, log) == 0 {
+                finish_staging(game, &staging, log, &system::move_many_to_trash);
+            } else {
+                log("일부를 되돌리지 못해서 임시 폴더를 지우지 않고 두었어요. 다음에 켤 때 다시 시도해요.");
+            }
             return Err(e);
         }
     }
@@ -663,11 +773,222 @@ mod tests {
         .unwrap();
         assert_eq!(std::fs::read(&old).unwrap(), b"new");
         // 전원이 꺼진 것처럼 기록만 남기고, 다음 시작 때 되돌린다
-        recover_staging(&staging, &|_| {});
+        recover_staging(&staging, &|_| {}, &|_| Ok(()));
         assert_eq!(std::fs::read(&old).unwrap(), b"old");
         assert!(!d.join("mods").join("b.jar").exists());
         assert!(!staging.exists());
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 시험용 게임 폴더 (긴 이름 경로)
+    fn game_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("mlw-sync-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        d
+    }
+
+    fn entry(dest: &Path, backup: &Path, had_old: bool) -> Value {
+        json!({ "dest": dest.to_string_lossy(), "hadOld": had_old, "backup": backup.to_string_lossy() })
+    }
+
+    // L-19: 기록에 이상한 경로가 섞여 있어도 게임 폴더 밖은 건드리지 않고, 안전한 항목은 모두 되돌린다
+    #[test]
+    fn undo_skips_bad_entries_but_restores_the_rest() {
+        let d = game_dir("bad");
+        let outside = std::env::temp_dir().join(format!("mlw-sync-outside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside).unwrap();
+        let canary = outside.join("canary.jar");
+        std::fs::write(&canary, b"keep").unwrap();
+        let staging = d.join(STAGING_DIR);
+        std::fs::create_dir_all(staging.join("old").join("0")).unwrap();
+        std::fs::create_dir_all(staging.join("old").join("1")).unwrap();
+        // 안전한 항목 둘: 바뀐 모드 되돌리기, 새로 받은 모드 지우기
+        let good = d.join("mods").join("a.jar");
+        std::fs::write(&good, b"new").unwrap();
+        std::fs::write(staging.join("old").join("0").join("a.jar"), b"old").unwrap();
+        let fresh = d.join("mods").join("b.jar");
+        std::fs::write(&fresh, b"b").unwrap();
+        // 이상한 항목들: 폴더 밖 파일 지우기, .. 로 나가기, 맡긴 곳이 임시 폴더 밖(남의 파일을 옮겨 오기), 허용하지 않는 폴더, 임시 폴더 안에 쓰기
+        let evil_backup = outside.join("evil-backup.jar");
+        std::fs::write(&evil_backup, b"evil").unwrap();
+        let in_saves = d.join("saves");
+        std::fs::create_dir_all(&in_saves).unwrap();
+        std::fs::write(in_saves.join("level.dat"), b"world").unwrap();
+        let entries = vec![
+            entry(&good, &staging.join("old").join("0").join("a.jar"), true),
+            entry(&canary, &staging.join("old").join("1").join("x"), false),
+            entry(&d.join("mods").join("..").join("..").join("mlw-sync-outside").join("canary.jar"), &staging.join("old").join("1").join("x"), false),
+            entry(&d.join("mods").join("c.jar"), &evil_backup, true),
+            entry(&in_saves.join("level.dat"), &staging.join("old").join("1").join("x"), false),
+            entry(&staging.join("old").join("0").join("zzz"), &staging.join("old").join("1").join("x"), false),
+            entry(&fresh, &staging.join("old").join("1").join("b.jar"), false),
+        ];
+        let msgs = Mutex::new(vec![]);
+        let failed = undo_journal(&d, &staging, &entries, &|m| msgs.lock().unwrap().push(m.to_string()));
+        assert_eq!(failed, 0);
+        assert_eq!(std::fs::read(&good).unwrap(), b"old", "안전한 항목은 되돌려져야 함");
+        assert!(!fresh.exists(), "새로 받은 모드는 지워져야 함");
+        assert_eq!(std::fs::read(&canary).unwrap(), b"keep", "폴더 밖 파일이 지워짐");
+        assert_eq!(std::fs::read(&evil_backup).unwrap(), b"evil", "임시 폴더 밖 파일이 옮겨짐");
+        assert!(!d.join("mods").join("c.jar").exists());
+        assert_eq!(std::fs::read(in_saves.join("level.dat")).unwrap(), b"world", "허용하지 않는 폴더가 지워짐");
+        assert_eq!(msgs.lock().unwrap().iter().filter(|m| m.contains("이상한 경로")).count(), 5);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    // L-19: 길에 폴더 연결(junction)이 있으면 그 항목은 건드리지 않는다
+    #[test]
+    fn undo_refuses_links_on_the_way() {
+        let d = game_dir("link");
+        let outside = std::env::temp_dir().join(format!("mlw-sync-linkout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("victim.jar"), b"keep").unwrap();
+        let link = d.join("mods").join("sub");
+        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&outside).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        assert!(ok, "시험용 연결을 만들지 못했어요");
+        let staging = d.join(STAGING_DIR);
+        std::fs::create_dir_all(staging.join("old").join("0")).unwrap();
+        let entries = vec![entry(&link.join("victim.jar"), &staging.join("old").join("0").join("victim.jar"), false)];
+        assert_eq!(undo_journal(&d, &staging, &entries, &|_| {}), 0);
+        assert_eq!(std::fs::read(outside.join("victim.jar")).unwrap(), b"keep", "연결을 따라가서 지움");
+        // 맡긴 곳 쪽 연결도 거절
+        let linked_old = staging.join("old").join("9");
+        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&linked_old).arg(&outside).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        assert!(ok);
+        assert!(journal_backup(&staging, &linked_old.join("victim.jar").to_string_lossy()).is_none());
+        let _ = std::process::Command::new("cmd").args(["/C", "rmdir"]).arg(&link).status();
+        let _ = std::process::Command::new("cmd").args(["/C", "rmdir"]).arg(&linked_old).status();
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn journal_paths_rules() {
+        let d = game_dir("rules");
+        let s = |p: PathBuf| p.to_string_lossy().to_string();
+        assert!(journal_dest(&d, &s(d.join("mods").join("a.jar"))).is_some());
+        assert!(journal_dest(&d, &s(d.join("config").join("sub").join("a.toml"))).is_some());
+        assert!(journal_dest(&d, &s(d.join("resourcepacks").join("p.zip"))).is_some());
+        assert!(journal_dest(&d, &s(d.join(state::STATE_FILE))).is_some());
+        for bad in [d.join("mods"), d.join("saves").join("a"), d.join("other.txt"), d.parent().unwrap().join("x.jar"), d.join("mods").join("..").join("x"), d.join("mods").join("con.jar")] {
+            assert!(journal_dest(&d, &s(bad.clone())).is_none(), "{bad:?}");
+        }
+        assert!(journal_dest(&d, "mods/a.jar").is_none(), "상대 경로");
+        let st = d.join(STAGING_DIR);
+        assert!(journal_backup(&st, &s(st.join("old").join("3").join("a.jar"))).is_some());
+        for bad in [st.join("new").join("0"), st.join("old"), st.join(JOURNAL_FILE), d.join("mods").join("a.jar")] {
+            assert!(journal_backup(&st, &s(bad.clone())).is_none(), "{bad:?}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // L-20: 바뀌거나 지워진 옛 파일은 한 번에 휴지통으로 보낸다 (시험은 실제 휴지통 대신 기록만 한다)
+    #[test]
+    fn replaced_files_go_to_the_trash_in_one_call() {
+        let d = game_dir("trash");
+        let staging = d.join(STAGING_DIR);
+        for (i, n) in ["a.jar", "b.jar", "c.jar"].iter().enumerate() {
+            let dir = staging.join("old").join(i.to_string());
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join(n), b"old").unwrap();
+        }
+        // 상태 기록 파일의 옛 복사본은 보내지 않는다
+        std::fs::create_dir_all(staging.join("old").join("9")).unwrap();
+        std::fs::write(staging.join("old").join("9").join(state::STATE_FILE), b"{}").unwrap();
+        std::fs::create_dir_all(staging.join("new")).unwrap();
+        std::fs::write(staging.join("new").join("0"), b"temp").unwrap();
+        let calls = Mutex::new(vec![]);
+        finish_staging(&d, &staging, &|_| {}, &|files| {
+            calls.lock().unwrap().push(files.to_vec());
+            Ok(())
+        });
+        let calls = calls.lock().unwrap();
+        assert_eq!(calls.len(), 1, "휴지통 작업은 한 번이어야 함");
+        let mut names: Vec<String> = calls[0].iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["a.jar", "b.jar", "c.jar"]);
+        assert!(calls[0].iter().all(|p| p.starts_with(&staging)));
+        assert!(!staging.exists());
+        assert!(!d.join(KEPT_DIR).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // L-20: 휴지통으로 보내지 못하면 파일을 지우지 않는다
+    #[test]
+    fn failed_trash_keeps_the_files() {
+        let d = game_dir("keep");
+        let staging = d.join(STAGING_DIR);
+        let dir = staging.join("old").join("0");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.jar"), b"precious").unwrap();
+        let msgs = Mutex::new(vec![]);
+        finish_staging(&d, &staging, &|m| msgs.lock().unwrap().push(m.to_string()), &|_| Err("휴지통을 쓸 수 없어요".to_string()));
+        assert!(!staging.exists());
+        let kept: Vec<PathBuf> = std::fs::read_dir(d.join(KEPT_DIR)).unwrap().flatten().map(|e| e.path().join("old").join("0").join("a.jar")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(&kept[0]).unwrap(), b"precious");
+        assert!(msgs.lock().unwrap().iter().any(|m| m.contains("남겨 뒀어요")));
+        // 다 끝났다고 적힌 채(기록이 빈) 꺼졌다 켜져도 옛 파일은 휴지통으로 가거나 남는다: 지워지지 않는다
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // L-20: 적용이 끝난 뒤 꺼졌다 켜져도(기록이 비어 있음) 옛 파일은 되돌려지지 않고 휴지통으로 간다
+    #[test]
+    fn crash_after_commit_still_recycles_old_files() {
+        let d = game_dir("crash");
+        let staging = d.join(STAGING_DIR);
+        let dir = staging.join("old").join("0");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.jar"), b"old").unwrap();
+        std::fs::write(d.join("mods").join("a.jar"), b"new").unwrap();
+        std::fs::write(staging.join(JOURNAL_FILE), b"[]").unwrap();
+        let sent = Mutex::new(0usize);
+        recover_staging(&staging, &|_| {}, &|files| {
+            *sent.lock().unwrap() += files.len();
+            Ok(())
+        });
+        assert_eq!(*sent.lock().unwrap(), 1);
+        assert_eq!(std::fs::read(d.join("mods").join("a.jar")).unwrap(), b"new");
+        assert!(!staging.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 실제 흐름: 바꾸기 → 기록 → 끝내기. 옛 파일의 원래 이름이 휴지통에 보이도록 old/<번호>/<이름> 에 맡긴다
+    #[test]
+    fn tx_keeps_original_file_names_for_the_trash() {
+        let d = game_dir("tx");
+        let staging = d.join(STAGING_DIR);
+        let old = d.join("mods").join("a.jar");
+        std::fs::write(&old, b"old").unwrap();
+        let mut tx = Tx { staging: staging.clone(), journal: vec![], counter: 0 };
+        let t = staging.join("new").join("0");
+        std::fs::create_dir_all(t.parent().unwrap()).unwrap();
+        std::fs::write(&t, b"new").unwrap();
+        tx.install(&t, &old).unwrap();
+        tx.remove(&{
+            let gone = d.join("mods").join("gone.jar");
+            std::fs::write(&gone, b"x").unwrap();
+            gone
+        })
+        .unwrap();
+        tx.journal.clear();
+        tx.save().unwrap();
+        let seen = Mutex::new(vec![]);
+        finish_staging(&d, &staging, &|_| {}, &|files| {
+            seen.lock().unwrap().extend(files.iter().map(|p| p.file_name().unwrap().to_string_lossy().to_string()));
+            Ok(())
+        });
+        let mut seen = seen.lock().unwrap().clone();
+        seen.sort();
+        assert_eq!(seen, ["a.jar", "gone.jar"]);
+        assert_eq!(std::fs::read(&old).unwrap(), b"new");
+        assert!(!d.join("mods").join("gone.jar").exists());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

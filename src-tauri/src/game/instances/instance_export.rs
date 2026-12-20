@@ -394,7 +394,7 @@ async fn modrinth_lookup(items: &[Hashed]) -> Result<HashMap<String, Value>, Str
         if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
             return Err(format!("Modrinth에 물어보지 못했어요. (HTTP {})", res.status().as_u16()));
         }
-        let v: Value = res.json().await.map_err(|e| format!("Modrinth의 응답을 읽지 못했어요. ({e})"))?;
+        let v: Value = http::read_json_limited(res, MAX_API_BYTES).await.map_err(|e| format!("Modrinth의 응답을 읽지 못했어요. ({e})"))?;
         for h in part {
             // 지문이 같은 파일의 받는 주소·해시·크기 (cdn.modrinth.com만)
             let found = v[&h.sha1]["files"].as_array().into_iter().flatten().find(|f| f["hashes"]["sha1"].as_str().is_some_and(|s| s.eq_ignore_ascii_case(&h.sha1)));

@@ -144,7 +144,7 @@ pub async fn urls_by_sha1(hashes: &[String]) -> std::collections::HashMap<String
     if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
         return Default::default();
     }
-    match res.json::<Value>().await {
+    match http::read_json_limited::<Value>(res, MAX_API_BYTES).await {
         Ok(v) => hashes.iter().filter_map(|h| Some((h.to_lowercase(), url_for_sha1(&v, h)?))).collect(),
         Err(_) => Default::default(),
     }

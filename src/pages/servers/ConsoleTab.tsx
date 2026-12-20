@@ -225,7 +225,7 @@ export default function ConsoleTab({ server }: { server: Server }) {
             <Ico g={G.search} />
             <input type="search" value={find} placeholder="로그에서 찾기" aria-label="로그에서 찾기" onChange={(e) => setFind(e.target.value)} />
           </label>
-          <button type="button" className="outline-button" disabled={!lines.length} onClick={async () => showToast((await window.launcher.copyText(lines.join('\n'))) ? '로그를 복사했어요.' : '복사하지 못했어요.', false)}>
+          <button type="button" className="outline-button" disabled={!lines.length} onClick={async () => showToast((await window.launcher.copyLog(lines.join('\n'))) ? '로그를 복사했어요.' : '복사하지 못했어요.', false)}>
             로그 복사
           </button>
         </div>

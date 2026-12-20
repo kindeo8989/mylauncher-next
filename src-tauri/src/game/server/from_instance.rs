@@ -40,7 +40,7 @@ pub async fn server_sides(hashes: &[(String, String)]) -> Option<HashMap<String,
         if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
             return None;
         }
-        let v: Value = res.json().await.ok()?;
+        let v: Value = http::read_json_limited(res, MAX_API_BYTES).await.ok()?;
         for (file, sha) in part {
             if let Some(p) = v[sha]["project_id"].as_str().filter(|p| !p.is_empty() && p.len() <= 32 && p.chars().all(|c| c.is_ascii_alphanumeric())) {
                 project_of.insert(file.clone(), p.to_string());

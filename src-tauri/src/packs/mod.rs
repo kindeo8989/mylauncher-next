@@ -50,9 +50,24 @@ mod tests {
         assert_eq!(web_link_trust("https://github.com/a/b/issues"), Some(true));
         assert_eq!(web_link_trust("https://www.youtube.com/watch?v=abcdefghijk"), Some(true));
         assert_eq!(web_link_trust("https://discord.gg/abc"), Some(false));
-        for bad in ["http://discord.gg/abc", "https://user@discord.gg/", "https://discord.gg:8443/", "https://127.0.0.1/", "https://localhost/", "https://a.localhost/", "https://[::1]/", "file:///C:/x", "javascript:alert(1)"] {
+        for bad in ["http://discord.gg/abc", "https://user@discord.gg/", "https://discord.gg:8443/", "https://127.0.0.1/", "https://localhost/", "https://a.localhost/", "https://[::1]/", "file:///C:/x", "javascript:alert(1)", "https://router.lan/", "https://nas.local/", "https://x.internal/", "https://github.com./", "https://0x7f.1/", "https://2130706433/", "https://192.168.0.1/", "https://10.0.0.1/admin", "https://printer.home.arpa/"] {
             assert_eq!(web_link_trust(bad), None, "{bad}");
         }
+        // 한글·유니코드 이름은 막지 않고 한 번 묻는다 (사이트 이름은 xn-- 모양으로 보여 속이기 어렵다)
+        assert_eq!(web_link_trust("https://gıthub.com/a"), Some(false));
+        assert_eq!(web_link_trust("https://한글.kr/a"), Some(false));
+    }
+
+    #[test]
+    fn link_gate_asks_before_unknown_sites() {
+        assert!(link_gate("https://github.com/a/b", false).is_none());
+        let ask = link_gate("https://wiki.example.org/x", false).unwrap();
+        assert_eq!(ask["needConfirm"], true);
+        assert_eq!(ask["host"], "wiki.example.org");
+        assert!(link_gate("https://wiki.example.org/x", true).is_none());
+        // 확인했어도 내부 주소는 못 연다
+        assert_eq!(link_gate("https://192.168.0.1/", true).unwrap()["ok"], false);
+        assert_eq!(link_gate("https://router.lan/", true).unwrap()["ok"], false);
     }
 
     #[test]

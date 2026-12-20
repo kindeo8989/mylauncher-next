@@ -4,6 +4,7 @@
 // 업데이트용 설치 파일·이름·서명·제거 프로그램은 그대로라서, 이 프로그램이 없어도 런처 업데이트는 똑같이 동작한다.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod lock;
 mod net;
 mod win;
 
@@ -88,9 +89,16 @@ async fn install(busy: State<'_, Busy>, opts: InstallOptions, on_progress: Chann
         return Err("이미 설치하고 있어요.".into());
     }
     busy.cancel.store(false, Ordering::SeqCst);
-    let temp = std::env::temp_dir().join(format!("MyLauncher-Setup-{}", std::process::id()));
-    let result = run_install(&busy.cancel, &opts, &on_progress, &temp).await;
-    let _ = tokio::fs::remove_dir_all(&temp).await;
+    // 처음 보는 새 폴더(이름에 난수, 이미 있으면 실패)에만 받는다: 미리 만들어 둔 폴더를 쓰지 않는다
+    let result = match lock::fresh_dir(&std::env::temp_dir(), "MyLauncher-Setup") {
+        Ok(temp) => {
+            let r = run_install(&busy.cancel, &opts, &on_progress, &temp).await;
+            // run_install이 끝나면 잡아 둔 파일 손잡이도 이미 놓였다
+            let _ = tokio::fs::remove_dir_all(&temp).await;
+            r
+        }
+        Err(e) => Err(e),
+    };
     busy.running.store(false, Ordering::SeqCst);
     result
 }
@@ -108,7 +116,6 @@ async fn run_install(cancel: &AtomicBool, opts: &InstallOptions, progress: &Chan
     if cancel.load(Ordering::SeqCst) {
         return Ok("cancelled");
     }
-    tokio::fs::create_dir_all(temp).await.map_err(|e| format!("임시 폴더를 만들지 못했어요. ({e})"))?;
     let setup = temp.join("MyLauncher-Web-Tauri-Setup.exe");
     let last_sent = std::sync::atomic::AtomicU64::new(0);
     let fetched = net::download(&entry, &setup, cancel, |received, total| {
@@ -123,9 +130,21 @@ async fn run_install(cancel: &AtomicBool, opts: &InstallOptions, progress: &Chan
         return Ok("cancelled");
     }
 
-    // 받기 안에서 지문·서명을 이미 확인했다. 여기부터는 취소할 수 없다.
+    // 받기 안에서도 확인했지만, 실행하기 전에 한 번 더 한다. 먼저 파일을 "읽기만 허용"으로 잡아 다른 프로그램이
+    // 바꾸지 못하게 한 다음, 그 손잡이로 크기·지문·서명을 다시 확인한다 (이름으로 다시 열지 않음).
+    // 이 손잡이는 설치 프로그램이 끝날 때까지 쥐고 있는다(`held`). 여기부터는 취소할 수 없다.
     let _ = progress.send(Progress::phase("verify"));
-    tokio::time::sleep(Duration::from_millis(400)).await;
+    let held = {
+        let (setup, entry) = (setup.clone(), entry.clone());
+        tokio::task::spawn_blocking(move || -> Result<std::fs::File, String> {
+            let mut f = lock::open_locked(&setup)?;
+            net::verify_file(&mut f, &entry)?;
+            Ok(f)
+        })
+        .await
+        .map_err(|_| "설치 파일을 확인하지 못했어요.".to_string())??
+    };
+    tokio::time::sleep(Duration::from_millis(400)).await; // 확인 단계가 화면에 보이도록
 
     let _ = progress.send(Progress::phase("install"));
     let shortcut = win::desktop_dir().map(|d| d.join(win::SHORTCUT_NAME));
@@ -142,6 +161,7 @@ async fn run_install(cancel: &AtomicBool, opts: &InstallOptions, progress: &Chan
             return Err("설치가 너무 오래 걸려서 멈췄어요. 다시 시도해 주세요.".into());
         }
     };
+    drop(held); // 설치 프로그램이 끝난 뒤에야 놓는다
     if !status.success() {
         return Err(match status.code() {
             Some(2) => "설치를 마치지 못했어요. 런처가 켜져 있으면 닫고 다시 시도해 주세요.".into(),

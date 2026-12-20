@@ -115,7 +115,7 @@ export function LogsTab({ inst, active: shown, start }: { inst: Instance; active
   }, [lines, active]);
 
   const copy = async () => {
-    const ok = await window.launcher.copyText(`${lines.map((l) => l.t).join('\n')}\n`).catch(() => false);
+    const ok = await window.launcher.copyLog(`${lines.map((l) => l.t).join('\n')}\n`).catch(() => false);
     showToast(ok ? '보이는 로그를 복사했어요.' : '복사하지 못했어요.', !ok);
   };
 

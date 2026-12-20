@@ -123,14 +123,11 @@ pub(super) async fn get_bytes(url: &str, max: usize) -> Result<Vec<u8>, String> 
     if !res.status().is_success() {
         return Err(http::status_message("업데이트 목록", s));
     }
-    if res.content_length().is_some_and(|l| l as usize > max) {
-        return Err("업데이트 목록이 너무 커요.".into());
-    }
-    let bytes = res.bytes().await.map_err(|e| http::short_error(&e))?;
-    if bytes.len() > max {
-        return Err("업데이트 목록이 너무 커요.".into());
-    }
-    Ok(bytes.to_vec())
+    // 받으면서 크기를 센다: 한도를 넘는 순간 멈춘다 (다 받은 뒤에 재지 않는다)
+    http::read_limited(res, max).await.map_err(|e| match e {
+        http::FetchError::TooLarge => "업데이트 목록이 너무 커요.".to_string(),
+        e => e.to_string(),
+    })
 }
 
 async fn fetch_one(manifest_url: &str, sig_url: &str) -> Result<Manifest, String> {

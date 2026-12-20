@@ -1,7 +1,7 @@
 // card-duel: 홈 선반 맨 앞 칸에서 여는 브라우저 카드 게임 (https://github.com/a01035261742-collab/card-duel).
 // 게임은 GitHub Pages에 있는 그대로 새 창으로 연다 (게임을 고쳐도 런처 업데이트가 필요 없다).
 // - 이 창은 capabilities/ 어디에도 없어서 런처 명령을 하나도 부를 수 없다.
-// - 게임 페이지 밖으로는 이동하지 않는다 (on_navigation).
+// - 게임 페이지 밖으로는 이동하지 않고(on_navigation), 새 창도 열지 못한다 (on_new_window 거부).
 // - 브라우저 저장소(게임 기록)는 런처와 따로 둔다 (data_directory).
 // - 이미 열려 있으면 새로 띄우지 않고 그 창을 앞으로 가져온다.
 use crate::core::paths;
@@ -33,6 +33,8 @@ pub async fn card_duel_open(app: AppHandle) -> Result<(), String> {
         .center()
         .data_directory(paths::user_data().join("card-duel-webview"))
         .on_navigation(|u| is_game_url(u))
+        // 새 창(window.open·target=_blank)은 모두 거부: 게임 안에서 다른 창이 뜨지 않게
+        .on_new_window(|_url, _features| tauri::webview::NewWindowResponse::Deny)
         .build()
         .map_err(|e| format!("게임 창을 열지 못했어요: {e}"))?;
     Ok(())

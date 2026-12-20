@@ -1,5 +1,6 @@
 # 자동 시험: 코드를 올릴 때마다 타입 검사·화면 시험·Rust 시험·형식 검사를 돌린다.
 # 설치 파일을 만들거나 서명하지 않는다. 비밀키는 이 파일과 GitHub에 절대 넣지 않는다 (서명은 이 PC에서만 한다).
+# 외부 도구(actions)는 이름 대신 커밋 번호로 고정한다(태그가 몰래 바뀌어도 영향 없음). 올릴 때는 새 버전의 커밋 번호를 github.com/<주인>/<저장소>에서 확인하고 옆 주석의 버전도 같이 고친다.
 name: CI
 
 on:
@@ -20,14 +21,14 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 

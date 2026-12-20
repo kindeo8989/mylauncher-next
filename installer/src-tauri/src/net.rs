@@ -17,6 +17,12 @@ const SUPABASE_RELEASES_PATH: &str = "/storage/v1/object/public/releases/";
 const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 const MAX_INSTALLER_BYTES: u64 = 600 * 1024 * 1024;
 
+/// 받아들이는 버전 목록(latest.json)의 가장 낮은 번호(seq). 이보다 낮은 목록은 서명이 맞아도 옛날 것이라 거부한다
+/// (옛 목록을 다시 보여 주어 옛 버전을 깔게 하는 공격 막기).
+/// 올릴 때: 설치 프로그램(MyLauncher-Setup.exe)을 새로 만들어 내보낼 때마다, 그때 올라가 있는 latest.json의 seq로 올린다.
+/// 낮추지 않는다. 릴리스 목록을 처음부터 다시 시작(MANIFEST_NEW=1)하면 seq가 1로 돌아가므로, 그 전에 꼭 확인한다.
+const MIN_SEQ: u64 = 28;
+
 // 업데이트 서명 공개키 (런처 update/mod.rs의 UPDATE_PUBLIC_KEYS와 같다). 공개키는 비밀이 아니다.
 const PUBLIC_KEYS: [&str; 2] = [
     "MCowBQYDK2VwAyEAGiJ7GAJ7MeilIcFckK+kBMUaq3QPmbvewWyQ3d4ncHk=",
@@ -204,12 +210,41 @@ pub fn newest_stable(bytes: &[u8]) -> Result<(u64, Entry), String> {
     best.map(|e| (seq, e)).ok_or_else(|| "설치할 수 있는 버전을 찾지 못했어요.".into())
 }
 
-/// 목록을 받을 곳: GitHub 고정 릴리스, 예비로 Supabase. 서명이 맞는 것 중 번호(seq)가 가장 큰 목록을 쓴다.
+/// 번호가 min보다 낮은 옛 목록이면 오류 (한쪽이 옛것이어도 다른 쪽은 다시 시도한다)
+fn check_seq(seq: u64, min: u64) -> Result<(), String> {
+    if seq < min {
+        return Err("받은 버전 목록이 너무 오래됐어요. 잠시 뒤 다시 해 보거나, 설치 프로그램을 새로 받아 주세요.".into());
+    }
+    Ok(())
+}
+
+/// 여러 곳에서 받은 결과 중 번호가 가장 큰 목록을 고른다. 옛 목록(min보다 낮음)은 건너뛰고,
+/// 쓸 수 있는 게 하나도 없으면 "너무 오래됨"을 우선 알린다(그냥 네트워크 오류로 보이지 않게).
+fn choose(results: Vec<Result<(u64, Entry), String>>, min: u64) -> Result<Entry, String> {
+    let mut best: Option<(u64, Entry)> = None;
+    let mut last_err = "버전 목록을 받지 못했어요.".to_string();
+    let mut old_err: Option<String> = None;
+    for r in results {
+        match r {
+            Ok((seq, e)) => match check_seq(seq, min) {
+                Ok(()) => {
+                    if best.as_ref().is_none_or(|b| seq > b.0) {
+                        best = Some((seq, e));
+                    }
+                }
+                Err(m) => old_err = Some(m),
+            },
+            Err(m) => last_err = m,
+        }
+    }
+    best.map(|b| b.1).ok_or_else(|| old_err.unwrap_or(last_err))
+}
+
+/// 목록을 받을 곳: GitHub 고정 릴리스, 예비로 Supabase. 서명이 맞고 MIN_SEQ 이상인 것 중 번호(seq)가 가장 큰 목록을 쓴다.
 pub async fn latest() -> Result<Entry, String> {
     let github = format!("https://github.com/{RELEASES_REPO}/releases/download/update-manifest");
     let supabase = format!("https://{SUPABASE_HOST}{}", SUPABASE_RELEASES_PATH.trim_end_matches('/'));
-    let mut best: Option<(u64, Entry)> = None;
-    let mut last_err = "버전 목록을 받지 못했어요.".to_string();
+    let mut results = Vec::new();
     for base in [github, supabase] {
         let one = async {
             let body = get_small(&format!("{base}/latest.json"), MAX_MANIFEST_BYTES).await?;
@@ -219,16 +254,9 @@ pub async fn latest() -> Result<Entry, String> {
             }
             newest_stable(&body)
         };
-        match one.await {
-            Ok(found) => {
-                if best.as_ref().is_none_or(|b| found.0 > b.0) {
-                    best = Some(found);
-                }
-            }
-            Err(e) => last_err = e,
-        }
+        results.push(one.await);
     }
-    best.map(|b| b.1).ok_or(last_err)
+    choose(results, MIN_SEQ)
 }
 
 pub enum Fetched {
@@ -298,9 +326,60 @@ async fn download_one(url: &str, entry: &Entry, dest: &Path, cancel: &AtomicBool
     Ok(Fetched::Done)
 }
 
+/// 읽기만 허용으로 잡은 손잡이(lock::open_locked)로 설치 파일을 다시 확인한다: 크기·SHA-512·서명.
+/// 이름으로 다시 열지 않으므로, 확인한 것과 실행할 것이 같은 파일이다.
+pub fn verify_file(file: &mut std::fs::File, entry: &Entry) -> Result<(), String> {
+    verify_file_with(file, entry, &PUBLIC_KEYS)
+}
+
+fn verify_file_with(file: &mut std::fs::File, entry: &Entry, keys: &[&str]) -> Result<(), String> {
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    if len != entry.size {
+        return Err("받은 파일의 크기가 목록과 달라요.".into());
+    }
+    let (n, sha) = crate::lock::size_and_sha512(file)?;
+    if n != entry.size {
+        return Err("받은 파일의 크기가 목록과 달라요.".into());
+    }
+    if sha != entry.sha512 {
+        return Err("받은 파일이 목록의 지문과 달라요.".into());
+    }
+    if !verify_installer(&entry.version, &sha, &entry.sig, keys) {
+        return Err("설치 파일의 서명이 맞지 않아요.".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ed25519_dalek::Signer;
+
+    #[test]
+    fn verify_file_checks_size_hash_and_signature() {
+        // 시험용 일회용 열쇠로 서명한 가짜 설치 파일 (진짜 열쇠는 쓰지 않는다)
+        let sk = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let mut spki = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+        spki.extend_from_slice(sk.verifying_key().as_bytes());
+        let key = base64::engine::general_purpose::STANDARD.encode(spki);
+        let dir = crate::lock::fresh_dir(&std::env::temp_dir(), "MyLauncher-Setup-test").unwrap();
+        let p = dir.join("a.exe");
+        std::fs::write(&p, b"hello installer").unwrap();
+        let sha = hex::encode(sha2::Sha512::digest(b"hello installer"));
+        let sig = base64::engine::general_purpose::STANDARD.encode(sk.sign(format!("MyLauncher-Web update\n2.0.0\n{sha}").as_bytes()).to_bytes());
+        let good = Entry { version: "2.0.0".into(), size: 15, sha512: sha.clone(), sig, mirrors: vec![] };
+        let open = || crate::lock::open_locked(&p).unwrap();
+        assert!(verify_file_with(&mut open(), &good, &[&key]).is_ok());
+        // 크기·지문·서명 중 하나라도 어긋나면 거부
+        assert!(verify_file_with(&mut open(), &Entry { size: 16, ..good.clone() }, &[&key]).is_err());
+        assert!(verify_file_with(&mut open(), &Entry { sha512: "0".repeat(128), ..good.clone() }, &[&key]).is_err());
+        assert!(verify_file_with(&mut open(), &Entry { version: "2.0.1".into(), ..good.clone() }, &[&key]).is_err());
+        assert!(verify_file_with(&mut open(), &good, &[PUBLIC_KEYS[0]]).is_err());
+        // 확인 전에 내용이 바뀐 파일(같은 크기)도 거부
+        std::fs::write(&p, b"HELLO installer").unwrap();
+        assert!(verify_file_with(&mut open(), &good, &[&key]).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn urls() {
@@ -341,6 +420,29 @@ mod tests {
         let (seq, e) = newest_stable(&body).unwrap();
         assert_eq!(seq, 7);
         assert_eq!(e.version, "2.0.0"); // 시험판과 허용 안 된 주소뿐인 항목은 건너뜀
+    }
+
+    fn entry(v: &str) -> Entry {
+        Entry { version: v.into(), size: 5, sha512: "a".repeat(128), sig: "A".repeat(86) + "==", mirrors: vec![] }
+    }
+
+    #[test]
+    fn old_lists_are_rejected() {
+        assert!(check_seq(27, 28).is_err());
+        assert!(check_seq(28, 28).is_ok());
+        assert!(check_seq(29, 28).is_ok());
+        // 한쪽이 옛것이면 다른 쪽을 쓴다 (순서와 상관없음)
+        assert_eq!(choose(vec![Ok((20, entry("1.0.0"))), Ok((28, entry("2.6.0")))], 28).unwrap().version, "2.6.0");
+        assert_eq!(choose(vec![Ok((28, entry("2.6.0"))), Ok((20, entry("1.0.0")))], 28).unwrap().version, "2.6.0");
+        assert_eq!(choose(vec![Ok((28, entry("2.6.0"))), Err("서버가 응답하지 않아요.".into())], 28).unwrap().version, "2.6.0");
+        // 쓸 수 있는 게 없으면 "너무 오래됨"을 알린다 (마지막 오류가 네트워크 오류여도)
+        let err = choose(vec![Ok((20, entry("1.0.0"))), Err("서버가 응답하지 않아요.".into())], 28).unwrap_err();
+        assert!(err.contains("너무 오래됐어요"));
+        assert_eq!(choose(vec![Err("a".into()), Err("b".into())], 28).unwrap_err(), "b");
+        // 쓸 수 있는 것 중 번호가 큰 쪽
+        assert_eq!(choose(vec![Ok((30, entry("2.7.0"))), Ok((28, entry("2.6.0")))], 28).unwrap().version, "2.7.0");
+        // 실제 상수: 지금 올라가 있는 목록(28)은 통과, 그 아래는 거부
+        assert!(check_seq(28, MIN_SEQ).is_ok() && check_seq(27, MIN_SEQ).is_err());
     }
 
     #[test]

@@ -46,3 +46,8 @@ $env:CURSEFORGE_API_KEY = (Get-Content '<CurseForge 열쇠 파일>' -Raw).Trim()
 
 ## 보고
 확인한 것(시험 통과, 파일, 올린 주소, live 시험)과 못 한 것을 나눠서 짧게.
+
+## 설치 프로그램(`MyLauncher-Setup.exe`)을 새로 만들 때
+릴리스 스크립트는 설치 프로그램을 만들지 않는다(`npm run setup:build`로 따로 만든다). 새로 만들어 내보내기 전에:
+- `installer/src-tauri/src/net.rs`의 `MIN_SEQ`를 **그때 올라가 있는 `latest.json`의 `seq`**로 올린다(공개 주소 `.../releases/download/update-manifest/latest.json`의 `"seq"`). 낮추지 않는다. 이보다 낮은 번호의 목록은 서명이 맞아도 거부한다(옛 목록 되돌리기 막기).
+- `MANIFEST_NEW=1`로 목록을 처음부터 다시 시작하면 seq가 1부터라서, `MIN_SEQ`를 올린 설치 프로그램은 모두 "목록이 너무 오래됐어요"로 막힌다. 그럴 일이 생기면 먼저 알린다.

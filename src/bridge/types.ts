@@ -21,8 +21,16 @@ export interface LoginResult {
 }
 // 스킨: 성공하면 PNG data URL, 실패하면 이유 (스킨이 없는 계정은 noSkin)
 export type SkinResult = { ok: true; dataUrl: string; slim: boolean; fromCache: boolean } | { ok: false; error: string; noSkin?: boolean };
+// 링크 열기 답 (Rust packs::open_checked): needConfirm이면 host(사이트 이름)를 보이고 한 번 묻는다
+export interface LinkOpenResult {
+  ok: boolean;
+  error?: string;
+  needConfirm?: boolean;
+  host?: string;
+}
 export interface LogoutResult {
   name: null;
+  error?: string; // 저장 파일을 바꾸지 못해 로그아웃이 안 됐을 때 (아직 로그인 상태)
 }
 
 // ---- 소식 (Rust home/notices.rs, patchnotes.rs) ----

@@ -1,5 +1,5 @@
 // 윈도우에 묻는 것들: 전체 메모리, 디스크 남은 공간, 탐색기로 열기, 클립보드, 시각.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 pub const GB: u64 = 1024 * 1024 * 1024;
@@ -168,9 +168,28 @@ pub fn move_dir_to_trash_warn(path: &Path) -> Result<(), String> {
     trash_with(path, FOF_WANTNUKEWARNING)
 }
 
+// 여러 파일을 한 번에 휴지통으로 보낸다 (한 번의 작업이라 휴지통 소리·기록이 한 번이고 빠르다). 200개씩 나눠서 보낸다.
+// 하나라도 실패하면 Err. 이미 없는 파일은 윈도우가 알아서 건너뛴다.
+pub fn move_many_to_trash(paths: &[PathBuf]) -> Result<(), String> {
+    for part in paths.chunks(200) {
+        trash_list(part, 0)?;
+    }
+    Ok(())
+}
+
 fn trash_with(path: &Path, extra: u32) -> Result<(), String> {
+    trash_list(&[path.to_path_buf()], extra)
+}
+
+fn trash_list(paths: &[PathBuf], extra: u32) -> Result<(), String> {
     use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
-    let mut from = wide(path);
+    if paths.is_empty() {
+        return Ok(());
+    }
+    let mut from: Vec<u16> = vec![];
+    for p in paths {
+        from.extend(wide(p)); // wide는 이름 끝에 0을 붙여 준다
+    }
     from.push(0); // 목록 끝 표시 (0이 두 번)
     let mut op: SHFILEOPSTRUCTW = unsafe { std::mem::zeroed() };
     op.wFunc = FO_DELETE;
@@ -193,6 +212,24 @@ mod tests {
         let items: Vec<u32> = (0..500).collect();
         assert_eq!(par_map(&items, |n| n * 2), items.iter().map(|n| n * 2).collect::<Vec<_>>());
         assert!(par_map(&Vec::<u32>::new(), |n| *n).is_empty());
+    }
+
+    // 진짜 휴지통으로 여러 파일을 한 번에 보낸다 (작은 시험 파일 3개가 휴지통에 남는다). 이름을 하나만 정해서 실행: cargo test live_trash_many -- --ignored
+    #[test]
+    #[ignore]
+    fn live_trash_many() {
+        let d = std::env::temp_dir().join(format!("mylauncher-trash-test-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("0")).unwrap();
+        std::fs::create_dir_all(d.join("1")).unwrap();
+        let gone = [d.join("0").join("trash test a.jar"), d.join("1").join("trash-test-한글.jar"), d.join("1").join("trash-test-c.jar")];
+        let keep = d.join("1").join("keep.jar");
+        for p in gone.iter().chain([&keep]) {
+            std::fs::write(p, b"test").unwrap();
+        }
+        move_many_to_trash(&gone).unwrap();
+        assert!(gone.iter().all(|p| !p.exists()), "보낸 파일이 남아 있어요");
+        assert!(keep.exists(), "보내지 않은 파일이 없어졌어요");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[tokio::test]

@@ -458,29 +458,55 @@ pub fn switch(id: &str) -> Result<(), String> {
 }
 
 // 계정 하나를 뺀다 (id가 없으면 고른 계정). 마지막 하나를 빼면 예전 로그아웃과 같다.
-pub fn remove(id: Option<&str>) {
+// 파일에 못 쓰면 Err (L-21): 저장이 안 됐는데 "로그아웃했다"고 보이면 다시 켰을 때 로그인되어 있는 일이 생긴다.
+pub fn remove(id: Option<&str>) -> Result<(), String> {
     let _g = STORE_LOCK.lock().unwrap();
     forget_session();
-    remove_in(&paths::user_data(), id);
+    remove_in(&paths::user_data(), id)
 }
 
-fn remove_in(dir: &std::path::Path, id: Option<&str>) {
+// 지우기는 이미 없는 파일이면 성공으로 본다
+fn remove_file_ok(path: &std::path::Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
+// 하나가 실패해도 나머지 정리는 계속하고, 실패가 있었으면 Err를 돌려준다 (자세한 이유는 로그에만 남긴다)
+fn remove_in(dir: &std::path::Path, id: Option<&str>) -> Result<(), String> {
+    let mut failed = false;
+    let mut note = |what: &str, e: String| {
+        eprintln!("로그아웃: {what} 실패 ({e})");
+        failed = true;
+    };
     let mut s = load_store_in(dir);
     let target = id.map(String::from).or_else(|| active_of(&s).and_then(|a| a.id.clone()));
     s.list.retain(|x| x.id.is_none() || x.id != target);
     if s.active == target || !s.list.iter().any(|x| x.id == s.active) {
         s.active = s.list.first().and_then(|x| x.id.clone());
     }
-    let _ = write_encrypted(&dir.join("accounts-tauri.bin"), &s);
+    if let Err(e) = write_encrypted(&dir.join("accounts-tauri.bin"), &s) {
+        note("로그인 목록을 저장하지 못했어요", e);
+    }
     // 예전 한 계정 파일이 그 계정이면 같이 지운다 (옛 버전으로 되돌려도 로그아웃한 계정이 살아나지 않게)
     if let Ok(bytes) = std::fs::read(dir.join(LEGACY_FILE)) {
         let old: Option<Saved> = dpapi::unprotect(&bytes).ok().and_then(|b| serde_json::from_slice(&b).ok());
         if old.is_none_or(|o| o.id == target) {
-            let _ = std::fs::remove_file(dir.join(LEGACY_FILE));
+            if let Err(e) = remove_file_ok(&dir.join(LEGACY_FILE)) {
+                note("예전 로그인 파일을 지우지 못했어요", e.to_string());
+            }
         }
     }
     // 옛 런처의 로그인 파일은 건드리지 않고, 다시 가져오지만 않게 표시해 둔다
-    let _ = std::fs::write(dir.join("account-import-off"), b"1");
+    if let Err(e) = std::fs::write(dir.join("account-import-off"), b"1") {
+        note("표시 파일을 쓰지 못했어요", e.to_string());
+    }
+    if failed {
+        Err("로그아웃하지 못했어요. 저장 파일을 바꾸지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".into())
+    } else {
+        Ok(())
+    }
 }
 
 // 저장된 열쇠는 저장할 때 쓴 방식에서만 유효하다.
@@ -596,15 +622,40 @@ mod tests {
         upsert(&mut s, &acct("b"), true).unwrap();
         write_encrypted(&d.join("accounts-tauri.bin"), &s).unwrap();
         // 다른 계정(b)을 빼면 a가 고른 계정, 예전 파일은 그대로
-        remove_in(&d, Some("b"));
+        remove_in(&d, Some("b")).unwrap();
         let s = load_store_in(&d);
         assert_eq!((s.active.as_deref(), s.list.len()), (Some("a"), 1));
         assert!(d.join(LEGACY_FILE).is_file());
         // 마지막 계정을 빼면 비고, 예전 파일도 지워 다시 옮겨 오지 않는다
-        remove_in(&d, None);
+        remove_in(&d, None).unwrap();
         let s = load_store_in(&d);
         assert!(s.list.is_empty() && s.active.is_none());
         assert!(!d.join(LEGACY_FILE).exists() && d.join("account-import-off").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // L-21: 저장이 안 되면 "로그아웃했다"고 하지 않고 오류를 돌려준다 (만들어 낸 계정 자료만 쓴다)
+    #[test]
+    fn logout_reports_write_errors() {
+        let d = std::env::temp_dir().join(format!("mlw-accounts-fail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut s = Store::default();
+        upsert(&mut s, &acct("a"), true).unwrap();
+        write_encrypted(&d.join("accounts-tauri.bin"), &s).unwrap();
+        // 1) 저장 파일이 다른 프로그램에 잠겨 있으면(쓰기 거부) 오류
+        use std::os::windows::fs::OpenOptionsExt;
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(1).open(d.join("accounts-tauri.bin")).unwrap();
+        let err = remove_in(&d, None).unwrap_err();
+        assert!(err.starts_with("로그아웃하지 못했어요"), "{err}");
+        drop(lock);
+        // 잠금이 풀리면 되고, 저장된 계정은 이제 없다
+        remove_in(&d, None).unwrap();
+        assert!(load_store_in(&d).list.is_empty());
+        // 2) 저장 파일 자리에 폴더가 있어서 쓸 수 없으면 오류
+        let blocked = d.join("blocked");
+        std::fs::create_dir_all(blocked.join("accounts-tauri.bin")).unwrap();
+        assert!(remove_in(&blocked, None).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

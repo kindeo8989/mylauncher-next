@@ -159,14 +159,8 @@ async fn get_limited(c: &reqwest::Client, url: &str, max: usize, cancel: &Cancel
     if !res.status().is_success() {
         return Err(format!("서버 응답 오류 ({status})"));
     }
-    if res.content_length().is_some_and(|l| l as usize > max) {
-        return Err("응답이 너무 커요.".into());
-    }
-    let bytes = tokio::time::timeout(TIMEOUT, res.bytes()).await.map_err(|_| "시간 초과".to_string())?.map_err(|e| http::short_error(&e))?;
-    if bytes.len() > max {
-        return Err("응답이 너무 커요.".into());
-    }
-    Ok(bytes.to_vec())
+    // 받으면서 크기를 센다: 한도를 넘는 순간 멈춘다 (다 받은 뒤에 재지 않는다)
+    tokio::time::timeout(TIMEOUT, http::read_limited(res, max)).await.map_err(|_| "시간 초과".to_string())?.map_err(|e| e.to_string())
 }
 
 // 서명·번호를 확인한 목록 (파일 주소는 전체 주소로 바꿔서). 원격 설정에 집 서버가 없으면 None.

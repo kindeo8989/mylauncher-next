@@ -335,9 +335,10 @@ export default function NewsPage({ active }: { active: boolean }) {
   const unreadOf = (t: Tab) => items.some((i) => !i.read && (t === 'all' || TAB_OF[i.kind] === t));
   const unread = items.filter((i) => !i.read);
 
-  const openLink = async (i: NewsItem) => {
-    const err: string = await window.launcher.openNoticeLink(i.noticeId).catch(() => '링크를 열지 못했어요.');
-    if (err) showToast(err, true);
+  const openLink = async (i: NewsItem, confirmed = false) => {
+    const r = await window.launcher.openNoticeLink(i.noticeId, confirmed).catch(() => null);
+    if (r?.needConfirm) return showToast(`${r.host} 사이트를 브라우저로 열어요.`, false, { label: '열기', run: () => void openLink(i, true) });
+    if (!r?.ok) showToast(r?.error ?? '링크를 열지 못했어요.', true);
   };
   const openMcLink = async (id: string) => {
     const err = await mcOpenLink(id);

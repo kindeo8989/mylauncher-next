@@ -86,7 +86,7 @@ export default function LogPage({ active }: { active: boolean }) {
     let label = '복사할 내용이 없어요';
     if (text.trim() !== '') {
       try {
-        label = (await window.launcher.copyText(`${text}\n`)) ? '복사됐어요' : '복사하지 못했어요';
+        label = (await window.launcher.copyLog(`${text}\n`)) ? '복사됐어요' : '복사하지 못했어요';
       } catch {
         label = '복사하지 못했어요';
       }

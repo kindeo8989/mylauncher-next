@@ -169,6 +169,16 @@ pub fn packs_open_link(app: AppHandle, url: String) -> String {
     app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())
 }
 
+// 바깥 인터넷 이름으로 보이는지: 점이 있어야 하고, 끝점·내부망 이름(.local·.lan·.internal 등)·끝이 숫자인 이름은 안 된다.
+fn internal_free(host: &str) -> bool {
+    const INTERNAL: [&str; 9] = ["localhost", "local", "lan", "internal", "intranet", "home", "corp", "private", "arpa"];
+    if !host.contains('.') || host.ends_with('.') || host.starts_with('.') || host.contains("..") {
+        return false;
+    }
+    let last = host.rsplit('.').next().unwrap_or("");
+    !(INTERNAL.contains(&last) || last.chars().all(|c| c.is_ascii_digit()))
+}
+
 // 소개 글 속 링크가 열어도 되는 주소인지: https, 계정·포트 없음, 이름 있는 바깥 서버 (내 컴퓨터·IP 주소는 안 됨)
 // 확인 없이 열어도 되는 곳이면 Some(true), 한 번 물어야 하면 Some(false), 못 여는 주소면 None.
 pub fn web_link_trust(url: &str) -> Option<bool> {
@@ -180,23 +190,36 @@ pub fn web_link_trust(url: &str) -> Option<bool> {
         return None;
     }
     let url::Host::Domain(host) = u.host()? else { return None };
-    if !host.contains('.') || host.ends_with(".localhost") || host.ends_with(".local") {
+    if !internal_free(host) {
         return None;
     }
     Some(LINK_HOSTS.contains(&host))
 }
 
-// 소개 글 속 링크 열기. 처음 보는 사이트면 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
-#[tauri::command]
-pub fn packs_open_web_link(app: AppHandle, url: String, confirmed: bool) -> Value {
-    use tauri_plugin_opener::OpenerExt;
-    let Some(trusted) = web_link_trust(&url) else { return json!({ "ok": false, "error": "열 수 없는 주소예요." }) };
+// 열기 전 검사 (열어도 되면 None, 아니면 화면에 돌려줄 답). 공지·모드 원본 링크도 같은 검사를 쓴다.
+pub fn link_gate(url: &str, confirmed: bool) -> Option<Value> {
+    let Some(trusted) = web_link_trust(url) else { return Some(json!({ "ok": false, "error": "열 수 없는 주소예요." })) };
     if !trusted && !confirmed {
-        let host = url::Url::parse(&url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
-        return json!({ "ok": false, "needConfirm": true, "host": host });
+        let host = url::Url::parse(url).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+        return Some(json!({ "ok": false, "needConfirm": true, "host": host }));
+    }
+    None
+}
+
+// 검사한 뒤 기본 브라우저로 연다.
+pub fn open_checked(app: &AppHandle, url: String, confirmed: bool) -> Value {
+    use tauri_plugin_opener::OpenerExt;
+    if let Some(stop) = link_gate(&url, confirmed) {
+        return stop;
     }
     match app.opener().open_url(url, None::<&str>) {
         Ok(()) => json!({ "ok": true }),
         Err(e) => json!({ "ok": false, "error": format!("브라우저를 열지 못했어요. ({e})") }),
     }
+}
+
+// 소개 글 속 링크 열기. 처음 보는 사이트면 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
+#[tauri::command]
+pub fn packs_open_web_link(app: AppHandle, url: String, confirmed: bool) -> Value {
+    open_checked(&app, url, confirmed)
 }

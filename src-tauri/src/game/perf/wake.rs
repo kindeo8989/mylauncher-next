@@ -92,7 +92,9 @@ pub fn key_for(addr: &str) -> Option<String> {
     key_in(&file(), addr)
 }
 
-fn set_in(f: &Path, server: &str, key: &str) -> Value {
+// replace가 false이고 그 서버에 다른 열쇠가 이미 있으면 덮어쓰지 않고 exists로 알린다 (화면이 "바꿀까요?"를 묻고 true로 다시 부른다).
+// 같은 열쇠를 다시 저장하는 것과 열쇠 지우기(key가 빈 글자)는 묻지 않는다.
+fn set_in(f: &Path, server: &str, key: &str, replace: bool) -> Value {
     let Some(addr) = instance::clean_server_address(server) else { return json!({ "ok": false, "error": "서버 주소가 올바르지 않아요." }) };
     let mut all = load(f);
     if key.is_empty() {
@@ -103,6 +105,9 @@ fn set_in(f: &Path, server: &str, key: &str) -> Value {
         }
         if !all.contains_key(&addr) && all.len() >= MAX_KEYS {
             return json!({ "ok": false, "error": "저장한 서버가 너무 많아요." });
+        }
+        if !replace && all.get(&addr).is_some_and(|old| sleep::key_ok(old) && old != key) {
+            return json!({ "ok": false, "exists": true, "server": addr });
         }
         all.insert(addr.clone(), key.to_string());
     }
@@ -122,10 +127,10 @@ fn address_of(id: &str) -> Option<String> {
     inst.settings.auto_connect.clone()
 }
 
-// 링크로 받은 열쇠 저장 (화면이 [저장]을 눌렀을 때만)
+// 링크로 받은 열쇠 저장 (화면이 [저장]을 눌렀을 때만). 다른 열쇠가 이미 있으면 exists로 답하고, 화면이 "바꿀까요?"를 물은 뒤 replace=true로 다시 부른다.
 #[tauri::command]
-pub fn wake_set(server: String, key: String) -> Value {
-    set_in(&file(), &server, &key)
+pub fn wake_set(server: String, key: String, replace: Option<bool>) -> Value {
+    set_in(&file(), &server, &key, replace == Some(true))
 }
 
 // 개요 카드: 주소, 열쇠가 있는지, 상태 (online | sleeping | offline)
@@ -254,12 +259,35 @@ mod tests {
         std::fs::create_dir_all(&tmp).unwrap();
         let f = tmp.join(FILE);
         let k = sleep::new_key();
-        assert_eq!(set_in(&f, " play.example.com ", &k)["server"], "play.example.com");
+        assert_eq!(set_in(&f, " play.example.com ", &k, false)["server"], "play.example.com");
         assert_eq!(key_in(&f, "play.example.com").as_deref(), Some(k.as_str()));
-        assert_eq!(set_in(&f, "x.com", "short")["ok"], false);
-        assert_eq!(set_in(&f, "../a", &k)["ok"], false);
-        assert_eq!(set_in(&f, "play.example.com", "")["ok"], true);
+        assert_eq!(set_in(&f, "x.com", "short", false)["ok"], false);
+        assert_eq!(set_in(&f, "../a", &k, false)["ok"], false);
+        assert_eq!(set_in(&f, "play.example.com", "", false)["ok"], true);
         assert!(key_in(&f, "play.example.com").is_none());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn link_does_not_overwrite_a_saved_key_silently() {
+        let tmp = std::env::temp_dir().join(format!("mlw-wake-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        let f = tmp.join(FILE);
+        let (k1, k2) = (sleep::new_key(), sleep::new_key());
+        assert_eq!(set_in(&f, "a.example.com", &k1, false)["ok"], true);
+        // 같은 열쇠를 다시 저장하는 것은 그냥 된다
+        assert_eq!(set_in(&f, "a.example.com", &k1, false)["ok"], true);
+        // 다른 열쇠는 묻기 전에는 덮어쓰지 않는다
+        let r = set_in(&f, "a.example.com", &k2, false);
+        assert_eq!((r["ok"].clone(), r["exists"].clone(), r["server"].clone()), (json!(false), json!(true), json!("a.example.com")));
+        assert_eq!(key_in(&f, "a.example.com").as_deref(), Some(k1.as_str()));
+        // 바꾸겠다고 답한 뒤에만 바뀐다
+        assert_eq!(set_in(&f, "a.example.com", &k2, true)["ok"], true);
+        assert_eq!(key_in(&f, "a.example.com").as_deref(), Some(k2.as_str()));
+        // 다른 서버는 영향이 없고, 지우기는 묻지 않는다
+        assert_eq!(set_in(&f, "b.example.com", &k1, false)["ok"], true);
+        assert_eq!(set_in(&f, "a.example.com", "", false)["ok"], true);
+        assert!(key_in(&f, "a.example.com").is_none());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 
@@ -273,7 +301,7 @@ mod tests {
         std::fs::write(&f, format!("{{\"old.example.com\":\"{k1}\"}}")).unwrap();
         assert_eq!(key_in(&f, "old.example.com").as_deref(), Some(k1.as_str()));
         // 다음 저장 때 잠근 형식으로 바뀌고, 파일에 열쇠 글자가 그대로 보이지 않는다
-        assert_eq!(set_in(&f, "new.example.com", &k2)["ok"], true);
+        assert_eq!(set_in(&f, "new.example.com", &k2, false)["ok"], true);
         let raw = std::fs::read(&f).unwrap();
         assert!(!String::from_utf8_lossy(&raw).contains(&k1) && !String::from_utf8_lossy(&raw).contains(&k2));
         assert_eq!(key_in(&f, "old.example.com").as_deref(), Some(k1.as_str()));

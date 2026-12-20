@@ -93,17 +93,14 @@ pub async fn notices_list(app: AppHandle, cached_only: bool) -> Value {
 }
 
 // "자세히 보기": 화면은 공지 번호만 보내고, 주소는 지금 받아 둔 공지에서 직접 찾는다. https만 기본 브라우저로 연다.
+// 목록에 없는 사이트는 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
 #[tauri::command]
-pub fn notices_open_link(app: AppHandle, id: Value) -> String {
+pub fn notices_open_link(app: AppHandle, id: Value, confirmed: Option<bool>) -> Value {
     let link = (id.is_i64() || id.is_u64())
         .then(|| LAST_NOTICES.lock().unwrap().as_ref().and_then(|r| r["notices"].as_array().and_then(|a| a.iter().find(|n| n["id"] == id)).and_then(|n| notices::clean_link(&n["link"]))))
         .flatten();
-    let Some(link) = link else { return "열 수 있는 링크가 없어요.".into() };
-    use tauri_plugin_opener::OpenerExt;
-    match app.opener().open_url(link, None::<&str>) {
-        Ok(()) => String::new(),
-        Err(_) => "링크를 열지 못했어요.".into(),
-    }
+    let Some(link) = link else { return json!({ "ok": false, "error": "열 수 있는 링크가 없어요." }) };
+    crate::packs::open_checked(&app, link, confirmed == Some(true))
 }
 
 #[tauri::command]

@@ -153,7 +153,7 @@ async fn modrinth_post(body: &Value) -> Option<Value> {
     if !res.status().is_success() || res.content_length().is_some_and(|n| n as usize > MAX_API_BYTES) {
         return None;
     }
-    res.json().await.ok()
+    http::read_json_limited(res, MAX_API_BYTES).await.ok()
 }
 
 // 지문(sha1) → { name, text, icon, url }. 물어보지 못했으면 None.

@@ -18,6 +18,7 @@ import type {
   LibraryPick,
   LibraryProgress,
   LoginResult,
+  LinkOpenResult,
   LogoutResult,
   MemoryAdvice,
   ModListResult,
@@ -78,7 +79,8 @@ export const launcher = {
   logout: (clearBrowserLogin: unknown, id?: string) => invoke<LogoutResult>('auth_logout', { clearBrowser: clearBrowserLogin === true, id: id ?? null }),
   getModList: (forceRefresh: unknown) => invoke<ModListResult>('mods_list', { forceRefresh: forceRefresh === true }),
   getModMeta: () => invoke<Record<string, ModMeta>>('mods_meta'),
-  openModLink: (fileName: unknown) => invoke<string>('mods_open_link', { fileName: str(fileName) }),
+  // 목록에 없는 사이트는 confirmed가 true일 때만 연다 (needConfirm이 오면 화면이 사이트 이름을 보이고 한 번 묻는다)
+  openModLink: (fileName: unknown, confirmed?: boolean) => invoke<LinkOpenResult>('mods_open_link', { fileName: str(fileName), confirmed: confirmed === true }),
   setModEnabled: (fileName: unknown, enabled: unknown) => invoke<ModListResult>('mods_set_enabled', { fileName: str(fileName), enabled: enabled === true }),
   deleteMod: (fileName: unknown) => invoke<ModListResult>('mods_delete', { fileName: str(fileName) }),
   moveDuplicateMod: (fileName: unknown) => invoke<ModListResult>('mods_move_duplicate', { fileName: str(fileName) }),
@@ -99,7 +101,7 @@ export const launcher = {
   setShaderEngine: (enabled: unknown) => invoke<ShaderData>('shaders_set_engine', { enabled: enabled === true }),
   openShadersFolder: () => invoke<string>('shaders_open_folder'),
   getNotices: (cachedOnly: unknown) => invoke<NoticeResult>('notices_list', { cachedOnly: cachedOnly === true }),
-  openNoticeLink: (id: unknown) => invoke<string>('notices_open_link', { id }),
+  openNoticeLink: (id: unknown, confirmed?: boolean) => invoke<LinkOpenResult>('notices_open_link', { id, confirmed: confirmed === true }),
   onNoticesUpdated: (callback: () => void) => subscribe('notices:updated', () => callback()),
   checkConnections: () => invoke<NetResult>('net_check'),
   getServerStatus: () => invoke<ServerStatus>('server_status'),
@@ -144,6 +146,8 @@ export const launcher = {
   installLauncherVersion: (version: unknown) => invoke<OkResult>('updater_install_version', { version: str(version) }),
   onVersionProgress: (callback: (v: VersionProgress) => void) => subscribe<VersionProgress>('updater:version-progress', callback),
   copyText: (text: unknown) => invoke<boolean>('clipboard_copy', { text: typeof text === 'string' ? text : '' }),
+  // 로그 복사: 로그인 토큰 같은 비밀과 사용자 이름이 든 경로를 가리고 복사한다 (문제 보고서와 같은 규칙). 주소·코드·링크는 copyText로.
+  copyLog: (text: unknown) => invoke<boolean>('clipboard_copy_log', { text: typeof text === 'string' ? text : '' }),
   // 로그 줄: 하나씩(game:log) 또는 게임 로그처럼 묶어서(game:log-lines, Rust logbus::log_many) 온다. 받는 쪽은 늘 한 줄씩 받는다.
   onLog: (callback: (v: string) => void) => {
     const one = subscribe<string>('game:log', callback);

@@ -120,10 +120,7 @@ async fn api(secret: &str, path: &str, body: Value) -> Result<Value, String> {
     let fut = async {
         let res = http::client().post(format!("{API}{path}")).header("Authorization", format!("Agent-Key {secret}")).json(&body).send().await.map_err(|e| http::short_error(&e))?;
         let status = res.status().as_u16();
-        let bytes = res.bytes().await.map_err(|e| http::short_error(&e))?;
-        if bytes.len() > 1024 * 1024 {
-            return Err("응답이 너무 커요.".to_string());
-        }
+        let bytes = http::read_limited(res, 1024 * 1024).await.map_err(|e| e.to_string())?;
         let v: Value = serde_json::from_slice(&bytes).map_err(|_| http::status_message("playit", status))?;
         unwrap_envelope(v)
     };

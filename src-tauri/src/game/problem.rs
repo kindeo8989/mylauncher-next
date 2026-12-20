@@ -98,11 +98,60 @@ pub fn problem_show_report(app: AppHandle) -> String {
     }
 }
 
-// 로그 복사. 너무 길지 않을 때만(약 2MB) 클립보드에 넣는다.
+// 복사할 글을 고른다 (순수 함수, 시험이 본다). 너무 길지 않을 때만(약 2MB). log가 true면 보고서와 같은 가리기를 거친다.
+// 로그가 아닌 복사(공유 코드·서버 주소·초대 링크 등)는 한 글자도 바꾸지 않는다: 가리기 규칙이 긴 글자 덩어리(40자 이상)를 가려서 코드를 망가뜨린다.
+fn text_to_copy(text: &str, log: bool, home: Option<&str>) -> Option<String> {
+    if text.is_empty() || text.chars().count() > 2_000_000 {
+        return None;
+    }
+    Some(if log { report::clean_report_text(text, home) } else { text.to_string() })
+}
+
+// 글 복사 (로그가 아닌 것: 주소·코드·링크). 그대로 복사한다.
 #[tauri::command]
 pub fn clipboard_copy(app: AppHandle, text: String) -> bool {
-    if text.is_empty() || text.chars().count() > 2_000_000 {
-        return false;
+    text_to_copy(&text, false, None).is_some_and(|t| system::copy_text(&app, &t))
+}
+
+// 로그 복사: 로그인 토큰 같은 비밀과 사용자 이름이 든 폴더 경로를 가리고 복사한다 (L-23). 문제 보고서와 같은 규칙.
+#[tauri::command]
+pub fn clipboard_copy_log(app: AppHandle, text: String) -> bool {
+    text_to_copy(&text, true, home_dir().as_deref()).is_some_and(|t| system::copy_text(&app, &t))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // 가짜 토큰·가짜 사용자 폴더만 쓴다
+    const FAKE_JWT: &str = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl";
+    const LOG: &str = "[12:00] --accessToken eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl --gameDir C:\\Users\\Kim\\AppData\\x";
+
+    #[test]
+    fn log_copy_masks_tokens_and_home() {
+        let t = text_to_copy(LOG, true, Some("C:\\Users\\Kim")).unwrap();
+        assert!(!t.contains(FAKE_JWT) && !t.contains("eyJ"));
+        assert!(t.contains("--accessToken ***") && t.contains("%USERPROFILE%\\AppData\\x") && !t.contains("Kim"));
+        // 긴 비밀 글자(40자 이상)도 가린다
+        let long = "A1b2".repeat(15);
+        assert_eq!(text_to_copy(&format!("key {long} ok"), true, None).unwrap(), "key *** ok");
     }
-    system::copy_text(&app, &text)
+
+    // 로그가 아닌 복사는 한 글자도 바뀌지 않는다 (공유 코드·초대 링크·주소)
+    #[test]
+    fn other_copies_are_byte_identical() {
+        let share = format!("mlshare:{}", "AbCd0123_-+/=".repeat(8)); // 40자가 넘는 코드
+        for s in [LOG, share.as_str(), "mylauncher://wake?server=play.example.com:25565&key=0123456789abcdef0123456789abcdef0123456789abcdef", "play.example.com:25565", "C:\\Users\\Kim\\x", "  끝 공백\n"] {
+            assert_eq!(text_to_copy(s, false, Some("C:\\Users\\Kim")).as_deref(), Some(s), "{s}");
+        }
+        // 같은 글을 로그로 복사하면 코드가 가려진다는 것도 확인 (그래서 둘을 나눠 놓았다)
+        assert_ne!(text_to_copy(&share, true, None).as_deref(), Some(share.as_str()));
+    }
+
+    #[test]
+    fn empty_and_huge_texts_are_refused() {
+        assert!(text_to_copy("", true, None).is_none() && text_to_copy("", false, None).is_none());
+        assert!(text_to_copy(&"a ".repeat(1_000_001), false, None).is_none());
+        assert!(text_to_copy(&"a ".repeat(1_000_001), true, None).is_none());
+    }
 }
