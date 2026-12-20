@@ -2,24 +2,22 @@
 // 실행: node scripts/make-manifest.mjs <비밀키 .pem 경로> <버전> [stable|test]
 //   - 먼저 npm run sign-update 로 dist-release의 설치 파일과 .sig를 만들어 둔다.
 //   - 채널을 안 쓰면 test(시험판)다. 정식으로 낼 때만 stable을 명시한다 (자동 업데이트는 stable만 받는다).
-// 지난 목록은 고정 릴리스(update-manifest)의 latest.json에서 받아 이번 버전을 넣고(같은 버전이면 바꿈) 번호(seq)를 1 올린다.
-//   MANIFEST_BASE 환경 변수(로컬 파일 경로 또는 https 주소)로 바꿀 수 있다. 주소가 404면(처음 만들 때) 빈 목록에서 시작한다.
-//   MANIFEST_EXTRA_MIRRORS=주소1,주소2 로 받을 곳을 더 넣을 수 있다 (앱의 허용 주소 목록에 있는 곳만 쓰인다).
+// 지난 목록은 고정 릴리스(update-manifest)의 latest.json을 받아 이번 버전을 넣고(같은 버전이면 바꿈) 번호(seq)를 1 올린다.
+//   받은 지난 목록은 **서명을 먼저 확인**한다 (scripts/lib/signed-base.mjs). 서명이 없거나 틀리면, 주 주소(GitHub)를 못 받으면 멈춘다.
+//   받을 곳: GitHub(주) + Supabase(예비). 예비가 없거나 틀리면 경고만 하고, 예비의 번호가 더 크면 그쪽을 이어받는다.
+//   이어받는 항목마다 설치 파일 서명·버전 모양·채널도 확인한다. 나쁜 항목이 있으면 멈추고, MANIFEST_REMOVE=버전 으로 빼면 된다(빼기가 먼저 적용됨).
+//   지난 목록이 404면 멈춘다. 처음 만들 때만 MANIFEST_NEW=1을 붙인다 (어디에든 서명이 맞는 지난 목록이 있으면 그래도 멈춘다).
+//   MANIFEST_BASE(로컬 파일 경로 또는 https 주소, http 불가)로 한 곳만 지정할 수 있다. 옆에 .sig가 꼭 있어야 한다.
+//   MANIFEST_EXTRA_MIRRORS=주소1,주소2 는 새 항목의 설치 파일 받을 곳을 더 넣는다 (앱의 허용 주소 목록에 있는 곳만 쓰인다).
+//   확인은 모두 비밀키를 읽기 전에 끝나고, 실패하면 파일을 쓰지 않는다. 만든 파일이 앱의 크기 한도(256KiB)를 넘어도 멈춘다.
 // 서명하는 글: "MyLauncher-Web manifest\n<latest.json의 SHA-512(16진수)>" (설치 파일 서명과 머리말이 다르다).
 // 비밀키는 서명하는 데만 쓰고 화면에 보여 주지 않는다. 서명 뒤에는 앱 안의 공개키로 바로 확인한다.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PUBLIC_KEYS = [
-  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGiJ7GAJ7MeilIcFckK+kBMUaq3QPmbvewWyQ3d4ncHk=\n-----END PUBLIC KEY-----\n',
-  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAilNpPShbqF7WhrSN3ewWAcyi9M/8TRUkuePmOpkI7cY=\n-----END PUBLIC KEY-----\n',
-];
-const REPO = 'kindeo8989/mylauncher-releases';
+import { PUBLIC_KEYS, REPO, VERSION_PATTERN, MAX_ENTRIES, assertOutputSize, inheritEntries, loadPrevious, SUPABASE_BASE } from './lib/signed-base.mjs';
 const INSTALLER_NAME = 'MyLauncher-Web-Tauri-Setup.exe';
-const BASE_URL = process.env.MANIFEST_BASE || `https://github.com/${REPO}/releases/download/update-manifest/latest.json`;
-const VERSION_PATTERN = /^\d{1,6}\.\d{1,6}\.\d{1,6}(-[0-9A-Za-z.]{1,30})?$/;
-const MAX_ENTRIES = 300;
 
 const [keyFile, version, channel = 'test'] = process.argv.slice(2);
 if (!keyFile || !version) {
@@ -46,28 +44,21 @@ if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, installerMessage, crypto.crea
   throw new Error('dist-release의 .sig가 이 버전·이 설치 파일과 맞지 않아요. npm run sign-update를 같은 버전으로 다시 실행하세요.');
 }
 
-let base = { schema: 1, seq: 0, versions: [] };
-if (/^https:/.test(BASE_URL)) {
-  const res = await fetch(BASE_URL);
-  if (res.status === 404) console.log('지난 목록이 없어서 새로 시작해요 (처음이면 정상).');
-  else if (!res.ok) throw new Error(`지난 latest.json을 받지 못했어요 (${res.status}). 지난 기록 없이 만들면 옛 목록이 사라져서 멈췄어요.`);
-  else base = await res.json();
-} else {
-  base = JSON.parse(fs.readFileSync(BASE_URL, 'utf8'));
-}
-if (base.schema !== 1) throw new Error('지난 목록의 형식(schema)이 1이 아니에요.');
-
-const SUPABASE_BASE = 'https://pudbxkjkmltlldaiswzd.supabase.co/storage/v1/object/public/releases';
+// 지난 목록: 서명 확인을 통과한 것만 이어받는다 (비밀키는 아직 읽지 않았다)
+const prev = await loadPrevious('manifest');
+// MANIFEST_REMOVE=2.0.0,… 로 지난 목록에서 뺄 버전을 적을 수 있다 (잘못 올린 시험판을 거둘 때). 항목 확인보다 먼저 적용된다.
+const remove = new Set((process.env.MANIFEST_REMOVE || '').split(',').map((s) => s.trim()).filter(Boolean));
+const inherited = prev.fresh ? [] : inheritEntries(prev.json.versions || [], { replace: version, remove });
+const baseSeq = prev.fresh ? 0 : prev.seq;
 // Supabase 예비 주소는 한 파일 이름에 덮어쓰는 방식이라 정식만 쓴다 (시험판 파일이 정식 예비 주소를 덮어쓰지 않게).
 const mirrors = [`https://github.com/${REPO}/releases/download/v${version}/${INSTALLER_NAME}`, ...(channel === 'stable' ? [`${SUPABASE_BASE}/${INSTALLER_NAME}`] : []), ...(process.env.MANIFEST_EXTRA_MIRRORS || '').split(',').map((s) => s.trim()).filter(Boolean)];
 const entry = { version, channel, date: new Date().toISOString().slice(0, 10), size: data.length, sha512, sig, mirrors };
-// MANIFEST_REMOVE=2.0.0,… 로 지난 목록에서 뺄 버전을 적을 수 있다 (잘못 올린 시험판을 거둘 때).
-const remove = new Set((process.env.MANIFEST_REMOVE || '').split(',').map((s) => s.trim()).filter(Boolean));
-const versions = [entry, ...(base.versions || []).filter((v) => v.version !== version && !remove.has(v.version))].slice(0, MAX_ENTRIES);
+const versions = [entry, ...inherited].slice(0, MAX_ENTRIES);
 if (remove.size) console.log(`목록에서 뺀 버전: ${[...remove].join(', ')}`);
-const manifest = { schema: 1, seq: (base.seq || 0) + 1, updated: new Date().toISOString(), versions };
+const manifest = { schema: 1, seq: baseSeq + 1, updated: new Date().toISOString(), versions };
 const body = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 
+assertOutputSize('manifest', body);
 const message = Buffer.from(`MyLauncher-Web manifest\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
 if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, message, crypto.createPublicKey(pem), signature))) {

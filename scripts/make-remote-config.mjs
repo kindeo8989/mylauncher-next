@@ -2,7 +2,11 @@
 // 실행: node scripts/make-remote-config.mjs <비밀키 .pem 경로>
 //   원본: remote-config/config.source.json (서버 주소·모드 설명을 여기서 고친다). 결과: dist-release/config.json, config.json.sig
 // 번호(seq)는 지금 올라가 있는 설정의 번호 + 1이다 (런처는 더 작은 번호를 거부한다).
-//   CONFIG_BASE 환경 변수(로컬 파일 경로 또는 https 주소)로 바꿀 수 있다. 주소가 404면(처음 만들 때) 번호 1에서 시작한다.
+//   지난 설정은 **서명을 먼저 확인**한다 (scripts/lib/signed-base.mjs). 서명이 없거나 틀리면, 주 주소(GitHub)를 못 받으면 멈춘다.
+//   받을 곳: GitHub(주) + Supabase(예비). 예비가 없거나 틀리면 경고만 하고, 예비의 번호가 더 크면 그쪽 번호를 이어받는다.
+//   지난 설정이 404면 멈춘다. 처음 만들 때만 CONFIG_NEW=1을 붙인다 (어디에든 서명이 맞는 지난 설정이 있으면 그래도 멈춘다).
+//   CONFIG_BASE(로컬 파일 경로 또는 https 주소, http 불가)로 한 곳만 지정할 수 있다. 옆에 .sig가 꼭 있어야 한다.
+//   확인은 모두 비밀키를 읽기 전에 끝나고, 실패하면 파일을 쓰지 않는다. 만든 파일이 앱의 크기 한도(64KiB)를 넘어도 멈춘다.
 // 서명하는 글: "MyLauncher-Web config\n<config.json의 SHA-512(16진수)>" (설치 파일·업데이트 목록 서명과 머리말이 다르다).
 // 비밀키는 서명하는 데만 쓰고 화면에 보여 주지 않는다. 서명 뒤에는 앱 안의 공개키로 바로 확인한다.
 // 올리는 곳(둘 다): GitHub 고정 릴리스 update-manifest, Supabase 버킷 releases.
@@ -10,12 +14,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const PUBLIC_KEYS = [
-  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAGiJ7GAJ7MeilIcFckK+kBMUaq3QPmbvewWyQ3d4ncHk=\n-----END PUBLIC KEY-----\n',
-  '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAilNpPShbqF7WhrSN3ewWAcyi9M/8TRUkuePmOpkI7cY=\n-----END PUBLIC KEY-----\n',
-];
-const REPO = 'kindeo8989/mylauncher-releases';
-const BASE_URL = process.env.CONFIG_BASE || `https://github.com/${REPO}/releases/download/update-manifest/config.json`;
+import { PUBLIC_KEYS, REPO, assertOutputSize, loadPrevious } from './lib/signed-base.mjs';
 
 const keyFile = process.argv[2];
 if (!keyFile) {
@@ -59,19 +58,14 @@ if (source.homeServer !== undefined) {
   if (!/^[0-9a-f]{64}$/.test(String(h.certSha256))) throw new Error('homeServer.certSha256이 올바르지 않아요 (64자, 소문자 16진수).');
 }
 
-let baseSeq = 0;
-if (/^https:/.test(BASE_URL)) {
-  const res = await fetch(BASE_URL);
-  if (res.status === 404) console.log('지난 설정이 없어서 번호 1에서 시작해요 (처음이면 정상).');
-  else if (!res.ok) throw new Error(`지난 config.json을 받지 못했어요 (${res.status}). 번호를 이어 갈 수 없어서 멈췄어요.`);
-  else baseSeq = (await res.json()).seq || 0;
-} else if (fs.existsSync(BASE_URL)) {
-  baseSeq = JSON.parse(fs.readFileSync(BASE_URL, 'utf8')).seq || 0;
-}
+// 지난 설정: 서명 확인을 통과한 번호만 이어받는다 (비밀키는 아직 읽지 않았다)
+const prev = await loadPrevious('config');
+const baseSeq = prev.fresh ? 0 : prev.seq;
 
 const config = { schema: 1, seq: baseSeq + 1, server: source.server, mods: source.mods || [], curseforgeCdn: source.curseforgeCdn !== false };
 if (source.homeServer) config.homeServer = { url: source.homeServer.url, publicKey: source.homeServer.publicKey, certSha256: source.homeServer.certSha256 };
 const body = Buffer.from(`${JSON.stringify(config, null, 2)}\n`, 'utf8');
+assertOutputSize('config', body);
 const message = Buffer.from(`MyLauncher-Web config\n${crypto.createHash('sha512').update(body).digest('hex')}`, 'utf8');
 const signature = crypto.sign(null, message, crypto.createPrivateKey(fs.readFileSync(path.resolve(keyFile))));
 if (!PUBLIC_KEYS.some((pem) => crypto.verify(null, message, crypto.createPublicKey(pem), signature))) {
