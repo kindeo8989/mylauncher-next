@@ -63,9 +63,11 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
   // 밖에서 들어오는 길(UPnP·playit)을 켜기 전에 한 번 묻는다. 취소하면 켜지 않는다. 화이트리스트가 꺼져 있으면 같이 켤지도 묻는다.
   const askOpen = async (kind: 'upnp' | 'playit', apply: () => Promise<boolean | void> | void) => {
     let whitelistOn = false;
+    let onlineMode = true; // 정품 계정 확인(online-mode). 읽지 못하면 켜진 것으로 본다
     try {
-      const r = await invoke<{ ok: boolean; whitelistOn?: boolean }>('server_players_get', { id: server.id });
+      const r = await invoke<{ ok: boolean; whitelistOn?: boolean; onlineMode?: boolean }>('server_players_get', { id: server.id });
       whitelistOn = Boolean(r.ok && r.whitelistOn);
+      onlineMode = !(r.ok && r.onlineMode === false);
     } catch {
       /* 읽지 못하면 꺼진 것으로 보고 묻는다 */
     }
@@ -73,10 +75,15 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
       title: kind === 'upnp' ? '공유기 포트를 열까요?' : 'playit으로 서버를 열까요?',
       lines: [
         '켜면 인터넷에서 이 서버 주소를 아는 사람은 누구나 들어올 수 있어요.',
-        whitelistOn ? '화이트리스트(허락한 사람만 들어오는 목록)가 이미 켜져 있어서 허락한 사람만 들어와요.' : '화이트리스트(허락한 사람만 들어오는 목록)를 같이 켜면 친구 이름을 더한 사람만 들어와요. 이름은 플레이어 칸에서 더할 수 있어요.',
+        // 정품 확인이 꺼져 있으면 이름만 대면 들어올 수 있어서, 화이트리스트도 믿을 수 없다 (허락한 사람만 들어온다는 말을 하지 않는다)
+        onlineMode
+          ? whitelistOn
+            ? '화이트리스트(허락한 사람만 들어오는 목록)가 이미 켜져 있어서 허락한 사람만 들어와요.'
+            : '화이트리스트(허락한 사람만 들어오는 목록)를 같이 켜면 친구 이름을 더한 사람만 들어와요. 이름은 플레이어 칸에서 더할 수 있어요.'
+          : "정품 계정 확인이 꺼져 있어서 누구나 친구나 관리자의 이름으로 들어올 수 있고 화이트리스트로도 막지 못해요. 게임 규칙 칸 › 네트워크의 '정품 계정만 허용'을 먼저 켜 주세요.",
       ],
-      okLabel: '켜기',
-      extra: whitelistOn ? undefined : { label: '화이트리스트도 같이 켜기 (허락한 사람만)', checked: true },
+      okLabel: onlineMode ? '켜기' : '그래도 켜기',
+      extra: whitelistOn ? undefined : { label: onlineMode ? '화이트리스트도 같이 켜기 (허락한 사람만)' : '화이트리스트도 같이 켜기', checked: true },
       onOk: async (withList) => {
         // 화이트리스트를 켜지 못했으면 열지 않는다 (허락한 사람만 들어온다고 믿은 채 모두에게 열리지 않게)
         if (withList || whitelistOn) {

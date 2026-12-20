@@ -328,7 +328,16 @@ async fn download_installer(version: &str, file: &Path, entry: Option<&manifest:
 }
 
 // 설치 프로그램을 띄우고 런처를 끈다. 설치가 끝나면 런처를 다시 켠다 (cmd가 설치를 기다렸다가 켠다).
-fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> Result<(), String> {
+async fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> Result<(), String> {
+    crate::game::server::shutdown::before_installer(app).await; // 열어 둔 포트·playit부터 닫는다
+    let r = spawn_installer_and_quit(app, file, to_version);
+    if r.is_err() {
+        crate::game::server::sleep::resume(app).await; // 런처가 계속 켜져 있으니 잠자는 서버를 다시 지킨다
+    }
+    r
+}
+
+fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     pending::mark_installing(paths::app_version(), to_version);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -484,7 +493,7 @@ pub async fn install_ready_at_startup(app: &AppHandle) -> bool {
         pending::clear_ready();
         return false;
     }
-    let started = run_installer_and_quit(app, &f, &r.version).is_ok();
+    let started = run_installer_and_quit(app, &f, &r.version).await.is_ok();
     if started {
         let _ = std::fs::remove_file(paths::user_data().join("update-ready.json"));
         // 설치 파일은 설치 프로그램이 쓰는 중이라 기록만 지운다
@@ -523,7 +532,7 @@ pub async fn offer_rollback_at_startup(app: &AppHandle, p: pending::Pending) -> 
         }
         pending::block(&p.to); // 되돌린 버전은 자동 업데이트가 다시 깔지 않는다
         pending::clear_ready();
-        run_installer_and_quit(app, &file, &p.from)?;
+        run_installer_and_quit(app, &file, &p.from).await?;
         pending::mark_healthy(); // 되돌리기 자체는 지켜보지 않는다
         Ok(())
     }
@@ -561,7 +570,7 @@ pub async fn install(app: &AppHandle) -> bool {
         set(app, json!({ "status": "error", "error": friendly(&problem) }));
         return false;
     }
-    run_installer_and_quit(app, &file, &version).is_ok()
+    run_installer_and_quit(app, &file, &version).await.is_ok()
 }
 
 // 받아 둔 설치 파일을 다시 확인한다. 받을 때 적어 둔 지문·서명 기록이 있으면 그것으로(인터넷 없이), 없으면 서명 목록·릴리스에서 서명을 구해 확인한다. 문제가 있으면 이유.
@@ -790,7 +799,7 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         if let Some(problem) = verify_installer(&file, &version, entry.as_ref()).await {
             return Err(problem);
         }
-        run_installer_and_quit(&app, &file, &version)
+        run_installer_and_quit(&app, &file, &version).await
     }
     .await;
     match r {

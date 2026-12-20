@@ -210,10 +210,12 @@ pub fn port_free(port: u16) -> bool {
 }
 
 // 켤 때 만드는 명령줄 (java 뒤 인자들). 모두 우리가 만든다: 설치 프로그램이 만든 run.bat 등은 쓰지 않는다.
-pub fn command_args(info: &ServerInfo, global_jvm: &str) -> Result<Vec<String>, String> {
+// log4shell: log4j 버전에 맞는 Log4Shell 막기 인자 (사용자 JVM 인자 뒤, -jar 앞)
+pub fn command_args(info: &ServerInfo, global_jvm: &str, log4shell: super::log4shell::Defence) -> Result<Vec<String>, String> {
     let mut a = vec![format!("-Xms{}M", info.min_ram), format!("-Xmx{}M", info.max_ram)];
     let jvm = if info.jvm_args.trim().is_empty() { global_jvm } else { &info.jvm_args };
     a.extend(settings::parse_jvm_args(jvm));
+    a.extend(log4shell.args());
     match info.launch.as_ref().ok_or("서버 실행 방법을 알 수 없어요. 서버 파일을 다시 받아 주세요.")? {
         Launch::Jar { jar } => {
             a.push("-jar".into());
@@ -347,7 +349,13 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
     if !port_free(info.port) {
         return Err(format!("포트 {}을(를) 다른 프로그램이 쓰고 있어요. 서버 설정에서 포트를 바꿔 주세요.", info.port));
     }
-    let args = command_args(&info, global["jvmArgs"].as_str().unwrap_or(""))?;
+    // Log4Shell 막기: 켤 때마다 설정 파일을 다시 쓴다. 쓰지 못하면 막지 못한 채 켜지 않는다.
+    let defence = super::log4shell::defence_for(&version);
+    super::log4shell::prepare(&dir, defence)?;
+    if let Some(note) = defence.note() {
+        launcher_line(app, id, note);
+    }
+    let args = command_args(&info, global["jvmArgs"].as_str().unwrap_or(""), defence)?;
     let mut child = tokio::process::Command::new(&choice.java)
         .args(&args)
         .current_dir(&dir)
@@ -371,6 +379,9 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
     info.last_started = Some(chrono::Utc::now().to_rfc3339());
     let _ = model::write(&info);
     launcher_line(app, id, &format!("서버를 켜는 중... (포트 {})", info.port));
+    if (info.upnp || info.playit) && !super::players::online_mode(id) {
+        launcher_line(app, id, "경고: 정품 계정 확인(online-mode)이 꺼져 있는데 밖에서 들어올 수 있게 열었어요. 누구나 다른 사람의 이름으로 들어올 수 있어요.");
+    }
     if info.upnp {
         super::upnp::open(app, id, info.port);
     }
@@ -688,6 +699,7 @@ pub fn ask_close(app: &AppHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::log4shell::Defence;
     use super::*;
 
     #[test]
@@ -731,15 +743,18 @@ mod tests {
     #[test]
     fn command_line() {
         let mut info = ServerInfo { min_ram: 1024, max_ram: 2048, launch: Some(Launch::Jar { jar: "server.jar".into() }), ..Default::default() };
-        let a = command_args(&info, "-XX:+UseG1GC -Dx=1").unwrap();
+        let a = command_args(&info, "-XX:+UseG1GC -Dx=1", Defence::None).unwrap();
         assert_eq!(a, ["-Xms1024M", "-Xmx2048M", "-XX:+UseG1GC", "-jar", "server.jar", "nogui"]);
+        // Log4Shell 막기 인자는 사용자 JVM 인자 뒤, -jar 앞
+        let a = command_args(&info, "-XX:+UseG1GC", Defence::Xml17).unwrap();
+        assert_eq!(a, ["-Xms1024M", "-Xmx2048M", "-XX:+UseG1GC", "-Dlog4j2.formatMsgNoLookups=true", "-Dlog4j.configurationFile=mylauncher-log4j2-17.xml", "-jar", "server.jar", "nogui"]);
         // 서버 설정의 JVM 인자가 있으면 전체 설정 대신 쓴다
         info.jvm_args = "-XX:+UseZGC".into();
-        assert!(command_args(&info, "-XX:+UseG1GC").unwrap().contains(&"-XX:+UseZGC".to_string()));
+        assert!(command_args(&info, "-XX:+UseG1GC", Defence::None).unwrap().contains(&"-XX:+UseZGC".to_string()));
         info.launch = Some(Launch::Args { args_file: "libraries/x/win_args.txt".into() });
-        assert!(command_args(&info, "").unwrap().ends_with(&["@libraries/x/win_args.txt".to_string(), "nogui".to_string()]));
+        assert!(command_args(&info, "", Defence::Flag).unwrap().ends_with(&["@libraries/x/win_args.txt".to_string(), "nogui".to_string()]));
         info.launch = None;
-        assert!(command_args(&info, "").is_err());
+        assert!(command_args(&info, "", Defence::None).is_err());
     }
 
     #[test]

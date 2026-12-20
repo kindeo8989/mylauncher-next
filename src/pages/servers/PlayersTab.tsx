@@ -18,6 +18,7 @@ interface PlayersReply extends Reply {
   running?: boolean;
   online?: string[];
   whitelistOn?: boolean;
+  onlineMode?: boolean; // 정품 계정 확인(online-mode)
   whitelist?: Entry[];
   ops?: Entry[];
   banned?: Entry[];

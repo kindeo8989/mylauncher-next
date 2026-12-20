@@ -433,11 +433,14 @@ pub async fn close(app: &AppHandle, id: &str) {
     }
 }
 
+// playit 연결이 남아 있나: 켜 둔 서버가 있거나 playitd가 돌고 있다 (런처를 끌 때 정리할 것이 있는지 보려고)
+pub fn any_open() -> bool {
+    !OPEN.lock().unwrap().is_empty() || daemon_running()
+}
+
 pub async fn close_all(app: &AppHandle) {
     let ids: Vec<String> = OPEN.lock().unwrap().keys().cloned().collect();
-    for id in ids {
-        close(app, &id).await;
-    }
+    futures_util::future::join_all(ids.iter().map(|id| close(app, id))).await;
     stop_daemon().await;
 }
 

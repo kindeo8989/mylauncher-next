@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
@@ -36,6 +37,8 @@ struct Sleeper {
 
 static SLEEPING: LazyLock<Mutex<HashMap<String, Sleeper>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static FAILS: LazyLock<Mutex<HashMap<IpAddr, Vec<Instant>>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+// 런처를 끄는 중이면 true: 이때부터는 새로 지키지도(arm), 친구 요청으로 켜지도(do_wake) 않는다 (shutdown.rs)
+static CLOSING: AtomicBool = AtomicBool::new(false);
 static EMPTY_SINCE: LazyLock<Mutex<HashMap<String, Instant>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 // ---- 같이 쓰는 부품 (친구 쪽 wake.rs도 쓴다) ----
@@ -124,7 +127,17 @@ pub fn sleep_status(protocol: i64, nonce: &str) -> Value {
     })
 }
 
+// 이 PC 안(127.0.0.1·::1, IPv4로 감싼 ::ffff:127.0.0.1 포함)에서 온 연결은 틀린 횟수를 세지도 막지도 않는다.
+// playit은 밖의 손님을 이 PC의 127.0.0.1로 이어 주어서, 한 명이 5번 틀리면 모든 손님이 같이 막히기 때문이다.
+// (열쇠가 256비트라 알아맞힐 수 없고, 동시 연결 수·시간 제한은 그대로 걸려 있다)
+fn counts_fails(ip: IpAddr) -> bool {
+    !ip.to_canonical().is_loopback()
+}
+
 fn too_many_fails(ip: IpAddr, now: Instant) -> bool {
+    if !counts_fails(ip) {
+        return false;
+    }
     let mut m = FAILS.lock().unwrap();
     let list = m.entry(ip).or_default();
     list.retain(|t| now.duration_since(*t) < FAIL_WINDOW);
@@ -132,6 +145,9 @@ fn too_many_fails(ip: IpAddr, now: Instant) -> bool {
 }
 
 fn add_fail(ip: IpAddr) {
+    if !counts_fails(ip) {
+        return;
+    }
     FAILS.lock().unwrap().entry(ip).or_default().push(Instant::now());
 }
 
@@ -155,6 +171,9 @@ pub fn error_of(id: &str) -> Option<String> {
 
 // 서버가 꺼져 있고 "친구가 켤 수 있게"면 포트를 지키기 시작한다
 pub async fn arm(app: &AppHandle, id: &str) {
+    if is_closing() {
+        return; // 런처를 끄는 중
+    }
     let Some(info) = model::read(id) else { return };
     if !eligible(&info) || run::state_of(id).is_some() || run::is_installing(id) {
         return;
@@ -187,6 +206,34 @@ pub async fn arm(app: &AppHandle, id: &str) {
         let _ = tx.send(());
     });
     emit(app, id);
+}
+
+// 런처를 끄기 시작했다: 이제부터 새로 지키지 않고 친구가 켜 달라고 해도 켜지 않는다
+pub fn begin_closing() {
+    CLOSING.store(true, Ordering::SeqCst);
+}
+
+// 끄려다 만 경우(업데이트 설치 프로그램을 켜지 못함): 다시 지킨다
+pub async fn resume(app: &AppHandle) {
+    CLOSING.store(false, Ordering::SeqCst);
+    for s in model::list() {
+        arm(app, &s.id).await;
+    }
+}
+
+pub fn is_closing() -> bool {
+    CLOSING.load(Ordering::SeqCst)
+}
+
+// 잠자는 서버가 있나 (오류로 못 지키는 것은 포트를 잡고 있지 않으니 세지 않는다)
+pub fn any_sleeping() -> bool {
+    SLEEPING.lock().unwrap().values().any(|s| s.error.is_none())
+}
+
+// 지키던 포트를 모두 놓는다 (런처를 끌 때). 하나가 느려도 다른 것이 기다리지 않게 함께 놓는다.
+pub async fn disarm_all() {
+    let ids: Vec<String> = SLEEPING.lock().unwrap().keys().cloned().collect();
+    futures_util::future::join_all(ids.iter().map(|id| disarm(id))).await;
 }
 
 // 포트를 놓는다 (서버를 켜기 직전·설정을 끌 때·지울 때)
@@ -289,12 +336,18 @@ async fn handle<K: Fn() -> String>(mut s: TcpStream, ip: IpAddr, key_of: K) -> O
 static WAKE_TX: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<String>> = std::sync::OnceLock::new();
 
 fn wake(id: &str) {
+    if is_closing() {
+        return;
+    }
     if let Some(tx) = WAKE_TX.get() {
         let _ = tx.send(id.to_string());
     }
 }
 
 async fn do_wake(app: &AppHandle, id: &str) {
+    if is_closing() {
+        return; // 줄에 이미 들어 있던 요청도 끄는 중에는 켜지 않는다
+    }
     disarm(id).await;
     emit(app, id);
     run::launcher_line(app, id, "친구가 서버를 켰어요.");
@@ -390,6 +443,22 @@ mod tests {
         assert!(!idle_due(0, Some(t), t + Duration::from_secs(599)));
         assert!(idle_due(0, Some(t), t + IDLE_STOP));
         assert!(!idle_due(1, Some(t), t + IDLE_STOP * 2));
+    }
+
+    // playit 손님은 모두 127.0.0.1로 들어온다: 이 PC 안 주소는 세지도 막지도 않는다
+    #[test]
+    fn loopback_failures_are_not_counted() {
+        for s in ["127.0.0.1", "::1", "::ffff:127.0.0.1"] {
+            let ip: IpAddr = s.parse().unwrap();
+            for _ in 0..MAX_FAILS * 2 {
+                add_fail(ip);
+            }
+            assert!(!too_many_fails(ip, Instant::now()), "{s}");
+            assert!(FAILS.lock().unwrap().get(&ip).is_none(), "{s}");
+        }
+        // 바깥 주소(IPv4로 감싼 것 포함)는 그대로 센다
+        let ip: IpAddr = "::ffff:203.0.113.77".parse().unwrap();
+        assert!(counts_fails(ip) && counts_fails("198.51.100.1".parse().unwrap()));
     }
 
     #[test]

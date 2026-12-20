@@ -157,3 +157,12 @@
   margin: 0;
   font-size: 13px;
 }
+
+/* 화면 전체가 멈췄을 때의 안내 (components/ErrorBoundary.tsx). 고정된 제목 줄 아래 가운데에 놓는다 */
+.app-crash {
+  min-height: 100vh;
+  padding-top: var(--titlebar-height);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}

@@ -6,6 +6,8 @@ import { createElement, useMemo, useState, type ReactNode } from 'react';
 import { invoke } from './tauri';
 import { isDiscordHost, isDiscordWidget } from './discordWidget';
 import { markdownToHtml } from './markdown';
+import { linkUrl, parseHttps as parse } from './linkUrl';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { showToast } from './toast';
 
 const ALLOWED = new Set(['p', 'br', 'hr', 'strong', 'b', 'em', 'i', 'u', 'del', 's', 'ul', 'ol', 'li', 'blockquote', 'code', 'pre', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'span', 'center', 'details', 'summary', 'sub', 'sup']);
@@ -22,15 +24,6 @@ function youtubeId(raw: string | null): string | null {
   return id && /^[\w-]{11}$/.test(id) ? id : null;
 }
 const MAX_NODES = 6000;
-
-function parse(raw: string | null, base?: string): URL | null {
-  try {
-    const u = new URL(raw ?? '', base);
-    return u.protocol === 'https:' && !u.username && !u.port ? u : null;
-  } catch {
-    return null;
-  }
-}
 
 function imageUrl(raw: string | null): string | null {
   let u = parse(raw);
@@ -53,14 +46,6 @@ const before = (n: Node | null): Node | null => {
   return p;
 };
 const isBr = (n: Node | null) => n instanceof Element && n.tagName === 'BR';
-
-// CurseForge는 바깥 링크를 /linkout?remoteUrl=…로 감싼다
-function linkUrl(raw: string | null): URL | null {
-  const u = parse(raw, 'https://www.curseforge.com');
-  const inner = u && u.pathname === '/linkout' ? u.searchParams.get('remoteUrl') : null;
-  if (!inner) return u;
-  return parse(inner) ?? parse(decodeURIComponent(inner));
-}
 
 // 못 불러온 사진은 자리를 남기지 않는다
 function Picture({ src, alt, width }: { src: string; alt: string; width?: number }) {
@@ -153,16 +138,32 @@ function build(html: string): ReactNode {
 
 // 글 안의 링크 주소 모음 (CurseForge의 /linkout 포장은 풀어서). 소셜 아이콘 줄이 쓴다
 export function hrefsOf(text: string, format: 'md' | 'html'): string[] {
-  const doc = new DOMParser().parseFromString(format === 'md' ? markdownToHtml(text) : text, 'text/html');
-  const out: string[] = [];
-  for (const a of Array.from(doc.querySelectorAll('a[href]')).slice(0, 300)) {
-    const u = linkUrl(a.getAttribute('href'));
-    if (u) out.push(u.href);
+  // 화면을 그리는 도중에 불리는데 오류 안전망 밖이라, 어떤 글이 와도 실패하지 않고 빈 목록을 준다
+  try {
+    const doc = new DOMParser().parseFromString(format === 'md' ? markdownToHtml(text) : text, 'text/html');
+    const out: string[] = [];
+    for (const a of Array.from(doc.querySelectorAll('a[href]')).slice(0, 300)) {
+      const u = linkUrl(a.getAttribute('href'));
+      if (u) out.push(u.href);
+    }
+    return out;
+  } catch {
+    return [];
   }
-  return out;
 }
 
-export default function RichText({ text, format }: { text: string; format: 'md' | 'html' }) {
+type Props = { text: string; format: 'md' | 'html' };
+
+function Body({ text, format }: Props) {
   const content = useMemo(() => build(format === 'md' ? markdownToHtml(text) : text), [text, format]);
   return <div className="rt">{content}</div>;
+}
+
+// 글을 그리다 오류가 나도 이 글 자리에만 안내를 보여 준다 (화면 전체가 멈추지 않게). key로 다른 글은 새로 시도한다
+export default function RichText(props: Props) {
+  return (
+    <ErrorBoundary key={props.text} fallback={<p className="versions">이 글은 보여 줄 수 없어요.</p>}>
+      <Body {...props} />
+    </ErrorBoundary>
+  );
 }

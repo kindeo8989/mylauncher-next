@@ -27,3 +27,13 @@ test('주소를 글 끝에 모아 적은 링크', () => {
   assert.strictEqual(flat('[글][1] 과 [이름][]\n\n[1]: https://modrinth.com/a\n[이름]: https://modrinth.com/b "설명"'), '<p><a href="https://modrinth.com/a">글</a> 과 <a href="https://modrinth.com/b">이름</a></p>');
   assert.strictEqual(flat('[글][9]'), '<p>[글][9]</p>');
 });
+
+test('인용은 8겹까지만 겹치고, >가 아주 많아도 오류가 나지 않는다', () => {
+  const depth = (s: string) => flat(s).split('<blockquote>').length - 1;
+  assert.strictEqual(flat('> > 글'), '<blockquote><blockquote><p>글</p></blockquote></blockquote>');
+  assert.strictEqual(depth(`${'> '.repeat(8)}글`), 8);
+  for (const n of [9, 20_000, 200_000]) {
+    assert.strictEqual(depth(`${'>'.repeat(n)}글`), 8);
+    assert.match(flat(`${'> '.repeat(n)}글`), /<p>글<\/p>/);
+  }
+});

@@ -166,12 +166,15 @@ pub async fn close(app: &AppHandle, id: &str) {
     }
 }
 
-// 런처를 닫을 때 남은 것을 모두 닫는다
+// 열어 둔 포트가 있나 (런처를 끌 때 정리할 것이 있는지 보려고)
+pub fn any_open() -> bool {
+    !MAPS.lock().unwrap().is_empty()
+}
+
+// 런처를 닫을 때 남은 것을 모두 닫는다 (공유기마다 몇 초씩 걸릴 수 있어서 함께 닫는다)
 pub async fn close_all(app: &AppHandle) {
     let ids: Vec<String> = MAPS.lock().unwrap().keys().cloned().collect();
-    for id in ids {
-        close(app, &id).await;
-    }
+    futures_util::future::join_all(ids.iter().map(|id| close(app, id))).await;
 }
 
 #[cfg(test)]

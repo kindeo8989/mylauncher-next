@@ -97,6 +97,45 @@ fn clean_server_pack(dir: &std::path::Path) {
     }
 }
 
+// 모드팩이 넣은 위험한 서버 설정을 없앤다 (서버 팩이든 일반 모드팩이든, 풀고 난 뒤 곧바로).
+// - 관리자·화이트리스트·유저 캐시 파일: 만든 사람의 계정이 관리자로 남거나, 이름이 엉뚱한 UUID로 이어지는 것을 막는다.
+// - server.properties: 원격 콘솔(rcon)·관리 서버는 끄고 비밀번호는 비운다. online-mode는 그대로 둔다(프록시 서버는 꺼야 한다).
+// 지우거나 바꾼 것을 쉬운 말로 돌려준다. 지우거나 저장하지 못하면 오류(그대로 두고 서버를 쓰게 하지 않는다).
+const PACK_DANGEROUS_FILES: [&str; 5] = ["ops.json", "ops.txt", "whitelist.json", "white-list.txt", "usercache.json"];
+
+pub fn clean_pack_settings(dir: &std::path::Path) -> Result<Vec<String>, String> {
+    let mut notes = vec![];
+    if let Ok(rd) = std::fs::read_dir(dir) {
+        let mut names: Vec<(String, std::path::PathBuf)> = rd.flatten().filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false)).map(|e| (e.file_name().to_string_lossy().to_string(), e.path())).collect();
+        names.sort();
+        for (name, path) in names {
+            if PACK_DANGEROUS_FILES.contains(&name.to_lowercase().as_str()) {
+                std::fs::remove_file(&path).map_err(|e| format!("모드팩이 넣은 {name}을(를) 지우지 못했어요. ({e})"))?;
+                notes.push(format!("모드팩이 넣은 {name}을(를) 지웠어요. (관리자·접속 허용 목록은 직접 정하세요)"));
+            }
+        }
+    }
+    let file = dir.join("server.properties");
+    if let Ok(bytes) = std::fs::read(&file) {
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        let mut changed = false;
+        for (key, safe, what) in [("enable-rcon", "false", "원격 콘솔(rcon)을 껐어요."), ("rcon.password", "", "원격 콘솔 비밀번호를 비웠어요."), ("management-server-enabled", "false", "관리 서버를 껐어요.")] {
+            if super::props::get(&text, key).is_some_and(|v| v != safe) {
+                text = super::props::set(&text, key, safe);
+                changed = true;
+                notes.push(format!("모드팩의 server.properties: {what}"));
+            }
+        }
+        if changed {
+            crate::core::jsonfile::write_atomic(&file, text.as_bytes()).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
+        }
+        if super::props::get(&text, "online-mode").as_deref() == Some("false") {
+            notes.push("경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요.".into());
+        }
+    }
+    Ok(notes)
+}
+
 // 모드팩 파일에서 서버를 만든다. 모드팩 파일(작은 zip)을 받아 읽을 때까지 기다리고, 모드는 뒤에서 받는다.
 #[tauri::command]
 pub async fn server_from_pack(app: AppHandle, provider: String, project_id: String, version_id: String, title: String) -> Value {
@@ -170,15 +209,17 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
                     let root = server_pack_root(&z);
                     let n = packs::extract_overrides(&z, &[root], &d)?;
                     clean_server_pack(&d);
-                    Ok::<_, String>(n)
+                    let notes = clean_pack_settings(&d)?;
+                    Ok::<_, String>((n, notes))
                 })
                 .await
                 .map_err(|e| e.to_string())
                 .and_then(|r| r);
                 let _ = std::fs::remove_file(&sz);
                 let _ = std::fs::remove_file(&zip);
-                let n = r?;
+                let (n, notes) = r?;
                 log(&format!("서버 팩의 파일 {n}개를 넣었어요."));
+                notes.iter().for_each(|l| log(l));
                 return Ok(());
             }
             let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
@@ -196,6 +237,10 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
             };
             let _ = std::fs::remove_file(&zip);
             let extracted = extracted?;
+            // 모드팩의 overrides에도 관리자·rcon 같은 위험한 설정이 들어 있을 수 있다
+            for l in clean_pack_settings(&dir)? {
+                log(&l);
+            }
             {
                 let n = disable_client_only(&dir, log).await;
                 if n > 0 {
@@ -252,6 +297,40 @@ mod tests {
         }
         clean_server_pack(&d);
         assert!(d.join("keep.txt").exists() && !d.join("start.bat").exists() && !d.join("eula.txt").exists() && !d.join("forge-installer.jar").exists() && !d.join("run.sh").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn pack_dangerous_settings_are_removed() {
+        let d = std::env::temp_dir().join(format!("mlw-packclean-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config")).unwrap();
+        for f in ["ops.json", "OPS.TXT", "Whitelist.json", "white-list.txt", "usercache.json", "banned-players.json", "keep.txt"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        std::fs::write(d.join("config").join("ops.json"), b"x").unwrap(); // 안쪽 폴더는 건드리지 않는다
+        std::fs::write(d.join("server.properties"), "motd=hi\r\nenable-rcon=true\r\nrcon.password=secret\r\nmanagement-server-enabled=true\r\nonline-mode=false\r\nwhite-list=true\r\n").unwrap();
+        let notes = clean_pack_settings(&d).unwrap();
+        for f in ["ops.json", "OPS.TXT", "Whitelist.json", "white-list.txt", "usercache.json"] {
+            assert!(!d.join(f).exists(), "{f}");
+        }
+        assert!(d.join("banned-players.json").exists() && d.join("keep.txt").exists() && d.join("config").join("ops.json").exists());
+        let text = std::fs::read_to_string(d.join("server.properties")).unwrap();
+        let p = |k: &str| super::super::props::get(&text, k);
+        assert_eq!((p("enable-rcon").as_deref(), p("rcon.password").as_deref(), p("management-server-enabled").as_deref()), (Some("false"), Some(""), Some("false")));
+        // 나머지(online-mode 포함)는 그대로, 줄바꿈 모양도 그대로
+        assert_eq!((p("online-mode").as_deref(), p("white-list").as_deref(), p("motd").as_deref()), (Some("false"), Some("true"), Some("hi")));
+        assert!(text.contains("\r\n"));
+        assert!(notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")) && notes.iter().any(|n| n.starts_with("경고") && n.contains("online-mode")));
+        // 다시 해도 바뀌는 것이 없다 (경고만)
+        let again = clean_pack_settings(&d).unwrap();
+        assert!(again.iter().all(|n| n.starts_with("경고")));
+        // 없는 키는 만들지 않는다 / server.properties가 없어도 된다
+        std::fs::write(d.join("server.properties"), "motd=hi\n").unwrap();
+        assert!(clean_pack_settings(&d).unwrap().is_empty());
+        assert_eq!(std::fs::read_to_string(d.join("server.properties")).unwrap(), "motd=hi\n");
+        std::fs::remove_file(d.join("server.properties")).unwrap();
+        assert!(clean_pack_settings(&d).unwrap().is_empty() && !d.join("server.properties").exists());
         let _ = std::fs::remove_dir_all(d);
     }
 }

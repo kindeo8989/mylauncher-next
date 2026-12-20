@@ -35,6 +35,7 @@ import './styles/css/isettings.css';
 import './styles/css/settings-page.css'; // 전체 설정 (새 한 장 화면)
 import App from './App';
 import { launcher } from './bridge/launcher';
+import ErrorBoundary, { AppCrash } from './components/ErrorBoundary';
 
 // 화면 오류를 모아 둔다 (시험할 때 window.__errs로 읽는다. 문제 보고에도 쓸 수 있다).
 const errs: string[] = [];
@@ -49,6 +50,8 @@ window.launcherAccess.applyZoom();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary fallback={<AppCrash />}>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );

@@ -137,7 +137,7 @@ fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // 런처는 하나만 켠다. 이미 켜져 있으면 새로 켠 쪽은 바로 끝나고, 먼저 켜진 런처의 창(숨겨 둔 창 포함)이 앞으로 나온다.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // 이미 켜져 있을 때 초대 링크(mylauncher://…)를 누르면 그 링크가 이쪽으로 넘어온다
@@ -560,6 +560,12 @@ fn main() {
             update::updater_list_versions,
             update::updater_install_version,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri app");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri app");
+    // 어떤 길로 끝나든(트레이 종료·창 닫기·업데이트 설치 …) 열어 둔 포트를 닫고 끝낸다
+    app.run(|app, event| {
+        if let tauri::RunEvent::ExitRequested { code, api, .. } = event {
+            game::server::shutdown::on_exit_requested(app, code, &api);
+        }
+    });
 }

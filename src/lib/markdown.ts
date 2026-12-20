@@ -82,7 +82,10 @@ function resolveRefs(text: string): string {
   });
 }
 
-export function markdownToHtml(source: string): string {
+// 인용(>)을 겹쳐 담는 깊이 제한 (끝없이 겹친 글이 화면을 멈추게 하지 못하도록)
+const MAX_QUOTE = 8;
+
+export function markdownToHtml(source: string, depth = 0): string {
   const lines = resolveRefs(source.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '')).split('\n');
   const out: string[] = [];
   let i = 0;
@@ -118,8 +121,8 @@ export function markdownToHtml(source: string): string {
     }
     if (/^\s*>/.test(line)) {
       const quote: string[] = [];
-      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''));
-      out.push(`<blockquote>${markdownToHtml(quote.join('\n'))}</blockquote>`);
+      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(depth >= MAX_QUOTE - 1 ? /^[\s>]+/ : /^\s*>\s?/, '')); // 가장 깊은 단계는 > 를 모두 벗겨 더 겹치지 않게
+      out.push(`<blockquote>${markdownToHtml(quote.join('\n'), depth + 1)}</blockquote>`);
       continue;
     }
     if (line.includes('|') && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] ?? '')) {

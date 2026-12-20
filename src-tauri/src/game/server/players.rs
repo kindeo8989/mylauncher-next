@@ -122,7 +122,7 @@ fn same_name(v: &Value, name: &str) -> bool {
     v["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name))
 }
 
-fn online_mode(id: &str) -> bool {
+pub fn online_mode(id: &str) -> bool {
     std::fs::read(path(id, "server.properties")).ok().and_then(|b| props::get(&String::from_utf8_lossy(&b), "online-mode")).map(|v| v != "false").unwrap_or(true)
 }
 
@@ -149,6 +149,7 @@ pub fn server_players_get(id: String) -> Value {
         "running": running,
         "online": online,
         "whitelistOn": props::get(&text, "white-list").as_deref() == Some("true"),
+        "onlineMode": online_mode(&id),
         "whitelist": names(&read_list(&id, WHITELIST)),
         "ops": ops,
         "banned": banned,
