@@ -98,11 +98,7 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
         );
     }
     if crate::re!(r"(?i)DuplicateModsFoundException|Duplicate mod|duplicate mods? (found|detected)").is_match(&all) {
-        add(
-            "duplicate",
-            "같은 모드가 두 개 들어 있는 것 같아요.".into(),
-            "인스턴스의 모드 탭에서 같은 모드 두 개 중 하나를 끄거나 지워 주세요. 보통 버전이 낮은 쪽을 빼면 돼요.".into(),
-        );
+        add("duplicate", "같은 모드가 두 개 들어 있는 것 같아요.".into(), "인스턴스의 모드 탭에서 같은 모드 두 개 중 하나를 끄거나 지워 주세요. 보통 버전이 낮은 쪽을 빼면 돼요.".into());
     }
     if crate::re!(r"(?i)MissingModsException|Missing or unsupported mandatory dependencies|Missing mods?:").is_match(&all) {
         let missing = missing_mod_ids(&all);
@@ -117,7 +113,11 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
         );
     }
     if crate::re!(r"(?i)UnsupportedClassVersionError|compiled by a more recent version of the Java Runtime|Unsupported (class file )?major\.minor").is_match(&all) {
-        add("java-version", "Java 버전이 모드와 맞지 않는 것 같아요.".into(), "인스턴스 설정 › 고급 설정의 Java 버전을 \"자동\"으로 되돌려 보세요. 런처가 이 마인크래프트 버전에 맞는 Java를 골라요.".into());
+        add(
+            "java-version",
+            "Java 버전이 모드와 맞지 않는 것 같아요.".into(),
+            "인스턴스 설정 › 고급 설정의 Java 버전을 \"자동\"으로 되돌려 보세요. 런처가 이 마인크래프트 버전에 맞는 Java를 골라요.".into(),
+        );
     }
     let graphics_wide = crate::re!(
         r"(?i)EXCEPTION_ACCESS_VIOLATION|Problematic frame:\s*C\s+\[(ig\d|nvoglv|atio6axx|atioglxx|aticfx)|GLFW error|Pixel format not accelerated|Failed to create (the )?window|Could not create context|OpenGL (error|driver)"

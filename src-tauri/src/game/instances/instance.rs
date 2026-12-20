@@ -1,8 +1,8 @@
 // 인스턴스: 마인크래프트 버전 + 모드 로더 + 자기만의 게임 폴더(mods·config·saves) 한 묶음.
 // 프리즘 런처처럼 여러 개를 만들어 두고 골라서 실행한다. 정보는 instances/<id>/instance.json에 둔다.
 // RPG 서버 인스턴스(rpg-server)는 서버 모드 목록(rpg-mod-core)으로 관리된다. 없을 수도 있다.
-use crate::game::library;
 use crate::core::{jsonfile, paths, system};
+use crate::game::library;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -98,9 +98,8 @@ pub struct Overrides {
     pub mod_check: Option<bool>,
 }
 
-const OVERRIDE_KEYS: [&str; 14] = [
-    "maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars", "modCheck",
-];
+const OVERRIDE_KEYS: [&str; 14] =
+    ["maxRam", "minRam", "width", "height", "fullScreen", "javaPath", "jvmArgs", "autoConnect", "autoConnectOnlyOnline", "preLaunchCmd", "postExitCmd", "wrapperCmd", "envVars", "modCheck"];
 
 // 서버 주소 검사: "주소" 또는 "주소:포트" (영문·숫자·점·하이픈). 알맞게 다듬어 돌려주고, 이상하면 None.
 pub fn clean_server_address(v: &str) -> Option<String> {
@@ -756,7 +755,8 @@ mod tests {
         assert_eq!(look(Some("custom"), Some("#AABBCC"), None).cleaned(), Some(look(Some("custom"), Some("#aabbcc"), None)));
         assert_eq!(look(Some("fromBg"), None, None).cleaned(), Some(look(Some("fromBg"), None, None)));
         for p in ["overworld", "nether", "end", "fromSkin"] {
-            assert_eq!(look(Some(p), Some("#aabbcc"), None).cleaned(), Some(look(Some(p), None, None)), "{p}"); // custom이 아니면 색은 버린다
+            assert_eq!(look(Some(p), Some("#aabbcc"), None).cleaned(), Some(look(Some(p), None, None)), "{p}");
+            // custom이 아니면 색은 버린다
         }
         // 이상한 값은 버리고, 남는 게 없으면 None
         assert_eq!(look(Some("red"), Some("#fff"), Some("system")).cleaned(), None);
@@ -779,13 +779,14 @@ mod tests {
     fn instance_overrides() {
         let g = crate::game::settings::defaults();
         // 아무것도 안 적으면 전체 설정 그대로
-        assert_eq!(effective_settings(&g, &Overrides::default())["width"], g["width"]);
+        let base = effective_settings(&g, &Overrides::default());
+        assert_eq!(base["width"], g["width"]);
         let o = clean_overrides(&json!({ "width": 1920, "height": 99999, "fullScreen": true, "jvmArgs": "-Dx=1", "unknown": 1, "javaPath": null }));
         assert_eq!((o.width, o.height, o.full_screen), (Some(1920), Some(4320), Some(true))); // 범위를 넘으면 잘린다
         assert!(o.max_ram.is_none() && o.java_path.is_none());
         let e = effective_settings(&g, &o);
-        assert_eq!((e["width"].as_i64(), e["fullScreen"].as_bool(), e["maxRam"].as_i64()), (Some(1920), Some(true), g["maxRam"].as_i64()));
-        // 최대 메모리만 따로 정하면 최소도 따라간다
+        assert_eq!((e["width"].as_i64(), e["fullScreen"].as_bool(), e["maxRam"].as_i64()), (Some(1920), Some(true), base["maxRam"].as_i64())); // 메모리 상한은 PC마다 달라서 덮어쓰지 않은 결과와 비교한다
+                                                                                                                                               // 최대 메모리만 따로 정하면 최소도 따라간다
         let m = clean_overrides(&json!({ "maxRam": 2048 }));
         let e = effective_settings(&g, &m);
         assert_eq!((e["maxRam"].as_i64(), e["minRam"].as_i64()), (Some(2048), Some(2048)));

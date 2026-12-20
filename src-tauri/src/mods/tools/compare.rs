@@ -1,10 +1,10 @@
 // 두 인스턴스 비교 (AF): 버전·모드 로더·메모리·Java, 모드(modId 기준), 리소스 팩·셰이더 팩(이름 기준).
 // 읽기만 한다. 모드를 저쪽에 복사하는 것은 instance_mods.rs의 inst_mods_copy_from.
+use crate::core::paths;
+use crate::game::{instance, server::content};
 use crate::mods::diff::{diff, entry, ModEntry};
 use crate::mods::list::list_local_mods;
 use crate::mods::meta::load_mod_meta;
-use crate::core::paths;
-use crate::game::{instance, server::content};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;

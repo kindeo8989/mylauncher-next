@@ -24,7 +24,8 @@ async fn disable_client_only(dir: &std::path::Path, log: &(dyn Fn(&str) + Sync))
     let Ok(rd) = std::fs::read_dir(&mods) else { return 0 };
     let files: Vec<String> = rd.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().ends_with(".jar")).collect();
     let m = mods.clone();
-    let hashes: Vec<(String, String)> = tauri::async_runtime::spawn_blocking(move || files.into_iter().filter_map(|f| Some((f.clone(), download::sha1_file(&m.join(&f))?))).collect()).await.unwrap_or_default();
+    let hashes: Vec<(String, String)> =
+        tauri::async_runtime::spawn_blocking(move || files.into_iter().filter_map(|f| Some((f.clone(), download::sha1_file(&m.join(&f))?))).collect()).await.unwrap_or_default();
     if hashes.is_empty() {
         return 0;
     }
@@ -115,7 +116,8 @@ pub fn clean_pack_settings(dir: &std::path::Path) -> Result<Vec<String>, String>
 fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::Path) -> Result<(), String>) -> Result<Vec<String>, String> {
     let mut notes = vec![];
     if let Ok(rd) = std::fs::read_dir(dir) {
-        let mut names: Vec<(String, std::path::PathBuf)> = rd.flatten().filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false)).map(|e| (e.file_name().to_string_lossy().to_string(), e.path())).collect();
+        let mut names: Vec<(String, std::path::PathBuf)> =
+            rd.flatten().filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false)).map(|e| (e.file_name().to_string_lossy().to_string(), e.path())).collect();
         names.sort();
         for (name, path) in names {
             if PACK_DANGEROUS_FILES.contains(&name.to_lowercase().as_str()) {
@@ -129,7 +131,9 @@ fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::P
     if let Some(mut bytes) = super::props::read_file(&file)? {
         let text = String::from_utf8_lossy(&bytes).into_owned();
         let mut changed = false;
-        for (key, safe, what) in [("enable-rcon", "false", "원격 콘솔(rcon)을 껐어요."), ("rcon.password", "", "원격 콘솔 비밀번호를 비웠어요."), ("management-server-enabled", "false", "관리 서버를 껐어요.")] {
+        for (key, safe, what) in
+            [("enable-rcon", "false", "원격 콘솔(rcon)을 껐어요."), ("rcon.password", "", "원격 콘솔 비밀번호를 비웠어요."), ("management-server-enabled", "false", "관리 서버를 껐어요.")]
+        {
             if super::props::get(&text, key).is_some_and(|v| v != safe) {
                 bytes = super::props::set_bytes(&bytes, key, safe);
                 changed = true;
@@ -140,7 +144,10 @@ fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::P
             crate::core::jsonfile::write_atomic(&file, &bytes).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
         }
         if !super::props::flag(&text, "online-mode", true) {
-            notes.push("경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요.".into());
+            notes.push(
+                "경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요."
+                    .into(),
+            );
         }
     }
     Ok(notes)
@@ -281,13 +288,7 @@ pub fn redo_pre(id: &str, p: &model::PackPending) -> Result<run::PreStep, String
     Ok(Box::new(move |cancel, log| {
         Box::pin(async move {
             log("모드팩을 다시 받는 중...");
-            let f = fetch(&p.provider, &p.project_id, &p.version_id, &cancel).await.map_err(|e| {
-                if e == control::CANCELLED {
-                    e
-                } else {
-                    format!("{PACK_RETRY} ({e})")
-                }
-            })?;
+            let f = fetch(&p.provider, &p.project_id, &p.version_id, &cancel).await.map_err(|e| if e == control::CANCELLED { e } else { format!("{PACK_RETRY} ({e})") })?;
             pack_step(f, dir, cancel, log).await
         })
     }))

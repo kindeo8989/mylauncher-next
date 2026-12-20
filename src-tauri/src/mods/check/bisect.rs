@@ -9,10 +9,10 @@
 //  - 진행 기록 <인스턴스>/.mylauncher-bisect.json. 런처가 꺼져도 이어서 하거나 되돌릴 수 있다.
 //    파일은 이름 끝의 .disabled만 바꾸고, 끝나거나 그만두면 시작할 때 켜짐·꺼짐으로 되돌린다.
 //  - 찾는 동안에는 그 인스턴스의 모드·팩 칸을 바꾸지 못한다 (server::content::blocked).
-use crate::mods::conflicts::JarInfo;
-use crate::mods::list::{local_mod_name, rename_local_mod};
 use crate::core::jsonfile;
 use crate::game::instance;
+use crate::mods::conflicts::JarInfo;
+use crate::mods::list::{local_mod_name, rename_local_mod};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,7 +36,7 @@ pub struct State {
     pub fp: Option<String>, // 원래 튕김 지문 (없으면 튕기기만 하면 문제 있음으로 본다)
     pub title: String,      // 원래 튕김 원인 줄
     pub started: String,
-    pub original: Vec<String>,        // 시작할 때 켜져 있던 jar (끝의 .disabled 없는 이름)
+    pub original: Vec<String>,                   // 시작할 때 켜져 있던 jar (끝의 .disabled 없는 이름)
     pub requires: BTreeMap<String, Vec<String>>, // jar → 꼭 필요한 modId
     pub provides: BTreeMap<String, Vec<String>>, // jar → 주는 modId
     pub names: BTreeMap<String, String>,         // jar → 보여 줄 이름
@@ -46,7 +46,7 @@ pub struct State {
     pub other: String,    // ask일 때: 다른 이유로 튕겼으면 그 원인 줄 (비면 정상 종료)
     pub rounds: Vec<Round>,
     pub culprit: Option<String>,
-    pub verify: bool, // 후보가 하나로 좁혀져, 그 모드를 끈 채로 마지막 확인을 하는 판
+    pub verify: bool,  // 후보가 하나로 좁혀져, 그 모드를 끈 채로 마지막 확인을 하는 판
     pub not_mod: bool, // 확인에서 범인을 꺼도 그대로 튕김: 모드 때문이 아님
 }
 
@@ -268,8 +268,7 @@ fn start_blocking(id: &str, fp: Option<String>, title: String) -> Result<State, 
     }
     let jars: BTreeMap<String, JarInfo> = crate::mods::conflicts::jar_infos(id)?;
     let dir = instance::dir_of(id);
-    let names: BTreeMap<String, String> =
-        crate::mods::compare::mod_entries(id, &dir.join("mods")).into_iter().filter(|e| e.enabled).map(|e| (e.file.clone(), e.name)).collect();
+    let names: BTreeMap<String, String> = crate::mods::compare::mod_entries(id, &dir.join("mods")).into_iter().filter(|e| e.enabled).map(|e| (e.file.clone(), e.name)).collect();
     let mut s = State { fp, title, started: chrono::Utc::now().to_rfc3339(), ..Default::default() };
     for (file, info) in &jars {
         let Some((base, disabled)) = local_mod_name(file) else { continue };
@@ -304,7 +303,11 @@ fn start_blocking(id: &str, fp: Option<String>, title: String) -> Result<State, 
 
 // 이 기록 모양대로 있어야 할 꺼짐 모드 (끝났으면 모두 켜짐)
 fn off_of(s: &State) -> BTreeSet<String> {
-    if s.phase == "done" { BTreeSet::new() } else { s.off.iter().cloned().collect() }
+    if s.phase == "done" {
+        BTreeSet::new()
+    } else {
+        s.off.iter().cloned().collect()
+    }
 }
 
 // 결과를 넣고 다음 판을 준비하거나 끝낸다 (끝나면 파일은 처음 모양으로)
@@ -427,7 +430,13 @@ pub async fn bisect_answer(id: String, bad: bool) -> Value {
         if s.phase != "ask" {
             return Err("지금은 답할 차례가 아니에요.".to_string());
         }
-        let result = if bad { "bad" } else if s.other.is_empty() { "good" } else { "other" };
+        let result = if bad {
+            "bad"
+        } else if s.other.is_empty() {
+            "good"
+        } else {
+            "other"
+        };
         advance(&id2, &mut s, bad, result)?;
         Ok(s)
     })

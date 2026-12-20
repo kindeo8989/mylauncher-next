@@ -101,7 +101,11 @@ fn recent_list() -> Vec<Value> {
 pub fn clean_name(s: &str) -> String {
     let t: String = s.chars().filter(|c| c.is_alphanumeric() || " -_.".contains(*c)).take(40).collect();
     let t = t.trim().to_string();
-    if t.is_empty() { "스킨".into() } else { t }
+    if t.is_empty() {
+        "스킨".into()
+    } else {
+        t
+    }
 }
 
 fn title_case(s: &str) -> String {
@@ -331,7 +335,7 @@ mod tests {
         assert_eq!(list[0]["name"], "my skin..x"); // 이름은 글자만 남긴다
         let pngs = std::fs::read_dir(&d).unwrap().filter(|e| e.as_ref().unwrap().path().extension().is_some_and(|x| x == "png")).count();
         assert_eq!(pngs, 12); // 밀려난 파일은 지운다
-        // 같은 스킨을 다시 쓰면 맨 앞으로 (늘지 않음)
+                              // 같은 스킨을 다시 쓰면 맨 앞으로 (늘지 않음)
         let first = list[2]["id"].clone();
         let mut again = png(64, 64, false);
         again.push(11);

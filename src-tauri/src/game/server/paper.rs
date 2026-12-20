@@ -194,7 +194,12 @@ mod tests {
         assert!(is_plugin_loader("paper") && is_plugin_loader("purpur") && is_plugin_loader("folia"));
         assert!(is_plugin_loader("spigot") && is_plugin_loader("craftbukkit"));
         assert!(!is_plugin_loader("forge") && !is_plugin_loader("vanilla") && !is_plugin_loader("bukkit"));
-        assert!(loader_version_ok("spigot", "1.20.1", "1.20.1") && !loader_version_ok("spigot", "1.20.1", "196") && loader_version_ok("paper", "1.20.1", "196") && !loader_version_ok("paper", "1.20.1", "1.20.1"));
+        assert!(
+            loader_version_ok("spigot", "1.20.1", "1.20.1")
+                && !loader_version_ok("spigot", "1.20.1", "196")
+                && loader_version_ok("paper", "1.20.1", "196")
+                && !loader_version_ok("paper", "1.20.1", "1.20.1")
+        );
         assert_eq!(jar_name("paper"), "paper.jar");
     }
 

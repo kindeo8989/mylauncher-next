@@ -24,7 +24,7 @@ const DESCRIPTION: &str = "MyLauncher server";
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub state: &'static str, // "opening" | "open" | "failed"
+    pub state: &'static str,     // "opening" | "open" | "failed"
     pub address: Option<String>, // 밖의 친구가 들어올 주소 (열렸을 때만)
     pub message: String,
 }
@@ -138,7 +138,9 @@ async fn keep_open(app: &AppHandle, id: &str, port: u16, stop: &CancellationToke
         }
         _ => {
             line("공유기 포트는 열었지만, 공유기가 두 겹이거나 통신사가 주소를 나눠 써서 밖에서는 들어오지 못할 수 있어요.");
-            Status { state: "failed", address: None, message: "포트는 열었지만 밖에서 닿지 않는 주소예요(공유기가 두 겹이거나 통신사 공유 주소). '어디서나 접속(playit)'을 써 보세요.".into() }
+            Status {
+                state: "failed", address: None, message: "포트는 열었지만 밖에서 닿지 않는 주소예요(공유기가 두 겹이거나 통신사 공유 주소). '어디서나 접속(playit)'을 써 보세요.".into()
+            }
         }
     };
     set_status(app, id, Some(status));

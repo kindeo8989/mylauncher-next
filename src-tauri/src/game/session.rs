@@ -68,7 +68,11 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>, instance_
         } else if s.games.contains_key(&active.id) {
             Some("이 인스턴스는 이미 켜져 있어요.")
         } else if !s.games.is_empty() && (!multi || mode != "play") {
-            Some(if multi { "다른 게임이 켜져 있어서 받기·검사는 끝난 뒤에 할 수 있어요." } else { "다른 게임이 켜져 있어요. 설정 › 게임에서 '게임 여러 개 같이 켜기'를 켜면 같이 켤 수 있어요." })
+            Some(if multi {
+                "다른 게임이 켜져 있어서 받기·검사는 끝난 뒤에 할 수 있어요."
+            } else {
+                "다른 게임이 켜져 있어요. 설정 › 게임에서 '게임 여러 개 같이 켜기'를 켜면 같이 켤 수 있어요."
+            })
         } else {
             None
         }
@@ -328,8 +332,13 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
     if let Some(m) = system::blocking(|| gpu::before_launch(&choice.java, s["gpuHighPerf"] == true)) {
         log(&m);
     }
-    let child = launch::spawn(&choice.java, &game, &args, close_on_launch, &hooks.wrapper, &hooks.env)
-        .map_err(|e| if hooks.wrapper.is_empty() { e } else { format!("{e} (Java 앞에 붙일 명령을 확인해 주세요)") })?;
+    let child = launch::spawn(&choice.java, &game, &args, close_on_launch, &hooks.wrapper, &hooks.env).map_err(|e| {
+        if hooks.wrapper.is_empty() {
+            e
+        } else {
+            format!("{e} (Java 앞에 붙일 명령을 확인해 주세요)")
+        }
+    })?;
     log(&format!("게임 프로세스 시작 (PID {}) · 메모리 {min_mem}~{max_mem}MB", child.id().unwrap_or(0)));
     // 런처가 꺼졌다 켜져도 이 게임을 알아보게 적어 둔다 (런처를 닫고 켠 경우에도). 못 적어도 게임은 그대로 켠다.
     if let Some(pid) = child.id() {

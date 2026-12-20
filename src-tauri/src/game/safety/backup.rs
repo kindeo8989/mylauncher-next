@@ -297,7 +297,10 @@ fn restore_inner(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str) + S
         if let Some(d) = safety_dir.as_ref().filter(|d| d.join(world).exists()) {
             let why = back_err.map(|e| format!(" ({e})")).unwrap_or_default();
             return Err((
-                format!("월드를 바꾸지 못했고, 원래 월드도 제자리에 돌려놓지 못했어요{why}. 원래 월드는 지워지지 않았어요: {} 폴더 안의 \"{world}\"를 saves 폴더로 옮겨 주세요. 원인: {e}", d.display()),
+                format!(
+                    "월드를 바꾸지 못했고, 원래 월드도 제자리에 돌려놓지 못했어요{why}. 원래 월드는 지워지지 않았어요: {} 폴더 안의 \"{world}\"를 saves 폴더로 옮겨 주세요. 원인: {e}",
+                    d.display()
+                ),
                 false,
             ));
         }

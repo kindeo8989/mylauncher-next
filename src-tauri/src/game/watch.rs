@@ -49,40 +49,40 @@ pub(super) fn watch_game(app: AppHandle, l: Launched) {
     let pump = move |app: AppHandle, token: String, stream: Option<Box<dyn tokio::io::AsyncRead + Unpin + Send>>| {
         let (prefix, own, name) = (prefix.clone(), own.clone(), name.clone());
         async move {
-        let Some(s) = stream else { return };
-        let mut reader = tokio::io::BufReader::new(s);
-        let mut buf = vec![];
-        // 게임은 켜지는 동안 로그를 1초에 수백 줄씩 낸다. 한 줄마다 화면에 보내면 런처가 CPU를 많이 써서,
-        // 0.1초 동안(또는 200줄까지) 모았다가 한 번에 보낸다. 줄이 끊기면 0.1초 뒤에 남은 것을 보낸다.
-        const FLUSH_AFTER: Duration = Duration::from_millis(100);
-        const FLUSH_LINES: usize = 200;
-        let mut batch: Vec<String> = vec![];
-        let mut first_at = std::time::Instant::now();
-        loop {
-            let wait = if batch.is_empty() { Duration::from_secs(3600) } else { FLUSH_AFTER.saturating_sub(first_at.elapsed()) };
-            // read_until은 도중에 멈춰도 읽은 바이트를 buf에 남겨 두므로, 시간이 다 되어 멈춰도 줄이 잘리지 않는다
-            match tokio::time::timeout(wait, reader.read_until(b'\n', &mut buf)).await {
-                Err(_) => logbus::log_many(&app, std::mem::take(&mut batch)),
-                Ok(Ok(0)) | Ok(Err(_)) => break,
-                Ok(Ok(_)) => {
-                    let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
-                    buf.clear();
-                    if !line.is_empty() {
-                        crate::mods::e4mc::watch_line(&app, &own, &name, &line); // 친구와 같이 하기: e4mc 주소 찾기
-                        if batch.is_empty() {
-                            first_at = std::time::Instant::now();
+            let Some(s) = stream else { return };
+            let mut reader = tokio::io::BufReader::new(s);
+            let mut buf = vec![];
+            // 게임은 켜지는 동안 로그를 1초에 수백 줄씩 낸다. 한 줄마다 화면에 보내면 런처가 CPU를 많이 써서,
+            // 0.1초 동안(또는 200줄까지) 모았다가 한 번에 보낸다. 줄이 끊기면 0.1초 뒤에 남은 것을 보낸다.
+            const FLUSH_AFTER: Duration = Duration::from_millis(100);
+            const FLUSH_LINES: usize = 200;
+            let mut batch: Vec<String> = vec![];
+            let mut first_at = std::time::Instant::now();
+            loop {
+                let wait = if batch.is_empty() { Duration::from_secs(3600) } else { FLUSH_AFTER.saturating_sub(first_at.elapsed()) };
+                // read_until은 도중에 멈춰도 읽은 바이트를 buf에 남겨 두므로, 시간이 다 되어 멈춰도 줄이 잘리지 않는다
+                match tokio::time::timeout(wait, reader.read_until(b'\n', &mut buf)).await {
+                    Err(_) => logbus::log_many(&app, std::mem::take(&mut batch)),
+                    Ok(Ok(0)) | Ok(Err(_)) => break,
+                    Ok(Ok(_)) => {
+                        let line = String::from_utf8_lossy(&buf).trim_end_matches(['\r', '\n']).to_string();
+                        buf.clear();
+                        if !line.is_empty() {
+                            crate::mods::e4mc::watch_line(&app, &own, &name, &line); // 친구와 같이 하기: e4mc 주소 찾기
+                            if batch.is_empty() {
+                                first_at = std::time::Instant::now();
+                            }
+                            let multi = with_state(|s| s.games.keys().any(|k| *k != own));
+                            let head = if multi { format!("[게임] [{name}] ") } else { prefix.clone() };
+                            batch.push(format!("{head}{}", launch::hide_token(&line, &token)));
                         }
-                        let multi = with_state(|s| s.games.keys().any(|k| *k != own));
-                        let head = if multi { format!("[게임] [{name}] ") } else { prefix.clone() };
-                        batch.push(format!("{head}{}", launch::hide_token(&line, &token)));
-                    }
-                    if batch.len() >= FLUSH_LINES || (!batch.is_empty() && first_at.elapsed() >= FLUSH_AFTER) {
-                        logbus::log_many(&app, std::mem::take(&mut batch));
+                        if batch.len() >= FLUSH_LINES || (!batch.is_empty() && first_at.elapsed() >= FLUSH_AFTER) {
+                            logbus::log_many(&app, std::mem::take(&mut batch));
+                        }
                     }
                 }
             }
-        }
-        logbus::log_many(&app, batch);
+            logbus::log_many(&app, batch);
         }
     };
     let mask_token = token.clone();

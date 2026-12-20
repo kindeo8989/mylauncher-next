@@ -134,4 +134,3 @@ pub fn scan_picked(dir: &Path) -> Scan {
     }
     out
 }
-

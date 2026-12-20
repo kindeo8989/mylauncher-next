@@ -1,9 +1,9 @@
 // 서버 파일 설치. 바닐라(공식 server.jar)·Fabric(공식 서버 실행 jar)은 여기서, Forge·NeoForge·Quilt는 loader.rs, Paper·Purpur·Folia는 paper.rs에서 설치한다.
 // Java는 서버를 켤 때 고른다(run.rs). 여기서는 서버 폴더에 파일만 받는다.
 use super::model::{self, Launch, ServerInfo};
+use crate::core::http;
 use crate::game::download::{self, DlFile};
 use crate::game::{control, install as client_install, library};
-use crate::core::http;
 use std::path::Path;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;

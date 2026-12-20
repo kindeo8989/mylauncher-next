@@ -1,19 +1,19 @@
 // 게임 창구 (기존 game/game.js의 startGame + ipc/game.js): 게임 시작·취소, 비정상 종료 안내와 문제 보고, 로그 복사, 게임 폴더 열기.
 pub mod instances;
-pub use instances::{instance, instance_files, instance_export, instance_logs, layout_upgrade, screenshots};
+pub use instances::{instance, instance_export, instance_files, instance_logs, layout_upgrade, screenshots};
 pub mod play;
-pub use play::{launch, control, autoconnect, hooks, java, gpu, report, crash_groups, jvmlog};
+pub use play::{autoconnect, control, crash_groups, gpu, hooks, java, jvmlog, launch, report};
 pub mod setup;
-pub use setup::{install, download, versions, library, move_library, dedup};
+pub use setup::{dedup, download, install, library, move_library, versions};
 pub mod perf;
-pub use perf::{metrics, loadtime, startup_time, usage, wake};
+pub use perf::{loadtime, metrics, startup_time, usage, wake};
 pub mod safety;
 pub use safety::{backup, timemachine, world_check};
 pub mod config;
 pub use config::{settings, settings_cmd};
+pub mod alive;
 pub mod search;
-pub mod server;
-pub mod alive; // 런처가 꺼졌다 켜져도 켜져 있던 게임·서버를 다시 찾는 기록
+pub mod server; // 런처가 꺼졌다 켜져도 켜져 있던 게임·서버를 다시 찾는 기록
 
 use crate::core::{crash_log, logbus, paths, system};
 use crate::Flags;

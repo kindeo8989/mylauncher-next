@@ -362,7 +362,22 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
         }
         let (tx, rx) = mpsc::unbounded_channel();
         let token = CancellationToken::new();
-        map.insert(id.to_string(), RunningServer { name: info.name.clone(), port: info.port, max_ram: info.max_ram, state: State::Starting, players: vec![], started: Instant::now(), has_child: false, pid: 0, cmd_tx: tx, kill: token.clone(), found: None });
+        map.insert(
+            id.to_string(),
+            RunningServer {
+                name: info.name.clone(),
+                port: info.port,
+                max_ram: info.max_ram,
+                state: State::Starting,
+                players: vec![],
+                started: Instant::now(),
+                has_child: false,
+                pid: 0,
+                cmd_tx: tx,
+                kill: token.clone(),
+                found: None,
+            },
+        );
         // 다시 켜기를 기다리던 중이면 그 기다림표를 이어받는다 (같은 잠금 안이라 "꺼짐"으로 보이는 틈이 없다)
         if let Some((_, t)) = PENDING.lock().unwrap().remove(id) {
             t.cancel();
@@ -555,11 +570,12 @@ async fn supervise(
         (m.get(&id).map(|s| s.state == State::Starting), m.get(&id).is_some_and(|s| s.state == State::Stopping))
     };
     // 다시 켤 수 있는 꺼짐이면, 목록에서 빼기 전에 기다림표부터 올린다 (그 사이 "꺼짐"으로 보이지 않고 [멈추기]로 취소할 수 있다)
-    let retry_possible = !was_stopping && !kill.is_cancelled() && !super::sleep::is_closing() && (was_starting == Some(true) || (was_starting == Some(false) && model::read(&id).is_some_and(|i| i.auto_restart)));
+    let retry_possible =
+        !was_stopping && !kill.is_cancelled() && !super::sleep::is_closing() && (was_starting == Some(true) || (was_starting == Some(false) && model::read(&id).is_some_and(|i| i.auto_restart)));
     let wait = retry_possible.then(|| begin_pending(&id));
     RUNNING.lock().unwrap().remove(&id);
     alive::forget(Kind::Server, &id, pid); // 끝났으니 다시 찾기 기록에서 지운다
-    // 친구가 켤 수 있는 서버는 다시 잠자는 중으로 (공유기·playit은 열어 둔 채로)
+                                           // 친구가 켤 수 있는 서버는 다시 잠자는 중으로 (공유기·playit은 열어 둔 채로)
     if super::sleep::keeps_open(&id) {
         super::sleep::arm(&app, &id).await;
     } else {
@@ -621,11 +637,16 @@ async fn try_recover(app: &AppHandle, id: &str, started: Instant, gen: u64, toke
         return false;
     }
     let since = std::time::SystemTime::now() - started.elapsed() - Duration::from_secs(5);
-    let text = log_of(id).join("
-");
+    let text = log_of(id).join(
+        "
+",
+    );
     let found = tauri::async_runtime::spawn_blocking(move || {
-        let all = format!("{text}
-{}", super::recover::newest_crash_report(&dir, since));
+        let all = format!(
+            "{text}
+{}",
+            super::recover::newest_crash_report(&dir, since)
+        );
         // 원인으로 보이는 모드를 한꺼번에 모두 끈다
         let found: Vec<(String, String)> = super::recover::find_culprits(&mods, &all);
         found.into_iter().filter(|c| super::recover::disable(&mods, &c.0)).collect::<Vec<_>>()
@@ -843,7 +864,22 @@ pub fn adopt_found(app: &AppHandle, e: alive::Entry, handle: ProcHandle) {
             return;
         }
         let started = Instant::now().checked_sub(alive::age_of(e.created)).unwrap_or_else(Instant::now);
-        map.insert(id.clone(), RunningServer { name: info.name.clone(), port: e.port, max_ram: e.max_mb, state: State::Running, players: vec![], started, has_child: true, pid: e.pid, cmd_tx: tx, kill: token.clone(), found: Some(handle.clone()) });
+        map.insert(
+            id.clone(),
+            RunningServer {
+                name: info.name.clone(),
+                port: e.port,
+                max_ram: e.max_mb,
+                state: State::Running,
+                players: vec![],
+                started,
+                has_child: true,
+                pid: e.pid,
+                cmd_tx: tx,
+                kill: token.clone(),
+                found: Some(handle.clone()),
+            },
+        );
     }
     LOGS.lock().unwrap().remove(&id);
     launcher_line(app, &id, "런처가 꺼졌다 켜져서 지난 로그는 이어지지 않아요. 이 서버는 그대로 켜져 있어요.");
@@ -1176,7 +1212,11 @@ mod tests {
     #[tokio::test]
     async fn missing_pack_source_is_an_error_not_a_plain_install() {
         // 모양이 틀린 기록·없어진 출처: 실제 redo(from_pack::redo_pre)가 오류를 내고, 표시는 그대로 남는다
-        for bad in [model::PackPending::default(), model::PackPending { provider: "curseforge".into(), project_id: String::new(), version_id: "1".into() }, model::PackPending { provider: "evil".into(), project_id: "a".into(), version_id: "1".into() }] {
+        for bad in [
+            model::PackPending::default(),
+            model::PackPending { provider: "curseforge".into(), project_id: String::new(), version_id: "1".into() },
+            model::PackPending { provider: "evil".into(), project_id: "a".into(), version_id: "1".into() },
+        ] {
             let mut info = pack_server("gone", Some(bad));
             let e = pack_gate(&mut info, CancellationToken::new(), None, &super::super::from_pack::redo_pre, &|_| {}).await.unwrap_err();
             assert!(e.contains("서버를 지우고") && e.contains("다시 만들어"), "{e}");
@@ -1205,7 +1245,19 @@ mod restart_tests {
 
     fn fake_running(port: u16) -> RunningServer {
         let (tx, _rx) = mpsc::unbounded_channel();
-        RunningServer { name: "t".into(), port, max_ram: 1024, state: State::Running, players: vec![], started: Instant::now(), has_child: false, pid: 0, cmd_tx: tx, kill: CancellationToken::new(), found: None }
+        RunningServer {
+            name: "t".into(),
+            port,
+            max_ram: 1024,
+            state: State::Running,
+            players: vec![],
+            started: Instant::now(),
+            has_child: false,
+            pid: 0,
+            cmd_tx: tx,
+            kill: CancellationToken::new(),
+            found: None,
+        }
     }
 
     // A6: 월드 작업 중에는 켜기가 막히고, 켜져 있으면 월드 작업이 막히고, 열쇠를 놓으면(오류 포함) 풀린다
@@ -1331,7 +1383,7 @@ mod restart_tests {
         assert_eq!(restart_slot(id, t0 + Duration::from_secs(60)), Some(2));
         assert_eq!(restart_slot(id, t0 + Duration::from_secs(120)), Some(3));
         assert_eq!(restart_slot(id, t0 + Duration::from_secs(180)), None); // 10분 안에 4번째는 안 켠다
-        // 10분이 지나면 다시 켤 수 있다
+                                                                           // 10분이 지나면 다시 켤 수 있다
         assert_eq!(restart_slot(id, t0 + RESTART_WINDOW + Duration::from_secs(121)), Some(1));
         RESTARTS.lock().unwrap().remove(id);
     }

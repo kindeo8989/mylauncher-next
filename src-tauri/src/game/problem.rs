@@ -141,7 +141,9 @@ mod tests {
     #[test]
     fn other_copies_are_byte_identical() {
         let share = format!("mlshare:{}", "AbCd0123_-+/=".repeat(8)); // 40자가 넘는 코드
-        for s in [LOG, share.as_str(), "mylauncher://wake?server=play.example.com:25565&key=0123456789abcdef0123456789abcdef0123456789abcdef", "play.example.com:25565", "C:\\Users\\Kim\\x", "  끝 공백\n"] {
+        for s in
+            [LOG, share.as_str(), "mylauncher://wake?server=play.example.com:25565&key=0123456789abcdef0123456789abcdef0123456789abcdef", "play.example.com:25565", "C:\\Users\\Kim\\x", "  끝 공백\n"]
+        {
             assert_eq!(text_to_copy(s, false, Some("C:\\Users\\Kim")).as_deref(), Some(s), "{s}");
         }
         // 같은 글을 로그로 복사하면 코드가 가려진다는 것도 확인 (그래서 둘을 나눠 놓았다)

@@ -79,8 +79,8 @@ pub struct ServerInfo {
     pub jvm_args: String,  // 비면 전체 설정을 따른다
     pub java_path: String, // 비면 전체 설정·런처 전용 Java를 따른다
     pub auto_restart: bool,
-    pub upnp: bool, // 켤 때 공유기 포트 자동 열기 (upnp.rs). 사용자가 켠 서버만
-    pub playit: bool, // 켤 때 playit 터널로 열기 (playit.rs). 사용자가 켠 서버만
+    pub upnp: bool,          // 켤 때 공유기 포트 자동 열기 (upnp.rs). 사용자가 켠 서버만
+    pub playit: bool,        // 켤 때 playit 터널로 열기 (playit.rs). 사용자가 켠 서버만
     pub eula_accepted: bool, // 사용자가 EULA 창에서 직접 동의했을 때만 true
     pub installed: bool,
     pub launch: Option<Launch>,
@@ -169,8 +169,9 @@ pub fn write(s: &ServerInfo) -> Result<(), String> {
 }
 
 pub fn list() -> Vec<ServerInfo> {
-    let mut out: Vec<ServerInfo> =
-        std::fs::read_dir(servers_dir()).map(|d| d.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).filter_map(|e| read(&e.file_name().to_string_lossy())).collect()).unwrap_or_default();
+    let mut out: Vec<ServerInfo> = std::fs::read_dir(servers_dir())
+        .map(|d| d.flatten().filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false)).filter_map(|e| read(&e.file_name().to_string_lossy())).collect())
+        .unwrap_or_default();
     out.sort_by(|a, b| b.last_started.cmp(&a.last_started).then(a.name.cmp(&b.name)));
     out
 }
@@ -254,7 +255,11 @@ pub fn apply_changes(cur: &ServerInfo, changes: &Value, taken_ports: &[u16], tot
         s.jvm_args = settings::parse_jvm_args(j).join(" "); // 인스턴스와 같은 검사 (막힌 인자는 빠진다)
     }
     if let Some(j) = changes.get("javaPath") {
-        s.java_path = if j.as_str().is_some_and(|t| t.trim().is_empty()) || j.is_null() { String::new() } else { settings::normalize_java_path(j).ok_or("java.exe 또는 javaw.exe 파일을 골라 주세요.")? };
+        s.java_path = if j.as_str().is_some_and(|t| t.trim().is_empty()) || j.is_null() {
+            String::new()
+        } else {
+            settings::normalize_java_path(j).ok_or("java.exe 또는 javaw.exe 파일을 골라 주세요.")?
+        };
     }
     if let Some(b) = changes.get("autoRestart").and_then(|v| v.as_bool()) {
         s.auto_restart = b;
@@ -295,7 +300,15 @@ mod tests {
         assert!(serde_json::to_value(&s).unwrap()["packPending"]["versionId"] == "456");
         assert!(serde_json::to_value(serde_json::from_value::<ServerInfo>(base.clone()).unwrap()).unwrap().get("packPending").is_none());
         // 이상한 값(엉뚱한 모양·경로 글자·모르는 출처)은 지워지지 않고 "쓸 수 없음"으로 남는다 (모드팩 없이 설치되지 않게)
-        for bad in [json!("yes"), json!(true), json!(5), json!({}), json!({ "provider": "evil", "projectId": "1", "versionId": "2" }), json!({ "provider": "modrinth", "projectId": "../x", "versionId": "2" }), json!({ "provider": "modrinth", "projectId": "", "versionId": "a/b" })] {
+        for bad in [
+            json!("yes"),
+            json!(true),
+            json!(5),
+            json!({}),
+            json!({ "provider": "evil", "projectId": "1", "versionId": "2" }),
+            json!({ "provider": "modrinth", "projectId": "../x", "versionId": "2" }),
+            json!({ "provider": "modrinth", "projectId": "", "versionId": "a/b" }),
+        ] {
             let mut v = base.clone();
             v["packPending"] = bad.clone();
             let s: ServerInfo = serde_json::from_value(v).unwrap();
@@ -362,7 +375,13 @@ mod tests {
     #[test]
     fn changes_are_checked() {
         let cur = ServerInfo { id: "a".into(), name: "A".into(), port: 25565, max_ram: 2048, min_ram: 1024, ..Default::default() };
-        let ok = apply_changes(&cur, &json!({ "name": " 새 이름 ", "port": 25570, "maxRam": 4096, "jvmArgs": "-XX:+UseG1GC -Xmx9G -Dfoo=bar", "autoRestart": true, "upnp": true, "playit": true, "unknown": 1 }), &[25565], 16384).unwrap();
+        let ok = apply_changes(
+            &cur,
+            &json!({ "name": " 새 이름 ", "port": 25570, "maxRam": 4096, "jvmArgs": "-XX:+UseG1GC -Xmx9G -Dfoo=bar", "autoRestart": true, "upnp": true, "playit": true, "unknown": 1 }),
+            &[25565],
+            16384,
+        )
+        .unwrap();
         assert_eq!((ok.name.as_str(), ok.port, ok.max_ram, ok.auto_restart, ok.upnp, ok.playit), ("새 이름", 25570, 4096, true, true, true));
         assert_eq!(ok.jvm_args, "-XX:+UseG1GC"); // -Xmx와 허용되지 않은 -D는 빠진다
         assert!(apply_changes(&cur, &json!({ "port": 80 }), &[], 16384).is_err());

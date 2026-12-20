@@ -77,7 +77,15 @@ async fn run_tool(label: &str, cmd: tokio::process::Command, cancel: &Cancellati
 }
 
 // limit: 이보다 오래 걸리면 멈춘다 · show: 진행으로 보일 줄인지 · every: 보일 줄 중 몇 번째마다 하나씩 로그로 보낼지
-pub(super) async fn run_tool_with(label: &str, mut cmd: tokio::process::Command, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync), limit: Duration, show: &(dyn Fn(&str) -> bool + Sync), every: u32) -> Result<(), String> {
+pub(super) async fn run_tool_with(
+    label: &str,
+    mut cmd: tokio::process::Command,
+    cancel: &CancellationToken,
+    log: &(dyn Fn(&str) + Sync),
+    limit: Duration,
+    show: &(dyn Fn(&str) -> bool + Sync),
+    every: u32,
+) -> Result<(), String> {
     let mut child = cmd
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -181,7 +189,11 @@ fn check_launcher_jar(jar: &Path) -> Result<(), String> {
     let mut manifest = String::new();
     let entry = zip.by_name("META-INF/MANIFEST.MF").map_err(|e| e.to_string())?;
     std::io::Read::read_to_string(&mut std::io::Read::take(entry, 64 * 1024), &mut manifest).map_err(|e| e.to_string())?;
-    if manifest.lines().any(|l| l.trim_start().starts_with("Main-Class:")) { Ok(()) } else { Err("Main-Class 없음".into()) }
+    if manifest.lines().any(|l| l.trim_start().starts_with("Main-Class:")) {
+        Ok(())
+    } else {
+        Err("Main-Class 없음".into())
+    }
 }
 
 // Quilt 설치 도구의 주소와 버전 (공식 메타 서버가 알려 준다, 허용된 maven 주소만)

@@ -62,9 +62,9 @@ pub fn file_info(path: &Path) -> Option<(FileId, u32)> {
 
 fn link_error(e: &std::io::Error) -> String {
     match e.raw_os_error() {
-        Some(17) => "다른 드라이브에 있어서 합칠 수 없어요".into(),         // ERROR_NOT_SAME_DEVICE
+        Some(17) => "다른 드라이브에 있어서 합칠 수 없어요".into(),                  // ERROR_NOT_SAME_DEVICE
         Some(1) | Some(50) => "이 드라이브(FAT32·exFAT 등)는 합칠 수 없어요".into(), // 하드 링크를 지원하지 않는 파일 시스템
-        Some(1142) => "같은 파일이 너무 많이 이어져 있어요".into(),          // ERROR_TOO_MANY_LINKS (NTFS는 1023개까지)
+        Some(1142) => "같은 파일이 너무 많이 이어져 있어요".into(),                  // ERROR_TOO_MANY_LINKS (NTFS는 1023개까지)
         Some(32) | Some(5) => "게임이나 다른 프로그램이 쓰고 있어요".into(),
         _ => e.to_string(),
     }

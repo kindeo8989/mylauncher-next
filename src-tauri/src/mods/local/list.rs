@@ -1,9 +1,9 @@
 // 모드 목록 화면 (기존 game/mod-list.js + ipc/mods.js): 서버 목록과 내 폴더를 비교한 상태, 선택 모드·팩 스위치, 내 설정 유지,
 // 중복 모드 옮기기, 모드 폴더·원본 링크 열기. 여기서는 읽기·설정만 하고, 실제 받기·삭제는 게임 시작 때 sync가 한다.
-use crate::mods::manifest::{self, entry_kind, mod_id_from_file_name, safe_mod_file_name, safe_pack_file_name, Kind};
-use crate::mods::state::{self, HashCache};
 use crate::core::system;
 use crate::game::library;
+use crate::mods::manifest::{self, entry_kind, mod_id_from_file_name, safe_mod_file_name, safe_pack_file_name, Kind};
+use crate::mods::state::{self, HashCache};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;

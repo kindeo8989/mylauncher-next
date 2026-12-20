@@ -51,7 +51,36 @@ mod tests {
         }
         let long = "a/".repeat(200);
         for bad in [
-            "", "/abs/x", "\\x", "C:/x", "C:x", "a:b", "a\\b", "a/../b", "..", ".", "a//b", "a/", "./a", "a/./b", "//host/share/x", "con", "a/NUL.txt", "a/com1.jar", "LPT9", "a/x.", "a/x ", "a/b ", "a\u{0}b", "a/b?c", "a/b*c", "a|b", "a<b", "CONIN$", "x/aux .jar", &long,
+            "",
+            "/abs/x",
+            "\\x",
+            "C:/x",
+            "C:x",
+            "a:b",
+            "a\\b",
+            "a/../b",
+            "..",
+            ".",
+            "a//b",
+            "a/",
+            "./a",
+            "a/./b",
+            "//host/share/x",
+            "con",
+            "a/NUL.txt",
+            "a/com1.jar",
+            "LPT9",
+            "a/x.",
+            "a/x ",
+            "a/b ",
+            "a\u{0}b",
+            "a/b?c",
+            "a/b*c",
+            "a|b",
+            "a<b",
+            "CONIN$",
+            "x/aux .jar",
+            &long,
         ] {
             assert!(!is_safe_rel(bad), "{bad:?}");
         }

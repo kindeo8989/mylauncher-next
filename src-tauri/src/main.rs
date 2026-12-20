@@ -125,6 +125,21 @@ fn bring_to_front(w: &tauri::WebviewWindow) {
     let _ = w.set_always_on_top(false);
 }
 
+// 메인 창을 못 만들었을 때: 기록하고 이유를 알린 뒤 끈다 (창이 하나도 없으면 사용자가 할 수 있는 게 없다).
+// 끄는 길은 평소와 같은 app.exit라 on_exit_requested(포트 닫기)도 그대로 지난다.
+// 시작 창은 알림을 닫은 뒤에 닫는다 (창이 하나도 없어지면 알림이 보이기 전에 앱이 먼저 끝난다).
+fn fail_startup(app: &AppHandle, splash: Option<tauri::WebviewWindow>, detail: &str) {
+    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+    crash_log::write(app, "main-window", detail);
+    let h = app.clone();
+    app.dialog().message("런처 창을 열지 못했어요.\n\n런처를 다시 켜 보고, 계속 안 되면 기록(로그)을 확인해 주세요.").title("MyLauncher").kind(MessageDialogKind::Error).show(move |_| {
+        if let Some(s) = splash {
+            let _ = s.close();
+        }
+        h.exit(1);
+    });
+}
+
 fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
         .title("MyLauncher")
@@ -221,7 +236,7 @@ fn main() {
             std::thread::spawn(game::jvmlog::sweep_recent);
             let settings = game::settings::load();
             game::server::sleep::start(handle.clone()); // 친구가 켤 수 있는 서버: 꺼져 있으면 포트를 지키고, 비면 10분 뒤 끈다 (Q)
-            // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
+                                                        // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
             let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true && !std::env::args().any(|a| a == "--no-startup-update");
             if startup_update {
                 let splash = open_splash(&handle)?;
@@ -234,18 +249,25 @@ fn main() {
                     if update::run_startup_update(&h, &splash, rollback).await {
                         return; // 설치 프로그램이 런처를 끄고 설치한 뒤 다시 켠다
                     }
-                    if let Ok(w) = create_main_window(&h) {
-                        if just_updated {
-                            bring_to_front(&w);
+                    match create_main_window(&h) {
+                        Ok(w) => {
+                            if just_updated {
+                                bring_to_front(&w);
+                            }
+                            // 메인 화면이 그려지면 시작 창을 닫는다 (늦어도 3초 뒤에는 닫는다)
+                            let s = splash.clone();
+                            h.once("main-ready", move |_| {
+                                let _ = s.close();
+                                update::pending::mark_healthy(); // 화면이 정상으로 떴다: 방금 업데이트는 성공
+                            });
+                            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                            let _ = splash.close();
                         }
-                        // 메인 화면이 그려지면 시작 창을 닫는다 (늦어도 3초 뒤에는 닫는다)
-                        let s = splash.clone();
-                        h.once("main-ready", move |_| {
-                            let _ = s.close();
-                            update::pending::mark_healthy(); // 화면이 정상으로 떴다: 방금 업데이트는 성공
-                        });
-                        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-                        let _ = splash.close();
+                        Err(e) => {
+                            // 시작 창만 남아 멈춘 듯 보이지 않게: 기록하고, 알리고, 시작 창을 닫고 끈다
+                            fail_startup(&h, Some(splash), &e.to_string());
+                            return;
+                        }
                     }
                     game::settings_cmd::apply_live(&h, &game::settings::load());
                     update::start_background(h, true);
@@ -261,8 +283,7 @@ fn main() {
                     match create_main_window(&h) {
                         Ok(w) => bring_to_front(&w),
                         Err(e) => {
-                            crash_log::write(&h, "main-window", &e.to_string());
-                            h.exit(1);
+                            fail_startup(&h, None, &e.to_string());
                             return;
                         }
                     }

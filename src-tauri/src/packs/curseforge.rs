@@ -190,7 +190,13 @@ pub async fn by_author(author_id: &str) -> Result<Value, String> {
         let url = url::Url::parse_with_params(&format!("{API}/mods/search"), &params).map_err(|e| e.to_string())?;
         let v = request(url.as_str(), None).await?;
         if avatar.is_none() {
-            avatar = v["data"].as_array().into_iter().flatten().flat_map(|h| h["authors"].as_array().into_iter().flatten()).find(|a| a["id"].as_u64().map(|i| i.to_string()).as_deref() == Some(author_id)).and_then(|a| a["avatarUrl"].as_str().map(String::from));
+            avatar = v["data"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|h| h["authors"].as_array().into_iter().flatten())
+                .find(|a| a["id"].as_u64().map(|i| i.to_string()).as_deref() == Some(author_id))
+                .and_then(|a| a["avatarUrl"].as_str().map(String::from));
         }
         let got: Vec<Value> = v["data"].as_array().into_iter().flatten().filter(|h| kind_of_class(h["classId"].as_u64()).is_some()).map(hit_json).collect();
         let more = v["pagination"]["totalCount"].as_u64().unwrap_or(0) > (page as u64 + 1) * 50;

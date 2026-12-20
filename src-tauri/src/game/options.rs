@@ -1,12 +1,8 @@
 use super::*;
 
 // 설정 키(새 인스턴스 기본 옵션) → options.txt 줄. 화면 설정 `WindowPanel`의 목록과 같이 고친다.
-pub(super) const DEFAULT_OPTION_LINES: [(&str, &str); 4] = [
-    ("optTutorialOff", "tutorialStep:none"),
-    ("optAutoJumpOff", "autoJump:false"),
-    ("optSkipMpWarning", "skipMultiplayerWarning:true"),
-    ("optNarratorOff", "narrator:0"),
-];
+pub(super) const DEFAULT_OPTION_LINES: [(&str, &str); 4] =
+    [("optTutorialOff", "tutorialStep:none"), ("optAutoJumpOff", "autoJump:false"), ("optSkipMpWarning", "skipMultiplayerWarning:true"), ("optNarratorOff", "narrator:0")];
 
 // 처음 켜는 게임이면 한국어·접근성 안내 끔으로 시작하고, 설정에서 켜 둔 기본 옵션을 더한다 (options.txt가 이미 있으면 그대로 둔다).
 pub fn ensure_default_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str)) -> bool {

@@ -214,7 +214,17 @@ mod tests {
         assert!(std::env::var_os("MYLAUNCHER_USER_DATA").is_some(), "MYLAUNCHER_USER_DATA를 임시 폴더로 정해 주세요");
         let token = tokio_util::sync::CancellationToken::new();
         let mut bad = vec![];
-        for (loader, mc, lv) in [("vanilla", "1.8.9", ""), ("vanilla", "1.12.2", ""), ("vanilla", "1.16.5", ""), ("vanilla", "1.18", ""), ("forge", "1.12.2", "14.23.5.2855"), ("forge", "1.16.5", "36.2.0"), ("fabric", "1.16.5", "0.12.7"), ("paper", "1.12.2", "1620"), ("paper", "1.16.5", "777")] {
+        for (loader, mc, lv) in [
+            ("vanilla", "1.8.9", ""),
+            ("vanilla", "1.12.2", ""),
+            ("vanilla", "1.16.5", ""),
+            ("vanilla", "1.18", ""),
+            ("forge", "1.12.2", "14.23.5.2855"),
+            ("forge", "1.16.5", "36.2.0"),
+            ("fabric", "1.16.5", "0.12.7"),
+            ("paper", "1.12.2", "1620"),
+            ("paper", "1.16.5", "777"),
+        ] {
             let name = format!("{loader} {mc} {lv}");
             let mut info = model::create(&name, mc, loader, lv, 25999).unwrap();
             (info.min_ram, info.max_ram) = (512, 1024);

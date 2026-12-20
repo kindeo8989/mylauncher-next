@@ -1,7 +1,7 @@
 // 인스턴스 화면의 "로그" 칸: id로 지정한 인스턴스의 게임 로그(logs)와 충돌 보고서(crash-reports, hs_err_pid)를 보여 준다. 읽기만 한다.
 // 화면에서 온 이름은 믿지 않는다: 목록에 있는 파일만 연다. 토큰처럼 비밀이 될 수 있는 글자는 문제 보고와 같은 규칙으로 가린다 (복사해서 남에게 보내기 쉬워서).
-use crate::game::{instance, report};
 use crate::core::system;
+use crate::game::{instance, report};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::{Path, PathBuf};

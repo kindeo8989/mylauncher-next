@@ -314,7 +314,8 @@ pub fn restore_files(root: &Path, dir: &Path, rec: &Record) -> Result<Restored, 
     }
     let store = dedup::store_dir(root);
     // 먼저 모든 파일이 store에 온전히 있는지 본다 (빠진 것이 있으면 아무것도 바꾸지 않는다)
-    let cur: HashMap<String, FileRec> = current_files(dir, list_records(root, &dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).first()).into_iter().map(|(f, _)| (f.path.to_lowercase(), f)).collect();
+    let cur: HashMap<String, FileRec> =
+        current_files(dir, list_records(root, &dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).first()).into_iter().map(|(f, _)| (f.path.to_lowercase(), f)).collect();
     let mut out = Restored::default();
     for f in &rec.files {
         let same = cur.get(&f.path.to_lowercase()).is_some_and(|c| c.sha1 == f.sha1);
@@ -421,6 +422,25 @@ pub fn auto_blocking(id: &str, reason: &str) {
     if let Err(e) = take_for(id, reason, true) {
         eprintln!("타임머신 기록 실패 ({id}): {e}");
     }
+}
+
+// 모드팩 업데이트처럼 "실패하면 직전 상태로 돌려야 하는" 일 전용: 기다렸다가 지금 상태를 꼭 기록한다 (뒤에서 만들지 않고, 1분 합치기·같은 기록 건너뛰기도 없다).
+// Ok(Some(시각)) = 기록함, Ok(None) = 설정에서 타임머신을 꺼 둠(기록 안 함), Err = 기록하지 못함.
+pub fn take_before(id: &str, reason: &str) -> Result<Option<i64>, String> {
+    if !enabled() {
+        return Ok(None);
+    }
+    match take_for(id, reason, false)? {
+        Taken::Made(r) => Ok(Some(r.time)),
+        Taken::Skipped(_) => Err("기록을 만들지 못했어요.".into()), // auto=false라 일어나지 않는다
+    }
+}
+
+// take_before로 남긴 기록(time)으로 dir을 되돌린다. 기록 폴더 이름은 dir의 마지막 이름(인스턴스 id)과 같아야 한다.
+pub fn rollback_to(root: &Path, dir: &Path, time: i64) -> Result<Restored, String> {
+    let id = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let rec = read_record(root, &id, time).ok_or("업데이트 전 기록을 찾지 못했어요.")?;
+    restore_files(root, dir, &rec)
 }
 
 pub async fn auto(id: &str, reason: &str) {
@@ -562,9 +582,7 @@ pub fn usage(root: &Path) -> (u64, usize) {
             (dedup::file_info(&p).is_some_and(|i| i.1 == 1)).then_some(m.len())
         })
         .sum();
-    let count = std::fs::read_dir(snapshots(root).join("records"))
-        .map(|rd| rd.flatten().map(|d| std::fs::read_dir(d.path()).map(|f| f.count()).unwrap_or(0)).sum())
-        .unwrap_or(0);
+    let count = std::fs::read_dir(snapshots(root).join("records")).map(|rd| rd.flatten().map(|d| std::fs::read_dir(d.path()).map(|f| f.count()).unwrap_or(0)).sum()).unwrap_or(0);
     (bytes, count)
 }
 
@@ -638,7 +656,7 @@ mod tests {
         write(&dir.join("logs/latest.log"), "log");
         let r1 = rec(&root, &dir, "처음");
         assert_eq!(r1.files.len(), 4); // saves·logs는 안 담는다
-        // 같은 내용을 가진 파일은 store에 하나
+                                       // 같은 내용을 가진 파일은 store에 하나
         write(&dir.join("mods/copy.jar"), &"j".repeat(5000));
         let r2 = rec(&root, &dir, "둘째");
         let store = dedup::store_dir(&root);
@@ -704,6 +722,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    // 업데이트 되돌리기: 기록한 뒤 바뀐 모드·설정이 그 기록 상태로 돌아가고, 새로 생긴 파일은 없어지며, 월드는 그대로다
+    #[test]
+    fn rollback_to_restores_snapshot() {
+        let root = tmp("rollback");
+        let dir = root.join("instances/a");
+        write(&dir.join("mods/a-1.jar"), "old-a");
+        write(&dir.join("mods/keep.jar"), "keep");
+        write(&dir.join("config/a.toml"), "x=1");
+        write(&dir.join("saves/w/level.dat"), "world");
+        let snap = rec(&root, &dir, "모드팩 업데이트 전");
+        // 업데이트가 중간에 멈춘 모습: 옛 모드는 지워지고, 새 모드는 일부만 놓이고, 설정은 덮어써짐
+        std::fs::remove_file(dir.join("mods/a-1.jar")).unwrap();
+        write(&dir.join("mods/a-2.jar"), "new-a");
+        write(&dir.join("mods/b-2.jar"), "partial");
+        write(&dir.join("config/a.toml"), "x=22"); // 크기가 달라야 지난 기록의 지문 재사용에 속지 않는다
+        write(&dir.join("saves/w/level.dat"), "world2");
+        rollback_to(&root, &dir, snap.time).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("mods/a-1.jar")).unwrap(), "old-a");
+        assert_eq!(std::fs::read_to_string(dir.join("config/a.toml")).unwrap(), "x=1");
+        assert!(!dir.join("mods/a-2.jar").exists() && !dir.join("mods/b-2.jar").exists());
+        assert_eq!(std::fs::read_to_string(dir.join("saves/w/level.dat")).unwrap(), "world2");
+        assert!(rollback_to(&root, &dir, 1).is_err()); // 없는 기록
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn copy_when_link_fails() {
         let root = tmp("copy");
@@ -715,7 +758,7 @@ mod tests {
         let sp = store_path(&store, &sha);
         assert_eq!(std::fs::read_to_string(&sp).unwrap(), "data");
         assert_eq!(dedup::file_info(&src).unwrap().1, 1); // 원본은 링크되지 않았다
-        // 지문이 다르면 넣지 않는다
+                                                          // 지문이 다르면 넣지 않는다
         assert!(put_with(&store, &"0".repeat(40), 4, &src, false, |a, b| std::fs::hard_link(a, b)).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -774,7 +817,8 @@ mod tests {
         let root = tmp("bad");
         let dir = root.join("instances/a");
         write(&dir.join("mods/a.jar"), "a");
-        let bad = Record { v: 1, time: 1, reason: String::new(), auto: false, files: vec![FileRec { path: "../evil.txt".into(), sha1: "0".repeat(40), size: 1, mtime: 0 }], mods: vec![], skipped: vec![] };
+        let bad =
+            Record { v: 1, time: 1, reason: String::new(), auto: false, files: vec![FileRec { path: "../evil.txt".into(), sha1: "0".repeat(40), size: 1, mtime: 0 }], mods: vec![], skipped: vec![] };
         assert!(restore_files(&root, &dir, &bad).is_err());
         let missing = Record { files: vec![FileRec { path: "mods/z.jar".into(), sha1: "1".repeat(40), size: 1, mtime: 0 }], ..bad };
         assert!(restore_files(&root, &dir, &missing).is_err());

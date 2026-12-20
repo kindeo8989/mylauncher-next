@@ -15,6 +15,7 @@ PR은 만들지 않는다(필요할 때 따로 부탁받는다).
 
 ## 3. 시험
 - 코드가 바뀌었으면 `npm run typecheck`와 `npm test`를 돌린다(오래 걸리면 백그라운드).
+- Rust가 바뀌었으면 `cd src-tauri && cargo fmt --check`도 돌린다(틀리면 `cargo fmt`로 맞춘다. GitHub 검사가 이 단계에서 멈춘다).
 - `installer/`가 바뀌었으면 `npm run setup:typecheck`와 `cd installer/src-tauri && cargo test`도 돌린다.
 - 문서(`*.md`)만 바뀌었으면 시험을 건너뛰고, 건너뛰었다고 보고한다.
 - **시험이 실패하면 커밋하지 않고** 실패 내용을 보고한 뒤 물어본다.

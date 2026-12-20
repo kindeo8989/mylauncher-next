@@ -29,7 +29,10 @@ pub fn valid_ip(s: &str) -> bool {
 // ---- MD5 (오프라인 UUID용. 보안 용도가 아니라 마인크래프트가 정한 계산법) ----
 
 pub fn md5(data: &[u8]) -> [u8; 16] {
-    const S: [u32; 64] = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
+    const S: [u32; 64] = [
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21,
+        6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+    ];
     let k: Vec<u32> = (0..64).map(|i| ((i as f64 + 1.0).sin().abs() * 4294967296.0) as u32).collect();
     let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
     let mut msg = data.to_vec();
@@ -128,7 +131,9 @@ fn read_list_checked(file: &std::path::Path) -> Result<Vec<Value>, String> {
             std::thread::sleep(Duration::from_millis(60));
         }
     }
-    let Some(bytes) = bytes else { return Err(format!("{name} 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 확인하고 다시 해 주세요. 목록은 건드리지 않았어요. ({last})")) };
+    let Some(bytes) = bytes else {
+        return Err(format!("{name} 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 확인하고 다시 해 주세요. 목록은 건드리지 않았어요. ({last})"));
+    };
     let broken = || format!("{name} 파일이 깨져 있어서 목록을 바꾸지 않았어요. 서버 폴더에서 파일을 직접 고치거나 지운 뒤에 다시 해 주세요.");
     let text = std::str::from_utf8(&bytes).map_err(|_| broken())?;
     let text = jsonfile::strip_bom(text);
@@ -168,8 +173,10 @@ pub fn server_players_get(id: String) -> Value {
     if model::read(&id).is_none() {
         return fail("서버를 찾지 못했어요.");
     }
-    let ops: Vec<Value> = read_list(&id, OPS).iter().filter_map(|v| Some(json!({ "name": v["name"].as_str()?, "uuid": v["uuid"].as_str().unwrap_or(""), "level": v["level"].as_i64().unwrap_or(4) }))).collect();
-    let banned: Vec<Value> = read_list(&id, BANNED).iter().filter_map(|v| Some(json!({ "name": v["name"].as_str()?, "uuid": v["uuid"].as_str().unwrap_or(""), "reason": v["reason"].as_str().unwrap_or("") }))).collect();
+    let ops: Vec<Value> =
+        read_list(&id, OPS).iter().filter_map(|v| Some(json!({ "name": v["name"].as_str()?, "uuid": v["uuid"].as_str().unwrap_or(""), "level": v["level"].as_i64().unwrap_or(4) }))).collect();
+    let banned: Vec<Value> =
+        read_list(&id, BANNED).iter().filter_map(|v| Some(json!({ "name": v["name"].as_str()?, "uuid": v["uuid"].as_str().unwrap_or(""), "reason": v["reason"].as_str().unwrap_or("") }))).collect();
     let ips: Vec<Value> = read_list(&id, BANNED_IPS).iter().filter_map(|v| Some(json!({ "ip": v["ip"].as_str()?, "reason": v["reason"].as_str().unwrap_or("") }))).collect();
     let text = std::fs::read(path(&id, "server.properties")).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let (running, online) = match run::state_of(&id) {
@@ -263,7 +270,9 @@ async fn edit_files(id: &str, action: &str, value: &str, reason: &str) -> Result
             match file {
                 WHITELIST => json!({ "uuid": uuid, "name": name }),
                 OPS => json!({ "uuid": uuid, "name": name, "level": 4, "bypassesPlayerLimit": false }),
-                _ => json!({ "uuid": uuid, "name": name, "created": now_text(), "source": "MyLauncher", "expires": "forever", "reason": if reason.is_empty() { "Banned by an operator." } else { &reason } }),
+                _ => {
+                    json!({ "uuid": uuid, "name": name, "created": now_text(), "source": "MyLauncher", "expires": "forever", "reason": if reason.is_empty() { "Banned by an operator." } else { &reason } })
+                }
             }
         };
         list.push(entry);

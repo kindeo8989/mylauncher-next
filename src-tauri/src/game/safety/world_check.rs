@@ -262,10 +262,10 @@ pub fn mc_cmp(a: &str, b: &str) -> Option<Ordering> {
 
 #[derive(Debug, PartialEq)]
 pub struct Check {
-    pub newer: bool,              // 대상보다 새 버전 월드
-    pub older: bool,              // 대상이 더 새 버전 (열면 바뀌고 되돌릴 수 없음)
-    pub loader: &'static str,     // 월드를 만든 쪽: forge(fml 있음) / fabric / vanilla / unknown
-    pub missing: Vec<String>,     // 블록·아이템을 넣은 모드 중 대상에 없는 것 (블록이 사라진다)
+    pub newer: bool,                // 대상보다 새 버전 월드
+    pub older: bool,                // 대상이 더 새 버전 (열면 바뀌고 되돌릴 수 없음)
+    pub loader: &'static str,       // 월드를 만든 쪽: forge(fml 있음) / fabric / vanilla / unknown
+    pub missing: Vec<String>,       // 블록·아이템을 넣은 모드 중 대상에 없는 것 (블록이 사라진다)
     pub missing_other: Vec<String>, // 그 밖의 모드 중 대상에 없는 것 (가벼운 알림)
 }
 

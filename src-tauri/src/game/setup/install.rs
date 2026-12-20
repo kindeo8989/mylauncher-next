@@ -2,11 +2,11 @@
 //   versions/<버전>/<버전>.json·.jar, libraries/<maven 경로>, assets/indexes·objects, assets/log_configs,
 //   versions/<로더 버전 이름>/<로더 버전 이름>.json
 // 어떤 버전·로더를 깔지는 인스턴스(instance.rs)가 정한다.
-use crate::game::download::{self, DlFile};
-use crate::game::instance::Instance;
 use crate::core::http;
 use crate::core::relpath;
 use crate::core::system::HiddenWindow;
+use crate::game::download::{self, DlFile};
+use crate::game::instance::Instance;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -540,8 +540,31 @@ mod tests {
     #[test]
     fn maven_path_rejects_odd_names() {
         for bad in [
-            "a:b:1@../../x", "a:b:1@jar/../x", "a:b:1@C:\\x", "a:b:1@", "a:b:1@ja r", "a:b:1@a..b", "a:b:1@.jar", "a:b:1@aaaaaaaaaaa", "a:b:1@zip\\x",
-            "C:\\x:b:1", "a:b:1:c:d", "a:b", "a:b:", ":b:1", "a:b:1:", "con:b:1", ".a:b:1", "a.:b:1", "a:b c:1", "a:b:1:cl\\x", "a:b:1:cl/x", "a:b:1:C:", "a::1", "a:b:1\u{0}", "a..b:c:1",
+            "a:b:1@../../x",
+            "a:b:1@jar/../x",
+            "a:b:1@C:\\x",
+            "a:b:1@",
+            "a:b:1@ja r",
+            "a:b:1@a..b",
+            "a:b:1@.jar",
+            "a:b:1@aaaaaaaaaaa",
+            "a:b:1@zip\\x",
+            "C:\\x:b:1",
+            "a:b:1:c:d",
+            "a:b",
+            "a:b:",
+            ":b:1",
+            "a:b:1:",
+            "con:b:1",
+            ".a:b:1",
+            "a.:b:1",
+            "a:b c:1",
+            "a:b:1:cl\\x",
+            "a:b:1:cl/x",
+            "a:b:1:C:",
+            "a::1",
+            "a:b:1\u{0}",
+            "a..b:c:1",
         ] {
             assert!(maven_path(bad).is_none(), "{bad:?} → {:?}", maven_path(bad));
         }
@@ -674,7 +697,9 @@ mod tests {
                 }
             }
             // Forge·NeoForge 설치 프로그램 속 version.json·install_profile.json
-            for (loader, mc, lv) in [("forge", "1.20.1", "47.4.26"), ("forge", "1.12.2", "14.23.5.2860"), ("forge", "1.16.5", "36.2.39"), ("forge", "1.7.10", "10.13.4.1614-1.7.10"), ("neoforge", "1.21.1", "21.1.172")] {
+            for (loader, mc, lv) in
+                [("forge", "1.20.1", "47.4.26"), ("forge", "1.12.2", "14.23.5.2860"), ("forge", "1.16.5", "36.2.39"), ("forge", "1.7.10", "10.13.4.1614-1.7.10"), ("neoforge", "1.21.1", "21.1.172")]
+            {
                 let Some((url, _)) = installer_url(loader, mc, lv) else { continue };
                 let Ok(bytes) = get(url.clone(), 80 << 20).await else {
                     println!("받지 못함(건너뜀): {url}");

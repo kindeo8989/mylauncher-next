@@ -107,14 +107,14 @@ mod tests {
     fn times_per_worker() {
         let lines = vec![
             "[0412월2026 01:41:30.000] [main/INFO] [x]: 시작".to_string(),
-            l("01:41:38.229", 0, &format!("{INJECT}first")),            // 일꾼 0의 첫 모드: 앞 줄이 없어 건너뜀
-            l("01:41:38.300", 1, &format!("{INJECT}other_first")),      // 일꾼 1의 첫 모드
-            l("01:41:38.240", 0, "Auto-subscribing a.B to FORGE"),     // first의 구독 줄
+            l("01:41:38.229", 0, &format!("{INJECT}first")),       // 일꾼 0의 첫 모드: 앞 줄이 없어 건너뜀
+            l("01:41:38.300", 1, &format!("{INJECT}other_first")), // 일꾼 1의 첫 모드
+            l("01:41:38.240", 0, "Auto-subscribing a.B to FORGE"), // first의 구독 줄
             "[0412월2026 01:41:39.000] [modloading-worker-0/INFO] [create/]: 모드가 남긴 줄".to_string(),
-            l("01:41:41.240", 0, &format!("{INJECT}create")),           // 3000ms
-            l("01:41:38.350", 1, &format!("{INJECT}jei")),              // 50ms
-            l("01:41:41.250", 0, &format!("{INJECT}tiny")),             // 10ms
-            l("01:41:41.300", 0, &format!("{INJECT}bad id!")),          // 이상한 이름은 버린다
+            l("01:41:41.240", 0, &format!("{INJECT}create")),  // 3000ms
+            l("01:41:38.350", 1, &format!("{INJECT}jei")),     // 50ms
+            l("01:41:41.250", 0, &format!("{INJECT}tiny")),    // 10ms
+            l("01:41:41.300", 0, &format!("{INJECT}bad id!")), // 이상한 이름은 버린다
         ];
         let v = parse(lines);
         assert_eq!(v, vec![ModTime { mod_id: "create".into(), ms: 3000 }, ModTime { mod_id: "jei".into(), ms: 50 }, ModTime { mod_id: "tiny".into(), ms: 10 }]);

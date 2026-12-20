@@ -393,9 +393,12 @@ pub fn normalize(raw: &Value, total: i64) -> Value {
     });
     merge(&mut out, normalize_home_bg(s));
     merge(&mut out, json!({ "e4mcAgreed": t("e4mcAgreed"), "modCheck": on("modCheck"), "timeMachine": on("timeMachine") })); // modCheck: 실행 전 모드 확인 (mods/check/conflicts.rs)
-    // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
-    // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (게임 기본값과 같으면 넣지 않는다. game/options.rs first_option_lines)
-    merge(&mut out, json!({ "optMouseSens": clamp_int(&g("optMouseSens"), 0, 200, 100), "optInvertMouse": t("optInvertMouse"), "optFov": clamp_int(&g("optFov"), 30, 110, 70), "optGuiScale": clamp_int(&g("optGuiScale"), 0, 4, 0) }));
+                                                                                                                             // 친구와 같이 하기(e4mc 중계 서버)에 동의함 (mods/e4mc.rs)
+                                                                                                                             // 새 인스턴스를 처음 켤 때 한 번 넣는 마우스·화면 값 (게임 기본값과 같으면 넣지 않는다. game/options.rs first_option_lines)
+    merge(
+        &mut out,
+        json!({ "optMouseSens": clamp_int(&g("optMouseSens"), 0, 200, 100), "optInvertMouse": t("optInvertMouse"), "optFov": clamp_int(&g("optFov"), 30, 110, 70), "optGuiScale": clamp_int(&g("optGuiScale"), 0, 4, 0) }),
+    );
     // 런처 업데이트 뒤 "같은 파일 합치기"를 한 번 권했는지 (lib/play/playFlow.ts offerDedup)
     merge(&mut out, json!({ "dedupOffered": t("dedupOffered") }));
     merge(&mut out, json!({ "dedupNew": on("dedupNew"), "multiGame": on("multiGame") })); // multiGame: 다른 인스턴스 게임 같이 켜기 (game/session.rs) // 새로 받는 모드도 같은 파일이 있으면 받지 않고 합치기 (game/setup/dedup.rs)
@@ -532,7 +535,10 @@ mod tests {
     #[test]
     fn network_settings_rules() {
         let n = normalize(&json!({}), 16384);
-        assert_eq!((n["proxyEnabled"].clone(), n["proxyAddress"].clone(), n["connectTimeoutSec"].clone(), n["stallTimeoutSec"].clone(), n["downloadLimitMB"].clone()), (json!(false), json!(""), json!(10), json!(30), json!(0)));
+        assert_eq!(
+            (n["proxyEnabled"].clone(), n["proxyAddress"].clone(), n["connectTimeoutSec"].clone(), n["stallTimeoutSec"].clone(), n["downloadLimitMB"].clone()),
+            (json!(false), json!(""), json!(10), json!(30), json!(0))
+        );
         // 프록시 주소: 주소만 적어도 http://가 붙고, 이상한 것·아이디 비밀번호가 든 것은 버린다
         assert_eq!(normalize_proxy(&json!("127.0.0.1:7890")), Some("http://127.0.0.1:7890".into()));
         assert_eq!(normalize_proxy(&json!(" https://proxy.example.com:8080/ ")), Some("https://proxy.example.com:8080".into())); // 바깥 공백은 지운다
@@ -546,7 +552,8 @@ mod tests {
         // 숫자 범위
         let s = apply_changes(&defaults(), &json!({ "connectTimeoutSec": 1, "stallTimeoutSec": "500", "downloadLimitMB": -3, "proxyEnabled": true, "proxyAddress": "나쁜 주소" }), 16384);
         assert_eq!((s["connectTimeoutSec"].clone(), s["stallTimeoutSec"].clone(), s["downloadLimitMB"].clone()), (json!(5), json!(120), json!(0)));
-        assert_eq!((s["proxyEnabled"].clone(), s["proxyAddress"].clone()), (json!(true), json!(""))); // 켜기만 하고 주소가 없어도 저장은 된다 (실제로는 프록시를 쓰지 않는다)
+        assert_eq!((s["proxyEnabled"].clone(), s["proxyAddress"].clone()), (json!(true), json!("")));
+        // 켜기만 하고 주소가 없어도 저장은 된다 (실제로는 프록시를 쓰지 않는다)
     }
 
     #[test]
@@ -610,7 +617,10 @@ mod tests {
     #[test]
     fn home_background_values() {
         let d = normalize(&json!({}), 16384);
-        assert_eq!((d["homeBg"].clone(), d["homeBgDim"].clone(), d["homeBgFit"].clone(), d["homeBgMotion"].clone(), d["homeBgSound"].clone(), d["homeBgVolume"].clone()), (json!(""), json!(20), json!("cover"), json!(true), json!(false), json!(30)));
+        assert_eq!(
+            (d["homeBg"].clone(), d["homeBgDim"].clone(), d["homeBgFit"].clone(), d["homeBgMotion"].clone(), d["homeBgSound"].clone(), d["homeBgVolume"].clone()),
+            (json!(""), json!(20), json!("cover"), json!(true), json!(false), json!(30))
+        );
         let s = apply_changes(&defaults(), &json!({ "homeBg": "../secret", "homeBgDim": 99, "homeBgFit": "stretch", "homeBgVolume": -1 }), 16384);
         assert_eq!((s["homeBg"].clone(), s["homeBgDim"].clone(), s["homeBgFit"].clone(), s["homeBgVolume"].clone()), (json!(""), json!(60), json!("cover"), json!(0)));
         let s = apply_changes(&defaults(), &json!({ "homeBg": "bg-0123", "homeBgFit": "contain", "homeBgSound": true, "homeBgMotion": false }), 16384);
@@ -618,13 +628,17 @@ mod tests {
         assert_eq!((d["homeBgAway"].clone(), d["homeBgBattery"].clone()), (json!("pause"), json!(true)));
         // 시간대별 분위기: 꺼진 채로, 시간대 네 칸은 비어 있다
         assert_eq!((d["lookByTime"].clone(), d["lookTimes"].clone()), (json!(false), json!({ "dawn": {}, "day": {}, "dusk": {}, "night": {} })));
-        let t = apply_changes(&defaults(), &json!({ "lookByTime": true, "lookTimes": {
+        let t = apply_changes(
+            &defaults(),
+            &json!({ "lookByTime": true, "lookTimes": {
             "dawn": { "bg": "bg-0123", "dim": 99, "theme": "light" },
             "day": { "bg": "../secret", "dim": -5, "theme": "system" },
             "dusk": { "dim": "x", "evil": 1 },
             "night": { "theme": "dark" },
             "noon": { "theme": "dark" }
-        } }), 16384);
+        } }),
+            16384,
+        );
         assert_eq!(t["lookByTime"], json!(true));
         assert_eq!(t["lookTimes"], json!({ "dawn": { "bg": "bg-0123", "dim": 60, "theme": "light" }, "day": { "dim": 0 }, "dusk": {}, "night": { "theme": "dark" } }));
         assert_eq!(apply_changes(&defaults(), &json!({ "lookTimes": "nope", "lookByTime": 1 }), 16384)["lookTimes"], d["lookTimes"]);

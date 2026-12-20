@@ -151,7 +151,11 @@ pub fn read_json_protected_status(file: &Path) -> Protected {
         "file-broken",
         &format!("{name}이(가) 깨졌고({main_err}) 되살릴 저장본도 없어요. {}", if moved.is_ok() { "깨진 파일은 .broken으로 보관했어요." } else { "깨진 파일을 옮기지 못했어요." }),
     );
-    if moved.is_ok() { Protected::Missing } else { Protected::Unreadable }
+    if moved.is_ok() {
+        Protected::Missing
+    } else {
+        Protected::Unreadable
+    }
 }
 
 // "읽고-고쳐-쓰기"용 보호 읽기: 없으면 Ok(None), 읽었으면 Ok(Some), 못 읽거나 모양이 안 맞으면 Err.

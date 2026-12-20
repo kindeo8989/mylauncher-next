@@ -3,8 +3,8 @@
 //     (새 버전의 jar 안은 받기 전이라 못 읽는다 → 파일 이름의 앞부분(stem)으로 같은 모드를 짝짓는다)
 //  2. 타임머신(L): 기록과 바로 앞 기록 비교 → tm_notes
 //  3. 내 모드팩 내보내기: 지난번 내보낸 때와 비교 → inst_export_notes, 내보내면 CHANGELOG.md로 같이 담는다
-use crate::mods::diff::{diff, Changes, ModEntry};
 use crate::core::{jsonfile, paths};
+use crate::mods::diff::{diff, Changes, ModEntry};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
@@ -240,7 +240,13 @@ mod live {
         crate::game::download::download_all(vec![a.file.clone()], "t", true, tokio_util::sync::CancellationToken::new(), &|_| {}).await.unwrap();
         let index = crate::packs::read_zip_json(&a.file.path, "modrinth.index.json").unwrap().unwrap();
         let plan = modrinth::parse_index(&index).unwrap();
-        let src = crate::game::instance::PackSource { provider: "modrinth".into(), project_id: project.into(), version_id: old_id.into(), version_name: old["name"].as_str().unwrap().into(), title: "FO".into() };
+        let src = crate::game::instance::PackSource {
+            provider: "modrinth".into(),
+            project_id: project.into(),
+            version_id: old_id.into(),
+            version_name: old["name"].as_str().unwrap().into(),
+            title: "FO".into(),
+        };
         let inst = crate::game::instance::create("FO 시험", mc, "fabric", &plan.loader_version, Some(src), None).unwrap();
         let rels: Vec<&String> = plan.files.iter().map(|f| &f.rel).collect();
         crate::core::jsonfile::write_json(&crate::game::instance::dir_of(&inst.id).join(crate::packs::TRACK_FILE), &serde_json::json!({ "files": rels }), false).unwrap();

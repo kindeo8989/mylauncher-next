@@ -1,10 +1,10 @@
 // 게임에 쓸 Java를 찾고 확인하고, 없으면 Mojang에서 런처 전용 Java를 받는다.
 // 마인크래프트 버전마다 필요한 Java가 다르다 (1.16 이하 Java 8, 1.17~1.20.4 Java 17, 1.20.5 이상 Java 21 …).
 // 어떤 묶음(component)이 필요한지는 버전 정보(json)에 적혀 있고, 묶음마다 runtime/<묶음 이름> 폴더에 따로 둔다.
-use crate::game::download::{self, DlFile};
-use crate::game::library;
 use crate::core::http;
 use crate::core::system::HiddenWindow;
+use crate::game::download::{self, DlFile};
+use crate::game::library;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;

@@ -139,4 +139,3 @@ pub(super) fn copy_files(list: &[Entry], dst: &Path, cancelled: &(dyn Fn() -> bo
     progress(bytes, total);
     Ok(CopyStats { files: files.load(Relaxed), bytes })
 }
-

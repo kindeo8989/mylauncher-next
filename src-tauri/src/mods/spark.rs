@@ -64,8 +64,8 @@ pub struct StackTraceNode {
 #[derive(Debug, PartialEq)]
 pub struct Summary {
     pub threads: Vec<String>,
-    pub busy: f64,           // 쉬는 시간을 뺀 합
-    pub idle: f64,           // 쉬는 시간
+    pub busy: f64,              // 쉬는 시간을 뺀 합
+    pub idle: f64,              // 쉬는 시간
     pub by: Vec<(String, f64)>, // 모드(또는 OTHER) → 자기 시간 합, 큰 것부터
 }
 
@@ -221,16 +221,15 @@ pub async fn inst_spark_summary(id: String) -> Value {
             Ok(s) => {
                 // 모드 id → 이 인스턴스의 켜진 파일 (끄고 다시 해 보기용)
                 let file_of = |mid: &str| mods.iter().find(|m| m.enabled && m.mod_id.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(mid))).map(|m| (m.file.clone(), m.name.clone()));
-                let top: Vec<Value> = s
-                    .by
-                    .iter()
-                    .take(TOP)
-                    .map(|(m, t)| {
-                        let pct = if s.busy > 0.0 { t / s.busy * 100.0 } else { 0.0 };
-                        let f = (m != OTHER).then(|| file_of(m)).flatten();
-                        json!({ "modId": m, "name": f.as_ref().map(|x| x.1.clone()), "file": f.map(|x| x.0), "pct": (pct * 10.0).round() / 10.0, "other": m == OTHER })
-                    })
-                    .collect();
+                let top: Vec<Value> =
+                    s.by.iter()
+                        .take(TOP)
+                        .map(|(m, t)| {
+                            let pct = if s.busy > 0.0 { t / s.busy * 100.0 } else { 0.0 };
+                            let f = (m != OTHER).then(|| file_of(m)).flatten();
+                            json!({ "modId": m, "name": f.as_ref().map(|x| x.1.clone()), "file": f.map(|x| x.0), "pct": (pct * 10.0).round() / 10.0, "other": m == OTHER })
+                        })
+                        .collect();
                 let idle_pct = if s.busy + s.idle > 0.0 { s.idle / (s.busy + s.idle) * 100.0 } else { 0.0 };
                 json!({ "ok": true, "supported": true, "installed": installed, "has": true, "file": name, "when": when, "threads": s.threads, "top": top, "idlePct": idle_pct.round() })
             }
@@ -252,11 +251,11 @@ mod tests {
     // 트리: main(100) → [tick(60) → [createTick(40) → [vanillaHelper(30)]], sleep(30)], 자기 시간: main 10, tick 20, create 10, helper 30(주인 create)
     fn sample() -> SamplerData {
         let nodes = vec![
-            node("net.minecraft.Helper", "help", 30.0, &[]),              // 0
-            node("com.simibubi.create.Tick", "tick", 40.0, &[0]),         // 1
-            node("net.minecraft.Level", "tick", 60.0, &[1]),              // 2
-            node("java.lang.Thread", "sleep", 30.0, &[]),                 // 3
-            node("net.minecraft.Main", "run", 100.0, &[2, 3]),            // 4
+            node("net.minecraft.Helper", "help", 30.0, &[]),      // 0
+            node("com.simibubi.create.Tick", "tick", 40.0, &[0]), // 1
+            node("net.minecraft.Level", "tick", 60.0, &[1]),      // 2
+            node("java.lang.Thread", "sleep", 30.0, &[]),         // 3
+            node("net.minecraft.Main", "run", 100.0, &[2, 3]),    // 4
         ];
         SamplerData {
             metadata: Some(SamplerMetadata { sampler_mode: 0 }),
@@ -310,7 +309,7 @@ mod tests {
         assert_eq!(check_counts(&file).unwrap_err(), TOO_BIG);
         assert!(check_counts(&sample().encode_to_vec()).is_ok());
         assert!(check_counts(b"\x12\x05ab").is_err()); // 길이가 파일보다 김
-        // 한 자식을 모든 부모가 가리키는 사다리: 노드 40개여도 일이 늘지 않고, 같은 자식은 한 번만 센다
+                                                       // 한 자식을 모든 부모가 가리키는 사다리: 노드 40개여도 일이 늘지 않고, 같은 자식은 한 번만 센다
         let mut nodes = vec![node("a.B", "c", 10.0, &[])];
         for k in 1..40 {
             let prev = k - 1;

@@ -1,7 +1,7 @@
 // 게임 폴더(game·runtime)를 다른 위치로 옮기기 (기존 game/move-library.js + ipc/library.js).
 // 원칙: 새 위치에서 확인이 끝나기 전에는 원본을 건드리지 않는다. 실패하거나 취소하면 원본은 그대로다.
-use crate::game::library;
 use crate::core::{crash_log, paths, system};
+use crate::game::library;
 use crate::Flags;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

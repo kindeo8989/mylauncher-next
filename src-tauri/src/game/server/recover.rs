@@ -9,7 +9,8 @@ const MAX_CRASH_BYTES: u64 = 512 * 1024;
 const MAX_META_BYTES: u64 = 256 * 1024;
 
 // 모드가 아니라 게임·로더 자체의 id는 끄지 않는다
-const PROTECTED: [&str; 14] = ["minecraft", "java", "forge", "neoforge", "fml", "javafml", "lowcodefml", "mclanguage", "fabricloader", "fabric-loader", "quilt_loader", "mixin", "mixinextras", "fabric-api-base"];
+const PROTECTED: [&str; 14] =
+    ["minecraft", "java", "forge", "neoforge", "fml", "javafml", "lowcodefml", "mclanguage", "fabricloader", "fabric-loader", "quilt_loader", "mixin", "mixinextras", "fabric-api-base"];
 
 // jar 안의 모드 id들 (Fabric·Quilt·Forge·NeoForge)
 pub fn jar_ids(path: &Path) -> Vec<String> {

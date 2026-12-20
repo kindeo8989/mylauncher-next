@@ -14,7 +14,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
 
-
 mod copy;
 mod read;
 mod scan;
@@ -22,10 +21,10 @@ mod scan;
 mod tests;
 
 use copy::*;
-use read::*;
-use scan::*;
 pub(super) use read::modrinth_roots;
+use read::*;
 pub(super) use scan::prism_instance_dirs;
+use scan::*;
 const TOGETHER_STAGE: &str = "가져오면서 게임 받는 중";
 const SPACE_MARGIN: u64 = system::GB / 2;
 const MAX_JSON: u64 = 64 * 1024 * 1024;
@@ -315,43 +314,45 @@ async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &
         r
     };
     let result = match super::together::run_together(copy_fut, game_fut).await {
-        Ok((stats, game)) => async {
-            // 모드팩 로고 (못 받아도 가져오기는 계속한다)
-            let icon = match &c.pack {
-                Some(p) => Some(pack_icon(&p.provider, &p.project_id).await),
-                None => None,
-            };
-            let version_id = game.is_ok().then(|| game_inst.version_id.clone());
-            // 복사하는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 가져오기가 정하는 칸만 바꿔 쓴다
-            instance::update(&mut inst, |cur| {
-                cur.origin = Some(c.origin.clone());
-                if let Some(ram) = c.max_ram {
-                    cur.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..cur.settings.clone() };
+        Ok((stats, game)) => {
+            async {
+                // 모드팩 로고 (못 받아도 가져오기는 계속한다)
+                let icon = match &c.pack {
+                    Some(p) => Some(pack_icon(&p.provider, &p.project_id).await),
+                    None => None,
+                };
+                let version_id = game.is_ok().then(|| game_inst.version_id.clone());
+                // 복사하는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 가져오기가 정하는 칸만 바꿔 쓴다
+                instance::update(&mut inst, |cur| {
+                    cur.origin = Some(c.origin.clone());
+                    if let Some(ram) = c.max_ram {
+                        cur.settings = Overrides { max_ram: instance::clean_overrides(&json!({ "maxRam": ram })).max_ram, ..cur.settings.clone() };
+                    }
+                    if let Some(i) = icon {
+                        cur.icon = i;
+                    }
+                    if let Some(v) = version_id {
+                        cur.version_id = v;
+                    }
+                })?;
+                if let Some(list) = &c.tracked {
+                    jsonfile::write_json(&dir.join(super::TRACK_FILE), &json!({ "files": list }), false)?;
                 }
-                if let Some(i) = icon {
-                    cur.icon = i;
+                logbus::log(app, format!("가져오기 완료: {name} (파일 {}개, {})", stats.files, size_text(stats.bytes)));
+                let note = game.err().map(|e| {
+                    if control.cancelled() {
+                        "게임 받기를 취소했어요. 파일은 가져왔고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+                    } else {
+                        format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+                    }
+                });
+                if let Some(n) = &note {
+                    logbus::log(app, format!("경고: {n}"));
                 }
-                if let Some(v) = version_id {
-                    cur.version_id = v;
-                }
-            })?;
-            if let Some(list) = &c.tracked {
-                jsonfile::write_json(&dir.join(super::TRACK_FILE), &json!({ "files": list }), false)?;
+                Ok(note)
             }
-            logbus::log(app, format!("가져오기 완료: {name} (파일 {}개, {})", stats.files, size_text(stats.bytes)));
-            let note = game.err().map(|e| {
-                if control.cancelled() {
-                    "게임 받기를 취소했어요. 파일은 가져왔고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
-                } else {
-                    format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
-                }
-            });
-            if let Some(n) = &note {
-                logbus::log(app, format!("경고: {n}"));
-            }
-            Ok(note)
+            .await
         }
-        .await,
         Err(e) => Err(e),
     };
     match result {
@@ -422,4 +423,3 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
     });
     json!({ "ok": true })
 }
-

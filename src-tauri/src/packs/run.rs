@@ -109,10 +109,36 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         log(&format!("버전을 고정한 모드 {}개는 그대로 둬요: {}", g.names.len(), g.names.join(", ")));
     }
     let pinned_rel = |rel: &str| guard.as_ref().is_some_and(|g| g.covers(rel));
+    // 업데이트 전 상태를 파일을 바꾸기 전에 기다려서 기록한다 (실패·취소하면 이 기록으로 되돌린다). 기록을 못 하면 파일을 건드리지 않고 멈춘다.
+    // 설정에서 타임머신을 꺼 둔 경우만 되돌릴 방법 없이 계속한다 (사용자가 끈 것).
+    let mut snapshot: Option<i64> = None;
     if !created {
         let id = inst.id.clone();
-        crate::core::system::blocking(move || crate::game::timemachine::auto_blocking(&id, "모드팩 업데이트 전"));
+        log("업데이트 전 상태를 기록하는 중... (처음이면 오래 걸릴 수 있어요)");
+        let taken = crate::core::system::blocking(move || crate::game::timemachine::take_before(&id, "모드팩 업데이트 전"));
+        match taken {
+            Ok(Some(t)) => snapshot = Some(t),
+            Ok(None) => log("경고: 타임머신이 꺼져 있어서, 업데이트가 실패해도 자동으로 되돌리지 못해요."),
+            Err(e) => return Err(format!("업데이트 전 상태를 기록하지 못해서 업데이트를 시작하지 않았어요. ({e})")),
+        }
     }
+    let track_before = if snapshot.is_some() { std::fs::read(dir.join(TRACK_FILE)).ok() } else { None }; // 모드팩 파일 목록 (타임머신 기록에 없다)
+                                                                                                         // 실패한 업데이트를 되돌려 오류 글에 결과를 덧붙인다 (취소도 같다)
+    let roll_back = |e: String| -> String {
+        let Some(t) = snapshot else { return e };
+        log("업데이트가 끝나지 못해서 업데이트 전 상태로 되돌리는 중...");
+        let (root, d, tb) = (crate::game::library::root(), dir.clone(), track_before.clone());
+        match crate::core::system::blocking(move || rollback_update(&root, &d, t, tb.as_deref())) {
+            Ok(()) => {
+                log("업데이트 전 상태로 되돌렸어요.");
+                format!("{e} (업데이트 전 상태로 되돌려 놓았어요.)")
+            }
+            Err(re) => {
+                log(&format!("경고: {re}"));
+                format!("{e} {re}")
+            }
+        }
+    };
     announce(&inst.id, &inst.name);
     // 이미 있는 모드팩을 새 버전으로 올릴 때: 설정에서 월드 백업을 켰으면 모드를 바꾸기 전에 월드를 백업한다
     if !created && crate::game::settings::load()["backupWorlds"] == true {
@@ -151,7 +177,10 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         // 받기 전에 "이번에 새로 받을 파일"을 적어 둔다: 받다가 실패·취소돼도 다음 업데이트(다른 버전이어도)가 그 파일을 모드팩 파일로 알고 치운다. 이미 있던 파일은 적지 않는다.
         let new_rels: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
-        let pending = { let d = dir.clone(); tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())?? };
+        let pending = {
+            let d = dir.clone();
+            tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())??
+        };
         log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
         // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
         let t = std::time::Instant::now();
@@ -244,16 +273,17 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         Err(e) => {
             if created {
                 let _ = std::fs::remove_dir_all(&dir); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
+                return Err(e);
             }
-            return Err(e);
+            return Err(roll_back(e)); // 업데이트: 옛 모드와 새 모드가 섞인 채 남지 않게 직전 상태로
         }
     };
     manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
     let recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
     let early_version_id = matches!(early_game, Some(Ok(()))).then(|| game_inst.version_id.clone()); // 같이 받은 모드 로더 정보
-    // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다
+                                                                                                     // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다
     let (mc, loader, loader_version) = (inst.mc_version.clone(), inst.loader.clone(), inst.loader_version.clone());
-    instance::update(&mut inst, |c| {
+    let saved = instance::update(&mut inst, |c| {
         if loader_changed {
             c.mc_version = mc;
             c.loader = loader;
@@ -268,7 +298,10 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         if let Some(v) = early_version_id {
             c.version_id = v;
         }
-    })?;
+    });
+    if let Err(e) = saved {
+        return Err(if created { e } else { roll_back(e) });
+    }
     log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
     let game_result = match early_game {
         Some(r) => r,
@@ -400,7 +433,8 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
                 let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
             }
             Err(e) => {
-                let msg = if control.cancelled() { "받기를 취소했어요.".to_string() } else { e };
+                // 취소해도 "되돌리지 못했어요"는 화면에 남긴다 (사용자가 '되돌리기'로 직접 고쳐야 한다)
+                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) { "받기를 취소했어요.".to_string() } else { e };
                 log(&format!("모드팩 오류: {msg}"));
                 let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
             }

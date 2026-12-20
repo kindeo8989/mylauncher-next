@@ -4,10 +4,10 @@
 //  - 고른 결과로 빠진 필수 모드·같은 모드 두 개를 미리 찾는다 (conflicts::find_problems).
 //  - 설정 파일 등은 A 것을 먼저, B에만 있는 파일을 더한다. 월드·스크린샷·로그·백업·런처 기록 파일(.mylauncher-*)은 가져오지 않는다.
 //  - 새 인스턴스에는 모드팩 정보를 넣지 않는다 (모드팩 업데이트가 섞은 결과를 덮어쓰지 않게). 만든 뒤 악성코드 흔적 검사.
-use crate::mods::conflicts::{find_problems, JarInfo};
-use crate::mods::diff::{key_of, ModEntry};
 use crate::core::version::compare_versions;
 use crate::game::instance::{self, Instance};
+use crate::mods::conflicts::{find_problems, JarInfo};
+use crate::mods::diff::{key_of, ModEntry};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::cmp::Ordering;
@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const COPY_BUDGET: u64 = 16 * 1024 * 1024 * 1024; // 설정·팩 등 복사 상한
-// 가져오지 않는 맨 위 이름 (소문자)
+                                                  // 가져오지 않는 맨 위 이름 (소문자)
 const SKIP_TOP: [&str; 10] = ["instance.json", "mods", "logs", "crash-reports", "saves", "screenshots", "mylauncher-backups", "backups", "snapshots", ".fabric"];
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -63,7 +63,11 @@ pub fn rows(a: &[ModEntry], b: &[ModEntry]) -> Vec<Row> {
                         (Some(v1), Some(v2)) => v1 == v2,
                         _ => base(&x.file).eq_ignore_ascii_case(base(&y.file)),
                     };
-                    if same { ("same", "a") } else { ("differ", newer(x, y)) }
+                    if same {
+                        ("same", "a")
+                    } else {
+                        ("differ", newer(x, y))
+                    }
                 }
                 (Some(_), None) => ("onlyA", "a"),
                 _ => ("onlyB", "b"),
@@ -122,10 +126,7 @@ fn read_pair(a: &str, b: &str) -> Result<(Instance, Instance), String> {
         return Err("모드 로더가 있는 인스턴스끼리 섞을 수 있어요.".into());
     }
     if ia.mc_version != ib.mc_version || ia.loader != ib.loader {
-        return Err(format!(
-            "마인크래프트 버전이나 모드 로더가 달라서 섞을 수 없어요. ({} {} ↔ {} {})",
-            ia.mc_version, ia.loader, ib.mc_version, ib.loader
-        ));
+        return Err(format!("마인크래프트 버전이나 모드 로더가 달라서 섞을 수 없어요. ({} {} ↔ {} {})", ia.mc_version, ia.loader, ib.mc_version, ib.loader));
     }
     Ok((ia, ib))
 }
@@ -253,7 +254,12 @@ mod tests {
     #[test]
     fn sorts_mods_into_rows() {
         let a = vec![e("jei-15.2.jar", Some("jei"), Some("15.2")), e("create-0.5.jar", Some("create"), Some("0.5")), e("onlya.jar", None, None), e("sodium-0.6.jar", Some("sodium"), Some("0.6"))];
-        let b = vec![e("jei-15.10.jar", Some("jei"), Some("15.10")), e("create-0.5.jar", Some("create"), Some("0.5")), e("waystones.jar.disabled", Some("waystones"), Some("1")), e("sodium-0.5.jar", Some("sodium"), Some("0.5"))];
+        let b = vec![
+            e("jei-15.10.jar", Some("jei"), Some("15.10")),
+            e("create-0.5.jar", Some("create"), Some("0.5")),
+            e("waystones.jar.disabled", Some("waystones"), Some("1")),
+            e("sodium-0.5.jar", Some("sodium"), Some("0.5")),
+        ];
         let r = rows(&a, &b);
         let get = |k: &str| r.iter().find(|x| x.key == k).unwrap();
         assert_eq!((get("id:create").kind, get("id:create").pick), ("same", "a"));
@@ -422,7 +428,18 @@ mod live {
         let (files, clash) = chosen(&rows, &[]);
         let problems = problems(&a.id, &b.id, &files);
         let count = |k: &str| rows.iter().filter(|r| r.kind == k).count();
-        println!("{} + {} ({:.1}초): 같음 {} · 다름 {} · A에만 {} · B에만 {} → {}개, 이름 겹침 {}", a.name, b.name, t.elapsed().as_secs_f32(), count("same"), count("differ"), count("onlyA"), count("onlyB"), files.len(), clash.len());
+        println!(
+            "{} + {} ({:.1}초): 같음 {} · 다름 {} · A에만 {} · B에만 {} → {}개, 이름 겹침 {}",
+            a.name,
+            b.name,
+            t.elapsed().as_secs_f32(),
+            count("same"),
+            count("differ"),
+            count("onlyA"),
+            count("onlyB"),
+            files.len(),
+            clash.len()
+        );
         for p in problems.iter().take(10) {
             println!("  문제: {}", p["title"]);
         }

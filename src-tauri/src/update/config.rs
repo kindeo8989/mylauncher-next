@@ -34,7 +34,7 @@ pub struct Config {
     pub seq: u64,
     pub server: Option<(String, u16)>,
     pub mods: Vec<ModInfo>,
-    pub curseforge_cdn_off: bool, // CurseForge에서 막힌 파일을 CDN에서 받는 것을 끈다
+    pub curseforge_cdn_off: bool,        // CurseForge에서 막힌 파일을 CDN에서 받는 것을 끈다
     pub home_server: Option<HomeServer>, // 집 서버(홈 서버 컨트롤의 런처 배포)에서 모드 목록을 받는다
 }
 

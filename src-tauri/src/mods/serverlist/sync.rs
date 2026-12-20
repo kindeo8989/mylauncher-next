@@ -1,11 +1,11 @@
 // 모드 자동 동기화 본체 (기존 game/mods.js의 syncMods): 서버 목록과 mods·config·리소스팩·셰이더팩 폴더를 맞춘다.
 // 1) 받을 파일을 가려내고 2) 임시 폴더(mylauncher-staging)에 여러 개씩 받은 뒤 3) 전부 성공하면 기록(journal)을 남기며 한꺼번에 옮긴다.
 // 옮기다 실패하면 모두 원래대로 되돌린다. 지난번에 옮기다 끊겼다면(전원 꺼짐) 다음 시작 때 먼저 되돌린다.
-use crate::mods::manifest::{self, Item, Kind};
-use crate::mods::state::{self, HashCache};
 use crate::core::speed::SpeedMeter;
 use crate::core::{http, system};
 use crate::game::control::CANCELLED;
+use crate::mods::manifest::{self, Item, Kind};
+use crate::mods::state::{self, HashCache};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use sha2::Digest;
@@ -849,7 +849,15 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("victim.jar"), b"keep").unwrap();
         let link = d.join("mods").join("sub");
-        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&outside).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&link)
+            .arg(&outside)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
         assert!(ok, "시험용 연결을 만들지 못했어요");
         let staging = d.join(STAGING_DIR);
         std::fs::create_dir_all(staging.join("old").join("0")).unwrap();
@@ -858,7 +866,15 @@ mod tests {
         assert_eq!(std::fs::read(outside.join("victim.jar")).unwrap(), b"keep", "연결을 따라가서 지움");
         // 맡긴 곳 쪽 연결도 거절
         let linked_old = staging.join("old").join("9");
-        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&linked_old).arg(&outside).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        let ok = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&linked_old)
+            .arg(&outside)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
         assert!(ok);
         assert!(journal_backup(&staging, &linked_old.join("victim.jar").to_string_lossy()).is_none());
         let _ = std::process::Command::new("cmd").args(["/C", "rmdir"]).arg(&link).status();
@@ -1000,10 +1016,10 @@ mod tests {
         let jar = b"jar-bytes";
         let sha = |b: &[u8]| hex::encode(sha2::Sha256::digest(b));
         let m = json!({ "schema": 1, "pack": "RPG", "version": "1.2.0", "minecraft": MC, "loader": { "type": "forge", "version": FORGE },
-            "files": [
-              { "path": "mods/rpgcore-1.0.jar", "url": "https://cdn.modrinth.com/data/x/y.jar", "sha256": sha(jar), "size": jar.len(), "optional": false },
-              { "path": "config/a.toml", "url": "https://raw.githubusercontent.com/a01035261742-collab/rpg-mod-core/abc/config/a.toml", "sha256": sha(b"c"), "size": 1, "optional": false }
-            ]});
+        "files": [
+          { "path": "mods/rpgcore-1.0.jar", "url": "https://cdn.modrinth.com/data/x/y.jar", "sha256": sha(jar), "size": jar.len(), "optional": false },
+          { "path": "config/a.toml", "url": "https://raw.githubusercontent.com/a01035261742-collab/rpg-mod-core/abc/config/a.toml", "sha256": sha(b"c"), "size": 1, "optional": false }
+        ]});
         let opts = SyncOptions { enabled_optional: vec![], enabled_packs: vec![], protected_configs: vec![], verify: false, preview: false, backup_worlds: false };
         let check = || last_sync_still_ok(&mut HashCache::open(&d, false), &d, &opts);
         assert!(!check()); // 남겨 둔 목록이 없다

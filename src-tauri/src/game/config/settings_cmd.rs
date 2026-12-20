@@ -1,6 +1,6 @@
 // 설정 창구 (기존 ipc/settings.js): 설정 읽기·저장, Java 고르기·확인, 메모리 안내, 데이터 폴더 열기.
-use crate::game::{java, settings};
 use crate::core::{paths, system};
+use crate::game::{java, settings};
 use crate::Flags;
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;

@@ -458,7 +458,8 @@ mod tests {
 
     #[test]
     fn plugin_yml() {
-        let a = parse_plugin_yml("name: EssentialsX
+        let a = parse_plugin_yml(
+            "name: EssentialsX
 version: '2.20.1'
 main: com.x.Main
 authors: [md_5, \"Zenexer\"]
@@ -469,7 +470,8 @@ commands:
 # c
 description: |
   multi
-");
+",
+        );
         assert_eq!((a["name"].as_str(), a["version"].as_str(), a["authors"].as_str(), a["url"].as_str()), ("EssentialsX", "2.20.1", "md_5, Zenexer", "https://essentialsx.net"));
         assert!(!a.contains_key("description")); // 여러 줄 글은 건너뛴다
         assert!(parse_plugin_yml("").is_empty());

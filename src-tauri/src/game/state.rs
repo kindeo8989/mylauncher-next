@@ -7,7 +7,7 @@ pub(super) struct GameRun {
     pub(super) started: SystemTime,
     pub(super) max_mb: i64,
     pub(super) server: Option<String>, // 자동 접속한 서버 주소 (같은 계정으로 같은 서버에 두 번 들어가면 먼저 들어간 쪽이 튕긴다)
-    pub(super) found: bool, // 런처가 꺼졌다 켜진 뒤 다시 찾은 게임 (지켜보지는 못한다. 런처를 닫는 것은 막지 않는다)
+    pub(super) found: bool,            // 런처가 꺼졌다 켜진 뒤 다시 찾은 게임 (지켜보지는 못한다. 런처를 닫는 것은 막지 않는다)
 }
 
 // 게임 상태. 받기·준비·긴 작업(prep)은 한 번에 하나, 켜진 게임(games)은 인스턴스마다 하나씩 여러 개.

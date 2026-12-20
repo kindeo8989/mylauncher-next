@@ -4,10 +4,10 @@
 //  - 로더가 다른 jar · 마인크래프트 버전이 안 맞는 jar (E의 mods/check/compat.rs를 그대로 쓴다)
 // jar 안 jar(META-INF/jarjar, META-INF/jars)에 든 모드도 "있는 것"으로 센다 (아니면 거짓 경고가 많이 난다).
 // 한 번 읽은 jar는 크기·수정 시각과 함께 기억해 두고(mod-deps/<id>.json) 같으면 다시 열지 않는다.
-use crate::mods::compat;
-use crate::mods::list::local_mod_name;
 use crate::core::{jsonfile, paths, version::compare_versions};
 use crate::game::server::content;
+use crate::mods::compat;
+use crate::mods::list::local_mod_name;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,23 +29,23 @@ const BUILTIN: [&str; 12] = ["minecraft", "forge", "neoforge", "fml", "javafml",
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct JarInfo {
-    pub main: Option<String>,     // 이 jar의 (첫) modId
-    pub name: Option<String>,     // 보여 줄 이름
-    pub version: Option<String>,  // 버전 (모르면 없음)
-    pub provides: Vec<String>,    // 이 jar가 주는 modId 전부 (jar 안 jar 포함)
-    pub requires: Vec<String>,    // 꼭 있어야 하는 modId (게임·로더 자신은 뺀다)
-    pub compat: Option<String>,   // 이 인스턴스와 맞지 않는 이유 (compat::check_jar)
-    pub loader_issue: bool,       // compat이 로더 문제면 참, 버전 문제면 거짓
-    pub fabric: bool,             // Fabric·Quilt 정보만 있는 jar (Forge에서 Connector로 켜는 경우를 알아보려고)
+    pub main: Option<String>,    // 이 jar의 (첫) modId
+    pub name: Option<String>,    // 보여 줄 이름
+    pub version: Option<String>, // 버전 (모르면 없음)
+    pub provides: Vec<String>,   // 이 jar가 주는 modId 전부 (jar 안 jar 포함)
+    pub requires: Vec<String>,   // 꼭 있어야 하는 modId (게임·로더 자신은 뺀다)
+    pub compat: Option<String>,  // 이 인스턴스와 맞지 않는 이유 (compat::check_jar)
+    pub loader_issue: bool,      // compat이 로더 문제면 참, 버전 문제면 거짓
+    pub fabric: bool,            // Fabric·Quilt 정보만 있는 jar (Forge에서 Connector로 켜는 경우를 알아보려고)
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {
-    pub kind: &'static str, // duplicate | missing | loader | version
-    pub key: String,        // 같은 문제를 알아보는 이름 (화면이 "다시 보지 않기"에 쓴다)
-    pub title: String,      // 쉬운 말
-    pub files: Vec<String>, // 관련 파일 이름 (목록에 있는 것만)
+    pub kind: &'static str,        // duplicate | missing | loader | version
+    pub key: String,               // 같은 문제를 알아보는 이름 (화면이 "다시 보지 않기"에 쓴다)
+    pub title: String,             // 쉬운 말
+    pub files: Vec<String>,        // 관련 파일 이름 (목록에 있는 것만)
     pub fix: Option<&'static str>, // trashOlder | disable | enable | findMissing
     pub mod_id: Option<String>,
 }
@@ -293,7 +293,9 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).to_string();
     let toml = |zip: &mut zip::ZipArchive<R>| match reader {
         Reader::LegacyForge => None,
-        Reader::NeoForge => entry(zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), true)).or_else(|| entry(zip, "META-INF/mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), false))),
+        Reader::NeoForge => {
+            entry(zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), true)).or_else(|| entry(zip, "META-INF/mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), false)))
+        }
         _ => entry(zip, "META-INF/mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), false)).or_else(|| entry(zip, "META-INF/neoforge.mods.toml", MAX_INFO).map(|b| forge_toml(&text(b), true))),
     };
     let has_fabric = zip.index_for_name("fabric.mod.json").is_some() || zip.index_for_name("quilt.mod.json").is_some();
@@ -331,12 +333,8 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
     if depth >= 2 {
         return;
     }
-    let nested: Vec<String> = zip
-        .file_names()
-        .filter(|n| (n.starts_with("META-INF/jarjar/") || n.starts_with("META-INF/jars/")) && n.to_lowercase().ends_with(".jar"))
-        .take(MAX_NESTED_COUNT)
-        .map(String::from)
-        .collect();
+    let nested: Vec<String> =
+        zip.file_names().filter(|n| (n.starts_with("META-INF/jarjar/") || n.starts_with("META-INF/jars/")) && n.to_lowercase().ends_with(".jar")).take(MAX_NESTED_COUNT).map(String::from).collect();
     for n in nested {
         if budget.count == 0 || budget.bytes == 0 {
             break;
@@ -390,10 +388,8 @@ fn mtime_ms(m: &std::fs::Metadata) -> f64 {
 // mods 폴더의 jar(켜 둔 것·꺼 둔 것) 정보. 기억해 둔 것이 같으면 다시 열지 않는다. env(버전·로더)가 바뀌면 처음부터.
 pub fn scan(dir: &Path, cache: &Path, mc: &str, loader: &str) -> BTreeMap<String, JarInfo> {
     let env = format!("{mc}|{loader}");
-    let old: Map<String, Value> = jsonfile::read_json_value(cache)
-        .filter(|v| v["version"] == CACHE_VERSION && v["env"] == env.as_str())
-        .and_then(|v| v["entries"].as_object().cloned())
-        .unwrap_or_default();
+    let old: Map<String, Value> =
+        jsonfile::read_json_value(cache).filter(|v| v["version"] == CACHE_VERSION && v["env"] == env.as_str()).and_then(|v| v["entries"].as_object().cloned()).unwrap_or_default();
     let names: Vec<String> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()

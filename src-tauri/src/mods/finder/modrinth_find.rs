@@ -1,11 +1,11 @@
 // 인스턴스 관리 화면의 "모드 찾기": Modrinth에서 이 인스턴스(마인크래프트 버전 + 모드 로더)에 맞는 모드를 찾아 받는다. API 열쇠가 필요 없다.
 // 받는 주소는 cdn.modrinth.com(https)만, 파일은 지문(sha1)을 확인하고, 파일 이름은 .jar만 받는다. 꼭 필요한 다른 모드(의존 모드)도 같이 받는다.
 // 이미 들어 있는 모드는 파일 지문으로 Modrinth에 물어서 알아내 중복해서 받지 않는다. 서버 인스턴스·바닐라 인스턴스·게임 실행 중에는 쓰지 않는다.
-use crate::mods::instance_mods::view_async;
-use crate::mods::list::local_mod_name;
 use crate::core::http;
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
+use crate::mods::instance_mods::view_async;
+use crate::mods::list::local_mod_name;
 use crate::packs::{https_host_in, is_sha1, MAX_API_BYTES};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -54,7 +54,7 @@ pub(in crate::mods) enum Kind {
     Mod,
     Resource,
     Shader,
-    Data, // 데이터 팩: 인스턴스가 아니라 고른 월드의 datapacks 폴더에 넣는다 (찾기 화면 전용)
+    Data,  // 데이터 팩: 인스턴스가 아니라 고른 월드의 datapacks 폴더에 넣는다 (찾기 화면 전용)
     World, // 월드: saves 폴더에 zip을 풀어 넣는다 (CurseForge만, 찾기 화면 전용)
 }
 
@@ -448,7 +448,10 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
         Err(e) => return fail(e),
     };
     let mut updates = vec![];
-    let pinned = { let id = id.clone(); tauri::async_runtime::spawn_blocking(move || crate::mods::pins::pinned_files(&id)).await.unwrap_or_default() };
+    let pinned = {
+        let id = id.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::mods::pins::pinned_files(&id)).await.unwrap_or_default()
+    };
     for (file, hash) in &hashed {
         let Some(v) = latest.get(hash) else { continue };
         let files = v["files"].as_array().cloned().unwrap_or_default();
@@ -821,7 +824,14 @@ mod tests {
             let id = if provider == "modrinth" { "AANobbMI" } else { "394468" };
             let a = find_versions(provider.into(), "mods".into(), id.into(), String::new(), String::new(), Some(0)).await;
             let b = find_versions(provider.into(), "mods".into(), id.into(), String::new(), String::new(), Some(1)).await;
-            println!("{provider} sodium: ok={} total={} page0={} page1={} {}", a["ok"], a["total"], a["versions"].as_array().map_or(0, |x| x.len()), b["versions"].as_array().map_or(0, |x| x.len()), a["error"].as_str().unwrap_or(""));
+            println!(
+                "{provider} sodium: ok={} total={} page0={} page1={} {}",
+                a["ok"],
+                a["total"],
+                a["versions"].as_array().map_or(0, |x| x.len()),
+                b["versions"].as_array().map_or(0, |x| x.len()),
+                a["error"].as_str().unwrap_or("")
+            );
             if a["ok"] == true {
                 assert!(a["total"].as_u64().unwrap_or(0) > 50, "{provider}: {a}");
                 assert_ne!(a["versions"][0]["id"], b["versions"][0]["id"]);

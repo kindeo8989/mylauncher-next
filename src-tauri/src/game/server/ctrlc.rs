@@ -131,7 +131,14 @@ mod tests {
         std::thread::sleep(Duration::from_millis(1500));
         let created = crate::game::alive::process_created(child.id()).expect("만든 시각");
         // 다른 두 프로그램이 같은 시각에 멈춰도 서로 끼어들지 않는지: 두 번째 서버
-        let mut other = std::process::Command::new(&java).args(["-cp", &dir.to_string_lossy(), "Hook", &dir.join("hook-ran-2.txt").to_string_lossy()]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).creation_flags_hidden().spawn().unwrap();
+        let mut other = std::process::Command::new(&java)
+            .args(["-cp", &dir.to_string_lossy(), "Hook", &dir.join("hook-ran-2.txt").to_string_lossy()])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .creation_flags_hidden()
+            .spawn()
+            .unwrap();
         let _ = std::fs::remove_file(dir.join("hook-ran-2.txt"));
         std::thread::sleep(Duration::from_millis(1000));
         let created2 = crate::game::alive::process_created(other.id()).expect("만든 시각");

@@ -72,7 +72,9 @@ async fn curseforge_detail(id: &str) -> Result<Value, String> {
     // 지원하는 마인크래프트 버전·로더: 최신 파일 목록(버전·로더·종류마다 하나)에서 모은다 (버전 칸의 고르기 칸에 있는 버전만 보이려고)
     let (mc, loaders) = curseforge::hit_versions(&p);
     let mc: Vec<String> = mc.into_iter().filter(|v| v.chars().next().is_some_and(|c| c.is_ascii_digit())).collect();
-    Ok(json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "links": link_list(&[("위키", &p["links"]["wikiUrl"]), ("이슈 알리기", &p["links"]["issuesUrl"]), ("소스 코드", &p["links"]["sourceUrl"])]), "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags, "mc": mc, "loaders": loaders }))
+    Ok(
+        json!({ "body": d.unwrap_or_default(), "format": "html", "gallery": shots, "page": page, "links": link_list(&[("위키", &p["links"]["wikiUrl"]), ("이슈 알리기", &p["links"]["issuesUrl"]), ("소스 코드", &p["links"]["sourceUrl"])]), "created": p["dateCreated"], "updated": p["dateModified"], "tags": tags, "mc": mc, "loaders": loaders }),
+    )
 }
 
 async fn curse_text(url: &str) -> Result<String, String> {

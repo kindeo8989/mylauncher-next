@@ -1,7 +1,7 @@
 // 스크린샷 (기존 game/instances/screenshots.js + ipc/screenshots.js): 목록, 작은 미리보기, 사진 앱으로 열기, 폴더 열기.
 // 화면에서 온 파일 이름은 믿지 않는다: 안전한 이름 모양이고 이 폴더 안에 실제로 있는 파일일 때만 쓴다.
-use crate::game::library;
 use crate::core::system;
+use crate::game::library;
 use base64::Engine;
 use regex::Regex;
 use serde_json::{json, Value};

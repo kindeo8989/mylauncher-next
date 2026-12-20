@@ -11,8 +11,8 @@
 use super::{is_sha1, safe_rel};
 use crate::core::jsonfile;
 use crate::game::download::{sha1_file, sha1_file_cached};
-use crate::mods::malware::{check_jar, Verdict};
 use crate::game::instance;
+use crate::mods::malware::{check_jar, Verdict};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -219,7 +219,8 @@ pub fn import_from(dir: &Path, downloads: &Path, write: bool, id: Option<&str>) 
         }
     }
     let names: Vec<&str> = list.iter().map(|i| i.name.as_str()).collect();
-    out.blocked = REJECTED.lock().unwrap().as_ref().map(|m| m.values().filter(|(n, _)| names.contains(&n.as_str())).map(|(n, r)| Blocked { name: n.clone(), reason: r.clone() }).collect()).unwrap_or_default();
+    out.blocked =
+        REJECTED.lock().unwrap().as_ref().map(|m| m.values().filter(|(n, _)| names.contains(&n.as_str())).map(|(n, r)| Blocked { name: n.clone(), reason: r.clone() }).collect()).unwrap_or_default();
     out.blocked.sort_by(|a, b| a.name.cmp(&b.name));
     out
 }
@@ -397,7 +398,7 @@ mod tests {
         assert!(r.is_some_and(|w| w.contains("서버 주소")));
         assert!(!inst.join("mods").join("unknown.jar").exists() && !inst.join("mods").join("unknown.jar.part").exists());
         assert!(dl.join("known.jar").exists() && dl.join("unknown.jar").exists()); // 원본은 그대로
-        // 다시 불러도 같은 파일을 또 복사·검사하지 않고, 후보에서도 빠지고, 알림에 이름이 남는다
+                                                                                   // 다시 불러도 같은 파일을 또 복사·검사하지 않고, 후보에서도 빠지고, 알림에 이름이 남는다
         let o = import_from(&inst, &dl, true, None);
         assert!(o.imported.is_empty() && o.candidates.is_empty());
         assert_eq!(o.blocked.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), vec!["known.jar", "unknown.jar"]);

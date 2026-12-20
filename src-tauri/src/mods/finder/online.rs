@@ -1,9 +1,9 @@
 // 인스턴스 모드 칸의 그림·이름·페이지를 인터넷에서 찾는다 (모드 파일 안에 그림이 없거나 이름이 없는 모드가 많다).
 // 파일 지문으로 Modrinth(sha1)와 CurseForge(murmur2, 열쇠가 있을 때)에 물어보고, 결과는 인스턴스마다 기억한다 (mod-online/<id>.json).
 // 파일이 바뀌지 않았으면 다시 묻지 않는다. 못 찾은 것은 일주일 뒤에 다시 물어본다. 파일 내용은 보내지 않는다.
-use crate::mods::list::local_mod_name;
 use crate::core::{http, jsonfile, paths};
 use crate::game::download;
+use crate::mods::list::local_mod_name;
 use crate::packs::{curseforge, https_host_in, modrinth, MAX_API_BYTES};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;

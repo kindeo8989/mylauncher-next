@@ -8,8 +8,8 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::time::UNIX_EPOCH;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, HANDLE, WAIT_OBJECT_0};
-use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
 use windows_sys::Win32::Storage::FileSystem::SYNCHRONIZE;
+use windows_sys::Win32::System::Threading::{GetProcessTimes, OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
 
 const MAX_ITEMS: usize = 64;
 // 1601-01-01(윈도우 시각의 시작)부터 1970-01-01까지, 100나노초 단위
@@ -121,7 +121,7 @@ impl Drop for ProcHandle {
 
 pub enum Open {
     Alive(ProcHandle),
-    Gone,              // 없거나 이미 끝났거나 pid를 다른 프로그램이 쓴다
+    Gone,               // 없거나 이미 끝났거나 pid를 다른 프로그램이 쓴다
     Unverified(String), // 있는데 확인·끝내기 권한이 없다 (관리자 권한으로 켠 것 등)
 }
 

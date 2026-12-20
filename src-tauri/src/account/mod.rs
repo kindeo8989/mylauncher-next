@@ -185,7 +185,7 @@ pub async fn auth_switch(id: String) -> Value {
 #[tauri::command]
 pub async fn auth_logout(app: AppHandle, clear_browser: bool, id: Option<String>) -> Value {
     let id = id.filter(|i| auth::load_store().list.iter().any(|s| s.id.as_deref() == Some(i.as_str()))); // 목록에 있는 것만
-    // 저장 파일에 쓰지 못하면 오류를 화면에 알린다 (그때는 로그인 창 기록도 지우지 않는다: 아직 로그인 상태라서)
+                                                                                                         // 저장 파일에 쓰지 못하면 오류를 화면에 알린다 (그때는 로그인 창 기록도 지우지 않는다: 아직 로그인 상태라서)
     if let Err(e) = auth::remove(id.as_deref()) {
         return json!({ "name": null, "error": e });
     }

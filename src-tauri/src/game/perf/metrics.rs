@@ -197,7 +197,9 @@ pub fn start(app: &AppHandle, pid: Option<u32>, max_mb: u64, game: &Path, gc_log
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let (total_mb, _) = pc_mb();
     let key = instance.to_string();
-    NOW.lock().unwrap().insert(key.clone(), Session { instance: instance.into(), max_mb, total_mb, gc_log, running: true, points: VecDeque::new(), gcs: VecDeque::new(), warning: None, warned: vec![], seq });
+    NOW.lock()
+        .unwrap()
+        .insert(key.clone(), Session { instance: instance.into(), max_mb, total_mb, gc_log, running: true, points: VecDeque::new(), gcs: VecDeque::new(), warning: None, warned: vec![], seq });
     let (app, log_path, since) = (app.clone(), game.join(GC_LOG), std::time::SystemTime::now() - Duration::from_secs(2));
     let ceiling = crate::game::settings::ram_ceiling(total_mb as i64).max(0) as u64;
     tauri::async_runtime::spawn(async move {
@@ -316,7 +318,7 @@ mod tests {
         assert!(prepare_gc_log_dir(&game));
         assert!(game.join("logs").is_dir());
         assert!(prepare_gc_log_dir(&game)); // 이미 있어도 괜찮다
-        // 폴더 대신 파일이 있으면 만들 수 없다 → false (인자를 넣지 않는다)
+                                            // 폴더 대신 파일이 있으면 만들 수 없다 → false (인자를 넣지 않는다)
         let bad = game.join("file-game");
         std::fs::write(&bad, "x").unwrap();
         assert!(!prepare_gc_log_dir(&bad));

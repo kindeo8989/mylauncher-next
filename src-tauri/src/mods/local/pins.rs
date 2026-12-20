@@ -2,10 +2,10 @@
 //  - 열쇠는 modId("id:…"), 못 읽으면 파일 이름 앞부분("stem:…", patchnotes::stem). 그래서 껐다 켜거나 파일 이름이 바뀌어도 풀리지 않는다.
 //  - 막는 것: 모드 업데이트 확인·업데이트(modrinth_find), 모드팩 업데이트(packs/run.rs run: 고정한 모드 파일은 지우지도 받지도 않음).
 //  - 막지 않는 것: 끄기·지우기·되돌리기 (사람이 직접 하는 일). 들어 있지 않은 모드의 고정은 목록을 읽을 때 지운다.
-use crate::mods::diff::ModEntry;
-use crate::mods::patchnotes::stem;
 use crate::core::jsonfile;
 use crate::game::instance;
+use crate::mods::diff::ModEntry;
+use crate::mods::patchnotes::stem;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -268,7 +268,7 @@ mod tests {
         update(&dir, |p| p.push(Pin { key: "id:a".into(), name: "A".into() })).unwrap();
         update(&dir, |p| p.push(Pin { key: "id:b".into(), name: "B".into() })).unwrap();
         update(&dir, |_| {}).unwrap(); // 사본(.bak)에도 a·b가 들어가게 한 번 더 저장
-        // 깨졌어도 .bak(바로 전 저장본)에서 되살리고 그 위에 더한다
+                                       // 깨졌어도 .bak(바로 전 저장본)에서 되살리고 그 위에 더한다
         std::fs::write(file_of(&dir), "{ 깨진").unwrap();
         update(&dir, |p| p.push(Pin { key: "id:c".into(), name: "C".into() })).unwrap();
         let keys: Vec<String> = load(&dir).into_iter().map(|p| p.key).collect();

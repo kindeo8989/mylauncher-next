@@ -76,9 +76,26 @@ fn is_frame(line: &str) -> bool {
 fn boring_frame(line: &str) -> bool {
     let t = line.trim_start().trim_start_matches("at ").trim_start_matches("TRANSFORMER/").trim_start_matches("MC-BOOTSTRAP/");
     let t = t.split_once('/').filter(|(a, _)| !a.contains('.')).map(|(_, b)| b).unwrap_or(t); // "minecraft@1.20.1/net..." 앞 떼기
-    ["java.", "javax.", "jdk.", "sun.", "net.minecraft.", "com.mojang.", "net.minecraftforge.", "net.neoforged.", "net.fabricmc.", "cpw.mods.", "org.spongepowered.", "com.google.", "org.apache.", "it.unimi.", "io.netty.", "org.lwjgl."]
-        .iter()
-        .any(|p| t.starts_with(p))
+    [
+        "java.",
+        "javax.",
+        "jdk.",
+        "sun.",
+        "net.minecraft.",
+        "com.mojang.",
+        "net.minecraftforge.",
+        "net.neoforged.",
+        "net.fabricmc.",
+        "cpw.mods.",
+        "org.spongepowered.",
+        "com.google.",
+        "org.apache.",
+        "it.unimi.",
+        "io.netty.",
+        "org.lwjgl.",
+    ]
+    .iter()
+    .any(|p| t.starts_with(p))
 }
 
 #[derive(Debug, Default, PartialEq)]

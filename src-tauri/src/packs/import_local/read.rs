@@ -227,4 +227,3 @@ pub(super) fn read_modrinth_legacy(dir: &Path) -> Option<Candidate> {
     let profiles = dir.parent()?;
     Some(modrinth_candidate(profiles, &dir.file_name()?.to_string_lossy(), name, mc, loader, lv, p, ver, v["memory"]["maximum"].as_i64()))
 }
-

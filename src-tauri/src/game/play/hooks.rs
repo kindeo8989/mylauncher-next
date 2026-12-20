@@ -125,7 +125,13 @@ pub fn run_command(text: &str, dir: &Path, env: &[(String, String)], timeout: Du
             Ok(Some(st)) => return Err(format!("종료 코드 {}", st.code().map(|c| c.to_string()).unwrap_or_else(|| "알 수 없음".into()))),
             Ok(None) if start.elapsed() >= timeout => {
                 // cmd가 띄운 프로그램까지 같이 멈추려고 프로세스 묶음째 끝낸다
-                let _ = Command::new(system32_exe("taskkill.exe")).args(["/PID", &child.id().to_string(), "/T", "/F"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(0x0800_0000).status();
+                let _ = Command::new(system32_exe("taskkill.exe"))
+                    .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .creation_flags(0x0800_0000)
+                    .status();
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!("{}초가 넘어서 멈췄어요", timeout.as_secs()));
@@ -143,11 +149,7 @@ fn cmd_safe(text: &str) -> String {
 
 // 명령에 알려 줄 정보 (MYLAUNCHER_ 로 시작하는 환경 변수)
 pub fn context_env(name: &str, dir: &Path, mc_version: &str) -> Vec<(String, String)> {
-    vec![
-        ("MYLAUNCHER_INSTANCE_NAME".into(), cmd_safe(name)),
-        ("MYLAUNCHER_INSTANCE_DIR".into(), dir.to_string_lossy().to_string()),
-        ("MYLAUNCHER_MC_VERSION".into(), mc_version.to_string()),
-    ]
+    vec![("MYLAUNCHER_INSTANCE_NAME".into(), cmd_safe(name)), ("MYLAUNCHER_INSTANCE_DIR".into(), dir.to_string_lossy().to_string()), ("MYLAUNCHER_MC_VERSION".into(), mc_version.to_string())]
 }
 
 #[cfg(test)]

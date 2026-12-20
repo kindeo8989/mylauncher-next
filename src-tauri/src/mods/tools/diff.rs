@@ -99,10 +99,8 @@ pub fn diff(before: &[ModEntry], after: &[ModEntry]) -> Changes {
 // 둘 다 있는 모드 중 켜짐·꺼짐만 다른 것 (타임머신 "다른 점"에 이름을 보이려고). diff는 이것을 같은 것으로 센다.
 pub fn toggled(before: &[ModEntry], after: &[ModEntry]) -> Vec<Updated> {
     let (a, b) = (by_key(before), by_key(after));
-    let mut out: Vec<Updated> = a
-        .iter()
-        .filter_map(|(k, x)| b.get(k).filter(|y| y.enabled != x.enabled).map(|y| Updated { key: k.clone(), name: y.name.clone(), before: (*x).clone(), after: (*y).clone() }))
-        .collect();
+    let mut out: Vec<Updated> =
+        a.iter().filter_map(|(k, x)| b.get(k).filter(|y| y.enabled != x.enabled).map(|y| Updated { key: k.clone(), name: y.name.clone(), before: (*x).clone(), after: (*y).clone() })).collect();
     out.sort_by(|x, y| x.name.to_lowercase().cmp(&y.name.to_lowercase()));
     out
 }

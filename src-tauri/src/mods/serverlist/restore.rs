@@ -4,9 +4,9 @@
 //  - 꺼 둔 필수 서버 모드는 다시 켜기
 //  - 없거나 내용이 다른 서버 모드는 다시 받기 (동기화를 무결성 검사로 돌린다)
 // 골라 쓰는 모드(optional)의 켜기·끄기 선택은 그대로 둔다. config 폴더는 건드리지 않는다 (이번 범위 밖).
-use crate::mods::{manifest, state, sync};
 use crate::core::{logbus, system};
 use crate::game::instance;
+use crate::mods::{manifest, state, sync};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
@@ -106,7 +106,9 @@ pub async fn mods_restore_server(app: AppHandle, dry_run: bool) -> Value {
     if dry_run {
         return view(&p, true);
     }
-    let Some(control) = crate::game::begin_task(&app) else { return fail("게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.") };
+    let Some(control) = crate::game::begin_task(&app) else {
+        return fail("게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요.");
+    };
     let log = {
         let app = app.clone();
         move |t: &str| logbus::log(&app, t)

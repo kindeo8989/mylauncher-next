@@ -1,9 +1,9 @@
-pub mod launch;
-pub mod control;
 pub mod autoconnect;
+pub mod control;
+pub mod crash_groups;
+pub mod gpu;
 pub mod hooks;
 pub mod java;
-pub mod gpu;
-pub mod report;
-pub mod crash_groups;
 pub mod jvmlog;
+pub mod launch;
+pub mod report;

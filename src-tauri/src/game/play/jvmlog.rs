@@ -15,10 +15,7 @@ const MASK: &[u8] = b"***";
 
 // 토큰 모양: Microsoft 로그인 토큰은 JWT(eyJ….….…)이고, 실행 인자 --accessToken·--session 뒤에 온다
 static SHAPES: LazyLock<Vec<(Regex, &'static [u8])>> = LazyLock::new(|| {
-    vec![
-        (Regex::new(r"(?-u)eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+").unwrap(), MASK),
-        (Regex::new(r"(?i-u)(--(?:accessToken|session)[ \t=]+)[\x21-\x7E]+").unwrap(), b"${1}***".as_slice()),
-    ]
+    vec![(Regex::new(r"(?-u)eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+").unwrap(), MASK), (Regex::new(r"(?i-u)(--(?:accessToken|session)[ \t=]+)[\x21-\x7E]+").unwrap(), b"${1}***".as_slice())]
 });
 
 fn is_hs_err(name: &str) -> bool {

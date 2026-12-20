@@ -1,6 +1,6 @@
-pub mod install;
+pub mod dedup;
 pub mod download;
-pub mod versions;
+pub mod install;
 pub mod library;
 pub mod move_library;
-pub mod dedup;
+pub mod versions;

@@ -13,12 +13,12 @@ mod ftb;
 mod github;
 pub mod import_local;
 pub mod invite;
+#[cfg(test)]
+mod live_download;
 pub mod manual;
 pub mod modrinth;
 pub mod share;
 mod together;
-#[cfg(test)]
-mod live_download;
 
 use crate::core::{jsonfile, logbus, paths, system};
 use crate::game::control::{self, RunControl};
@@ -68,12 +68,76 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // 업데이트가 중간에 멈추면 직전 상태(모드·설정·모드팩 파일 목록)로 돌아간다. 되돌리기가 실패하면 되돌리기 화면을 안내한다.
+    #[test]
+    fn failed_update_rolls_back_to_snapshot() {
+        use crate::game::timemachine::{self, Taken};
+        let root = std::env::temp_dir().join(format!("mlw-packroll-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("instances").join("a");
+        let w = |rel: &str, s: &str| {
+            std::fs::create_dir_all(dir.join(rel).parent().unwrap()).unwrap();
+            std::fs::write(dir.join(rel), s).unwrap();
+        };
+        w("mods/a-1.jar", "old-a");
+        w("mods/mine.jar", "mine");
+        w("config/a.toml", "x=1");
+        let track = serde_json::to_vec(&json!({ "files": ["mods/a-1.jar"], "checker": [] })).unwrap();
+        std::fs::write(dir.join(TRACK_FILE), &track).unwrap();
+        let time = match timemachine::take(&root, "a", &dir, "모드팩 업데이트 전", false, vec![]).unwrap() {
+            Taken::Made(r) => r.time,
+            Taken::Skipped(w) => panic!("{w}"),
+        };
+        // 업데이트 중간: 새 모드 일부 받음, 옛 모드 지움, 설정 덮어씀, 파일 목록 새로 씀
+        mark_pending(&dir, &["mods/a-2.jar".to_string()]).unwrap();
+        w("mods/a-2.jar", "partial");
+        std::fs::remove_file(dir.join("mods/a-1.jar")).unwrap();
+        w("config/a.toml", "x=22");
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": ["mods/a-2.jar"] }), false).unwrap();
+        rollback_update(&root, &dir, time, Some(&track)).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("mods/a-1.jar")).unwrap(), "old-a");
+        assert_eq!(std::fs::read_to_string(dir.join("mods/mine.jar")).unwrap(), "mine");
+        assert_eq!(std::fs::read_to_string(dir.join("config/a.toml")).unwrap(), "x=1");
+        assert!(!dir.join("mods/a-2.jar").exists());
+        assert_eq!(read_tracked(&dir), vec!["mods/a-1.jar"]);
+        assert!(read_tracked_pending(&dir).is_empty());
+        // 원래 파일 목록이 없던 인스턴스: 새로 쓴 목록을 지운다
+        std::fs::write(dir.join(TRACK_FILE), b"{}").unwrap();
+        rollback_update(&root, &dir, time, None).unwrap();
+        assert!(!dir.join(TRACK_FILE).exists());
+        // 기록이 없으면 실패하고, 글이 "되돌리지 못했어요"와 되돌리기를 안내한다 (파일 목록은 건드리지 않는다)
+        std::fs::write(dir.join(TRACK_FILE), b"{}").unwrap();
+        let e = rollback_update(&root, &dir, time + 1, Some(&track)).unwrap_err();
+        assert!(e.contains(ROLLBACK_FAILED) && e.contains("되돌리기"), "{e}");
+        assert_eq!(std::fs::read(dir.join(TRACK_FILE)).unwrap(), b"{}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn web_links_are_checked() {
         assert_eq!(web_link_trust("https://github.com/a/b/issues"), Some(true));
         assert_eq!(web_link_trust("https://www.youtube.com/watch?v=abcdefghijk"), Some(true));
         assert_eq!(web_link_trust("https://discord.gg/abc"), Some(false));
-        for bad in ["http://discord.gg/abc", "https://user@discord.gg/", "https://discord.gg:8443/", "https://127.0.0.1/", "https://localhost/", "https://a.localhost/", "https://[::1]/", "file:///C:/x", "javascript:alert(1)", "https://router.lan/", "https://nas.local/", "https://x.internal/", "https://github.com./", "https://0x7f.1/", "https://2130706433/", "https://192.168.0.1/", "https://10.0.0.1/admin", "https://printer.home.arpa/"] {
+        for bad in [
+            "http://discord.gg/abc",
+            "https://user@discord.gg/",
+            "https://discord.gg:8443/",
+            "https://127.0.0.1/",
+            "https://localhost/",
+            "https://a.localhost/",
+            "https://[::1]/",
+            "file:///C:/x",
+            "javascript:alert(1)",
+            "https://router.lan/",
+            "https://nas.local/",
+            "https://x.internal/",
+            "https://github.com./",
+            "https://0x7f.1/",
+            "https://2130706433/",
+            "https://192.168.0.1/",
+            "https://10.0.0.1/admin",
+            "https://printer.home.arpa/",
+        ] {
             assert_eq!(web_link_trust(bad), None, "{bad}");
         }
         // 한글·유니코드 이름은 막지 않고 한 번 묻는다 (사이트 이름은 xn-- 모양으로 보여 속이기 어렵다)

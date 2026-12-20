@@ -3,8 +3,8 @@
 //   curseforge CurseForge 모드팩 zip (manifest.json + overrides). 모드는 CurseForge 파일 번호로 적고, 없는 것은 overrides에 담는다.
 //   modrinth   Modrinth 모드팩 .mrpack (modrinth.index.json + overrides). 모드는 받는 주소로 적고, 없는 것은 overrides에 담는다.
 // 화면(ExportDialog)이 파일 트리에서 담을 것을 고르고, 저장 위치를 고른 뒤 내보낸다. 모드 파일 안의 내용은 서버로 보내지 않고 지문(해시)만 물어본다.
-use crate::game::{download, instance};
 use crate::core::{http, system};
+use crate::game::{download, instance};
 use crate::mods::online::curse_fingerprint;
 use crate::packs::{curseforge, modrinth, MAX_API_BYTES};
 use serde::Deserialize;
@@ -54,7 +54,8 @@ fn safe_rel(rel: &str) -> bool {
 
 // 런처가 만든 정보 파일은 담지 않는다
 fn hidden(rel: &str, name: &str) -> bool {
-    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || (rel.is_empty() && name.starts_with("instance.json")) // .bak·.broken 포함
+    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || (rel.is_empty() && name.starts_with("instance.json"))
+    // .bak·.broken 포함
 }
 
 fn inst_dir(id: &str) -> Result<PathBuf, String> {
@@ -531,10 +532,16 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
     let mut extras = extras;
     let notes = o.notes.trim().chars().take(20_000).collect::<String>();
     if !notes.is_empty() {
-        extras.push(("CHANGELOG.md", format!("# {name} {version}
+        extras.push((
+            "CHANGELOG.md",
+            format!(
+                "# {name} {version}
 
 {notes}
-").into_bytes()));
+"
+            )
+            .into_bytes(),
+        ));
     }
     let entries: Vec<(String, PathBuf)> = files.into_iter().filter(|f| !skip_rel.contains(&f.0)).map(|(rel, path)| (format!("{prefix}{rel}"), path)).collect();
     let total = entries.len().max(1);

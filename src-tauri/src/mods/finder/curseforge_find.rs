@@ -2,10 +2,10 @@
 // API 열쇠가 필요하다 (packs/curseforge.rs의 열쇠를 같이 쓴다. 열쇠가 없으면 안내만 한다). 받는 주소는 forgecdn(https)만, 지문(sha1)을 확인한다.
 // 만든 사람이 외부 받기를 막은 파일은 Modrinth → 내 PC → CDN(packs/blocked.rs) 순서로 받아 보고, 안 되면 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
 // 이미 들어 있는지는 파일 이름으로만 본다 (CurseForge에는 Modrinth 같은 지문 조회를 쓰지 않는다).
-use crate::mods::instance_mods::view_async;
-use crate::mods::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
+use crate::mods::instance_mods::view_async;
+use crate::mods::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
 use crate::packs::curseforge::{hash_of, logo_url, request, API, DOWNLOAD_HOSTS};
 use crate::packs::https_host_in;
 use serde_json::{json, Value};
@@ -563,11 +563,17 @@ mod tests {
         assert!(!file_compatible(&f, &Instance { loader: "forge".into(), ..inst.clone() }, Kind::Mod));
         assert!(file_compatible(&f, &Instance { loader: "vanilla".into(), ..inst.clone() }, Kind::Resource)); // 팩은 로더를 보지 않는다
         assert_eq!((sort_field("downloads", false), sort_field("", true), sort_field("", false), sort_field("newest", true)), ("6", "1", "6", "11"));
-        assert_eq!((sort_field("name", false), sort_field("author", false), sort_field("category", false), sort_field("gameversion", false), sort_field("popularity", false)), ("4", "5", "7", "8", "2"));
+        assert_eq!(
+            (sort_field("name", false), sort_field("author", false), sort_field("category", false), sort_field("gameversion", false), sort_field("popularity", false)),
+            ("4", "5", "7", "8", "2")
+        );
         assert!(safe_num("123") && !safe_num("12a") && !safe_num(""));
         assert_eq!((loader_type("quilt"), loader_type("neoforge"), loader_type("vanilla")), (Some("4"), Some("6"), None));
         // 플러그인 서버: Bukkit 플러그인 분류(5), 로더 이름 없이 마인크래프트 버전만 본다
-        assert_eq!((class_id(Kind::Mod, is_plugin(Kind::Mod, "paper")), class_id(Kind::Mod, is_plugin(Kind::Mod, "forge")), class_id(Kind::Resource, is_plugin(Kind::Resource, "paper"))), ("5", "6", "12"));
+        assert_eq!(
+            (class_id(Kind::Mod, is_plugin(Kind::Mod, "paper")), class_id(Kind::Mod, is_plugin(Kind::Mod, "forge")), class_id(Kind::Resource, is_plugin(Kind::Resource, "paper"))),
+            ("5", "6", "12")
+        );
         let bukkit = json!({ "gameVersions": ["1.20.1", "Bukkit"] });
         assert!(file_matches(&bukkit, "1.20.1", "purpur", Kind::Mod) && !file_matches(&bukkit, "1.19.4", "purpur", Kind::Mod) && !file_matches(&bukkit, "1.20.1", "forge", Kind::Mod));
     }

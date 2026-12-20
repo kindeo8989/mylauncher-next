@@ -1,9 +1,9 @@
 // 게임 실행 명령을 만들고 게임 프로세스를 띄운다.
 // 게임 본체·라이브러리·에셋은 공용 폴더(meta)에서 읽고, 게임 폴더(game)는 인스턴스 폴더다.
 // 새 버전(1.13+)은 버전 정보의 arguments를, 옛 버전은 minecraftArguments 한 줄을 쓴다.
-use crate::game::install::{self, rules_allow};
 use crate::core::relpath;
 use crate::core::system::HiddenWindow;
+use crate::game::install::{self, rules_allow};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -435,7 +435,7 @@ mod tests {
         }
         std::fs::remove_file(cfgdir.join("client-1.12.xml")).unwrap();
         assert!(build_args(&input(&meta, &game, "loader-a")).is_err()); // 물려받은 것도 같은 규칙
-        // 이상한 id는 경로에 붙이기 전에 거부
+                                                                        // 이상한 id는 경로에 붙이기 전에 거부
         for bad in ["..\\..\\x", "../x", "C:evil.xml", "a/b.xml", ".."] {
             write_ver("badid", "2.14.1", logging(bad), None);
             assert!(build_args(&input(&meta, &game, "badid")).unwrap_err().contains("파일 경로"), "{bad}");

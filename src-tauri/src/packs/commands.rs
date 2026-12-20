@@ -130,9 +130,8 @@ pub async fn packs_update_preview(id: String, version_id: String) -> Value {
             }
         }
         let zp = archive.file.path.clone();
-        let (index, manifest) = tauri::async_runtime::spawn_blocking(move || Ok::<_, String>((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?)))
-            .await
-            .map_err(|e| e.to_string())??;
+        let (index, manifest) =
+            tauri::async_runtime::spawn_blocking(move || Ok::<_, String>((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?))).await.map_err(|e| e.to_string())??;
         match (index, manifest) {
             (Some(index), _) => modrinth::parse_index(&index),
             (None, Some(m)) if m["manifestType"] == "minecraftModpack" => curseforge::plan(&m, &quiet).await,

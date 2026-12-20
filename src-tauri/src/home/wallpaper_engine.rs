@@ -145,7 +145,16 @@ pub fn read_project(dir: &Path) -> Option<Found> {
         _ => "other",
     };
     let text = |k: &str| v[k].as_str().unwrap_or("").to_string();
-    let mut f = Found { dir: dir.to_path_buf(), title: background::clean_title(v["title"].as_str().unwrap_or(&we_id)), we_id, kind: kind.into(), file: text("file"), preview: text("preview"), size: 0, reason: None };
+    let mut f = Found {
+        dir: dir.to_path_buf(),
+        title: background::clean_title(v["title"].as_str().unwrap_or(&we_id)),
+        we_id,
+        kind: kind.into(),
+        file: text("file"),
+        preview: text("preview"),
+        size: 0,
+        reason: None,
+    };
     if f.preview.is_empty() {
         f.preview = ["preview.jpg", "preview.gif", "preview.png"].into_iter().find(|n| dir.join(n).is_file()).unwrap_or("").into();
     }
@@ -390,6 +399,14 @@ mod tests {
         let found = scan_dirs(&projects_in(&steam_roots(&steam)));
         let count = |k: &str| found.iter().filter(|f| f.kind == k).count();
         let previews = found.iter().filter(|f| inside_file(&f.dir, &f.preview).and_then(|p| preview_url(&p)).is_some()).count();
-        println!("전체 {} · 동영상 {} · 장면 {} · 웹 {} · 가져올 수 있음 {} · 미리보기 {}", found.len(), count("video"), count("scene"), count("web"), found.iter().filter(|f| f.reason.is_none()).count(), previews);
+        println!(
+            "전체 {} · 동영상 {} · 장면 {} · 웹 {} · 가져올 수 있음 {} · 미리보기 {}",
+            found.len(),
+            count("video"),
+            count("scene"),
+            count("web"),
+            found.iter().filter(|f| f.reason.is_none()).count(),
+            previews
+        );
     }
 }

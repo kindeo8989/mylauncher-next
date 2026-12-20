@@ -73,7 +73,8 @@ pub async fn server_from_instance_plan(id: String) -> Value {
     let files = mod_files(&dir);
     let d = dir.clone();
     let list = files.clone();
-    let hashes: Vec<(String, String)> = tauri::async_runtime::spawn_blocking(move || list.into_iter().filter_map(|f| Some((f.clone(), download::sha1_file(&d.join("mods").join(&f))?))).collect()).await.unwrap_or_default();
+    let hashes: Vec<(String, String)> =
+        tauri::async_runtime::spawn_blocking(move || list.into_iter().filter_map(|f| Some((f.clone(), download::sha1_file(&d.join("mods").join(&f))?))).collect()).await.unwrap_or_default();
     let found = if hashes.is_empty() { Some(HashMap::new()) } else { server_sides(&hashes).await };
     let looked = found.is_some();
     let found = found.unwrap_or_default();

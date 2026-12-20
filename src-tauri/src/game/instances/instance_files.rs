@@ -1,8 +1,8 @@
 // 인스턴스 관리 화면의 "세계"·"스크린샷" 탭: id로 지정한 인스턴스의 saves·screenshots 폴더를 다룬다 (고른 인스턴스와 상관없이).
 // 세계: 목록(크기·마지막 플레이·아이콘), 백업(폴더 복사), 지우기(휴지통). 스크린샷: 목록·미리보기·열기·지우기(휴지통).
 // 화면에서 온 이름은 믿지 않는다: 안전한 이름이고 그 폴더 안에 실제로 있을 때만 쓴다. 세계를 바꾸는 일은 게임이 꺼져 있을 때만 한다.
-use crate::game::{backup, instance, screenshots};
 use crate::core::system;
+use crate::game::{backup, instance, screenshots};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

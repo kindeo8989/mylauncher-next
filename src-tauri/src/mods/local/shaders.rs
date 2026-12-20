@@ -1,9 +1,9 @@
 // 셰이더팩(게임 폴더의 shaderpacks)을 목록으로 만들고, 추가·휴지통 보내기·고르기를 한다 (기존 game/shaders.js + ipc/mods.js 셰이더 부분).
 // 고른 팩은 셰이더 모드 Oculus의 설정 파일(config/oculus.properties)에 적어서, 게임을 켜면 바로 적용되게 한다.
-use crate::mods::manifest::Kind;
-use crate::mods::state;
 use crate::core::{jsonfile, system};
 use crate::game::library;
+use crate::mods::manifest::Kind;
+use crate::mods::state;
 use regex::Regex;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};

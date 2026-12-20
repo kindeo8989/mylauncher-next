@@ -3,8 +3,8 @@
 //  - 로더: jar 안의 정보 파일로 안다 (Forge mods.toml, NeoForge neoforge.mods.toml, Fabric fabric.mod.json, Quilt quilt.mod.json, 옛 Forge mcmod.info)
 //  - 버전: Forge·NeoForge는 minecraft 의존성의 versionRange, Fabric은 depends.minecraft, Quilt는 depends의 minecraft versions
 // 알 수 없으면(정보 파일이 없거나 모양이 낯설면) 경고하지 않는다.
-use crate::mods::meta::read_entry;
 use crate::core::version::compare_versions;
+use crate::mods::meta::read_entry;
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::path::Path;
@@ -70,8 +70,7 @@ fn token_matches(tok: &str, mc: &str) -> Option<bool> {
         return Some(true);
     }
     type Op = (&'static str, fn(Ordering) -> bool);
-    let ops: [Op; 5] =
-        [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
+    let ops: [Op; 5] = [(">=", |o| o != Ordering::Less), ("<=", |o| o != Ordering::Greater), (">", |o| o == Ordering::Greater), ("<", |o| o == Ordering::Less), ("=", |o| o == Ordering::Equal)];
     for (op, f) in ops {
         if let Some(v) = tok.strip_prefix(op) {
             return is_plain_version(v).then(|| f(cmp(mc, v)));

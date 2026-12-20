@@ -234,7 +234,8 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
         crate::mods::malware::notify(id, &[(name.clone(), why, true)]);
         return Err("이 파일에서 악성코드 흔적을 찾아서 넣지 않았어요.".into());
     }
-    let got = Got { owner: owner.into(), repo: repo.into(), release: release["id"].as_u64().unwrap_or(0), tag: release["tag"].as_str().unwrap_or("").into(), asset: name.clone(), file: name.clone(), sha1 };
+    let got =
+        Got { owner: owner.into(), repo: repo.into(), release: release["id"].as_u64().unwrap_or(0), tag: release["tag"].as_str().unwrap_or("").into(), asset: name.clone(), file: name.clone(), sha1 };
     let mut list = read_record_checked(&dir).inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })?;
@@ -395,7 +396,17 @@ mod tests {
         for ok in ["github.com/a-b/c.d", "https://github.com/a/b", "https://github.com/a/b/", "https://github.com/a/b/releases/tag/v1", "a/b", "https://www.github.com/a/b.git"] {
             assert!(parse_repo(ok).is_some(), "{ok}");
         }
-        for bad in ["https://gitlab.com/a/b", "https://github.com.evil.com/a/b", "github.com/a", "https://github.com/../b", "https://github.com/a/..", "evil.com/a/b", "https://github.com/a b/c", "C:/a/b", ""] {
+        for bad in [
+            "https://gitlab.com/a/b",
+            "https://github.com.evil.com/a/b",
+            "github.com/a",
+            "https://github.com/../b",
+            "https://github.com/a/..",
+            "evil.com/a/b",
+            "https://github.com/a b/c",
+            "C:/a/b",
+            "",
+        ] {
             assert!(parse_repo(bad).is_none(), "{bad}");
         }
         assert_eq!(parse_repo("https://github.com/Owner/Repo.git"), Some(("Owner".into(), "Repo".into())));

@@ -2,11 +2,11 @@
 // 모드마다 새 버전에 맞는 파일을 Modrinth에서 먼저 찾고, 없으면 CurseForge(열쇠가 있을 때만)에서 찾는다.
 // 찾은 모드는 새로 받고(sha1 확인), 못 찾은 모드는 지우지 않고 꺼 둔 채(.disabled)로 복사한다. 월드·설정도 복사한다.
 // 새 버전이 따로 필요로 하는 의존 모드는 아직 더하지 않는다 (첫 버전).
+use crate::game::download::{self, DlFile};
+use crate::game::instance::{self, Instance};
 use crate::mods::curseforge_find as cf;
 use crate::mods::list::local_mod_name;
 use crate::mods::modrinth_find::{self as mr, fail, Kind};
-use crate::game::download::{self, DlFile};
-use crate::game::instance::{self, Instance};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -267,7 +267,16 @@ fn new_name(inst: &Instance, wanted: &str, mc: &str) -> String {
     instance::clean_name(wanted).unwrap_or_else(|| format!("{} ({mc})", inst.name))
 }
 
-async fn run(app: &AppHandle, inst: &Instance, mc: &str, loader: &str, loader_version: &str, loaders: &[&str], name: &str, token: tokio_util::sync::CancellationToken) -> Result<(Instance, Vec<Row>), String> {
+async fn run(
+    app: &AppHandle,
+    inst: &Instance,
+    mc: &str,
+    loader: &str,
+    loader_version: &str,
+    loaders: &[&str],
+    name: &str,
+    token: tokio_util::sync::CancellationToken,
+) -> Result<(Instance, Vec<Row>), String> {
     let progress = |t: &str| {
         let _ = app.emit("inst:upgrade-progress", t);
     };
@@ -298,7 +307,11 @@ async fn run(app: &AppHandle, inst: &Instance, mc: &str, loader: &str, loader_ve
         let (mut from_mr, mut from_cf) = (vec![], vec![]);
         for r in &rows {
             if let Some((_, f)) = &r.new_file {
-                if r.source == "curseforge" { from_cf.push(f.clone()) } else { from_mr.push(f.clone()) }
+                if r.source == "curseforge" {
+                    from_cf.push(f.clone())
+                } else {
+                    from_mr.push(f.clone())
+                }
             }
         }
         let log = |t: &str| progress(t);
@@ -404,7 +417,14 @@ mod tests {
         std::fs::write(from.join("mods/off.jar.disabled"), "f").unwrap();
         std::fs::write(from.join("mods/config-sub/x.txt"), "x").unwrap();
         std::fs::write(from.join("mods/readme.txt"), "r").unwrap();
-        let row = |file: &str, ok: bool| Row { file: file.into(), disabled: false, status: if ok { Status::Ok } else { Status::Missing }, source: "", new_file: ok.then(|| ("new-2.jar".to_string(), DlFile { url: String::new(), path: PathBuf::new(), sha1: None, size: None })), note: String::new() };
+        let row = |file: &str, ok: bool| Row {
+            file: file.into(),
+            disabled: false,
+            status: if ok { Status::Ok } else { Status::Missing },
+            source: "",
+            new_file: ok.then(|| ("new-2.jar".to_string(), DlFile { url: String::new(), path: PathBuf::new(), sha1: None, size: None })),
+            note: String::new(),
+        };
         let rows = vec![row("new.jar", true), row("gone.jar", false), row("off.jar.disabled", false)];
         std::fs::create_dir_all(&to).unwrap();
         copy_rest(&from, &to).unwrap();

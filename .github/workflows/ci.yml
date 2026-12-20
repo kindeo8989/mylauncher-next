@@ -41,6 +41,9 @@ jobs:
       - name: 타입 검사
         run: npm run typecheck
 
+      - name: 린트 (훅 규칙 어기면 실패, 의존성 경고는 알려 주기만)
+        run: npm run lint
+
       - name: 화면 시험
         run: npm run test:ui
 

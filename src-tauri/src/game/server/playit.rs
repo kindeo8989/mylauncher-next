@@ -151,14 +151,15 @@ fn fail_text(d: &Value) -> String {
 // /v1/agents/rundata의 터널 목록에서 이 포트의 마인크래프트 터널: (주소, 막힌 이유)
 pub fn find_tunnel(rundata: &Value, port: u16) -> Option<(Option<String>, Option<String>)> {
     let port = port.to_string();
-    rundata["tunnels"].as_array()?.iter().find(|t| {
-        t["tunnel_type"] == "minecraft-java" && t["agent_config"]["fields"].as_array().is_some_and(|f| f.iter().any(|x| x["name"] == "local_port" && x["value"] == port.as_str()))
-    })
-    .map(|t| {
-        let addr = t["display_address"].as_str().filter(|a| address_ok(a)).map(str::to_string);
-        let disabled = t["disabled_reason"].as_str().map(|s| s.chars().take(80).collect());
-        (addr, disabled)
-    })
+    rundata["tunnels"]
+        .as_array()?
+        .iter()
+        .find(|t| t["tunnel_type"] == "minecraft-java" && t["agent_config"]["fields"].as_array().is_some_and(|f| f.iter().any(|x| x["name"] == "local_port" && x["value"] == port.as_str())))
+        .map(|t| {
+            let addr = t["display_address"].as_str().filter(|a| address_ok(a)).map(str::to_string);
+            let disabled = t["disabled_reason"].as_str().map(|s| s.chars().take(80).collect());
+            (addr, disabled)
+        })
 }
 
 // 화면에 보일 주소 모양만 (글자·숫자·점·하이픈·콜론)
@@ -483,7 +484,16 @@ mod tests {
         assert_eq!(load_secret().as_deref(), Some(key.as_str()));
         println!("열쇠 저장·읽기(DPAPI) 확인 끝");
         let pipe = r"\\.\pipe\mylauncher-playit-test";
-        let mut child = tokio::process::Command::new(tool_path(&DAEMON)).arg("--secret").arg(&key).arg("--socket-path").arg(pipe).arg("--log-path").arg(data_dir().join("test.log")).kill_on_drop(true).spawn().unwrap();
+        let mut child = tokio::process::Command::new(tool_path(&DAEMON))
+            .arg("--secret")
+            .arg(&key)
+            .arg("--socket-path")
+            .arg(pipe)
+            .arg("--log-path")
+            .arg(data_dir().join("test.log"))
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
         tokio::time::sleep(Duration::from_secs(8)).await;
         let st = std::process::Command::new(tool_path(&CLI)).args(["--socket-path", pipe, "status"]).output().unwrap();
         let st = String::from_utf8_lossy(&st.stdout);
