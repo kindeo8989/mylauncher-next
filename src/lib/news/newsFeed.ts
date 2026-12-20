@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { getNews, subscribeNews, hasNoticePhoto, type Notice } from './newsStore';
 import { inTauri, invoke } from '../tauri';
+import { packItemsOrKept, type KeptPack } from './keepPack';
 import type { Instance, ListResult } from '../../pages/instances/types';
 import type { PatchEntry, PatchNotesResult } from '../../bridge/types';
 
@@ -123,6 +124,7 @@ async function getNotes(kind: 'server' | 'launcher' | 'pack', fresh: boolean, id
 
 let running = false;
 let again = false;
+const keptPacks = new Map<string, KeptPack<NewsItem>>(); // 인스턴스마다 지난번에 받은 모드팩 소식 (못 받았을 때 보이던 것을 유지)
 export async function loadNews(fresh = false): Promise<void> {
   if (running) {
     again = true;
@@ -138,10 +140,28 @@ export async function loadNews(fresh = false): Promise<void> {
     if (!server.ok) bad.push('RPG 패치노트');
     if (!launcher.ok) bad.push('런처 패치노트');
     rest.forEach((r, n) => !r.ok && bad.push(`${packs[n].name} 변경 내역`));
+    // 모드팩 변경 내역을 못 받았으면 같은 모드팩에서 보이던 소식은 그대로 둔다 (다른 인스턴스·다른 모드팩 것은 남기지 않는다)
+    const packItems = rest.map((r, n) => {
+      const inst = packs[n];
+      const pack = `${inst.source?.provider}:${inst.source?.projectId}`;
+      const items = packItemsOrKept(
+        r.ok,
+        r.entries.slice(0, KEEP.pack).map((e) => toItem('pack', e, inst.name, inst.id)),
+        keptPacks.get(inst.id),
+        pack,
+      );
+      keptPacks.set(inst.id, { pack, items });
+      return items;
+    });
+    if (list.ok) {
+      for (const id of [...keptPacks.keys()]) if (!packs.some((i) => i.id === id)) keptPacks.delete(id);
+    } else {
+      packItems.push(...[...keptPacks.values()].map((k) => k.items)); // 인스턴스 목록을 못 읽었으면 보이던 모드팩 소식을 그대로 둔다
+    }
     notes = [
       ...server.entries.slice(0, KEEP.server).map((e) => toItem('server', e, 'RPG 모드')),
       ...launcher.entries.slice(0, KEEP.launcher).map((e) => toItem('launcher', e, '런처')),
-      ...rest.flatMap((r, n) => r.entries.slice(0, KEEP.pack).map((e) => toItem('pack', e, packs[n].name, packs[n].id))),
+      ...packItems.flat(),
     ];
   } finally {
     running = false;

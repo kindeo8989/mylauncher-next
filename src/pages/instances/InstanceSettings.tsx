@@ -19,6 +19,7 @@ import InstanceLookRows from './InstanceLook';
 import { IconPainterDialog } from './dialogs/IconPainterDialog';
 import { InstIcon } from './parts';
 import { recall, remember } from '../../lib/lastSeen';
+import { SaveQueue } from '../../lib/saveQueue';
 import { OwnDot, Row, Sec } from './settingsParts';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
 import { VersionTab, fixedVersion, versionLine, type AskUser } from './tabs/InstanceTabs';
@@ -105,6 +106,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   // 다시 열 때는 마지막으로 읽은 것을 먼저 그린다(높이가 튀지 않게)
   const [info, setInfo] = useState<SettingsInfo | null>(() => recall<SettingsInfo>(`isettings:${inst.id}`) ?? null);
   const [ov, setOv] = useState<Overrides>(() => recall<SettingsInfo>(`isettings:${inst.id}`)?.overrides ?? {});
+  const saves = useRef(new SaveQueue<Overrides>(ov)); // 저장은 차례대로, 실패하면 마지막으로 저장된 값으로 되돌린다
 
   useEffect(() => {
     invoke<SettingsInfo>('instance_settings_get', { id: inst.id })
@@ -112,6 +114,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
         if (!r.ok) return showToast(r.error ?? '설정을 읽지 못했어요.', true);
         remember(`isettings:${inst.id}`, r);
         setInfo(r);
+        saves.current.loaded(r.overrides ?? {});
         setOv(r.overrides ?? {});
       })
       .catch((e) => showToast(String(e), true));
@@ -120,23 +123,26 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   // 바꾸면 바로 저장한다 (Rust가 이상한 값은 고치거나 버린다)
   const save = async (next: Overrides, done = '저장했어요. 다음에 게임을 켤 때부터 적용돼요.') => {
     setOv(next);
-    try {
-      const r = await invoke<{ ok: boolean; error?: string; overrides?: Overrides }>('instance_settings_set', { id: inst.id, overrides: next });
-      if (!r.ok) return showToast(r.error ?? '저장하지 못했어요.', true);
-      const saved = r.overrides ?? next;
-      setOv(saved);
-      if (next.autoConnect && !saved.autoConnect) return showToast('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
-      if (next.jvmArgs !== undefined && saved.jvmArgs !== next.jvmArgs) {
-        // Rust가 안전하지 않은 옵션(-D…·메모리 등)을 빼고 저장했다: 칸도 저장된 글로 맞추고 무엇이 빠졌는지 알린다
-        setJvm(saved.jvmArgs ?? g?.jvmArgs ?? '');
-        const kept = new Set((saved.jvmArgs ?? '').split(/\s+/));
-        const dropped = next.jvmArgs.split(/\s+/).filter((a) => a && !kept.has(a));
-        if (dropped.length) return showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
-      }
-      showToast(done);
-    } catch (e) {
-      showToast(String(e), true);
+    const res = await saves.current.run(next, async (v) => {
+      const r = await invoke<{ ok: boolean; error?: string; overrides?: Overrides }>('instance_settings_set', { id: inst.id, overrides: v });
+      return { ok: r.ok, value: r.overrides ?? v, error: r.error };
+    });
+    if (!res.ok) {
+      if (res.latest) setOv(res.saved); // 저장하지 못했다: 화면도 마지막으로 저장된 값으로 되돌린다
+      return showToast(res.error ?? '저장하지 못했어요.', true);
     }
+    if (!res.latest) return; // 더 새로 바꾼 값이 뒤따라 저장되는 중이라 그쪽이 화면과 안내를 맡는다
+    const saved = res.saved;
+    setOv(saved);
+    if (next.autoConnect && !saved.autoConnect) return showToast('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
+    if (next.jvmArgs !== undefined && saved.jvmArgs !== next.jvmArgs) {
+      // Rust가 안전하지 않은 옵션(-D…·메모리 등)을 빼고 저장했다: 칸도 저장된 글로 맞추고 무엇이 빠졌는지 알린다
+      setJvm(saved.jvmArgs ?? g?.jvmArgs ?? '');
+      const kept = new Set((saved.jvmArgs ?? '').split(/\s+/));
+      const dropped = next.jvmArgs.split(/\s+/).filter((a) => a && !kept.has(a));
+      if (dropped.length) return showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
+    }
+    showToast(done);
   };
   const without = (...keys: (keyof Overrides)[]) => {
     const next = { ...ov };

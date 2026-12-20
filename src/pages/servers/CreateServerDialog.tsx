@@ -1,6 +1,7 @@
 // 새 서버 창: 이름 · 종류(바닐라·Forge·NeoForge·Fabric·Quilt·Paper·Purpur·Folia) · 게임 버전 · 로더 버전 · 포트. EULA는 여기서 묻지 않고 처음 [시작]할 때 따로 묻는다.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { invoke } from '../../lib/tauri';
+import { showToast } from '../../lib/toast';
 import { isPluginLoader, loaderLabel } from '../instances/types';
 import { useDialog } from '../instances/parts';
 import { VersionFields, useVersionPicker } from '../instances/VersionPicker';
@@ -65,7 +66,8 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
       setName('');
       onCreated(r.created);
       onClose();
-      if (!i.ok) setMsg(i.error ?? '');
+      // 창은 이미 닫혔으니 이유는 알림(토스트)으로 보인다 (서버는 만들어졌고 [받기]를 다시 누르면 된다)
+      if (!i.ok) showToast(i.error ?? '서버는 만들었지만 서버 파일 받기를 시작하지 못했어요. 서버 화면에서 다시 시도해 주세요.', true);
     } catch (e) {
       setMsg(String(e));
     } finally {

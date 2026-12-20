@@ -4,6 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 import { useSyncExternalStore } from 'react';
 import type { InstallLine, ListReply, Server, ServerState, OpenStatus } from '../../pages/servers/types';
 import { inTauri, invoke } from '../tauri';
+import { PatchLog } from './patchLog';
+import { setServersRunning } from './playStore';
 
 interface State {
   list: Server[];
@@ -16,17 +18,30 @@ let state: State = { list: [], loaded: false, installs: {}, failed: {} };
 const listeners = new Set<() => void>();
 const set = (next: State) => {
   state = next;
+  setServersRunning(runningCount(next.list)); // 런처 업데이트 설치를 막는 데 쓴다 (켜진 서버가 있으면 설치 안 함)
   listeners.forEach((fn) => fn());
 };
 
+// 목록을 읽는 동안 온 상태 알림은 기억해 두었다가, 읽은 목록 위에 다시 입힌다 (늦게 온 옛 목록이 "켜짐"을 "꺼짐"으로 되돌리지 못하게).
+const lateLog = new PatchLog<Server>();
+let readSeq = 0; // 읽기를 시작한 차례
+let appliedSeq = 0; // 목록에 반영한 가장 새 읽기
+
 export async function reloadServers() {
   if (!inTauri) return;
+  const mine = ++readSeq;
+  const log = lateLog.begin();
+  let list: Server[] | undefined;
   try {
     const r = await invoke<ListReply>('server_list');
-    if (r.ok) set({ ...state, list: r.servers ?? [], loaded: true });
+    if (r.ok) list = r.servers ?? [];
   } catch {
     // 못 읽으면 예전 목록을 그대로 둔다
   }
+  const merged = lateLog.finish(log, list);
+  if (!merged || mine < appliedSeq) return; // 더 늦게 시작한 읽기가 이미 반영됐으면 이 옛 목록은 버린다
+  appliedSeq = mine;
+  set({ ...state, list: merged, loaded: true });
 }
 
 // "서버 파일 받는 중... 42% · 3.4MB/s" 같은 줄에서 단계 이름과 퍼센트를 읽는다
@@ -38,8 +53,13 @@ function parseInstallLine(line: string, prev?: InstallLine): InstallLine {
   return { text: prev?.text ?? '서버 파일 받는 중', percent: prev?.percent ?? null, detail: line };
 }
 
+// 목록을 바꾼다. 읽는 중인 목록이 있으면 그 위에도 같은 변경을 입힌다.
+function patchList(fn: (list: Server[]) => Server[]) {
+  lateLog.record(fn);
+  set({ ...state, list: fn(state.list) });
+}
 function patch(id: string, fn: (s: Server) => Server) {
-  set({ ...state, list: state.list.map((s) => (s.id === id ? fn(s) : s)) });
+  patchList((list) => list.map((s) => (s.id === id ? fn(s) : s)));
 }
 
 export function startServers() {
@@ -53,6 +73,7 @@ export function startServers() {
     listen<{ id: string; line: string }>('server:install', (e) => {
       const { id, line } = e.payload;
       const { [id]: _gone, ...failed } = state.failed;
+      lateLog.record((list) => list.map((s) => (s.id === id ? { ...s, installing: true } : s)));
       set({ ...state, failed, installs: { ...state.installs, [id]: parseInstallLine(line, state.installs[id]) }, list: state.list.map((s) => (s.id === id ? { ...s, installing: true } : s)) });
     }),
     listen<{ id: string; ok: boolean; error?: string }>('server:installed', (e) => {

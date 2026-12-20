@@ -5,6 +5,7 @@
 // 이벤트: server:log {id,line} · server:state {id,state,players} · server:install {id,line} · server:installed {id,ok,error?}
 pub mod buildtools;
 pub mod content;
+pub mod ctrlc;
 pub mod from_instance;
 pub mod from_pack;
 pub mod install;
@@ -273,6 +274,11 @@ pub async fn server_delete(app: AppHandle, id: String) -> Value {
     if run::is_installing(&id) {
         return fail("받는 중인 서버는 지울 수 없어요. 먼저 받기를 취소해 주세요.");
     }
+    // 지우는 동안 켜지지 않게 잡아 둔다 (월드 작업 중이면 거절)
+    let _op = match run::begin_world_op(&id) {
+        Ok(g) => g,
+        Err(e) => return fail(e),
+    };
     if sleep::is_sleeping(&id) || sleep::error_of(&id).is_some() {
         sleep::disarm(&id).await;
         upnp::close(&app, &id).await;
@@ -323,7 +329,8 @@ pub fn server_join_arm(id: String) -> Value {
     let Some(info) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
     match run::state_of(&id) {
         Some((run::State::Running, _)) => {
-            let address = format!("localhost:{}", info.port);
+            // 저장된 포트가 아니라 지금 켜져 있는 서버의 포트로 (켠 뒤 설정에서 포트를 바꿨을 수 있다)
+            let address = format!("localhost:{}", run::port_of(&id).unwrap_or(info.port));
             crate::game::autoconnect::arm_join(&address);
             json!({ "ok": true, "address": address })
         }

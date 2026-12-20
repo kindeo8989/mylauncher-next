@@ -122,10 +122,7 @@ pub fn settings_first_ram() -> Value {
     match first_ram_decision(&inst) {
         FirstRam::Skip => return Value::Null,
         FirstRam::MarkOnly => {
-            if let Some(mut i) = crate::game::instance::read(&inst.id) {
-                i.ram_asked = true;
-                let _ = crate::game::instance::write(&i);
-            }
+            let _ = crate::game::instance::modify(&inst.id, |i| i.ram_asked = true);
             return Value::Null;
         }
         FirstRam::Ask => {}
@@ -141,15 +138,16 @@ pub fn settings_first_ram() -> Value {
 // 첫 메모리 창의 대답: 메모리를 정했으면 이 인스턴스만의 메모리로 저장하고, 어느 쪽이든 다시 묻지 않는다. 닫기(×)는 이 명령을 부르지 않는다.
 #[tauri::command]
 pub fn instance_ram_answer(id: String, max_ram: Option<i64>) -> Value {
-    let Some(mut i) = crate::game::instance::read(&id) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
-    if let Some(ram) = max_ram {
-        let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
-        cur["maxRam"] = ram.into();
-        i.settings = crate::game::instance::clean_overrides(&cur);
-    }
-    i.ram_asked = true;
-    match crate::game::instance::write(&i) {
-        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+    let r = crate::game::instance::modify(&id, |i| {
+        if let Some(ram) = max_ram {
+            let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
+            cur["maxRam"] = ram.into();
+            i.settings = crate::game::instance::clean_overrides(&cur);
+        }
+        i.ram_asked = true;
+    });
+    match r {
+        Ok(i) => json!({ "ok": true, "overrides": i.settings }),
         Err(e) => json!({ "ok": false, "error": e }),
     }
 }

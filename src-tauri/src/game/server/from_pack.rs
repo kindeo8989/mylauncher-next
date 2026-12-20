@@ -125,18 +125,19 @@ fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::P
         }
     }
     let file = dir.join("server.properties");
-    if let Ok(bytes) = std::fs::read(&file) {
-        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    // 못 읽으면 멈춘다 (위험한 설정이 남은 채 켜지지 않게). 고칠 줄 말고는 바이트를 그대로 둔다 (UTF-8이 아닌 파일도)
+    if let Some(mut bytes) = super::props::read_file(&file)? {
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         let mut changed = false;
         for (key, safe, what) in [("enable-rcon", "false", "원격 콘솔(rcon)을 껐어요."), ("rcon.password", "", "원격 콘솔 비밀번호를 비웠어요."), ("management-server-enabled", "false", "관리 서버를 껐어요.")] {
             if super::props::get(&text, key).is_some_and(|v| v != safe) {
-                text = super::props::set(&text, key, safe);
+                bytes = super::props::set_bytes(&bytes, key, safe);
                 changed = true;
                 notes.push(format!("모드팩의 server.properties: {what}"));
             }
         }
         if changed {
-            crate::core::jsonfile::write_atomic(&file, text.as_bytes()).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
+            crate::core::jsonfile::write_atomic(&file, &bytes).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
         }
         if !super::props::flag(&text, "online-mode", true) {
             notes.push("경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요.".into());

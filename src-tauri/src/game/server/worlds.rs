@@ -1,5 +1,6 @@
 // 서버의 월드: 서버 폴더 바로 아래에서 level.dat가 있는 폴더가 월드다. server.properties의 level-name이 지금 쓰는 월드.
 // 백업·지우기·"이 월드로 쓰기"는 서버가 꺼져 있을 때만 한다 (켜져 있으면 파일을 쓰는 중이다).
+// 하는 동안에는 그 서버를 잡아 둬서(run::WorldOp) 자동 다시 켜기·친구가 켜기·직접 켜기가 끼어들지 못한다. 잡은 열쇠는 끝나거나 오류가 나면 저절로 풀린다.
 use super::{model, props, run};
 use crate::core::system;
 use crate::game::backup;
@@ -57,15 +58,10 @@ pub fn world_path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-fn guard(id: &str) -> Result<PathBuf, String> {
+fn guard(id: &str) -> Result<(PathBuf, run::WorldOp), String> {
     model::read(id).ok_or("서버를 찾지 못했어요.")?;
-    if run::state_of(id).is_some() {
-        return Err("서버가 켜져 있어요. 서버를 끈 뒤에 할 수 있어요.".into());
-    }
-    if run::is_installing(id) {
-        return Err("서버 파일을 받는 중이에요.".into());
-    }
-    Ok(model::dir_of(id))
+    let op = run::begin_world_op(id)?; // 켜져 있거나 받는 중이면 여기서 거절한다
+    Ok((model::dir_of(id), op))
 }
 
 async fn view(dir: PathBuf) -> Value {
@@ -84,7 +80,7 @@ pub async fn server_worlds_list(id: String) -> Value {
 
 #[tauri::command]
 pub async fn server_world_delete(id: String, name: String) -> Value {
-    let dir = match guard(&id) {
+    let (dir, _op) = match guard(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -103,7 +99,7 @@ pub async fn server_world_delete(id: String, name: String) -> Value {
 // 백업: 서버 폴더의 mylauncher-backups\world-<이름>-<날짜>\ 로 복사한다
 #[tauri::command]
 pub async fn server_world_backup(id: String, name: String) -> Value {
-    let dir = match guard(&id) {
+    let (dir, _op) = match guard(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -146,7 +142,7 @@ pub async fn server_world_backup(id: String, name: String) -> Value {
 // "이 월드로 쓰기": server.properties의 level-name을 바꾼다 (다음에 켤 때부터)
 #[tauri::command]
 pub async fn server_world_activate(id: String, name: String) -> Value {
-    let dir = match guard(&id) {
+    let (dir, _op) = match guard(&id) {
         Ok(d) => d,
         Err(e) => return fail(e),
     };
@@ -154,12 +150,15 @@ pub async fn server_world_activate(id: String, name: String) -> Value {
         return fail(e);
     }
     let file = dir.join("server.properties");
-    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let new_text = match props::apply(&text, &[("level-name".into(), name)]) {
+    let bytes = match props::read_file(&file) {
+        Ok(b) => b.unwrap_or_default(), // 파일이 없을 때만 빈 글. 못 읽으면 멈춘다 (다른 설정이 사라지지 않게)
+        Err(e) => return fail(e),
+    };
+    let new_bytes = match props::apply_bytes(&bytes, &[("level-name".into(), name)]) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    if let Err(e) = crate::core::jsonfile::write_atomic(&file, new_text.as_bytes()) {
+    if let Err(e) = crate::core::jsonfile::write_atomic(&file, &new_bytes) {
         return fail(e);
     }
     view(dir).await

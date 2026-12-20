@@ -2,6 +2,7 @@ import type { Found } from '../../pages/find/useFindSearch';
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../accountStore';
 import { addLog } from '../logStore';
 import { invoke } from '../tauri';
+import { launchTargetChanged } from './launchTarget';
 import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from '../toast';
 
@@ -331,8 +332,11 @@ export function renderPlay() {
 
 // mode: 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사: 파일을 다 확인하고 게임은 켜지 않음)
 let memoryChecking = false; // 메모리 안내를 확인하는 동안 플레이를 또 누르지 않게
+let launchId = ''; // 플레이를 누른 순간의 인스턴스 id. 검사·안내 창을 거쳐 game_start까지 들고 간다.
+const currentInstanceId = () => String(settingsMeta?.info.instanceId ?? '');
 export async function startGame(mode: string) {
   if (play.running || memoryChecking) return;
+  launchId = currentInstanceId();
   // 게임 실행은 로그인해야 한다 (메인 프로세스도 한 번 더 막는다). 업데이트만 하기는 게임을 켜지 않아서 로그인 없이도 된다.
   if (mode === 'play' && !play.account) return;
   // 모드팩 버전이 바뀌는 첫 업데이트인데 월드 백업이 꺼져 있으면, 시작하기 전에 한 번만 알려 준다. (처음 설치는 월드가 없어서 안 띄운다.)
@@ -445,10 +449,18 @@ function needsBackupNotice() {
 }
 
 function launchGame(mode: string) {
+  // 누른 뒤(모드 검사·안내 창) 다른 인스턴스를 골랐으면 조용히 다른 게임을 켜지 않고 멈춘다. Rust도 한 번 더 본다.
+  if (launchTargetChanged(launchId, currentInstanceId())) {
+    pendingWorld = null;
+    launchId = '';
+    showToast('플레이를 누른 뒤 다른 인스턴스를 골랐어요. 켤 인스턴스를 확인하고 다시 눌러 주세요.', true);
+    return;
+  }
   play.error = false;
   play.mode = mode;
-  window.launcher.startGame(mode, mode === 'play' ? pendingWorld : null);
+  window.launcher.startGame(mode, mode === 'play' ? pendingWorld : null, launchId || null);
   pendingWorld = null;
+  launchId = '';
 }
 
 // ---- 메모리 안내 ----

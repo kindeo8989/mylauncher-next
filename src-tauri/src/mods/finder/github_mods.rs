@@ -177,11 +177,21 @@ pub struct Got {
 }
 
 pub fn read_record(dir: &Path) -> Vec<Got> {
-    jsonfile::read_json_value(&dir.join(RECORD)).and_then(|v| serde_json::from_value(v["mods"].clone()).ok()).unwrap_or_default()
+    read_record_checked(dir).unwrap_or_default()
+}
+
+// 고쳐서 다시 쓸 곳용: 없으면 빈 목록, 못 읽으면 Err (그때는 저장하지 않는다: 빈 목록으로 덮어 기록을 잃지 않게)
+fn read_record_checked(dir: &Path) -> Result<Vec<Got>, String> {
+    let v = jsonfile::read_protected_as::<Value>(&dir.join(RECORD)).map_err(|_| "GitHub 모드 기록을 읽지 못해서 넣지 않았어요. 잠시 뒤에 다시 해 주세요.".to_string())?;
+    let Some(v) = v else { return Ok(vec![]) };
+    if v["mods"].is_null() {
+        return Ok(vec![]);
+    }
+    serde_json::from_value(v["mods"].clone()).map_err(|_| "GitHub 모드 기록의 모양이 이상해서 넣지 않았어요.".to_string())
 }
 
 fn write_record(dir: &Path, list: &[Got]) -> Result<(), String> {
-    jsonfile::write_json(&dir.join(RECORD), &json!({ "mods": list }), true)
+    jsonfile::write_json_protected(&dir.join(RECORD), &json!({ "mods": list }), true)
 }
 
 // 같은 릴리스·같은 파일인데 지문이 다르면 true (올린 사람이 파일을 바꿔치기)
@@ -200,6 +210,7 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
     let name = asset["name"].as_str().filter(|n| safe_file(n)).ok_or("파일 이름이 올바르지 않아요.")?.to_string();
     let url = asset["url"].as_str().ok_or("받는 주소가 없어요.")?;
     let dir = instance::dir_of(id);
+    read_record_checked(&dir)?; // 기록을 못 읽으면 받기 전에 멈춘다 (빈 기록으로 덮어쓰지 않게)
     let mods = dir.join("mods");
     std::fs::create_dir_all(&mods).map_err(|e| e.to_string())?;
     crate::game::timemachine::auto(id, "GitHub 모드 넣기 전").await;
@@ -224,7 +235,9 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
         return Err("이 파일에서 악성코드 흔적을 찾아서 넣지 않았어요.".into());
     }
     let got = Got { owner: owner.into(), repo: repo.into(), release: release["id"].as_u64().unwrap_or(0), tag: release["tag"].as_str().unwrap_or("").into(), asset: name.clone(), file: name.clone(), sha1 };
-    let mut list = read_record(&dir);
+    let mut list = read_record_checked(&dir).inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
     let changed = changed_since(&list, &got);
     // 같은 저장소에서 받았던 예전 파일은 휴지통으로 (이름이 같으면 덮어쓴다)
     for old in list.iter().filter(|o| o.owner.eq_ignore_ascii_case(owner) && o.repo.eq_ignore_ascii_case(repo) && o.file != name) {
@@ -246,6 +259,19 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
     list.push(got.clone());
     write_record(&dir, &list)?;
     Ok(json!({ "ok": true, "id": id, "file": name, "sha1": got.sha1, "changed": changed }))
+}
+
+// 방금 만든 시험 복제본을 휴지통으로 보낸다. 이름이 [시험]으로 시작하는 인스턴스만 (다른 인스턴스는 건드리지 않는다). 치웠으면 true.
+fn may_discard(id: &str, name: &str) -> bool {
+    instance::safe_id(id) && name.starts_with(TEST_MARK)
+}
+
+fn discard_test_copy(id: &str) -> bool {
+    let Some(inst) = instance::read(id) else { return false };
+    if !may_discard(id, &inst.name) {
+        return false;
+    }
+    crate::core::system::move_dir_to_trash_warn(&instance::dir_of(id)).is_ok()
 }
 
 // 시험 인스턴스: 원본을 복제(모드·설정·월드 그대로, 로그 빼고)해 이름 앞에 [시험]
@@ -300,6 +326,7 @@ pub async fn gh_install(id: String, repo: String, release: u64, asset: String, t
         Err(e) => return fail(e),
     };
     let Some((rel, a)) = find_pick(&list, release, &asset) else { return fail("고른 파일을 목록에서 찾지 못했어요. 다시 불러와 주세요.") };
+    let src_id = id.clone();
     let into = if target == "test" {
         let Some(src) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
         if src.managed.is_some() {
@@ -320,7 +347,14 @@ pub async fn gh_install(id: String, repo: String, release: u64, asset: String, t
             v["created"] = json!(target == "test");
             v
         }
-        Err(e) => fail(e),
+        Err(e) => {
+            // 시험 인스턴스를 방금 만들었는데 넣기가 실패했으면 그 복제본만 치운다 (실패할 때마다 쌓이지 않게)
+            let cleaned = target == "test" && into != src_id && {
+                let made = into.clone();
+                tauri::async_runtime::spawn_blocking(move || discard_test_copy(&made)).await.unwrap_or(false)
+            };
+            fail(if cleaned { format!("{e} (방금 만든 시험 인스턴스는 휴지통으로 보냈어요)") } else { e })
+        }
     }
 }
 
@@ -345,6 +379,16 @@ pub async fn gh_check(id: String) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // N5: 실패 뒤 치우는 것은 [시험] 이름의 인스턴스뿐 (원본·다른 인스턴스·이상한 id는 안 지움)
+    #[test]
+    fn only_test_copies_are_discarded() {
+        assert!(may_discard("abc-1", "[시험] 내 서버 + repo v1"));
+        assert!(!may_discard("abc-1", "내 서버"));
+        assert!(!may_discard("abc-1", " [시험] 앞에 공백"));
+        assert!(!may_discard("../x", "[시험] x"));
+        assert!(!may_discard("", "[시험] x"));
+    }
 
     #[test]
     fn repo_addresses() {

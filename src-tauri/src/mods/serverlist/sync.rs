@@ -466,7 +466,7 @@ async fn sync_with(hashes: &mut HashCache, game: &Path, log: &(dyn Fn(&str) + Sy
                     Ok(crate::game::backup::BackupResult::Space { bytes }) => {
                         log(&format!("경고: 디스크 공간이 모자라서 월드 백업을 건너뛰었어요. (월드 {}MB) 모드 업데이트는 계속해요.", bytes / 1024 / 1024))
                     }
-                    Ok(crate::game::backup::BackupResult::Exists) => log("이 업데이트의 월드 백업이 이미 있어서 건너뛰어요."),
+                    Ok(crate::game::backup::BackupResult::Exists) => log("이 업데이트의 월드 백업이 이미 있고 그 뒤로 월드가 바뀌지 않아서 건너뛰어요."),
                     Ok(crate::game::backup::BackupResult::None) => {}
                     Err(e) => {
                         if cancel.is_cancelled() {

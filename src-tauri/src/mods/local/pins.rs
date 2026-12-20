@@ -30,16 +30,37 @@ fn file_of(dir: &Path) -> PathBuf {
     dir.join(FILE)
 }
 
+// 읽기만 하는 곳용: 못 읽으면 고정이 없는 것으로 본다 (저장하지 않으니 파일은 그대로)
 fn load(dir: &Path) -> Vec<Pin> {
-    jsonfile::read_json::<Store>(&file_of(dir)).map(|s| s.pins).unwrap_or_default()
+    load_checked(dir).unwrap_or_default()
+}
+
+// 고쳐서 다시 쓸 곳용: 없으면 빈 목록, 못 읽으면 Err (그때는 저장하지 않는다)
+fn load_checked(dir: &Path) -> Result<Vec<Pin>, String> {
+    Ok(jsonfile::read_protected_as::<Store>(&file_of(dir)).map_err(|_| "고정 기록을 읽지 못해서 바꾸지 않았어요. 잠시 뒤에 다시 해 주세요.".to_string())?.map(|s| s.pins).unwrap_or_default())
+}
+
+// 읽고-고쳐-쓰기를 한 번에 하나씩만 (목록을 읽다 고정을 정리하는 것과 사람이 거는 것이 겹치지 않게)
+static PINS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn update(dir: &Path, change: impl FnOnce(&mut Vec<Pin>)) -> Result<usize, String> {
+    let _g = PINS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut pins = load_checked(dir)?;
+    change(&mut pins);
+    save(dir, &pins)?;
+    Ok(pins.len())
 }
 
 fn save(dir: &Path, pins: &[Pin]) -> Result<(), String> {
     if pins.is_empty() {
         let f = file_of(dir);
-        return if f.exists() { std::fs::remove_file(f).map_err(|_| "고정 기록을 지우지 못했어요.".to_string()) } else { Ok(()) };
+        let _ = std::fs::remove_file(jsonfile::backup_path(&f)); // 옛 고정이 되살아나지 않게 사본도 지운다
+        return match std::fs::remove_file(&f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err("고정 기록을 지우지 못했어요.".to_string()),
+            _ => Ok(()),
+        };
     }
-    jsonfile::write_json(&file_of(dir), &Store { pins: pins.to_vec() }, false).map_err(|_| "고정 기록을 저장하지 못했어요.".to_string())
+    jsonfile::write_json_protected(&file_of(dir), &Store { pins: pins.to_vec() }, false).map_err(|_| "고정 기록을 저장하지 못했어요.".to_string())
 }
 
 pub fn key_of(e: &ModEntry) -> String {
@@ -87,9 +108,9 @@ pub fn mark_list(dir: &Path, list: &mut [Value], mod_id_of: impl Fn(&str) -> Opt
     }
     // jar 정보를 다 읽은 목록일 때만 정리한다 (빠른 목록은 modId를 아직 못 읽은 줄이 있어 잘못 지울 수 있다)
     if complete {
-        let kept: Vec<Pin> = pins.iter().filter(|p| seen.contains(&p.key)).cloned().collect();
-        if kept.len() != pins.len() {
-            let _ = save(dir, &kept);
+        if pins.iter().any(|p| !seen.contains(&p.key)) {
+            // 지금 파일을 다시 읽어서 정리한다 (그 사이 새로 건 고정을 지우지 않게). 못 읽으면 정리하지 않는다.
+            let _ = update(dir, |cur| cur.retain(|p| seen.contains(&p.key)));
         }
     }
 }
@@ -137,13 +158,13 @@ pub async fn inst_mod_pin(id: String, file_name: String, pinned: bool) -> Value 
         let mods = entries(&id);
         let e = mods.iter().find(|m| m.file == file_name).ok_or("모드를 찾지 못했어요.")?;
         let key = key_of(e);
-        let mut pins = load(&dir);
-        pins.retain(|p| p.key != key);
-        if pinned {
-            pins.push(Pin { key, name: e.name.clone() });
-        }
-        save(&dir, &pins)?;
-        Ok::<usize, String>(pins.len())
+        let name = e.name.clone();
+        update(&dir, |pins| {
+            pins.retain(|p| p.key != key);
+            if pinned {
+                pins.push(Pin { key: key.clone(), name });
+            }
+        })
     })
     .await;
     match r {
@@ -235,6 +256,28 @@ mod tests {
         let mut list = vec![json!({ "file": "a.jar" })];
         mark_list(&dir, &mut list, |_| None, true);
         assert!(list[0].get("pinned").is_none()); // 고정이 없으면 표시도 하지 않는다
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // N7: 못 읽은 기록은 "고정 없음"으로 보고 덮어쓰지 않는다. 깨졌으면 사본(.bak)에서 되살린 위에 더한다.
+    #[test]
+    fn unreadable_record_is_not_overwritten() {
+        let dir = std::env::temp_dir().join(format!("mlw-pins-unread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        update(&dir, |p| p.push(Pin { key: "id:a".into(), name: "A".into() })).unwrap();
+        update(&dir, |p| p.push(Pin { key: "id:b".into(), name: "B".into() })).unwrap();
+        update(&dir, |_| {}).unwrap(); // 사본(.bak)에도 a·b가 들어가게 한 번 더 저장
+        // 깨졌어도 .bak(바로 전 저장본)에서 되살리고 그 위에 더한다
+        std::fs::write(file_of(&dir), "{ 깨진").unwrap();
+        update(&dir, |p| p.push(Pin { key: "id:c".into(), name: "C".into() })).unwrap();
+        let keys: Vec<String> = load(&dir).into_iter().map(|p| p.key).collect();
+        assert_eq!(keys, vec!["id:a", "id:b", "id:c"].into_iter().map(String::from).collect::<Vec<_>>());
+        // 파일 자리에 폴더가 있어 못 읽으면 저장하지 않고 오류
+        let other = dir.join("other");
+        std::fs::create_dir_all(file_of(&other)).unwrap();
+        assert!(update(&other, |p| p.push(Pin { key: "id:z".into(), name: "Z".into() })).is_err());
+        assert!(file_of(&other).is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

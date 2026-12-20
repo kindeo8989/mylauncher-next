@@ -293,8 +293,11 @@ fn write_archive(dest: &Path, extras: &[(&str, Vec<u8>)], files: &[(String, Path
     })();
     match res {
         Ok(r) => {
-            let _ = std::fs::remove_file(dest);
-            std::fs::rename(&tmp, dest).map_err(|e| format!("파일을 저장하지 못했어요. ({e})"))?;
+            // 옛 파일을 먼저 지우지 않고 한 번에 바꿔치운다 (윈도우 rename은 있는 파일을 덮어쓴다). 못 바꾸면 옛 파일은 그대로이고 .part만 치운다.
+            std::fs::rename(&tmp, dest).map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("파일을 저장하지 못했어요. 같은 이름의 파일을 다른 프로그램이 쓰고 있을 수 있어요. ({e})")
+            })?;
             Ok(r)
         }
         Err(e) => {
@@ -597,6 +600,28 @@ mod tests {
         let worlds = expand(&d, &["saves".into()]).unwrap();
         assert_eq!(worlds.keys().next().map(String::as_str), Some("saves/World/level.dat")); // 고르면 월드도 담는다
         assert!(expand(&d, &["../x".into()]).is_err() && expand(&d, &["/etc".into()]).is_err() && expand(&d, &["a\\b".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // C5: 옛 파일을 다른 프로그램이 열고 있어 못 바꾸면 .part는 지우고 옛 파일은 그대로 둔다. 열고 있지 않으면 한 번에 덮어쓴다.
+    #[cfg(windows)]
+    #[test]
+    fn write_archive_cleans_part_and_keeps_old_when_replace_fails() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("mylauncher-export-c5-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        tree(&d);
+        let entries: Vec<(String, PathBuf)> = vec![("mods/a.jar".into(), d.join("mods/a.jar"))];
+        let dest = d.join("out.zip");
+        std::fs::write(&dest, "old").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&dest).unwrap();
+        assert!(write_archive(&dest, &[], &entries, &|_| {}).is_err());
+        drop(held);
+        assert!(!d.join("out.zip.part").exists());
+        assert_eq!(std::fs::read_to_string(&dest).unwrap(), "old");
+        assert!(write_archive(&dest, &[], &entries, &|_| {}).is_ok());
+        assert!(zip::ZipArchive::new(std::fs::File::open(&dest).unwrap()).is_ok());
+        assert!(!d.join("out.zip.part").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

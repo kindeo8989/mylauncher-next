@@ -13,6 +13,7 @@ pub mod config;
 pub use config::{settings, settings_cmd};
 pub mod search;
 pub mod server;
+pub mod alive; // 런처가 꺼졌다 켜져도 켜져 있던 게임·서버를 다시 찾는 기록
 
 use crate::core::{crash_log, logbus, paths, system};
 use crate::Flags;

@@ -45,6 +45,29 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    // A8: 받기 전에 "새로 받을 파일"만 적어 둔다 (이미 있던 사용자 파일은 적지 않고, 기록이 없던 설치에는 새로 만들지 않는다)
+    #[test]
+    fn pending_marks_only_files_we_will_create() {
+        let d = std::env::temp_dir().join(format!("mlw-pending-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        std::fs::write(d.join("mods").join("mine.jar"), b"user").unwrap(); // 사용자가 직접 넣어 둔 파일 (이름이 새 버전과 같다)
+        let v2: Vec<String> = ["mods/a-2.jar", "mods/mine.jar", "mods/../bad.jar"].iter().map(|s| s.to_string()).collect();
+        // 기록 파일이 없으면 만들지 않는다
+        assert!(mark_pending(&d, &v2).unwrap().is_empty());
+        assert!(!d.join(TRACK_FILE).exists());
+        jsonfile::write_json(&d.join(TRACK_FILE), &json!({ "files": ["mods/a-1.jar"], "checker": ["mods/c.jar"] }), false).unwrap();
+        let p = mark_pending(&d, &v2).unwrap();
+        assert_eq!(p, vec!["mods/a-2.jar"]);
+        assert_eq!(read_tracked(&d), vec!["mods/a-1.jar"]); // 설치된 버전 목록은 그대로
+        assert_eq!(read_tracked_checker(&d), vec!["mods/c.jar"]);
+        // 받다가 실패해서 a-2.jar가 생긴 뒤 v3로 가도 앞의 적어 둔 것이 남고, 새 것이 더해진다
+        std::fs::write(d.join("mods").join("a-2.jar"), b"partial").unwrap();
+        let p = mark_pending(&d, &["mods/a-3.jar".to_string(), "mods/a-2.jar".to_string()]).unwrap();
+        assert_eq!(p, vec!["mods/a-2.jar", "mods/a-3.jar"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn web_links_are_checked() {
         assert_eq!(web_link_trust("https://github.com/a/b/issues"), Some(true));

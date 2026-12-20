@@ -7,7 +7,7 @@ import { inTauri, invoke } from '../tauri';
 export interface GameRuns {
   prep: boolean;
   prepId: string | null;
-  games: { id: string; name: string }[]; // 먼저 켠 것부터
+  games: { id: string; name: string; found?: boolean }[]; // 먼저 켠 것부터. found: 런처가 꺼졌다 켜진 뒤 다시 찾은 게임
   allowMulti: boolean; // 설정 multiGame
 }
 

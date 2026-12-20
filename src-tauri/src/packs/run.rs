@@ -149,6 +149,9 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         let old = read_tracked(&dir);
         let old_checker = read_tracked_checker(&dir);
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
+        // 받기 전에 "이번에 새로 받을 파일"을 적어 둔다: 받다가 실패·취소돼도 다음 업데이트(다른 버전이어도)가 그 파일을 모드팩 파일로 알고 치운다. 이미 있던 파일은 적지 않는다.
+        let new_rels: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
+        let pending = { let d = dir.clone(); tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())?? };
         log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
         // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
         let t = std::time::Instant::now();
@@ -193,7 +196,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
                 let _ = std::fs::remove_file(dir.join(rel));
             }
         }
-        for gone in old.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
+        for gone in old.iter().chain(pending.iter()).filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
             if let Some(rel) = safe_rel(gone) {
                 let _ = std::fs::remove_file(dir.join(rel));
             }

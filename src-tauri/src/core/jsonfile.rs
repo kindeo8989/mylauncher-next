@@ -154,6 +154,17 @@ pub fn read_json_protected_status(file: &Path) -> Protected {
     if moved.is_ok() { Protected::Missing } else { Protected::Unreadable }
 }
 
+// "읽고-고쳐-쓰기"용 보호 읽기: 없으면 Ok(None), 읽었으면 Ok(Some), 못 읽거나 모양이 안 맞으면 Err.
+// Err일 때는 기본값을 합쳐 저장하면 안 된다 (원래 파일이 그 값으로 덮인다). 깨진 파일은 .bak로 되살리거나 .broken으로 보관한 뒤 Ok(None).
+pub fn read_protected_as<T: DeserializeOwned>(file: &Path) -> Result<Option<T>, String> {
+    let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    match read_json_protected_status(file) {
+        Protected::Missing => Ok(None),
+        Protected::Unreadable => Err(format!("{name}을(를) 읽지 못했어요. 다른 프로그램이 쓰고 있는지 보고 잠시 뒤에 다시 해 주세요. (저장은 하지 않았어요)")),
+        Protected::Ok(v) => serde_json::from_value(v).map(Some).map_err(|_| format!("{name}의 모양이 이상해서 저장하지 않았어요.")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

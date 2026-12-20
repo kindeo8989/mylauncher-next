@@ -97,6 +97,7 @@ pub fn flag(text: &str, key: &str, default: bool) -> bool {
 }
 
 // 키가 있으면 그 줄만 바꾸고(같은 키가 여럿이면 마지막 줄), 없으면 맨 끝에 덧붙인다.
+#[cfg(test)]
 pub fn set(text: &str, key: &str, value: &str) -> String {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let new_line = format!("{}={}", escape_key(key), escape_value(value));
@@ -109,6 +110,45 @@ pub fn set(text: &str, key: &str, value: &str) -> String {
     let mut out = lines.join(nl);
     out.push_str(nl);
     out
+}
+
+// 바이트 그대로 고치기: UTF-8이 아닌 파일(메모장 ANSI=CP949 등)도 다른 줄의 바이트는 그대로 두고 바꿀 줄만 새로 쓴다.
+// 줄 끝은 파일에서 \r\n이 보이면 \r\n, 아니면 \n으로 맞춘다.
+pub fn set_bytes(data: &[u8], key: &str, value: &str) -> Vec<u8> {
+    let nl: &[u8] = if data.windows(2).any(|w| w == b"\r\n") { b"\r\n" } else { b"\n" };
+    let mut lines: Vec<&[u8]> = data.split(|b| *b == b'\n').map(|l| l.strip_suffix(b"\r").unwrap_or(l)).collect();
+    if lines.last().is_some_and(|l| l.is_empty()) {
+        lines.pop(); // 맨 끝의 줄바꿈 뒤는 줄이 아니다
+    }
+    let new_line = format!("{}={}", escape_key(key), escape_value(value)).into_bytes();
+    let found = lines.iter().rposition(|l| split_line(&String::from_utf8_lossy(l)).is_some_and(|(k, _)| k == key));
+    let mut out = Vec::with_capacity(data.len() + new_line.len() + 2);
+    for (i, l) in lines.iter().enumerate() {
+        out.extend_from_slice(if Some(i) == found { &new_line } else { l });
+        out.extend_from_slice(nl);
+    }
+    if found.is_none() {
+        out.extend_from_slice(&new_line);
+        out.extend_from_slice(nl);
+    }
+    out
+}
+
+// 설정 파일 읽기: 파일이 없으면 Ok(None). 있는데 못 읽으면(다른 프로그램이 잡고 있는 등) 잠깐 기다려 다시 해 보고, 그래도 안 되면 오류.
+// "못 읽음"을 "빈 파일"로 보고 저장하면 다른 줄이 모두 사라지므로, 부르는 쪽은 오류일 때 쓰지 않고 멈춰야 한다.
+pub fn read_file(file: &std::path::Path) -> Result<Option<Vec<u8>>, String> {
+    let mut last = String::new();
+    for i in 0..4 {
+        match std::fs::read(file) {
+            Ok(b) => return Ok(Some(b)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => last = e.to_string(),
+        }
+        if i < 3 {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+    }
+    Err(format!("server.properties를 읽지 못했어요. 다른 프로그램이 쓰고 있는지 확인하고 다시 해 주세요. ({last})"))
 }
 
 fn escape_key(k: &str) -> String {
@@ -177,12 +217,21 @@ pub fn check_change(key: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-// 여러 값을 한 번에 적용한다 (하나라도 틀리면 아무것도 바꾸지 않는다)
+// 여러 값을 한 번에 적용한다 (하나라도 틀리면 아무것도 바꾸지 않는다). 글자 판은 시험에서 apply_bytes와 맞춰 보는 데만 쓴다.
+#[cfg(test)]
 pub fn apply(text: &str, changes: &[(String, String)]) -> Result<String, String> {
     for (k, v) in changes {
         check_change(k, v)?;
     }
     Ok(changes.iter().fold(text.to_string(), |t, (k, v)| set(&t, k, v)))
+}
+
+// apply의 바이트 판 (위 set_bytes 참고)
+pub fn apply_bytes(data: &[u8], changes: &[(String, String)]) -> Result<Vec<u8>, String> {
+    for (k, v) in changes {
+        check_change(k, v)?;
+    }
+    Ok(changes.iter().fold(data.to_vec(), |t, (k, v)| set_bytes(&t, k, v)))
 }
 
 // ---- 화면이 부르는 명령 ----
@@ -203,7 +252,10 @@ pub fn server_props_get(id: String) -> serde_json::Value {
         Ok(f) => f,
         Err(e) => return fail(e),
     };
-    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).ok();
+    let text = match read_file(&file) {
+        Ok(b) => b.map(|b| String::from_utf8_lossy(&b).into_owned()),
+        Err(e) => return fail(e),
+    };
     let values: serde_json::Map<String, serde_json::Value> = text.as_deref().map(|t| all(t).into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect()).unwrap_or_default();
     serde_json::json!({ "ok": true, "exists": text.is_some(), "values": values, "running": super::run::state_of(&id).is_some() })
 }
@@ -223,12 +275,15 @@ pub fn server_props_set(id: String, changes: serde_json::Map<String, serde_json:
         let Some(s) = v.as_str() else { return fail(format!("{k} 값은 글자여야 해요.")) };
         list.push((k.clone(), s.to_string()));
     }
-    let text = std::fs::read(&file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let new_text = match apply(&text, &list) {
+    let bytes = match read_file(&file) {
+        Ok(b) => b.unwrap_or_default(), // 파일이 없을 때만 빈 글 (서버를 한 번도 안 켠 서버)
+        Err(e) => return fail(e),
+    };
+    let new_bytes = match apply_bytes(&bytes, &list) {
         Ok(t) => t,
         Err(e) => return fail(e),
     };
-    if let Err(e) = crate::core::jsonfile::write_atomic(&file, new_text.as_bytes()) {
+    if let Err(e) = crate::core::jsonfile::write_atomic(&file, &new_bytes) {
         return fail(e);
     }
     serde_json::json!({ "ok": true, "needsRestart": super::run::state_of(&id).is_some() })
@@ -283,6 +338,48 @@ mod tests {
         assert_eq!(set("a=1\r\nb=2\r\n", "b", "3"), "a=1\r\nb=3\r\n");
         // 빈 파일에도 쓸 수 있다
         assert_eq!(set("", "server-port", "25565"), "server-port=25565\n");
+    }
+
+    #[test]
+    fn set_bytes_keeps_non_utf8_lines() {
+        // 메모장 ANSI(CP949)로 저장한 한글 인사말: 포트 줄만 바꾸고 나머지 바이트는 그대로여야 한다
+        let mut t = b"#h\r\nmotd=".to_vec();
+        t.extend_from_slice(&[0xBE, 0xC8, 0xB3, 0xE7]); // "안녕"
+        t.extend_from_slice(b"\r\ndifficulty=hard\r\nserver-port=25565\r\nwhite-list=true\r\n");
+        let out = set_bytes(&t, "server-port", "25570");
+        let mut want = t.clone();
+        let at = want.windows(5).position(|w| w == b"25565").unwrap();
+        want.splice(at..at + 5, b"25570".iter().copied());
+        assert_eq!(out, want);
+        // 없는 키는 끝에 덧붙이고 앞의 바이트는 그대로
+        let out = set_bytes(&t, "pvp", "false");
+        assert!(out.starts_with(&t) && out.ends_with(b"pvp=false\r\n"));
+        // 같은 키가 여럿이면 마지막 줄만, 맨 끝에 줄바꿈이 없어도 된다
+        assert_eq!(set_bytes(b"a=1\nb=2\na=3", "a", "9"), b"a=1\nb=2\na=9\n");
+        assert_eq!(set_bytes(b"", "server-port", "1"), b"server-port=1\n");
+        // 문자열 판과 같은 결과 (UTF-8 파일)
+        assert_eq!(set_bytes("#h\nmotd=한글\nserver-port=1\n".as_bytes(), "server-port", "2"), set("#h\nmotd=한글\nserver-port=1\n", "server-port", "2").into_bytes());
+        // 여러 값
+        let out = apply_bytes(&t, &[("difficulty".into(), "easy".into()), ("pvp".into(), "false".into())]).unwrap();
+        assert!(out.windows(4).any(|w| w == [0xBE, 0xC8, 0xB3, 0xE7]) && String::from_utf8_lossy(&out).contains("difficulty=easy"));
+        assert!(apply_bytes(&t, &[("difficulty".into(), "x".into())]).is_err());
+    }
+
+    #[test]
+    fn read_file_tells_missing_from_unreadable() {
+        let d = std::env::temp_dir().join(format!("mlw-props-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // 없음 → Ok(None)
+        assert_eq!(read_file(&d.join("none.properties")), Ok(None));
+        // 있음 → 내용
+        std::fs::write(d.join("a.properties"), b"x=1\n").unwrap();
+        assert_eq!(read_file(&d.join("a.properties")), Ok(Some(b"x=1\n".to_vec())));
+        // 못 읽음(파일 자리에 폴더) → 빈 글이 아니라 오류
+        std::fs::create_dir_all(d.join("server.properties")).unwrap();
+        let e = read_file(&d.join("server.properties")).unwrap_err();
+        assert!(e.contains("읽지 못했어요"), "{e}");
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

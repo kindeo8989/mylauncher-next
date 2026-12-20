@@ -39,6 +39,7 @@ pub(super) fn run_post_exit(app: &AppHandle, post: PostExit, code: Option<i32>) 
 // 게임 프로세스를 지켜본다: 게임이 내보내는 글자를 로그로 보여 주고(토큰은 가림), 끝나면 비정상 종료인지 본다.
 pub(super) fn watch_game(app: AppHandle, l: Launched) {
     let Launched { mut child, token, started, post, id, name, tag, .. } = l;
+    let pid = child.id().unwrap_or(0);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
     // 게임 두 개가 같이 켜져 있으면 줄 앞에 인스턴스 이름을 붙여 섞여도 알아볼 수 있게 한다
@@ -100,6 +101,7 @@ pub(super) fn watch_game(app: AppHandle, l: Launched) {
         // Java가 튕기며 만든 hs_err 파일에 든 토큰을 가린다. 끝난 뒤 명령·튕김 안내·문제 보고가 그 파일을 읽기 전에 해야 한다.
         let dir = instance::dir_of(&id);
         let _ = tauri::async_runtime::spawn_blocking(move || jvmlog::mask_dir(&dir, started, Some(&mask_token))).await;
+        alive::forget(alive::Kind::Game, &id, pid); // 끝났으니 다시 찾기 기록에서 지운다
         let others = with_state(|s| {
             s.games.remove(&id);
             s.games.len()

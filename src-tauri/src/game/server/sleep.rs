@@ -348,6 +348,11 @@ async fn do_wake(app: &AppHandle, id: &str) {
     if is_closing() {
         return; // 줄에 이미 들어 있던 요청도 끄는 중에는 켜지 않는다
     }
+    if run::world_op_active(id) {
+        run::launcher_line(app, id, "친구가 서버를 켜려 했지만 월드를 다루는 중이라 켜지 않았어요.");
+        arm(app, id).await; // 친구의 연결을 받고 멈춘 지킴이를 다시 세운다
+        return;
+    }
     disarm(id).await;
     emit(app, id);
     run::launcher_line(app, id, "친구가 서버를 켰어요.");
@@ -397,7 +402,8 @@ pub fn start(app: AppHandle) {
                     EMPTY_SINCE.lock().unwrap().remove(&s.id);
                     continue;
                 };
-                if state != run::State::Running || !players.is_empty() {
+                // 다시 찾은 서버는 접속자를 알 수 없으니 "비었다"고 보고 끄지 않는다
+                if state != run::State::Running || !players.is_empty() || run::is_found(&s.id) {
                     EMPTY_SINCE.lock().unwrap().remove(&s.id);
                     continue;
                 }

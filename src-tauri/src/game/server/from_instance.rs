@@ -103,25 +103,56 @@ fn create_from(app: tauri::AppHandle, id: String, name: String, skip: Vec<String
     };
     let from = instance::dir_of(&id).join("mods");
     let to = model::dir_of(&s.id).join("mods");
-    let mut copied = 0usize;
+    let (mut copied, mut failed) = (0usize, vec![]);
     if inst.loader != "vanilla" {
         if let Err(e) = std::fs::create_dir_all(&to) {
             return fail(e.to_string());
         }
-        for f in mod_files(&instance::dir_of(&id)) {
-            if skip.contains(&f) {
-                continue;
-            }
-            // 목록에서 온 이름만 쓰므로 경로가 섞일 수 없다. 복사에 실패한 것은 건너뛴다.
-            if std::fs::copy(from.join(&f), to.join(&f)).is_ok() {
-                copied += 1;
-            }
-        }
+        (copied, failed) = copy_mods(&from, &to, &mod_files(&instance::dir_of(&id)), &skip);
     }
     let mut r = super::server_install(app, s.id.clone());
     if r["ok"] == true {
         r["created"] = s.id.into();
         r["copied"] = copied.into();
+        r["failed"] = json!(failed); // 넣지 못한 모드 이름 (화면이 알려 준다)
     }
     r
+}
+
+// 고른 모드를 서버 폴더로 복사한다. (복사한 개수, 복사하지 못한 모드 이름들). 목록에서 온 이름만 쓰므로 경로가 섞일 수 없다.
+fn copy_mods(from: &Path, to: &Path, files: &[String], skip: &[String]) -> (usize, Vec<String>) {
+    let (mut copied, mut failed) = (0usize, vec![]);
+    for f in files {
+        if skip.contains(f) {
+            continue;
+        }
+        if std::fs::copy(from.join(f), to.join(f)).is_ok() {
+            copied += 1;
+        } else {
+            failed.push(f.clone());
+        }
+    }
+    (copied, failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn copy_reports_mods_it_could_not_copy() {
+        let d = std::env::temp_dir().join(format!("mlw-from-inst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (from, to) = (d.join("from"), d.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a.jar"), b"a").unwrap();
+        std::fs::write(from.join("skipme.jar"), b"s").unwrap();
+        // b.jar는 목록에는 있지만 파일이 없다(복사 못 함의 흉내: 읽을 수 없는 파일)
+        let files: Vec<String> = ["a.jar", "b.jar", "skipme.jar"].iter().map(|s| s.to_string()).collect();
+        let (copied, failed) = copy_mods(&from, &to, &files, &["skipme.jar".to_string()]);
+        assert_eq!((copied, failed.as_slice()), (1, &["b.jar".to_string()][..]));
+        assert!(to.join("a.jar").is_file() && !to.join("skipme.jar").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
 }

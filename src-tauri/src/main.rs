@@ -30,18 +30,19 @@ pub struct Flags {
     pub asking_close: AtomicBool,     // 그 물음 창이 떠 있다
 }
 
-// 런처를 끄면 안 되는 때: 게임을 받거나 하는 중, 또는 모드·팩을 받는 중(인스턴스 잡기 locks는 Flags.busy에 안 들어간다)
+// 런처를 끄면 안 되는 때: 게임을 받거나 하는 중, 또는 모드·팩을 받는 중(인스턴스 잡기 locks는 Flags.busy에 안 들어간다), 서버 파일을 받는 중
 fn app_busy(flags: &Flags) -> bool {
-    flags.busy.load(Ordering::SeqCst) || game::is_running()
+    // 런처가 꺼졌다 켜진 뒤 다시 찾은 게임은 세지 않는다 (런처와 떨어져 도는 게임이라 런처를 닫아도 된다). 준비·잠금 중에는 계속 막는다.
+    flags.busy.load(Ordering::SeqCst) || game::blocks_quit() || game::server::run::installing_any()
 }
 
 // 받기·모드팩 설치 같은 작업 중이라 런처를 끌 수 없다는 안내 (트레이 종료·창 X 버튼이 같이 쓴다)
 fn show_busy_notice(app: &AppHandle) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-    let text = if game::game_playing() {
+    let text = if game::game_watched() {
         "게임이 켜져 있어서 런처를 끌 수 없어요.\n\n게임을 끈 뒤 다시 닫아 주세요."
     } else {
-        "받거나 설치하는 중이라 런처를 끌 수 없어요.\n\n끝날 때까지 기다리거나, 위쪽 ↓ 버튼에서 취소한 뒤 다시 닫아 주세요."
+        "받거나 설치하는 중이라 런처를 끌 수 없어요.\n\n끝날 때까지 기다리거나, 위쪽 ↓ 버튼(서버 파일은 서버 화면의 [취소])에서 취소한 뒤 다시 닫아 주세요."
     };
     app.dialog().message(text).title("MyLauncher").kind(MessageDialogKind::Info).show(|_| {});
 }
@@ -137,6 +138,11 @@ fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 }
 
 fn main() {
+    // 다시 찾은 서버를 저장하고 끄는 숨은 도우미로 켜진 것이면, 런처를 켜지 않고 신호만 보내고 끝낸다 (런처 하나만 켜기 검사보다 먼저)
+    if let Some(code) = game::server::ctrlc::helper_main(std::env::args()) {
+        std::process::exit(code);
+    }
+    game::server::ctrlc::enable_ctrl_c();
     let app = tauri::Builder::default()
         // 런처는 하나만 켠다. 이미 켜져 있으면 새로 켠 쪽은 바로 끝나고, 먼저 켜진 런처의 창(숨겨 둔 창 포함)이 앞으로 나온다.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -206,6 +212,9 @@ fn main() {
             if let Err(e) = game::instance::init() {
                 crash_log::write(&handle, "instance-init", &e);
             }
+            // 런처가 꺼졌다 켜졌을 때 아직 켜져 있는 게임·서버를 다시 찾는다. 파일을 바꾸거나 런처를 끌 수 있는 일
+            // (같은 파일 합치기 되돌리기·켤 때 업데이트·서버 켜기)보다 먼저 해서, 그 검사들이 이 게임·서버를 알게 한다.
+            game::alive::restore(&handle);
             // 같은 파일 합치기를 하다 꺼졌으면 남은 파일을 되돌린다 (게임을 켜기 전에)
             game::dedup::recover_all();
             // 런처를 닫고 켠 게임이 튕겼을 수 있다: 최근 hs_err 파일 속 토큰을 뒤에서 가린다

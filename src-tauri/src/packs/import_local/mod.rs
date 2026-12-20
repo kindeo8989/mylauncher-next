@@ -245,13 +245,17 @@ pub async fn import_fix_icons() -> Value {
         let src = i.source.clone().unwrap();
         if let Some(url) = pack_icon(&src.provider, &src.project_id).await {
             // 그 사이에 바뀌었을 수 있으니 다시 읽어서 로고만 바꾼다
-            if let Some(mut cur) = instance::read(&i.id) {
+            let mut set = false;
+            if instance::modify(&i.id, |cur| {
                 if cur.icon.is_none() {
                     cur.icon = Some(url);
-                    if instance::write(&cur).is_ok() {
-                        fixed += 1;
-                    }
+                    set = true;
                 }
+            })
+            .is_ok()
+                && set
+            {
+                fixed += 1;
             }
         }
     }

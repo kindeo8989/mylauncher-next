@@ -150,6 +150,28 @@ pub(super) fn read_tracked(dir: &Path) -> Vec<String> {
     jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
 }
 
+// 업데이트를 시작하며 "이번에 새로 받을 파일"을 미리 적어 둔 것 (A8). 받다가 실패·취소돼도 다음 업데이트가 그 파일을 모드팩 파일로 알고 치운다.
+// 받기 전에 이미 있던 파일(사용자가 직접 넣은 같은 이름)은 적지 않는다: 우리가 만든 파일만 적는다. 업데이트가 끝까지 되면 지워진다(끝에서 파일을 새로 쓴다).
+pub(super) fn read_tracked_pending(dir: &Path) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["pending"].clone()).ok()).unwrap_or_default()
+}
+
+// 기록 파일이 있을 때만 적는다 (없으면 옛 목록을 모르는 설치라서 새로 만들지 않는다: 화면의 "목록 없음" 표시가 달라지지 않게). 반환: 지금 적어 둔 목록.
+pub(super) fn mark_pending(dir: &Path, new_rels: &[String]) -> Result<Vec<String>, String> {
+    let track = dir.join(TRACK_FILE);
+    let Some(mut v) = jsonfile::read_json_value(&track) else { return Ok(vec![]) };
+    let mut pending = read_tracked_pending(dir);
+    for rel in new_rels {
+        let Some(path) = safe_rel(rel) else { continue };
+        if !pending.contains(rel) && !dir.join(path).exists() {
+            pending.push(rel.clone());
+        }
+    }
+    v["pending"] = json!(pending);
+    jsonfile::write_json(&track, &v, false)?;
+    Ok(pending)
+}
+
 // 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것
 pub(super) fn read_tracked_checker(dir: &Path) -> Vec<String> {
     jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["checker"].clone()).ok()).unwrap_or_default()

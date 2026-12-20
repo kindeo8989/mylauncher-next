@@ -23,8 +23,9 @@ pub fn game_open_folder(app: AppHandle) -> String {
 // 화면에서 "게임 시작"을 요청하면 바로 돌려주고(진행 상황은 로그로), 뒤에서 시작 과정을 돌린다.
 // world: 켜자마자 들어갈 월드 폴더 이름 (지금 고른 인스턴스의 saves에 실제로 있을 때만 쓴다)
 // mode는 정해진 셋('play' 게임 실행, 'update' 업데이트만, 'verify' 무결성 검사) 중 하나로만 받는다.
+// instance_id: 화면에서 플레이를 누른 순간의 인스턴스. 지금 고른 것과 다르면(누른 뒤 바꿨다) 다른 게임을 켜지 않고 알린다. 없으면(None) 지금 고른 것을 쓴다.
 #[tauri::command]
-pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
+pub fn game_start(app: AppHandle, mode: String, world: Option<String>, instance_id: Option<String>) {
     let log = {
         let app = app.clone();
         move |t: &str| logbus::log(&app, t)
@@ -49,6 +50,13 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
         log("알림: 켤 인스턴스가 없어요. 먼저 인스턴스를 만들어 주세요.");
         publish(&app);
         return;
+    }
+    if let Some(pressed) = instance_id.as_deref().filter(|id| !id.is_empty()) {
+        if pressed != active.id {
+            log("알림: 플레이를 누른 뒤 다른 인스턴스를 골랐어요. 켤 인스턴스를 확인하고 다시 눌러 주세요.");
+            publish(&app);
+            return;
+        }
     }
     let multi = settings::load()["multiGame"] != false;
     // 받기·준비는 한 번에 하나. 같은 인스턴스는 두 번 켜지 않는다 (같은 폴더를 두 게임이 쓰면 월드·설정이 깨진다).
@@ -90,7 +98,7 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>) {
                     s.prep = false;
                     s.prep_id = None;
                     s.control = None;
-                    s.games.insert(l.id.clone(), GameRun { name: l.name.clone(), started: l.started, max_mb: l.max_mb, server: l.server.clone() });
+                    s.games.insert(l.id.clone(), GameRun { name: l.name.clone(), started: l.started, max_mb: l.max_mb, server: l.server.clone(), found: false });
                 });
                 publish(&app);
                 watch_game(app.clone(), l);
@@ -217,16 +225,15 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
         with_state(|st| st.control = None);
         return Ok(None);
     }
+    // 튕기는 모드를 찾는 중이면 모드 파일을 기록대로 맞춘다 (어긋난 채 켜면 엉뚱한 모드가 범인이 된다)
+    system::blocking(|| crate::mods::bisect::prepare_start(&inst.id))?;
     log("다 받았어요. 게임을 켜요.");
     ensure_default_options(&game, &s, log);
     // 새로 만든 인스턴스는 처음 한 번만 감도·FOV 등을 넣고 표시를 지운다 (그다음부터 게임 안에서 바꾼 값을 건드리지 않는다)
     if inst.first_options {
         apply_first_options(&game, &s, log);
         inst.first_options = false;
-        if let Some(mut saved) = instance::read(&inst.id) {
-            saved.first_options = false;
-            let _ = instance::write(&saved);
-        }
+        let _ = instance::modify(&inst.id, |i| i.first_options = false);
     }
     if s["syncGameLanguage"] == true {
         sync_language(&game, LAUNCHER_LANG, log);
@@ -303,9 +310,13 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
     let started = SystemTime::now();
     // 다른 게임이 켜져 있으면 런처를 닫지 않는다 (닫으면 그 게임을 지켜볼 수 없다)
     let others = with_state(|st| st.games.len());
-    let close_on_launch = s["closeOnLaunch"] == true && others == 0;
+    // 켜진 서버가 있어도 닫지 않는다 (런처가 꺼지면 서버만 화면 없이 남아 멈출 방법이 작업 관리자뿐이다)
+    let servers = super::server::run::running_count();
+    let close_on_launch = s["closeOnLaunch"] == true && others == 0 && servers == 0;
     if s["closeOnLaunch"] == true && others > 0 {
         log("다른 게임이 켜져 있어서 런처를 닫지 않아요.");
+    } else if s["closeOnLaunch"] == true && servers > 0 {
+        log("서버가 켜져 있어서 런처를 닫지 않아요.");
     }
     if !hooks.wrapper.is_empty() {
         log(&format!("Java 앞에 붙일 명령을 써요: {}", hooks.wrapper[0]));
@@ -320,6 +331,12 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
     let child = launch::spawn(&choice.java, &game, &args, close_on_launch, &hooks.wrapper, &hooks.env)
         .map_err(|e| if hooks.wrapper.is_empty() { e } else { format!("{e} (Java 앞에 붙일 명령을 확인해 주세요)") })?;
     log(&format!("게임 프로세스 시작 (PID {}) · 메모리 {min_mem}~{max_mem}MB", child.id().unwrap_or(0)));
+    // 런처가 꺼졌다 켜져도 이 게임을 알아보게 적어 둔다 (런처를 닫고 켠 경우에도). 못 적어도 게임은 그대로 켠다.
+    if let Some(pid) = child.id() {
+        if let Err(e) = alive::record(alive::Kind::Game, &inst.id, &inst.name, pid, max_mem, auto_address.clone(), 0) {
+            log(&format!("알림: 켜진 게임을 기록하지 못했어요 ({e}). 런처를 껐다 켜면 이 게임을 알아보지 못해요."));
+        }
+    }
     if !close_on_launch {
         // Java 앞에 다른 명령을 붙였으면 그 프로세스는 Java가 아니라 메모리를 재지 않는다 (GC 로그는 읽는다)
         metrics::start(app, child.id().filter(|_| hooks.wrapper.is_empty()), max_mem.max(0) as u64, &game, gc_log, &inst.id);

@@ -117,7 +117,8 @@ pub fn resolve_pack(game: &Path, name: &str) -> Option<PathBuf> {
 }
 
 fn read_lines(game: &Path, e: Engine) -> Vec<String> {
-    std::fs::read_to_string(e.config(game)).map(|t| jsonfile::strip_bom(&t).replace("\r\n", "\n").split('\n').map(String::from).collect()).unwrap_or_default()
+    // UTF-8이 아닌 설정 파일(OptiFine 등)도 읽을 수 있게 깨진 글자는 대체 글자로 읽는다 (읽기 전용: 쓸 때는 원래 바이트를 그대로 둔다)
+    std::fs::read(e.config(game)).map(|b| jsonfile::strip_bom(&String::from_utf8_lossy(&b)).replace("\r\n", "\n").split('\n').map(String::from).collect()).unwrap_or_default()
 }
 
 fn key_of(line: &str) -> Option<String> {
@@ -161,29 +162,45 @@ fn write_selected_with(game: &Path, engine: Engine, pack: Option<&str>) -> Resul
     } else {
         vec![("shaderPack", pack.unwrap_or("").to_string()), ("enableShaders", if pack.is_some() { "true" } else { "false" }.to_string())]
     };
+    // 파일을 바이트 그대로 읽는다: 없으면 새로 만들지만, 있는데 못 읽으면 쓰지 않는다 (한 줄만 남겨 설정을 날리지 않게)
+    let file = engine.config(game);
+    let raw = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+        Err(e) => return Err(format!("셰이더 설정 파일을 읽지 못했어요. ({e})")),
+    };
     let mut done = vec![];
-    let mut lines: Vec<String> = read_lines(game, engine)
-        .into_iter()
-        .map(|line| match key_of(&line) {
-            Some(k) if !done.contains(&k) => match values.iter().find(|(vk, _)| *vk == k) {
-                Some((vk, v)) => {
-                    done.push(k.clone());
-                    format!("{vk}={v}")
-                }
-                None => line,
-            },
-            _ => line,
+    // 바꿀 줄 말고 다른 줄은 UTF-8이 아니어도 바이트를 그대로 둔다 (맨 앞 BOM·줄 끝 \r 포함)
+    let mut lines: Vec<Vec<u8>> = raw
+        .split(|b| *b == b'\n')
+        .enumerate()
+        .map(|(n, line)| {
+            let bom: &[u8] = if n == 0 && line.starts_with(&[0xEF, 0xBB, 0xBF]) { &line[..3] } else { &[] };
+            let body = &line[bom.len()..];
+            let (body, cr): (&[u8], &[u8]) = if body.ends_with(b"\r") { (&body[..body.len() - 1], b"\r") } else { (body, b"") };
+            match key_of(&String::from_utf8_lossy(body)) {
+                Some(k) if !done.contains(&k) => match values.iter().find(|(vk, _)| *vk == k) {
+                    Some((vk, v)) => {
+                        done.push(k.clone());
+                        [bom, format!("{vk}={v}").as_bytes(), cr].concat()
+                    }
+                    None => line.to_vec(),
+                },
+                _ => line.to_vec(),
+            }
         })
         .collect();
-    while lines.last().is_some_and(|l| l.is_empty()) {
+    while lines.last().is_some_and(|l| l.is_empty() || l == b"\r") {
         lines.pop();
     }
     for (k, v) in &values {
         if !done.iter().any(|d| d == k) {
-            lines.push(format!("{k}={v}"));
+            lines.push(format!("{k}={v}").into_bytes());
         }
     }
-    jsonfile::write_atomic(&engine.config(game), format!("{}\n", lines.join("\n")).as_bytes())
+    let mut out = lines.join(&b'\n');
+    out.push(b'\n');
+    jsonfile::write_atomic(&file, &out)
 }
 
 pub fn add_pack(game: &Path, source: &Path) -> Result<String, String> {
@@ -360,6 +377,25 @@ mod tests {
         assert_eq!(read_selected_with(&g, Engine::OptiFine).as_deref(), Some("BSL.zip"));
         write_selected_with(&g, Engine::OptiFine, None).unwrap();
         assert_eq!(read_selected_with(&g, Engine::OptiFine), None);
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    // N2: UTF-8이 아닌 줄이 있어도 다른 줄은 바이트 그대로 두고, 못 읽으면 쓰지 않는다
+    #[test]
+    fn select_keeps_non_utf8_lines() {
+        let g = std::env::temp_dir().join(format!("mlw-sh-bytes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&g);
+        std::fs::create_dir_all(&g).unwrap();
+        let f = g.join("optionsshaders.txt");
+        std::fs::write(&f, b"# caf\xe9\r\nantialiasingLevel=0\r\nshaderPack=OFF\r\nname=\xff\xfe\r\n").unwrap();
+        write_selected_with(&g, Engine::OptiFine, Some("BSL.zip")).unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"# caf\xe9\r\nantialiasingLevel=0\r\nshaderPack=BSL.zip\r\nname=\xff\xfe\r\n".to_vec());
+        assert_eq!(read_selected_with(&g, Engine::OptiFine).as_deref(), Some("BSL.zip"));
+        // 있는데 못 읽으면(파일 자리에 폴더) 쓰지 않고 오류
+        std::fs::remove_file(&f).unwrap();
+        std::fs::create_dir_all(&f).unwrap();
+        assert!(write_selected_with(&g, Engine::OptiFine, Some("X.zip")).is_err());
+        assert!(f.is_dir());
         let _ = std::fs::remove_dir_all(g);
     }
 

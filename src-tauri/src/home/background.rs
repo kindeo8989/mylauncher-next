@@ -415,10 +415,14 @@ pub async fn bg_remove(app: AppHandle, id: String) -> Value {
             crate::core::crash_log::write(&app, "settings-save", &e);
         }
     }
-    for mut i in instance::list() {
+    for i in instance::list() {
         if i.background.as_deref() == Some(id.as_str()) {
-            i.background = None;
-            let _ = instance::write(&i);
+            // 다시 읽어서 확인하고 고친다 (그 사이 다른 배경으로 바꿨으면 건드리지 않는다)
+            let _ = instance::modify(&i.id, |c| {
+                if c.background.as_deref() == Some(id.as_str()) {
+                    c.background = None;
+                }
+            });
         }
     }
     view_all(&dir)
@@ -427,15 +431,16 @@ pub async fn bg_remove(app: AppHandle, id: String) -> Value {
 // 인스턴스만의 홈 배경 (없으면 전체 설정을 따른다)
 #[tauri::command]
 pub fn instance_set_background(id: String, background: Option<String>) -> Value {
-    let Some(mut i) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    if instance::read(&id).is_none() {
+        return fail("인스턴스를 찾지 못했어요.");
+    }
     if let Some(bg) = &background {
         if !read_list(&dir()).iter().any(|x| &x.id == bg) {
             return fail("배경을 찾지 못했어요.");
         }
     }
-    i.background = background;
-    match instance::write(&i) {
-        Ok(()) => json!({ "ok": true }),
+    match instance::modify(&id, |i| i.background = background) {
+        Ok(_) => json!({ "ok": true }),
         Err(e) => fail(e),
     }
 }

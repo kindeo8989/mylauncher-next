@@ -83,6 +83,15 @@ fn copy_tree(from: &Path, to: &Path, files: &[(PathBuf, u64)], total: u64, label
     Ok(())
 }
 
+// 백업이 지금 월드와 같은가: 파일 목록·크기·고친 시각이 모두 같을 때만 (복사해도 고친 시각은 그대로 남는다).
+// 시각이 "백업보다 나중인지"로 보면, 옛 월드를 복원하거나 다른 곳에서 가져온 월드(고친 시각이 옛날)를 놓친다. 못 읽으면 다른 것으로 본다.
+fn same_as_backup(saves: &Path, files: &[(PathBuf, u64)], backup: &Path) -> bool {
+    let Ok((old, _)) = list_files(backup) else { return false };
+    let old: std::collections::HashMap<PathBuf, u64> = old.into_iter().collect();
+    let time = |p: PathBuf| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    old.len() == files.len() && files.iter().all(|(rel, size)| old.get(rel) == Some(size) && time(saves.join(rel)).is_some_and(|t| Some(t) == time(backup.join(rel))))
+}
+
 pub enum BackupResult {
     Done { name: String, bytes: u64, removed: Vec<String> },
     None,
@@ -107,13 +116,21 @@ pub fn backup_worlds_keep(game: &Path, from: &str, to: &str, cancel: &Cancellati
     }
     let prefix = format!("saves-{}-to-{}-", safe(from), safe(to));
     let pat = backup_re();
-    if root.exists()
-        && std::fs::read_dir(&root).map_err(|e| e.to_string())?.flatten().any(|e| {
-            let n = e.file_name().to_string_lossy().to_string();
-            n.starts_with(&prefix) && pat.is_match(&n)
-        })
-    {
-        return Ok(BackupResult::Exists);
+    // 같은 버전 이름의 백업이 이미 있어도, 그 백업을 만든 뒤에 월드가 바뀌었으면 새로 만든다 (옛 백업은 그대로 둔다).
+    if root.exists() {
+        let newest = std::fs::read_dir(&root)
+            .map_err(|e| e.to_string())?
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                (n.starts_with(&prefix) && pat.is_match(&n)).then(|| (pat.captures(&n).unwrap()[1].to_string(), e.path()))
+            })
+            .max();
+        if let Some((_, path)) = newest {
+            if same_as_backup(&saves, &files, &path) {
+                return Ok(BackupResult::Exists);
+            }
+        }
     }
     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     for e in std::fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
@@ -149,7 +166,7 @@ pub fn backup_before_update(game: &Path, from: &str, to: &str, cancel: &Cancella
             Ok(())
         }
         Ok(BackupResult::Exists) => {
-            log("이 업데이트의 월드 백업이 이미 있어서 건너뛰어요.");
+            log("이 업데이트의 월드 백업이 이미 있고 그 뒤로 월드가 바뀌지 않아서 건너뛰어요.");
             Ok(())
         }
         Ok(BackupResult::None) => Ok(()),
@@ -202,29 +219,42 @@ pub fn list_backups(game: &Path) -> Vec<Value> {
     out.into_iter().map(|(_, v)| v).collect()
 }
 
+const WORLD_INTACT: &str = " (지금 월드는 그대로예요.)";
+
 // 백업에서 월드 하나를 복원한다. 지금 월드는 지우지 않고 restore-before-<날짜>로 옮겨 둔다. 결과: 옮겨 둔 백업 이름(없었으면 None)
+// 실패했을 때 지금 월드가 그대로일 때만 오류 글 끝에 "지금 월드는 그대로예요"가 붙는다. 못 돌려놨으면 어디 있는지를 알려 준다.
 pub fn restore_world(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str) + Sync)) -> Result<Option<String>, String> {
+    restore_world_with(game, backup, world, log, &|a, b| std::fs::rename(a, b))
+}
+
+// rename을 바꿔 끼울 수 있게 한 몸통 (시험에서 이름 바꾸기 실패를 흉내 낸다)
+fn restore_world_with(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str) + Sync), ren: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> Result<Option<String>, String> {
+    restore_inner(game, backup, world, log, ren).map_err(|(e, intact)| if intact { format!("{e}{WORLD_INTACT}") } else { e })
+}
+
+// Err = (오류 글, 지금 월드가 그대로인가)
+fn restore_inner(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str) + Sync), ren: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> Result<Option<String>, (String, bool)> {
     let root = game.join(BACKUP_DIR);
     if !(backup_re().is_match(backup) || restore_re().is_match(backup)) {
-        return Err("백업 이름이 올바르지 않아요.".into());
+        return Err(("백업 이름이 올바르지 않아요.".into(), true));
     }
     if !is_safe_world_name(world) {
-        return Err("월드 이름이 올바르지 않아요.".into());
+        return Err(("월드 이름이 올바르지 않아요.".into(), true));
     }
     let source = root.join(backup).join(world);
     match std::fs::symlink_metadata(&source) {
         Ok(m) if m.is_dir() => {}
-        _ => return Err("백업에서 그 월드를 찾지 못했어요.".into()),
+        _ => return Err(("백업에서 그 월드를 찾지 못했어요.".into(), true)),
     }
     let saves = game.join("saves");
     let current = saves.join(world);
-    let (files, bytes) = list_files(&source).map_err(|e| e.to_string())?;
+    let (files, bytes) = list_files(&source).map_err(|e| (e.to_string(), true))?;
     if let Some(free) = system::free_bytes(&root) {
         if free < bytes + SPACE_MARGIN {
-            return Err(format!("디스크 공간이 모자라요. (필요 약 {}MB)", (bytes + SPACE_MARGIN) / 1024 / 1024));
+            return Err((format!("디스크 공간이 모자라요. (필요 약 {}MB)", (bytes + SPACE_MARGIN) / 1024 / 1024), true));
         }
     }
-    for e in std::fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+    for e in std::fs::read_dir(&root).map_err(|e| (e.to_string(), true))?.flatten() {
         if e.file_name().to_string_lossy().starts_with(".tmp-restore-") {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -234,9 +264,9 @@ pub fn restore_world(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str)
     log(&format!("월드 복원 준비 중... ({world}, {}MB)", bytes / 1024 / 1024));
     if let Err(e) = copy_tree(&source, &temp, &files, bytes, "월드 복원 준비 중...", None, log) {
         let _ = std::fs::remove_dir_all(&temp);
-        return Err(e);
+        return Err((e, true));
     }
-    std::fs::create_dir_all(&saves).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&saves).map_err(|e| (e.to_string(), true))?;
     let mut safety = None;
     let mut safety_dir = None;
     let r = (|| -> std::io::Result<()> {
@@ -244,21 +274,34 @@ pub fn restore_world(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str)
             let name = format!("restore-before-{st}");
             let dir = root.join(&name);
             std::fs::create_dir_all(&dir)?;
-            std::fs::rename(&current, dir.join(world))?;
+            safety_dir = Some(dir.clone()); // 옮기다 실패해도 뒷정리가 이 폴더를 알게 먼저 적어 둔다
+            ren(&current, &dir.join(world))?;
             safety = Some(name);
-            safety_dir = Some(dir);
         }
-        std::fs::rename(&temp, &current)
+        ren(&temp, &current)
     })();
     if let Err(e) = r {
+        // 원래 월드를 제자리에 되돌린다. 되돌리기까지 실패하면 안전 폴더는 절대 지우지 않는다 (원래 월드가 거기에만 있다).
+        let mut back_err = None;
         if let Some(d) = &safety_dir {
             if d.join(world).exists() && !current.exists() {
-                let _ = std::fs::rename(d.join(world), &current);
+                if let Err(e2) = ren(&d.join(world), &current) {
+                    back_err = Some(e2);
+                }
             }
-            let _ = std::fs::remove_dir_all(d);
+            if !d.join(world).exists() {
+                let _ = std::fs::remove_dir_all(d); // 원래 월드는 제자리에 있고 이 폴더는 비었다
+            }
         }
         let _ = std::fs::remove_dir_all(&temp);
-        return Err(format!("월드를 바꾸지 못했어요. 게임이나 다른 프로그램이 월드 폴더를 쓰고 있을 수 있어요. ({e})"));
+        if let Some(d) = safety_dir.as_ref().filter(|d| d.join(world).exists()) {
+            let why = back_err.map(|e| format!(" ({e})")).unwrap_or_default();
+            return Err((
+                format!("월드를 바꾸지 못했고, 원래 월드도 제자리에 돌려놓지 못했어요{why}. 원래 월드는 지워지지 않았어요: {} 폴더 안의 \"{world}\"를 saves 폴더로 옮겨 주세요. 원인: {e}", d.display()),
+                false,
+            ));
+        }
+        return Err((format!("월드를 바꾸지 못했어요. 게임이나 다른 프로그램이 월드 폴더를 쓰고 있을 수 있어요. ({e})"), true));
     }
     prune(&root, KEEP_RESTORE_BACKUPS, restore_re());
     log(&format!("월드 복원 완료: {world}{}", safety.as_ref().map(|s| format!(" (이전 월드는 {BACKUP_DIR}\\{s}에 있어요)")).unwrap_or_default()));
@@ -291,6 +334,87 @@ mod tests {
         assert!(backup_re().is_match("saves-1.0-to-1.1-20260101-000000"));
         assert!(!backup_re().is_match("saves-..\\..\\x-to-y-20260101-000000"));
         assert!(!backup_re().is_match("saves-a/b-to-c-20260101-000000"));
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    fn tmp_game(tag: &str) -> PathBuf {
+        let g = std::env::temp_dir().join(format!("mlw-bak-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&g);
+        std::fs::create_dir_all(g.join("saves").join("World1")).unwrap();
+        std::fs::write(g.join("saves").join("World1").join("level.dat"), b"v1").unwrap();
+        g
+    }
+
+    // A9: 같은 버전 이름의 백업이 있어도, 그 뒤에 월드가 바뀌었으면 새 백업을 만든다. 안 바뀌었으면 건너뛴다.
+    #[test]
+    fn same_version_backup_is_remade_only_when_world_changed() {
+        let g = tmp_game("a9");
+        let c = CancellationToken::new();
+        let root = g.join(BACKUP_DIR);
+        let run = || backup_worlds_keep(&g, "1.0", "1.1", &c, &|_| {}, usize::MAX).unwrap();
+        assert!(matches!(run(), BackupResult::Done { .. }));
+        let made = list_backups(&g);
+        assert_eq!(made.len(), 1);
+        // 바뀐 게 없으면 건너뛴다
+        let old = "saves-1.0-to-1.1-20200101-000000";
+        std::fs::rename(root.join(made[0]["name"].as_str().unwrap()), root.join(old)).unwrap();
+        assert!(matches!(run(), BackupResult::Exists));
+        // 내용이 바뀌었으면 고친 시각이 백업보다 옛날이어도(복원했거나 가져온 월드) 새로 만든다. 옛 백업은 그대로 남는다
+        let level = g.join("saves").join("World1").join("level.dat");
+        std::fs::write(&level, b"v2").unwrap();
+        std::fs::File::options().write(true).open(&level).unwrap().set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000)).unwrap();
+        assert!(matches!(run(), BackupResult::Done { .. }));
+        let names: Vec<String> = list_backups(&g).iter().map(|b| b["name"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names.len(), 2);
+        assert!(names.iter().any(|n| n == old));
+        let new_name = names.iter().find(|n| *n != old).unwrap();
+        assert_eq!(std::fs::read(root.join(new_name).join("World1").join("level.dat")).unwrap(), b"v2");
+        assert_eq!(std::fs::read(root.join(old).join("World1").join("level.dat")).unwrap(), b"v1");
+        // 방금 만든 백업 뒤로 안 바뀌었으니 또 건너뛴다
+        assert!(matches!(run(), BackupResult::Exists));
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    // A2: 새 월드를 넣지 못하고 원래 월드를 되돌리지도 못하면, 원래 월드가 든 안전 폴더를 지우지 않고 위치를 알려 준다.
+    #[test]
+    fn failed_restore_that_cannot_roll_back_keeps_safety_folder() {
+        let g = tmp_game("a2");
+        let c = CancellationToken::new();
+        backup_worlds_keep(&g, "1.0", "1.1", &c, &|_| {}, usize::MAX).unwrap();
+        let name = list_backups(&g)[0]["name"].as_str().unwrap().to_string();
+        std::fs::write(g.join("saves").join("World1").join("level.dat"), b"precious").unwrap();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        // 1번째(원래 월드 → 안전 폴더)만 성공, 2번째(새 월드 넣기)와 3번째(되돌리기)는 실패
+        let ren = |a: &Path, b: &Path| {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                std::fs::rename(a, b)
+            } else {
+                Err(std::io::Error::other("막힘"))
+            }
+        };
+        let err = restore_world_with(&g, &name, "World1", &|_| {}, &ren).unwrap_err();
+        assert!(err.contains("restore-before-") && err.contains("World1"), "{err}");
+        assert!(!err.contains("그대로예요"), "{err}");
+        let kept: Vec<_> = std::fs::read_dir(g.join(BACKUP_DIR)).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("restore-before-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path().join("World1").join("level.dat")).unwrap(), b"precious");
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    // 새 월드 넣기만 실패하면 원래 월드는 제자리로 돌아오고 안전 폴더는 치워진다 ("그대로예요" 안내가 붙는다)
+    #[test]
+    fn failed_restore_with_rollback_puts_world_back() {
+        let g = tmp_game("a2b");
+        let c = CancellationToken::new();
+        backup_worlds_keep(&g, "1.0", "1.1", &c, &|_| {}, usize::MAX).unwrap();
+        let name = list_backups(&g)[0]["name"].as_str().unwrap().to_string();
+        std::fs::write(g.join("saves").join("World1").join("level.dat"), b"precious").unwrap();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let ren = |a: &Path, b: &Path| if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 { Err(std::io::Error::other("막힘")) } else { std::fs::rename(a, b) };
+        let err = restore_world_with(&g, &name, "World1", &|_| {}, &ren).unwrap_err();
+        assert!(err.contains("그대로예요"), "{err}");
+        assert_eq!(std::fs::read(g.join("saves").join("World1").join("level.dat")).unwrap(), b"precious");
+        assert!(!std::fs::read_dir(g.join(BACKUP_DIR)).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("restore-before-")));
         let _ = std::fs::remove_dir_all(g);
     }
 

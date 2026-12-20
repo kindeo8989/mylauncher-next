@@ -62,7 +62,11 @@ pub fn load(id: &str) -> Option<State> {
 }
 
 fn save(id: &str, s: &State) -> Result<(), String> {
-    jsonfile::write_json(&file_of(id), s, false).map_err(|_| "진행 기록을 저장하지 못했어요.".to_string())
+    save_at(&instance::dir_of(id), s)
+}
+
+fn save_at(dir: &Path, s: &State) -> Result<(), String> {
+    jsonfile::write_json(&dir.join(FILE), s, false).map_err(|_| "진행 기록을 저장하지 못했어요.".to_string())
 }
 
 // 찾는 중이면 모드 칸을 바꾸지 못하게 (server::content::blocked가 부른다)
@@ -298,13 +302,48 @@ fn start_blocking(id: &str, fp: Option<String>, title: String) -> Result<State, 
     Ok(s)
 }
 
+// 이 기록 모양대로 있어야 할 꺼짐 모드 (끝났으면 모두 켜짐)
+fn off_of(s: &State) -> BTreeSet<String> {
+    if s.phase == "done" { BTreeSet::new() } else { s.off.iter().cloned().collect() }
+}
+
 // 결과를 넣고 다음 판을 준비하거나 끝낸다 (끝나면 파일은 처음 모양으로)
+// 파일을 먼저 맞추고, 맞춘 뒤에만 기록을 저장한다 (B8): 파일을 못 바꿨는데 기록만 다음 판으로 가면 엉뚱한 결론이 난다.
+// 실패하면 기록은 그대로 두고(s도 안 바뀜) 이미 바꾼 파일은 원래 판 모양으로 되돌린다. 같은 답을 다시 하면 된다.
 fn advance(id: &str, s: &mut State, bad: bool, result: &str) -> Result<(), String> {
-    apply(s, bad, result);
-    let dir = instance::dir_of(id);
-    let off: BTreeSet<String> = if s.phase == "done" { BTreeSet::new() } else { s.off.iter().cloned().collect() };
-    save(id, s)?;
-    arrange(&dir, s, &off)
+    advance_at(&instance::dir_of(id), s, bad, result)
+}
+
+fn advance_at(dir: &Path, s: &mut State, bad: bool, result: &str) -> Result<(), String> {
+    let mut next = s.clone();
+    apply(&mut next, bad, result);
+    if let Err(e) = arrange(dir, &next, &off_of(&next)) {
+        let _ = arrange(dir, s, &off_of(s));
+        return Err(format!("모드 파일을 바꾸지 못해서 이번 답은 반영하지 않았어요. 문제를 해결한 뒤 같은 답을 다시 눌러 주세요. ({e})"));
+    }
+    if let Err(e) = save_at(dir, &next) {
+        let _ = arrange(dir, s, &off_of(s));
+        return Err(e);
+    }
+    *s = next;
+    Ok(())
+}
+
+// 기록과 모드 파일을 다시 맞춘다 (런처가 꺼졌거나 파일이 잠겨서 어긋났을 수 있다). 게임을 켜기 전·다시 해 보기 전에 부른다.
+fn sync_files(id: &str, s: &State) -> Result<(), String> {
+    arrange(&instance::dir_of(id), s, &off_of(s)).map_err(|e| format!("모드 파일을 찾기 기록대로 맞추지 못했어요. ({e})"))
+}
+
+// 게임을 켜기 전에 부른다: 찾는 중이고 게임을 켜서 볼 차례면 파일을 기록대로 맞춘다. 못 맞추면 오류 (그대로 켜면 엉뚱한 결과가 나온다).
+pub fn prepare_start(id: &str) -> Result<(), String> {
+    if !instance::safe_id(id) || !active(id) {
+        return Ok(());
+    }
+    let _g = LOCK.lock().unwrap();
+    match load(id) {
+        Some(s) if s.phase == "test" => sync_files(id, &s),
+        _ => Ok(()),
+    }
 }
 
 // 게임이 꺼졌을 때 이번 판을 어떻게 볼지 (파일을 건드리지 않는 판단)
@@ -338,7 +377,12 @@ pub fn on_exit(app: &tauri::AppHandle, id: &str, crashed: bool, fp: &str, title:
     let Some(mut s) = load(id) else { return false };
     let r = match exit_outcome(&s, crashed, fp, title) {
         Exit::Ignore => return true, // 이미 물었거나 끝났는데 게임을 켠 것: 결과로 치지 않는다
-        Exit::Bad => advance(id, &mut s, true, "bad"),
+        Exit::Bad => advance(id, &mut s, true, "bad").or_else(|e| {
+            // 파일을 못 바꿨으면 이번 결과를 사람이 다시 답하게 한다 (기록은 이번 판 그대로)
+            s.phase = "ask".into();
+            s.other.clear();
+            save(id, &s).and(Err(e))
+        }),
         Exit::Ask(other) => {
             s.phase = "ask".into();
             s.other = other;
@@ -402,6 +446,13 @@ pub fn bisect_retry(id: String) -> Value {
     let Some(mut s) = load(&id) else { return fail("찾는 중이 아니에요.") };
     if s.phase != "ask" {
         return ok_view(&id, &s);
+    }
+    if let Err(e) = check_editable(&id) {
+        return fail(e);
+    }
+    // 다시 켜기 전에 파일이 기록대로인지 맞춘다. 못 맞추면 "다시 해 보기"로 넘어가지 않고 이유를 알린다.
+    if let Err(e) = sync_files(&id, &s) {
+        return fail(e);
     }
     s.phase = "test".into();
     s.other.clear();
@@ -624,6 +675,53 @@ mod tests {
         s.culprit = Some("lib.jar".into());
         s.phase = "done".into();
         assert_eq!(view("no-such-instance", &s)["dependents"], json!(["addon"]));
+    }
+
+    // B8: 파일을 못 맞추면 기록을 다음 판으로 넘기지 않고, 이미 바꾼 파일도 원래 판 모양으로 되돌린다. 풀리면 같은 답이 통한다
+    #[test]
+    fn answer_is_applied_only_when_files_are_arranged() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let tmp = std::env::temp_dir().join(format!("mlw-bisect-adv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let mods = tmp.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        let names: Vec<String> = (0..8).map(|i| format!("m{i}")).collect();
+        let refs: Vec<(&str, &[&str])> = names.iter().map(|n| (n.as_str(), &[][..])).collect();
+        let mut s = st(&refs);
+        for m in &s.original {
+            std::fs::write(mods.join(m), b"x").unwrap();
+        }
+        next_round(&mut s);
+        arrange(&tmp, &s, &off_of(&s)).unwrap();
+        save_at(&tmp, &s).unwrap();
+        let first_off = s.off.clone();
+        // 문제 없음으로 답하면 다음 판에서 꺼질 모드가 달라진다. 바뀌어야 할 파일 하나를 다른 프로그램이 잡고 있다.
+        let mut want = s.clone();
+        apply(&mut want, false, "good");
+        let (old_off, new_off) = (off_of(&s), off_of(&want));
+        let moving: Vec<&String> = old_off.symmetric_difference(&new_off).collect();
+        assert!(moving.len() >= 2);
+        let locked = moving[moving.len() - 1].clone();
+        let path = if old_off.contains(&locked) { mods.join(format!("{locked}.disabled")) } else { mods.join(&locked) };
+        let hold = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let before = s.clone();
+        let err = advance_at(&tmp, &mut s, false, "good").unwrap_err();
+        assert!(err.contains("반영하지 않았어요"), "{err}");
+        assert_eq!(s, before); // 메모리 기록도
+        assert_eq!(jsonfile::read_json::<State>(&tmp.join(FILE)).unwrap(), before); // 파일 기록도 그대로
+        let disabled = |m: &String| mods.join(format!("{m}.disabled")).is_file();
+        assert!(s.original.iter().all(|m| disabled(m) == first_off.contains(m)), "파일이 원래 판 모양으로 돌아와야 해요");
+        drop(hold);
+        advance_at(&tmp, &mut s, false, "good").unwrap();
+        assert_eq!(s.rounds.len(), 1);
+        assert_eq!(jsonfile::read_json::<State>(&tmp.join(FILE)).unwrap(), s);
+        let now_off = off_of(&s);
+        assert!(s.original.iter().all(|m| disabled(m) == now_off.contains(m)));
+        // 어긋난 파일은 기록대로 다시 맞출 수 있다 (게임을 켜기 전·다시 해 보기)
+        std::fs::rename(mods.join(format!("{}.disabled", now_off.iter().next().unwrap())), mods.join(now_off.iter().next().unwrap())).unwrap();
+        arrange(&tmp, &s, &off_of(&s)).unwrap();
+        assert!(s.original.iter().all(|m| disabled(m) == now_off.contains(m)));
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]

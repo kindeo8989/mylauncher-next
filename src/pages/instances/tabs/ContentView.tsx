@@ -1,6 +1,7 @@
 // 콘텐츠 틀 하나: 모드 · 리소스 팩 · 셰이더 팩 · 월드의 설치된 목록이 모두 같은 모양을 쓴다.
 //   위: 검색칸 · 보기 · 업데이트 확인 · 파일에서 추가 · 폴더 · [받기](따로 화면: ContentMarket). 아래: 폭을 다 쓰는 표(제목을 누르면 정렬). 줄을 누르면 그 아래에 자세히.
 // 모든 명령은 인스턴스 id로 동작한다. RPG 서버의 모드는 ServerModsView(같은 틀 모양)가 맡는다.
+import { ChangeGuard } from '../../../lib/changeGuard';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { getMods, subscribeMods } from '../../../lib/mods/modsStore';
 import { dismissContentTask, useContentTasks } from '../../../lib/instances/contentTasks';
@@ -102,15 +103,18 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     },
     [kind],
   );
+  const edits = useRef(new ChangeGuard()); // 목록을 바꾸는 일이 있었는지 (늦게 온 옛 읽기가 바꾼 결과를 덮지 못하게)
   const run = useCallback(
     async (cmd: string, args: Record<string, unknown>, okNote?: string) => {
       setWorking(true);
+      edits.current.bump(); // 이 일이 시작되기 전에 시작한 읽기는 결과를 버린다
       try {
         return apply(await invoke(cmd, { id, kind, ...args }), okNote);
       } catch (e) {
         setNote(String(e));
         return false;
       } finally {
+        edits.current.bump();
         setWorking(false);
       }
     },
@@ -128,10 +132,16 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   useEffect(() => {
     if (!inTauri) return;
     let stale = false;
-    const load = (quick: boolean): Promise<void> =>
-      invoke<InstModsResult & InstPacksResult & InstWorldsResult>(listCmd, { id, kind, ...(kind === 'mods' ? { quick } : {}) })
+    const load = (quick: boolean): Promise<void> => {
+      const token = edits.current.token();
+      return invoke<InstModsResult & InstPacksResult & InstWorldsResult>(listCmd, { id, kind, ...(kind === 'mods' ? { quick } : {}) })
         .then((r) => {
           if (stale) return;
+          if (!edits.current.fresh(token)) {
+            // 읽는 동안 모드를 바꿨다: 옛 목록으로 덮지 않고, 모드는 자세한 정보를 새로 읽는다
+            if (kind === 'mods') return load(false);
+            return;
+          }
           apply(r);
           setReading(quick && Boolean(r.pending));
           if (quick && r.pending) return load(false);
@@ -141,6 +151,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           setReading(false);
           setNote(String(e));
         });
+    };
     load(kind === 'mods');
     return () => {
       stale = true;

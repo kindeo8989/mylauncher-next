@@ -383,6 +383,9 @@ fn lock_for_launch(file: &Path, version: &str, proof: &Proof) -> Result<(std::fs
 // 설치 프로그램을 띄우고 런처를 끈다. 설치가 끝나면 런처를 다시 켠다 (cmd가 설치를 기다렸다가 켠다).
 // proof: 방금 확인한 파일의 지문·서명. 실행 직전에 파일을 잡고 다시 맞춰 본다.
 async fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, proof: &Proof) -> Result<(), String> {
+    if let Some(why) = servers_block_install() {
+        return Err(why.to_string()); // 받은 파일을 확인하는 사이에 서버가 켜졌을 수 있어 여기서 다시 본다
+    }
     crate::game::server::shutdown::before_installer(app).await; // 열어 둔 포트·playit부터 닫는다
     let r = launch_locked(app, file, to_version, proof).await;
     if r.is_err() {
@@ -400,6 +403,9 @@ fn installer_chain(file: &Path, args: &str, relaunch: &Path) -> String {
 async fn launch_locked(app: &AppHandle, file: &Path, to_version: &str, proof: &Proof) -> Result<(), String> {
     let (f, v, p) = (file.to_path_buf(), to_version.to_string(), proof.clone());
     let (held, exact) = tauri::async_runtime::spawn_blocking(move || lock_for_launch(&f, &v, &p)).await.map_err(|e| e.to_string())??;
+    if let Some(why) = servers_block_install() {
+        return Err(why.to_string()); // 설치 프로그램을 띄우기 직전에 한 번 더 (포트를 닫는 사이 서버가 켜졌을 수 있다)
+    }
     spawn_installer_and_quit(app, file, to_version, held, exact)
 }
 
@@ -616,6 +622,14 @@ pub async fn offer_rollback_at_startup(app: &AppHandle, p: pending::Pending) -> 
     }
 }
 
+// 서버가 켜져 있거나 켜지는 중·꺼지는 중이면 설치하지 않는다 (런처가 꺼지면 서버만 화면 없이 남는다).
+// 뒤에서 하는 업데이트 확인·받기는 막지 않고, 설치 직전에만 본다.
+const SERVER_RUNNING_MSG: &str = "서버가 켜져 있어요. 서버를 모두 끄면 설치할 수 있어요.";
+
+fn servers_block_install() -> Option<&'static str> {
+    (crate::game::server::run::running_count() > 0).then_some(SERVER_RUNNING_MSG)
+}
+
 fn busy(app: &AppHandle) -> bool {
     let f = app.state::<Flags>();
     crate::game::is_running() || f.library_moving.load(Ordering::SeqCst) || f.restoring.load(Ordering::SeqCst)
@@ -624,7 +638,7 @@ fn busy(app: &AppHandle) -> bool {
 // 받기가 끝난 상태에서만 설치한다. 게임 중·폴더 옮기는 중·월드 복원 중에는 받아들이지 않는다.
 // 받은 뒤 파일이 바뀌었을 수 있으니, 실행하기 직전에 지문(sha512)과 서명을 다시 확인한다. 맞지 않으면 실행하지 않고 지운다.
 pub async fn install(app: &AppHandle) -> bool {
-    if busy(app) || state(app)["status"] != "ready" {
+    if busy(app) || servers_block_install().is_some() || state(app)["status"] != "ready" {
         return false;
     }
     let Some(file) = app.state::<Updater>().file.lock().unwrap().clone() else { return false };
@@ -843,6 +857,9 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
     }
     if busy(&app) {
         return json!({ "ok": false, "error": "게임이 켜져 있거나 게임 폴더를 옮기는 중, 월드를 복원하는 중에는 설치할 수 없어요." });
+    }
+    if let Some(why) = servers_block_install() {
+        return json!({ "ok": false, "error": why });
     }
     {
         let mut g = VERSION_INSTALLING.lock().unwrap();

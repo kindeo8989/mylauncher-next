@@ -358,6 +358,11 @@ pub async fn inst_world_copy(id: String, name: String, to: String) -> Value {
     if from.id == target.id {
         return fail("같은 인스턴스로는 복사할 수 없어요.");
     }
+    // 복사가 끝날 때까지 두 인스턴스를 모두 잡아 둔다: 그 사이 게임이 켜져 섞인 월드가 복사되거나 받는 쪽이 바뀌지 않게
+    let (_lock_from, _lock_to) = match (crate::game::lock_instance(&from.id), crate::game::lock_instance(&target.id)) {
+        (Ok(a), Ok(b)) => (a, b),
+        _ => return fail("두 인스턴스 중 하나의 게임이 켜져 있거나 받는 중이라 복사할 수 없어요."),
+    };
     let src = match world_path(&instance::dir_of(&from.id).join("saves"), &name) {
         Ok(p) => p,
         Err(e) => return fail(e),

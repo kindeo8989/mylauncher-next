@@ -43,6 +43,9 @@ pub struct Record {
     pub files: Vec<FileRec>,
     #[serde(default)]
     pub mods: Vec<ModEntry>,
+    // 기록하려 했지만 담지 못한 파일 (잠겨 있거나 담는 사이 바뀜). 되돌릴 때 이 파일은 건드리지 않는다. 옛 기록에는 없다(빈 목록).
+    #[serde(default)]
+    pub skipped: Vec<String>,
 }
 
 fn snapshots(root: &Path) -> PathBuf {
@@ -187,17 +190,24 @@ fn same_files(a: &[FileRec], b: &[FileRec]) -> bool {
 
 // 지금 상태를 파일 목록으로. 지난 기록(prev)과 크기·고친 시각이 같은 파일은 그 지문을 그대로 쓴다 (큰 모드팩은 처음 한 번만 오래 걸린다).
 fn current_files(dir: &Path, prev: Option<&Record>) -> Vec<(FileRec, PathBuf)> {
+    current_files_ex(dir, prev).0
+}
+
+// current_files에 더해, 지문을 읽지 못해(잠김 등) 빠진 파일의 경로도 돌려준다.
+fn current_files_ex(dir: &Path, prev: Option<&Record>) -> (Vec<(FileRec, PathBuf)>, Vec<String>) {
     let known: HashMap<String, &FileRec> = prev.map(|r| r.files.iter().filter(|f| f.mtime > 0).map(|f| (f.path.to_lowercase(), f)).collect()).unwrap_or_default();
-    scan_files(dir)
-        .into_iter()
-        .filter_map(|(path, p, size, mtime)| {
-            let sha1 = match known.get(&path.to_lowercase()) {
-                Some(k) if k.size == size && k.mtime == mtime => k.sha1.clone(),
-                _ => sha1_file_cached(&p)?,
-            };
-            Some((FileRec { path, sha1, size, mtime }, p))
-        })
-        .collect()
+    let (mut out, mut skipped) = (vec![], vec![]);
+    for (path, p, size, mtime) in scan_files(dir) {
+        let sha1 = match known.get(&path.to_lowercase()) {
+            Some(k) if k.size == size && k.mtime == mtime => Some(k.sha1.clone()),
+            _ => sha1_file_cached(&p),
+        };
+        match sha1 {
+            Some(sha1) => out.push((FileRec { path, sha1, size, mtime }, p)),
+            None => skipped.push(path),
+        }
+    }
+    (out, skipped)
 }
 
 pub enum Taken {
@@ -211,7 +221,7 @@ pub fn take(root: &Path, id: &str, dir: &Path, reason: &str, auto: bool, mods: V
     if auto && last.as_ref().is_some_and(|l| l.auto && now_ms() - l.time < MERGE_MS) {
         return Ok(Taken::Skipped("1분 안에 기록했어요"));
     }
-    let cur = current_files(dir, last.as_ref());
+    let (cur, mut skipped) = current_files_ex(dir, last.as_ref());
     let files: Vec<FileRec> = cur.iter().map(|c| c.0.clone()).collect();
     if last.as_ref().is_some_and(|l| same_files(&l.files, &files)) && auto {
         return Ok(Taken::Skipped("바뀐 것이 없어요"));
@@ -223,13 +233,15 @@ pub fn take(root: &Path, id: &str, dir: &Path, reason: &str, auto: bool, mods: V
         // 담는 사이에 바뀐 파일은 빼 둔다 (다음 기록에 들어간다)
         if put(&store, f, p).is_ok() {
             kept.push(f.clone());
+        } else {
+            skipped.push(f.path.clone()); // 되돌릴 때 이 파일은 건드리지 않는다고 기록에 적어 둔다
         }
     }
     let mut time = now_ms();
     if last.as_ref().is_some_and(|l| l.time >= time) {
         time = last.as_ref().unwrap().time + 1;
     }
-    let rec = Record { v: RECORD_V, time, reason: reason.chars().take(80).collect(), auto, files: kept, mods };
+    let rec = Record { v: RECORD_V, time, reason: reason.chars().take(80).collect(), auto, files: kept, mods, skipped };
     let rd = records_dir(root, id);
     std::fs::create_dir_all(&rd).map_err(|e| e.to_string())?;
     crate::core::jsonfile::write_json(&rd.join(format!("{time}.json")), &rec, false)?;
@@ -314,8 +326,13 @@ pub fn restore_files(root: &Path, dir: &Path, rec: &Record) -> Result<Restored, 
     if !out.missing.is_empty() {
         return Err(format!("저장해 둔 파일 {}개가 없어져서 되돌릴 수 없어요.", out.missing.len()));
     }
-    // 기록에 없는 파일 → 모아서 휴지통
-    let wanted: HashSet<String> = rec.files.iter().map(|f| f.path.to_lowercase()).collect();
+    apply_restore(root, dir, rec, &store, &cur, out).map_err(|e| format!("{e} 일부만 바뀌었을 수 있어요. 같은 기록으로 다시 되돌려 보세요. (바꾸기 전 상태는 \"되돌리기 전\" 기록에도 있어요.)"))
+}
+
+// 되돌리기의 바꾸는 부분 (중간에 실패하면 반쯤 바뀐 채 남을 수 있다: 다시 되돌리면 이어서 맞춰진다)
+fn apply_restore(root: &Path, dir: &Path, rec: &Record, store: &Path, cur: &HashMap<String, FileRec>, mut out: Restored) -> Result<Restored, String> {
+    // 기록에 없는 파일 → 모아서 휴지통. 단, 기록할 때 담지 못한 파일(skipped)은 "기록에 없는" 것이 아니라 "모르는" 것이니 건드리지 않는다.
+    let wanted: HashSet<String> = rec.files.iter().map(|f| f.path.to_lowercase()).chain(rec.skipped.iter().map(|p| p.to_lowercase())).collect();
     let extra: Vec<&FileRec> = cur.values().filter(|c| !wanted.contains(&c.path.to_lowercase())).collect();
     if !extra.is_empty() {
         let bin = snapshots(root).join("removed").join(format!("{}", now_ms()));
@@ -646,6 +663,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    // A7: 잠겨서 담지 못한 모드는 기록에 "못 담음"으로 적고, 되돌릴 때 휴지통으로 보내지 않는다. 옛 기록(skipped 칸 없음)도 읽힌다.
+    #[cfg(windows)]
+    #[test]
+    fn locked_file_is_noted_and_left_alone_on_restore() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = tmp("locked");
+        let dir = root.join("instances/a");
+        write(&dir.join("mods/a.jar"), "a");
+        write(&dir.join("mods/b.jar"), "b");
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(dir.join("mods/b.jar")).unwrap(); // 다른 프로그램이 잠금
+        let r1 = rec(&root, &dir, "잠긴 채");
+        drop(held);
+        assert_eq!(r1.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), vec!["mods/a.jar"]);
+        assert_eq!(r1.skipped, vec!["mods/b.jar".to_string()]);
+        // 디스크에서 다시 읽어도 skipped가 남아 있다
+        assert_eq!(list_records(&root, "a")[0].skipped, vec!["mods/b.jar".to_string()]);
+        // 아무것도 안 바꾸고 되돌린다: 풀린 b.jar는 기록에 없다고 지우면 안 된다
+        let r = restore_files(&root, &dir, &r1).unwrap();
+        assert_eq!(r.removed, 0);
+        assert!(dir.join("mods/b.jar").exists());
+        // skipped 칸이 없는 옛 기록 모양도 읽힌다
+        let old: Record = serde_json::from_str(r#"{"v":1,"time":5,"reason":"x","auto":false,"files":[]}"#).unwrap();
+        assert!(old.skipped.is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // A7: 되돌리기가 중간에 실패하면 오류 글에 "다시 되돌려 보세요"가 들어간다 (아무것도 안 바꾼 실패에는 넣지 않는다)
+    #[test]
+    fn restore_failure_message_suggests_retry() {
+        let root = tmp("retry");
+        let dir = root.join("instances/a");
+        write(&dir.join("mods/a.jar"), "a");
+        let r1 = rec(&root, &dir, "처음");
+        // 놓을 자리(mods/a.jar)가 폴더라서 이름 바꾸기가 실패한다
+        std::fs::remove_file(dir.join("mods/a.jar")).unwrap();
+        std::fs::create_dir_all(dir.join("mods/a.jar/x")).unwrap();
+        let e = restore_files(&root, &dir, &r1).unwrap_err();
+        assert!(e.contains("다시 되돌려 보세요"), "{e}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn copy_when_link_fails() {
         let root = tmp("copy");
@@ -716,7 +774,7 @@ mod tests {
         let root = tmp("bad");
         let dir = root.join("instances/a");
         write(&dir.join("mods/a.jar"), "a");
-        let bad = Record { v: 1, time: 1, reason: String::new(), auto: false, files: vec![FileRec { path: "../evil.txt".into(), sha1: "0".repeat(40), size: 1, mtime: 0 }], mods: vec![] };
+        let bad = Record { v: 1, time: 1, reason: String::new(), auto: false, files: vec![FileRec { path: "../evil.txt".into(), sha1: "0".repeat(40), size: 1, mtime: 0 }], mods: vec![], skipped: vec![] };
         assert!(restore_files(&root, &dir, &bad).is_err());
         let missing = Record { files: vec![FileRec { path: "mods/z.jar".into(), sha1: "1".repeat(40), size: 1, mtime: 0 }], ..bad };
         assert!(restore_files(&root, &dir, &missing).is_err());
@@ -741,7 +799,7 @@ mod live {
             let first = t.elapsed();
             let t = std::time::Instant::now();
             // 다음 기록: 지난 기록의 크기·시각으로 지문을 다시 쓴다 (런처를 다시 켠 뒤와 같은 조건)
-            let prev = Record { v: 1, time: 0, reason: String::new(), auto: true, files: files.iter().map(|f| f.0.clone()).collect(), mods: vec![] };
+            let prev = Record { v: 1, time: 0, reason: String::new(), auto: true, files: files.iter().map(|f| f.0.clone()).collect(), mods: vec![], skipped: vec![] };
             let again = current_files(&instance::dir_of(&i.id), Some(&prev));
             assert!(again.iter().zip(&files).all(|(a, b)| a.0 == b.0));
             let bytes: u64 = files.iter().map(|f| f.0.size).sum();

@@ -1,5 +1,6 @@
 import type { UpdateState } from '../../bridge/types';
 import type { SettingsData } from '../settings/settingsStore';
+import { installBlockText } from './installBlock';
 // 홈 플레이 바와 런처 업데이트 알약이 보여 주는 정보를 모아 두는 곳.
 // 게임 시작·받기·안내 창 같은 "하는 일"은 아직 옛 코드(src/lib/play/playFlow.ts)가 맡고, 그 결과로 정해진 "보여 줄 모양"(PlayView)만 여기로 보낸다.
 // React 화면(플레이 바, 사이드바 점, 업데이트 알약, 설정 > 업데이트 칸)은 이 값을 그리기만 한다.
@@ -70,11 +71,15 @@ export function registerPlayActions(next: PlayActions) {
 }
 
 // 게임을 받거나 하는 중에 설치하면 런처가 꺼지면서 게임도 멈출 수 있어서, 그동안은 설치를 막는다.
+// 켜진 서버가 있을 때도 막는다 (런처가 꺼지면 서버만 화면 없이 남는다). 서버 수는 serverStore가 알려 준다.
 export function installBlockedReason() {
-  if (!view) return '';
-  if (view.running && view.phase !== 'playing') return '게임 받기가 끝나면 설치할 수 있어요';
-  if (view.running || view.gamesRunning > 0) return view.gamesRunning > 1 ? '게임을 모두 끄면 설치할 수 있어요' : '게임을 끄면 설치할 수 있어요';
-  return '';
+  return installBlockText(view, serversRunning);
+}
+let serversRunning = 0;
+export function setServersRunning(n: number) {
+  if (n === serversRunning) return;
+  serversRunning = n;
+  emit();
 }
 
 // 런처 업데이트 상태를 받기 시작한다. 돌려주는 함수를 부르면 멈춘다.

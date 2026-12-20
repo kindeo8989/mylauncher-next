@@ -132,7 +132,7 @@ pub fn mod_settings_path() -> PathBuf {
 }
 
 fn settings_file() -> Map<String, Value> {
-    jsonfile::read_json_value(&mod_settings_path()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
+    jsonfile::read_json_protected(&mod_settings_path()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
 
 fn dedupe(list: Vec<String>, max: usize) -> Vec<String> {
@@ -171,26 +171,59 @@ pub fn read_protected_configs() -> Vec<String> {
     sanitize_config_paths(strings(settings_file().get("protectedConfigs")))
 }
 
-fn write_settings_file(ids: Vec<String>, packs: Vec<String>, configs: Vec<String>) -> Result<(), String> {
-    let mut data = Map::new();
-    data.insert("enabledOptional".into(), json!(ids));
-    if !packs.is_empty() {
-        data.insert("enabledOptionalPacks".into(), json!(packs));
-    }
-    if !configs.is_empty() {
-        data.insert("protectedConfigs".into(), json!(configs));
-    }
-    jsonfile::write_json(&mod_settings_path(), &Value::Object(data), true)
+// 세 가지 목록 (선택 모드 id, 선택 팩 경로, 지킬 설정 경로)
+#[derive(Default, PartialEq, Debug)]
+struct Lists {
+    ids: Vec<String>,
+    packs: Vec<String>,
+    configs: Vec<String>,
 }
 
-pub fn write_enabled_optional(ids: Vec<String>) -> Result<(), String> {
-    write_settings_file(sanitize_ids(ids), read_enabled_packs(), read_protected_configs())
+fn write_settings_file(path: &Path, l: Lists) -> Result<(), String> {
+    let mut data = Map::new();
+    data.insert("enabledOptional".into(), json!(l.ids));
+    if !l.packs.is_empty() {
+        data.insert("enabledOptionalPacks".into(), json!(l.packs));
+    }
+    if !l.configs.is_empty() {
+        data.insert("protectedConfigs".into(), json!(l.configs));
+    }
+    jsonfile::write_json_protected(path, &Value::Object(data), true)
 }
-pub fn write_enabled_packs(p: Vec<String>) -> Result<(), String> {
-    write_settings_file(read_enabled_optional(), sanitize_pack_paths(p), read_protected_configs())
+
+// 읽고-고쳐-쓰기를 한 번에 하나씩, 한 잠금 안에서 한다. 못 읽으면 저장하지 않고 오류를 돌려준다 (비어 있는 것으로 보고 덮어쓰지 않게).
+// 깨졌으면 바로 전 저장본(.bak)에서 되살린 위에 고치고, 되살릴 것이 없으면 깨진 파일을 .broken으로 보관하고 새로 시작한다.
+static SETTINGS_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn update_settings_at(path: &Path, change: impl FnOnce(&mut Lists)) -> Result<(), String> {
+    let _g = SETTINGS_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let map = jsonfile::read_protected_as::<Map<String, Value>>(path).map_err(|_| "서버 모드 선택 기록을 읽지 못해서 바꾸지 않았어요. 잠시 뒤에 다시 해 주세요.".to_string())?.unwrap_or_default();
+    let mut l = Lists {
+        ids: sanitize_ids(strings(map.get("enabledOptional"))),
+        packs: sanitize_pack_paths(strings(map.get("enabledOptionalPacks"))),
+        configs: sanitize_config_paths(strings(map.get("protectedConfigs"))),
+    };
+    change(&mut l);
+    write_settings_file(path, l)
 }
-pub fn write_protected_configs(p: Vec<String>) -> Result<(), String> {
-    write_settings_file(read_enabled_optional(), read_enabled_packs(), sanitize_config_paths(p))
+
+fn toggled(mut cur: Vec<String>, item: &str, on: bool) -> Vec<String> {
+    cur.retain(|x| x != item);
+    if on {
+        cur.push(item.into());
+    }
+    cur
+}
+
+// 선택 모드 하나를 켜거나 끈다 (id는 호출하는 쪽이 서버 목록에 있는 것만 넘긴다)
+pub fn set_enabled_optional(id: &str, on: bool) -> Result<(), String> {
+    update_settings_at(&mod_settings_path(), |l| l.ids = sanitize_ids(toggled(std::mem::take(&mut l.ids), id, on)))
+}
+pub fn set_enabled_pack(path: &str, on: bool) -> Result<(), String> {
+    update_settings_at(&mod_settings_path(), |l| l.packs = sanitize_pack_paths(toggled(std::mem::take(&mut l.packs), path, on)))
+}
+pub fn set_protected_config(path: &str, on: bool) -> Result<(), String> {
+    update_settings_at(&mod_settings_path(), |l| l.configs = sanitize_config_paths(toggled(std::mem::take(&mut l.configs), path, on)))
 }
 
 #[cfg(test)]
@@ -204,6 +237,48 @@ mod tests {
         assert_eq!(sanitize_config_paths(vec!["config/a.toml".into(), "config/../a.toml".into()]), vec!["config/a.toml"]);
         assert!(safe_version("1.2.0-beta.1"));
         assert!(!safe_version("../x"));
+    }
+
+    // A10: 읽고-고쳐-쓰기가 겹쳐도 서로를 지우지 않고, 못 읽으면 저장하지 않으며, 깨졌으면 사본에서 되살린다
+    #[test]
+    fn settings_update_is_serialized_and_safe() {
+        let d = std::env::temp_dir().join(format!("mlw-modset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("mod-settings.json");
+        let threads: Vec<_> = ["a", "b"]
+            .into_iter()
+            .map(|id| {
+                let f = f.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..30 {
+                        update_settings_at(&f, |l| l.ids = sanitize_ids(toggled(std::mem::take(&mut l.ids), id, true))).unwrap();
+                    }
+                })
+            })
+            .collect();
+        for t in threads {
+            t.join().unwrap();
+        }
+        let read = |p: &Path| {
+            let m = jsonfile::read_json_protected(p).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+            sanitize_ids(strings(m.get("enabledOptional")))
+        };
+        let mut ids = read(&f);
+        ids.sort();
+        assert_eq!(ids, vec!["a", "b"]);
+        // 깨졌어도 사본(.bak)에서 되살린 위에 고친다 (둘 다 사라지지 않음)
+        std::fs::write(&f, "{ 깨진").unwrap();
+        update_settings_at(&f, |l| l.ids = sanitize_ids(toggled(std::mem::take(&mut l.ids), "c", true))).unwrap();
+        let mut ids = read(&f);
+        ids.sort();
+        assert_eq!(ids, vec!["a", "b", "c"]);
+        // 못 읽으면(파일 자리에 폴더) 저장하지 않고 오류
+        let blocked = d.join("blocked.json");
+        std::fs::create_dir_all(&blocked).unwrap();
+        assert!(update_settings_at(&blocked, |l| l.ids.push("z".into())).is_err());
+        assert!(blocked.is_dir());
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

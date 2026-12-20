@@ -7,6 +7,7 @@ pub(super) struct GameRun {
     pub(super) started: SystemTime,
     pub(super) max_mb: i64,
     pub(super) server: Option<String>, // 자동 접속한 서버 주소 (같은 계정으로 같은 서버에 두 번 들어가면 먼저 들어간 쪽이 튕긴다)
+    pub(super) found: bool, // 런처가 꺼졌다 켜진 뒤 다시 찾은 게임 (지켜보지는 못한다. 런처를 닫는 것은 막지 않는다)
 }
 
 // 게임 상태. 받기·준비·긴 작업(prep)은 한 번에 하나, 켜진 게임(games)은 인스턴스마다 하나씩 여러 개.
@@ -100,19 +101,30 @@ pub fn is_preparing() -> bool {
     with_state(|s| s.prep)
 }
 
-// 게임 프로세스가 하나라도 켜져 있다 (받기·준비는 빼고)
-pub fn game_playing() -> bool {
-    with_state(|s| !s.games.is_empty())
-}
-
 // 그 인스턴스의 게임 프로세스가 켜져 있다
 pub fn game_running(id: &str) -> bool {
     with_state(|s| s.games.contains_key(id))
 }
 
+// 런처를 닫으면 안 되는 일이 있나: 준비·긴 작업 중, 잠금 중, 또는 이 런처가 지켜보는 게임이 켜져 있다.
+// 다시 찾은 게임(found)만 켜져 있을 때는 닫아도 된다 (어차피 런처와 떨어져 도는 게임이다).
+pub fn blocks_quit() -> bool {
+    with_state(|s| quit_blocked(s))
+}
+
+pub(super) fn quit_blocked(s: &GameState) -> bool {
+    s.prep || !s.locks.is_empty() || s.games.values().any(|g| !g.found)
+}
+
+// 지켜보는 게임(런처가 직접 켠 것)이 켜져 있다
+pub fn game_watched() -> bool {
+    with_state(|s| s.games.values().any(|g| !g.found))
+}
+
 // 상태가 바뀔 때마다: 런처 끄기를 막는 깃발, 옛 이벤트(game:state, 하나라도 하는 중이면 running), 인스턴스별 목록(game:runs)
+// busy 깃발은 "런처를 닫으면 안 되는" 뜻이라 다시 찾은 게임은 세지 않는다 (화면에는 game:runs로 그대로 보인다)
 pub(super) fn publish(app: &AppHandle) {
-    let (busy, runs) = with_state(|s| (s.prep || !s.games.is_empty(), runs_json(s)));
+    let (busy, runs) = with_state(|s| (s.prep || s.games.values().any(|g| !g.found), runs_json(s)));
     app.state::<Flags>().busy.store(busy, Ordering::SeqCst);
     let _ = app.emit("game:state", if busy { "running" } else { "idle" });
     let _ = app.emit("game:runs", runs);
@@ -124,7 +136,7 @@ pub(super) fn runs_json(s: &GameState) -> Value {
     json!({
         "prep": s.prep,
         "prepId": s.prep_id,
-        "games": games.iter().map(|(id, g)| json!({ "id": id, "name": g.name })).collect::<Vec<_>>(),
+        "games": games.iter().map(|(id, g)| json!({ "id": id, "name": g.name, "found": g.found })).collect::<Vec<_>>(),
         "allowMulti": settings::load()["multiGame"] != false,
     })
 }
@@ -248,7 +260,28 @@ mod tests {
     use super::*;
 
     fn run(name: &str, mb: i64, server: Option<&str>) -> GameRun {
-        GameRun { name: name.into(), started: SystemTime::now(), max_mb: mb, server: server.map(String::from) }
+        GameRun { name: name.into(), started: SystemTime::now(), max_mb: mb, server: server.map(String::from), found: false }
+    }
+
+    #[test]
+    fn found_game_blocks_everything_but_closing_the_launcher() {
+        let mut s = GameState::default();
+        let mut g = run("A", 4096, None);
+        g.found = true;
+        s.games.insert("a".into(), g);
+        // 같은 인스턴스를 바꾸거나 또 켜는 것은 막는다
+        assert!(busy_in(&s, "a") && !busy_in(&s, "b"));
+        // 하지만 런처를 닫는 것은 막지 않는다
+        assert!(!quit_blocked(&s));
+        // 지켜보는 게임·준비·잠금은 닫기를 막는다
+        s.games.insert("b".into(), run("B", 4096, None));
+        assert!(quit_blocked(&s));
+        s.games.remove("b");
+        s.prep = true;
+        assert!(quit_blocked(&s));
+        s.prep = false;
+        s.locks.insert("a".into(), 1);
+        assert!(quit_blocked(&s));
     }
 
     #[test]

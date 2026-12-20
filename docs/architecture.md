@@ -275,7 +275,7 @@
 - CurseForge에서 만든 사람이 외부 받기를 막은 파일(API에 받는 주소가 없음): Modrinth(지문) → GitHub → 내 PC의 같은 파일 → CDN 주소를 만들어 받기(`packs/blocked.rs`) → "직접 받을 파일" 순서.
   지문(sha1)을 아는 파일만, 파일마다 한 번만 받아 보고, 못 받아도 나머지 설치는 계속한다. 막힌 파일에는 API 열쇠를 보내지 않고(열쇠는 API가 주소를 준 파일을 edge.forgecdn.net에서 받을 때만), 런처 이름(User-Agent)은 숨기거나 바꾸지 않는다.
   끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).
-- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고).
+- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고). 받는 중인 파일은 `pending` 칸(아래 "버그 점검에서 바뀐 구조").
 
 ## 성능 (2026-12 측정·개선, 측정 도구는 시험용 복사본 + CDP)
 - Tauri의 `async`가 아닌 명령은 창을 맡은 메인 스레드에서 돈다. 그동안 창 끌기·다른 명령이 모두 멈추므로, 파일을 많이 다루는 명령은 `async` + `spawn_blocking`으로 만든다(예: `server_from_instance`의 모드 복사).
@@ -342,3 +342,43 @@
 - **모드팩 단계가 끝나지 않은 서버**(`server.json`의 `packPending`: provider·projectId·versionId): 모드팩으로 서버를 만들 때 처음부터 적고, 모드 받기와 설정 정리가 끝까지 성공해야 지운다. 남아 있으면 다시 시도·지금 받기·시작이 모두 `run.rs pack_gate`에서 모드팩을 다시 받아 그 단계부터 하고(`from_pack::redo_pre`), `install::install`은 설치 완료로 만들기를 거부하며, 친구가 켜기(`sleep::eligible`)도 안 된다. 값이 이상하면 지우지 않고 "쓸 수 없음"으로 두어 오류를 낸다. 화면에는 참·거짓만 보낸다.
 - **`server.properties`의 켜기/끄기 값**은 `props::flag`로 읽는다(화면은 `RulesTab.tsx isOn`). 진짜 서버처럼 `true`(대소문자 무시)만 켜짐이고 `FALSE`·`no`·`0`·빈 값은 꺼짐, 키가 없으면 기본값.
 - **끝날 때 포트 닫기**(`game/server/shutdown.rs`): 끝나는 길이 여럿이라 `main.rs`가 `.build()` + `.run(콜백)`으로 `RunEvent::ExitRequested` 한 곳에서 처리한다. 잠자는 서버·UPnP·playit이 남아 있으면 끝내기를 막고(`prevent_exit`) 숨긴 채로 `sleep::begin_closing`(이후 `arm`·친구 켜기는 하지 않음)을 부르고, 잠자는 포트·UPnP·playit을 한꺼번에 닫은 뒤(최대 5초. 차례로 하면 5초를 넘길 수 있다) `app.exit`. 정리하는 중 온 요청은 막기만 하고, 정리 뒤 요청과 `app.restart`(Tauri가 막기를 무시함)는 그대로 통과. 켜진 서버가 있으면 예전처럼 `ask_close` → `stop_all`이 먼저다. 결정 함수 `decide`는 시험이 본다. 업데이트는 설치 프로그램이 켜진 런처를 바로 끝내므로 켜기 전에 `before_installer`로 먼저 닫고, 켜지 못하면 `sleep::resume`으로 다시 지킨다.
+
+## 버그 점검에서 바뀐 구조 (2026-12-20, docs/audit-bug-2026-12-20.md)
+
+**못 읽은 파일은 저장하지 않는다**
+- 읽고-고쳐-쓰는 기록은 "없음"과 "못 읽음"을 나눈다. 공용은 `jsonfile::read_protected_as<T>`(없음 `Ok(None)`, 못 읽음·이상한 모양 `Err`) + `write_json_protected`. 서버 모드 선택(`mods/state.rs`)·모드 고정(`pins.rs`)·GitHub 모드 기록이 쓰고, 앞의 둘은 잠금 하나 안에서 고친다.
+- 계정(`account/auth.rs`): 고치는 쪽은 `try_load_store_in`(80ms 간격 4번, 못 읽으면 저장 안 함, 깨졌으면 `.broken`으로 옮기고 새로 시작). 읽기만 하는 쪽은 옮기지 않는다. 로그아웃한 계정의 열쇠가 남지 않게 `.bak`은 만들지 않는다.
+- 게임 폴더 위치 기록(`setup/library.rs`): `.bak`이 있는 보호 읽기·쓰기. 못 읽으면 새로 적거나 옛 폴더를 옮기지 않고 이번에만 임시 위치를 쓴다(오류 기록 `library-location`).
+- `server.properties`: `props::read_file`(없음/내용/오류) + `set_bytes`·`apply_bytes`(바꿀 줄 말고는 바이트 그대로, CP949도 지킴). 포트 맞추기·설정 저장·월드 바꾸기·모드팩 설정 정리가 모두 쓴다. 셰이더 설정(`shaders.rs write_selected`)도 바이트로 고친다.
+- 서버 차단·화이트리스트·관리자 목록을 고칠 때는 `players.rs read_list_checked`(깨졌으면 저장하지 않고 알림).
+
+**월드·인스턴스**
+- `instance.json`을 고칠 때는 `instance::modify(id, |i| …)`(오래 걸리는 설치 끝은 `update`). 통째로 쓰는 `write`는 새로 만들 때만. 셋 다 `INFO_LOCK`을 잡으므로 `change` 안에서 다시 부르지 않는다.
+- 업데이트 전 월드 백업: 같은 버전 이름의 가장 새 백업이 지금 월드와 파일 목록·크기·고친 시각이 모두 같을 때만 건너뛴다(`backup.rs same_as_backup`).
+- 월드 복원: 원래 월드를 제자리에 못 돌려놓으면 `restore-before-…` 폴더를 지우지 않고 위치를 알린다. "지금 월드는 그대로예요"는 Rust가 사실일 때만 붙인다. 복원은 그 인스턴스를, `inst_world_copy`는 두 인스턴스를 `lock_instance`로 끝까지 잡는다.
+- 되돌리기 기록의 `skipped`: 잠겨서 못 담은 파일. 되돌릴 때 건드리지 않는다.
+- 인스턴스 내보내기는 옛 파일을 먼저 지우지 않고 바꿔치기하고, 실패하면 `.part`를 지운다.
+
+**서버** (`game/server/run.rs`)
+- `begin_world_op(id)` → `WorldOp`(버리면 풀림): 월드 백업·지우기·바꾸기와 서버 지우기 동안 그 서버를 잡는다. `start`가 `RUNNING` 잠금 안에서 본다. 잠그는 차례 `RUNNING` → `INSTALLS` → `WORLD_OPS`, `PENDING`은 `RUNNING` 다음.
+- `PENDING`: 튕긴 뒤 다시 켜기를 기다리는 서버. 화면에는 `starting`으로 보이고 [멈추기]가 취소한다. 켜기 직전에 `restart_blocked`가 자동 다시 켜기 설정과 런처 끄는 중인지를 다시 본다.
+- 켠 뒤에는 `server.json`을 다시 읽어 `last_started`만 바꾼다. 실제 포트는 `port_of(id)`([접속하기]가 쓴다).
+- 켜진 서버가 있으면 런처 업데이트를 설치하지 않고(`update/mod.rs servers_block_install`, 화면 이유는 `lib/play/installBlock.ts`), "게임 켜면 런처 닫기"도 런처를 닫지 않는다. 확인·받기는 막지 않는다. 서버 파일을 받는 중이면 런처 끄기를 막는다(`app_busy`).
+- `server_from_instance`의 답에 `failed`(못 넣은 모드 이름)가 있다.
+
+**켜져 있던 게임·서버 다시 찾기** (`game/alive.rs`)
+- 게임·서버 프로세스를 켠 바로 뒤 `<데이터 폴더>/alive.json`에 종류·id·이름·pid·프로세스를 만든 시각·메모리·접속 서버·포트를 적고, 끝나면 지운다. 토큰·명령줄은 적지 않는다. 있는데 못 읽으면 덮어쓰지 않는다.
+- 런처를 켤 때 `alive::restore`(인스턴스 준비 뒤, `dedup::recover_all`·켤 때 업데이트·`sleep::start`보다 먼저)가 pid와 만든 시각이 모두 같은 것만 이어받는다. 인스턴스·서버 목록에 없는 id는 믿지 않는다.
+- 게임: `GameRun.found`(`state.rs runs_json` ↔ `src/lib/play/gameRuns.ts`). 인스턴스 바꾸기·또 켜기는 막지만 런처 끄기는 막지 않는다(`blocks_quit`·`game_watched`·`Flags.busy`는 found를 세지 않음). 튕김 분석·메모리 그래프·끝난 뒤 명령은 없다.
+- 서버: `RunningServer.found`(`run.rs adopt_found`·`watch_found`·`stop_found`). 콘솔 입력을 잃어서 명령을 보낼 수 없고, 지난 로그·접속자를 모른다. 자동 다시 켜기와 빈 서버 끄기는 하지 않는다.
+- 다시 찾은 서버 멈추기(`server/ctrlc.rs`): 런처 exe를 숨은 도우미(`--ctrl-c-helper <pid> <만든 시각>`)로 켜서 서버 콘솔에 Ctrl+C를 보낸다 → Java 종료 훅이 월드를 저장한다. `main()`은 다른 무엇보다 먼저 도우미인지 보고, 아니면 `enable_ctrl_c`로 "Ctrl+C 무시"를 푼다(자식 Java가 물려받는다). 안 꺼져도 저절로 강제 종료하지 않는다.
+- 진짜 Java로 보는 시험: `cargo build` 뒤 `MYLAUNCHER_TEST_JAVA`·`MYLAUNCHER_TEST_HELPER`·`MYLAUNCHER_TEST_DIR`을 정하고 `cargo test live_graceful -- --ignored --nocapture`.
+
+**모드**
+- 모드팩 업데이트: 받기 전에 새로 생길 파일을 `.mylauncher-pack.json`의 `pending`에 적는다(이미 있던 파일은 빼고). 실패·취소 뒤 다른 버전으로 가도 그 파일을 치운다. 끝까지 되면 지워진다.
+- 튕기는 모드 찾기: 파일을 먼저 맞추고 성공했을 때만 다음 판을 저장한다. [다시 해 보기]와 게임 켜기 직전(`bisect::prepare_start`)에 파일을 기록대로 다시 맞춘다.
+- GitHub 모드 시험이 실패하면 방금 만든 `[시험]` 복제본만 휴지통으로 보낸다.
+
+**화면**
+- `game_start`의 `instanceId`: 플레이를 누른 순간의 인스턴스(`playFlow.ts launchId`). 지금 고른 것과 다르면 화면과 Rust가 모두 시작하지 않는다.
+- 늦은 응답 막기(모두 import 없이 유지, `tests/screenRaces.test.mts`가 본다): `lib/saveQueue.ts`(인스턴스 설정 저장 순서·실패하면 되돌리기) · `lib/changeGuard.ts`(모드 목록) · `lib/play/patchLog.ts`(서버 목록을 읽는 동안 온 상태 알림을 다시 입힘) · `lib/play/launchTarget.ts` · `lib/news/keepPack.ts`(변경 내역을 못 받으면 같은 모드팩의 지난 소식 유지).

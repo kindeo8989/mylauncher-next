@@ -60,11 +60,17 @@ export default function ServerFromDialog({ inst, open, onClose }: { inst: Instan
   const make = async () => {
     setBusy(true);
     try {
-      const r = await invoke<{ ok: boolean; error?: string; created?: string; copied?: number }>('server_from_instance', { id: inst.id, name, skip: [...skip] });
+      const r = await invoke<{ ok: boolean; error?: string; created?: string; copied?: number; failed?: string[] }>('server_from_instance', { id: inst.id, name, skip: [...skip] });
       if (!r.ok) return showToast(r.error ?? '서버를 만들지 못했어요.', true);
       reloadServers();
       onClose();
-      showToast(`서버를 만들었어요. 모드 ${r.copied ?? 0}개를 넣고 서버 파일을 받는 중이에요.`);
+      const failed = r.failed ?? [];
+      if (failed.length > 0) {
+        const shown = failed.slice(0, 3).join(', ') + (failed.length > 3 ? ` 외 ${failed.length - 3}개` : '');
+        showToast(`서버를 만들었어요. 모드 ${r.copied ?? 0}개를 넣었지만, ${failed.length}개는 넣지 못했어요: ${shown}. 다른 프로그램이 쓰고 있는지 확인하고 서버의 모드 칸에서 직접 넣어 주세요.`, true);
+      } else {
+        showToast(`서버를 만들었어요. 모드 ${r.copied ?? 0}개를 넣고 서버 파일을 받는 중이에요.`);
+      }
       openServers(r.created, 'console');
     } finally {
       setBusy(false);

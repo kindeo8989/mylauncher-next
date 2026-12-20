@@ -227,7 +227,7 @@ fn build(m: &Value, game: &Path) -> Value {
 }
 
 // 화면에 보낼 결과: 성공하면 { ok: true, ...목록 }, 목록을 못 가져오면 { ok: false, error, others }.
-async fn result(force: bool, change: impl FnOnce(&Value)) -> Value {
+async fn result(force: bool, change: impl FnOnce(&Value) -> Result<(), String>) -> Value {
     let game = library::game_dir();
     if !crate::game::instance::is_managed_active() {
         let inst = crate::game::instance::active();
@@ -238,7 +238,10 @@ async fn result(force: bool, change: impl FnOnce(&Value)) -> Value {
     }
     match get_manifest(force).await {
         Ok(m) => {
-            change(&m);
+            // 기록을 못 읽거나 저장하지 못했으면 바꾸지 않고 이유를 알린다
+            if let Err(e) = change(&m) {
+                return json!({ "ok": false, "error": e, "others": list_jars(&game.join("mods")) });
+            }
             let g = game.clone();
             let m2 = m.clone();
             let mut v = tauri::async_runtime::spawn_blocking(move || build(&m2, &g)).await.unwrap_or(Value::Null);
@@ -253,7 +256,7 @@ async fn result(force: bool, change: impl FnOnce(&Value)) -> Value {
 
 #[tauri::command]
 pub async fn mods_list(force_refresh: bool) -> Value {
-    result(force_refresh, |_| {}).await
+    result(force_refresh, |_| Ok(())).await
 }
 
 // 서버 모드 목록과 비교해서 받을 것이 있는지 센다 (홈의 플레이 버튼·모드 화면 알약과 같은 기준).
@@ -296,7 +299,7 @@ pub fn mods_open_folder(app: AppHandle) -> String {
 #[tauri::command]
 pub async fn mods_set_optional(id: Value, enabled: Value) -> Value {
     result(false, |m| {
-        let (Some(id), Some(on)) = (id.as_str(), enabled.as_bool()) else { return };
+        let (Some(id), Some(on)) = (id.as_str(), enabled.as_bool()) else { return Ok(()) };
         let ids: HashSet<String> = m["files"]
             .as_array()
             .into_iter()
@@ -306,14 +309,9 @@ pub async fn mods_set_optional(id: Value, enabled: Value) -> Value {
             .map(|n| mod_id_from_file_name(&n))
             .collect();
         if !ids.contains(id) {
-            return;
+            return Ok(());
         }
-        let mut cur = state::read_enabled_optional();
-        cur.retain(|x| x != id);
-        if on {
-            cur.push(id.into());
-        }
-        let _ = state::write_enabled_optional(cur);
+        state::set_enabled_optional(id, on)
     })
     .await
 }
@@ -321,17 +319,12 @@ pub async fn mods_set_optional(id: Value, enabled: Value) -> Value {
 #[tauri::command]
 pub async fn mods_set_optional_pack(pack_path: Value, enabled: Value) -> Value {
     result(false, |m| {
-        let (Some(p), Some(on)) = (pack_path.as_str(), enabled.as_bool()) else { return };
+        let (Some(p), Some(on)) = (pack_path.as_str(), enabled.as_bool()) else { return Ok(()) };
         let known = m["files"].as_array().into_iter().flatten().any(|f| f["path"] == p && f["optional"] == true && f["side"] != "server" && entry_kind(p).and_then(|k| k.pack_dir()).is_some());
         if !known {
-            return;
+            return Ok(());
         }
-        let mut cur = state::read_enabled_packs();
-        cur.retain(|x| x != p);
-        if on {
-            cur.push(p.into());
-        }
-        let _ = state::write_enabled_packs(cur);
+        state::set_enabled_pack(p, on)
     })
     .await
 }
@@ -339,16 +332,11 @@ pub async fn mods_set_optional_pack(pack_path: Value, enabled: Value) -> Value {
 #[tauri::command]
 pub async fn mods_set_protected_config(config_path: Value, protect: Value) -> Value {
     result(false, |m| {
-        let (Some(p), Some(on)) = (config_path.as_str(), protect.as_bool()) else { return };
+        let (Some(p), Some(on)) = (config_path.as_str(), protect.as_bool()) else { return Ok(()) };
         if !manifest::select_configs(m).iter().any(|c| c.overwrite && format!("config/{}", c.name) == p) {
-            return;
+            return Ok(());
         }
-        let mut cur = state::read_protected_configs();
-        cur.retain(|x| x != p);
-        if on {
-            cur.push(p.into());
-        }
-        let _ = state::write_protected_configs(cur);
+        state::set_protected_config(p, on)
     })
     .await
 }
@@ -373,7 +361,7 @@ fn move_to_disabled(game: &Path, file_name: &str) -> Result<String, String> {
 
 #[tauri::command]
 pub async fn mods_move_duplicate(file_name: String) -> Value {
-    let mut r = result(false, |_| {}).await;
+    let mut r = result(false, |_| Ok(())).await;
     if r["ok"] != true {
         r["moveError"] = "모드 목록을 불러오지 못해서 옮길 수 없어요.".into();
         return r;
@@ -388,7 +376,7 @@ pub async fn mods_move_duplicate(file_name: String) -> Value {
     }
     match move_to_disabled(&library::game_dir(), &file_name) {
         Ok(moved) => {
-            let mut next = result(false, |_| {}).await;
+            let mut next = result(false, |_| Ok(())).await;
             next["moved"] = moved.into();
             next
         }
@@ -436,7 +424,7 @@ pub async fn mods_set_enabled(file_name: String, enabled: bool) -> Value {
         Ok(t) => t,
         Err(msg) => return local_fail(&game, msg),
     };
-    let mut r = result(false, |_| {}).await;
+    let mut r = result(false, |_| Ok(())).await;
     r["changed"] = target.into();
     r
 }
@@ -461,7 +449,7 @@ pub async fn mods_delete(file_name: String) -> Value {
     if system::move_to_trash(&path).is_err() {
         return local_fail(&game, "휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
     }
-    let mut r = result(false, |_| {}).await;
+    let mut r = result(false, |_| Ok(())).await;
     r["deleted"] = file_name.into();
     r
 }

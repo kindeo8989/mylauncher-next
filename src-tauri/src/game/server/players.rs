@@ -110,6 +110,37 @@ fn read_list(id: &str, name: &str) -> Vec<Value> {
     jsonfile::read_json_value(&path(id, name)).and_then(|v| v.as_array().cloned()).unwrap_or_default()
 }
 
+// 고치려고 읽을 때: 없으면 빈 목록(처음), 못 읽거나 깨졌으면 오류. 오류일 때 새로 쓰면 앞의 사람들이 모두 사라지므로 부르는 쪽은 저장하지 않고 멈춘다.
+fn read_list_checked(file: &std::path::Path) -> Result<Vec<Value>, String> {
+    let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut bytes = None;
+    let mut last = String::new();
+    for i in 0..4 {
+        match std::fs::read(file) {
+            Ok(b) => {
+                bytes = Some(b);
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => last = e.to_string(),
+        }
+        if i < 3 {
+            std::thread::sleep(Duration::from_millis(60));
+        }
+    }
+    let Some(bytes) = bytes else { return Err(format!("{name} 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 확인하고 다시 해 주세요. 목록은 건드리지 않았어요. ({last})")) };
+    let broken = || format!("{name} 파일이 깨져 있어서 목록을 바꾸지 않았어요. 서버 폴더에서 파일을 직접 고치거나 지운 뒤에 다시 해 주세요.");
+    let text = std::str::from_utf8(&bytes).map_err(|_| broken())?;
+    let text = jsonfile::strip_bom(text);
+    if text.trim().is_empty() {
+        return Ok(vec![]); // 비어 있으면 잃을 것이 없다
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(Value::Array(a)) => Ok(a),
+        _ => Err(broken()),
+    }
+}
+
 fn write_list(id: &str, name: &str, list: &[Value]) -> Result<(), String> {
     jsonfile::write_json(&path(id, name), &Value::Array(list.to_vec()), true)
 }
@@ -218,7 +249,7 @@ async fn edit_files(id: &str, action: &str, value: &str, reason: &str) -> Result
         "ban_add" | "ban_remove" => (BANNED, false),
         _ => (BANNED_IPS, true),
     };
-    let mut list = read_list(id, file);
+    let mut list = read_list_checked(&path(id, file))?;
     let exists = |l: &[Value]| l.iter().any(|v| if is_ip { v["ip"].as_str() == Some(value) } else { same_name(v, value) });
     if adding {
         if exists(&list) {
@@ -281,6 +312,32 @@ mod tests {
         assert!(valid_ip("::1"));
         assert!(!valid_ip("192.168.0.1; stop"));
         assert!(!valid_ip("abc"));
+    }
+
+    #[test]
+    fn list_read_tells_missing_empty_broken() {
+        let d = std::env::temp_dir().join(format!("mlw-players-read-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // 없음 → 빈 목록 (처음 쓰는 것이니 새로 만들어도 된다)
+        assert_eq!(read_list_checked(&d.join("none.json")).unwrap().len(), 0);
+        // 정상·BOM·빈 파일
+        std::fs::write(d.join("ok.json"), br#"[{"name":"A"},{"name":"B"}]"#).unwrap();
+        assert_eq!(read_list_checked(&d.join("ok.json")).unwrap().len(), 2);
+        std::fs::write(d.join("bom.json"), b"\xEF\xBB\xBF[{\"name\":\"A\"}]").unwrap();
+        assert_eq!(read_list_checked(&d.join("bom.json")).unwrap().len(), 1);
+        std::fs::write(d.join("empty.json"), b"  \n").unwrap();
+        assert_eq!(read_list_checked(&d.join("empty.json")).unwrap().len(), 0);
+        // 손으로 고치다 깨짐·배열이 아님·UTF-8이 아님 → 오류 (저장하면 앞의 사람이 사라진다)
+        for (n, body) in [("cut.json", &b"[{\"name\":\"A\"},{\"name\":"[..]), ("obj.json", &b"{\"name\":\"A\"}"[..]), ("ansi.json", &[b'[', 0xB0, 0xA1, b']'][..])] {
+            std::fs::write(d.join(n), body).unwrap();
+            let e = read_list_checked(&d.join(n)).unwrap_err();
+            assert!(e.contains("깨져") && e.contains(n), "{e}");
+        }
+        // 못 읽음(파일 자리에 폴더) → 오류
+        std::fs::create_dir_all(d.join("dir.json")).unwrap();
+        assert!(read_list_checked(&d.join("dir.json")).unwrap_err().contains("읽지 못했어요"));
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

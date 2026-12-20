@@ -19,18 +19,30 @@ pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Val
     let (Some(b), Some(w)) = (backup.as_str().map(String::from), world.as_str().map(String::from)) else {
         return json!({ "ok": false, "error": "요청이 올바르지 않아요." });
     };
+    // 복원은 월드는 그대로 두고 끝나는 모든 실패에 "그대로예요"를 붙여 보낸다 (안 건드린 것이 확실한 실패들)
+    let intact = |e: &str| json!({ "ok": false, "error": format!("{e} (지금 월드는 그대로예요.)") });
     if is_running() {
-        return json!({ "ok": false, "error": "게임이 켜져 있거나 받는 중이라 복원할 수 없어요. 끝난 뒤 다시 해 주세요." });
+        return intact("게임이 켜져 있거나 받는 중이라 복원할 수 없어요. 끝난 뒤 다시 해 주세요.");
     }
     let flags = app.state::<Flags>();
     if flags.library_moving.load(Ordering::SeqCst) {
-        return json!({ "ok": false, "error": "게임 폴더를 옮기는 중이라 복원할 수 없어요." });
+        return intact("게임 폴더를 옮기는 중이라 복원할 수 없어요.");
     }
+    // 복원이 끝날 때까지 이 인스턴스를 잡아 둔다: 그 사이 게임 시작·월드 지우기·모드 받기·런처 끄기가 끼어들지 않게 (app_busy가 잠금을 센다)
+    let id = instance::active_id();
+    if id.is_empty() {
+        return intact("인스턴스를 고른 뒤에 복원할 수 있어요.");
+    }
+    let _lock = match lock_instance(&id) {
+        Ok(l) => l,
+        Err(e) => return intact(&e),
+    };
     if flags.restoring.swap(true, Ordering::SeqCst) {
-        return json!({ "ok": false, "error": "이미 복원하는 중이에요." });
+        return intact("이미 복원하는 중이에요.");
     }
     let a = app.clone();
-    let r = tauri::async_runtime::spawn_blocking(move || backup::restore_world(&library::game_dir(), &b, &w, &|t| a.state::<logbus::LogMemory>().add(t))).await.unwrap_or_else(|e| Err(e.to_string()));
+    let game = instance::dir_of(&id);
+    let r = tauri::async_runtime::spawn_blocking(move || backup::restore_world(&game, &b, &w, &|t| a.state::<logbus::LogMemory>().add(t))).await.unwrap_or_else(|e| Err(e.to_string()));
     flags.restoring.store(false, Ordering::SeqCst);
     match r {
         Ok(safety) => json!({ "ok": true, "safety": safety }),

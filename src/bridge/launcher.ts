@@ -69,7 +69,8 @@ versions.webview = (/Edg\/([\d.]+)/.exec(navigator.userAgent) || /Chrome\/([\d.]
 
 export const launcher = {
   versions,
-  startGame: (mode: unknown, world?: string | null) => invoke<void>('game_start', { mode: str(mode), world: world ?? null }),
+  // instanceId: 플레이를 누른 순간의 인스턴스. Rust는 지금 고른 것과 다르면 시작하지 않는다.
+  startGame: (mode: unknown, world?: string | null, instanceId?: string | null) => invoke<void>('game_start', { mode: str(mode), world: world ?? null, instanceId: instanceId ?? null }),
   cancelGame: () => invoke<boolean>('game_cancel'),
   isGameInstalled: () => invoke<boolean>('game_installed'),
   authStatus: () => invoke<AuthStatus>('auth_status'),

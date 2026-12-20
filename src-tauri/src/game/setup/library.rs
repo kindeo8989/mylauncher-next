@@ -21,22 +21,62 @@ pub struct Resolved {
     pub missing: bool,
 }
 
-pub fn read_record(user_data: &Path) -> Option<PathBuf> {
-    let v = jsonfile::read_json_value(&user_data.join(RECORD_NAME))?;
-    let p = PathBuf::from(v["root"].as_str()?);
-    p.is_absolute().then_some(p)
+// 기록 파일을 읽은 결과: 위치를 찾음 / 기록이 처음부터 없음 / 있어야 하는데 못 읽음(깨짐·잠김·모양이 이상함)
+#[derive(Debug, PartialEq)]
+pub enum Recorded {
+    Found(PathBuf),
+    NoRecord,
+    Unreadable(String),
 }
 
+pub fn read_record_status(user_data: &Path) -> Recorded {
+    let file = user_data.join(RECORD_NAME);
+    match jsonfile::read_json_protected_status(&file) {
+        jsonfile::Protected::Ok(v) => match v["root"].as_str().map(PathBuf::from).filter(|p| p.is_absolute()) {
+            Some(p) => Recorded::Found(p),
+            None => Recorded::Unreadable("위치 값이 올바르지 않아요".into()),
+        },
+        // 깨져서 .bak도 없으면 읽기 도구가 깨진 파일을 .broken으로 옮겨 "없음"으로 돌려준다. 그것은 처음부터 없는 것과 다르다.
+        jsonfile::Protected::Missing if broken_copy(&file).exists() => Recorded::Unreadable(format!("깨진 기록은 {RECORD_NAME}.broken에 보관했어요")),
+        jsonfile::Protected::Missing => Recorded::NoRecord,
+        jsonfile::Protected::Unreadable => Recorded::Unreadable("파일을 읽지 못했어요(다른 프로그램이 쓰는 중일 수 있어요)".into()),
+    }
+}
+
+fn broken_copy(file: &Path) -> PathBuf {
+    let mut s = file.as_os_str().to_owned();
+    s.push(".broken");
+    PathBuf::from(s)
+}
+
+#[cfg(test)]
+pub fn read_record(user_data: &Path) -> Option<PathBuf> {
+    match read_record_status(user_data) {
+        Recorded::Found(p) => Some(p),
+        _ => None,
+    }
+}
+
+// 바로 전 기록을 .bak로 남기며 쓴다
 pub fn write_record(user_data: &Path, root: &Path) -> Result<(), String> {
-    jsonfile::write_json(&user_data.join(RECORD_NAME), &json!({ "root": root.to_string_lossy() }), true)
+    jsonfile::write_json_protected(&user_data.join(RECORD_NAME), &json!({ "root": root.to_string_lossy() }), true)
 }
 
 pub fn resolve(user_data: &Path, new_root: &Path) -> Resolved {
-    if let Some(recorded) = read_record(user_data) {
-        let missing = !recorded.exists();
-        return Resolved { root: recorded, migrated: false, note: None, missing };
-    }
     let olds: Vec<(PathBuf, PathBuf)> = FOLDERS.iter().map(|n| (user_data.join(n), new_root.join(n))).filter(|(f, _)| f.exists()).collect();
+    match read_record_status(user_data) {
+        Recorded::Found(recorded) => {
+            let missing = !recorded.exists();
+            return Resolved { root: recorded, migrated: false, note: None, missing };
+        }
+        // 기록이 있어야 하는데 못 읽었다: 기본 위치로 새로 적거나 옛 폴더를 옮기면 원래 위치를 잊어버린다. 아무것도 쓰지 않고 이번에만 임시로 쓴다.
+        Recorded::Unreadable(why) => {
+            let root = if olds.is_empty() { new_root } else { user_data };
+            let note = format!("게임 폴더 위치 기록({RECORD_NAME})을 읽지 못해서 이번에만 {}을(를) 임시로 써요. 기록은 건드리지 않았어요. 인스턴스가 안 보이면 이 기록을 고치거나 설정에서 위치를 다시 골라 주세요. ({why})", root.display());
+            return Resolved { root: root.into(), migrated: false, note: Some(note), missing: false };
+        }
+        Recorded::NoRecord => {}
+    }
     if olds.is_empty() {
         return match std::fs::create_dir_all(new_root).map_err(|e| e.to_string()).and_then(|_| write_record(user_data, new_root)) {
             Ok(()) => Resolved { root: new_root.into(), migrated: false, note: None, missing: false },
@@ -175,6 +215,56 @@ mod tests {
         assert!(r.migrated);
         assert!(nr.join("instances").join("mods").exists());
         assert!(!ud.join("instances").exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // A4: 기록이 깨져 못 읽으면 기본 위치로 새로 적지도, 옛 폴더를 옮기지도 않는다. 깨진 기록은 .broken으로 남는다.
+    #[test]
+    fn broken_record_is_not_overwritten_or_migrated() {
+        let d = tmp("brk");
+        let (ud, nr) = (d.join("ud"), d.join("new"));
+        std::fs::create_dir_all(ud.join("instances").join("mods")).unwrap();
+        std::fs::write(ud.join(RECORD_NAME), "{\"root\": ").unwrap();
+        let r = resolve(&ud, &nr);
+        assert!(!r.migrated && r.note.is_some());
+        assert_eq!(r.root, ud); // 옛 폴더가 있으니 그 자리를 그대로 쓴다
+        assert!(ud.join("instances").join("mods").exists() && !nr.exists());
+        assert!(!ud.join(RECORD_NAME).exists() && ud.join(format!("{RECORD_NAME}.broken")).exists());
+        // 다음에 켜도 새 기록을 적지 않는다
+        let r = resolve(&ud, &nr);
+        assert!(r.note.is_some() && !ud.join(RECORD_NAME).exists() && !nr.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 바로 전 저장본(.bak)이 있으면 깨진 기록은 거기서 되살아난다
+    #[test]
+    fn broken_record_comes_back_from_bak() {
+        let d = tmp("bak");
+        let (ud, nr, moved) = (d.join("ud"), d.join("new"), d.join("moved"));
+        std::fs::create_dir_all(&ud).unwrap();
+        write_record(&ud, &moved).unwrap();
+        write_record(&ud, &moved).unwrap(); // 두 번째 저장에서 .bak가 생긴다
+        std::fs::write(ud.join(RECORD_NAME), "garbage").unwrap();
+        let r = resolve(&ud, &nr);
+        assert_eq!(r.root, moved);
+        assert!(r.note.is_none() && !nr.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 못 읽을 뿐(입출력 오류)이어도 마찬가지: 기본 위치로 덮어쓰지 않는다
+    #[test]
+    fn unreadable_record_is_left_alone() {
+        let d = tmp("unr");
+        let (ud, nr) = (d.join("ud"), d.join("new"));
+        std::fs::create_dir_all(ud.join(RECORD_NAME)).unwrap(); // 파일 자리에 폴더: 읽기 오류
+        let r = resolve(&ud, &nr);
+        assert!(r.note.is_some() && !r.migrated && !nr.exists());
+        assert!(ud.join(RECORD_NAME).is_dir());
+        // 위치 값이 올바르지 않은 기록도 새로 쓰지 않는다
+        std::fs::remove_dir_all(ud.join(RECORD_NAME)).unwrap();
+        std::fs::write(ud.join(RECORD_NAME), "{\"root\":\"relative\"}").unwrap();
+        let r = resolve(&ud, &nr);
+        assert!(r.note.is_some() && std::fs::read_to_string(ud.join(RECORD_NAME)).unwrap().contains("relative"));
         let _ = std::fs::remove_dir_all(d);
     }
 

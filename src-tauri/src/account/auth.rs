@@ -389,15 +389,71 @@ pub fn load_store() -> Store {
     load_store_in(&paths::user_data())
 }
 
+// 읽기만 하는 곳용: 못 읽으면 비어 있는 것으로 본다 (저장하지 않으니 파일은 그대로)
 fn load_store_in(dir: &std::path::Path) -> Store {
+    load_store_with(dir, false).unwrap_or_default()
+}
+
+fn try_load_store_in(dir: &std::path::Path) -> Result<Store, String> {
+    load_store_with(dir, true)
+}
+
+const READ_TRIES: u32 = 4;
+const READ_WAIT_MS: u64 = 80;
+const UNREADABLE: &str = "로그인 정보 파일을 읽지 못해서 저장하지 않았어요. 다른 프로그램이 쓰고 있는지 보고 잠시 뒤에 다시 해 주세요. (저장된 계정은 그대로예요)";
+
+// 고쳐서 다시 쓸 곳용: "없음"과 "못 읽음"을 나눈다.
+//  - 파일이 없으면 Ok(비어 있는 목록) (옛 파일이 있으면 거기서 옮겨 온다).
+//  - 잠깐 잠긴 것(백신·OneDrive 등)은 몇 번 다시 읽어 보고, 그래도 못 읽으면 Err: 부르는 쪽은 저장하지 않는다 (빈 목록으로 덮어 계정을 잃지 않게).
+//  - 읽었는데 풀 수 없거나 깨졌으면 "accounts-tauri.bin.broken"으로 옮겨 보관하고 Ok(비어 있는 목록): 다시 로그인하면 새로 만든다.
+//    set_aside가 false면(읽기만 하는 곳) 옮기지 않는다: 잠깐 못 푼 것이거나 그 사이 새로 쓴 멀쩡한 파일을 치울 수 있다 (옮기기는 STORE_LOCK을 쥔 곳만).
+//  사본(.bak)은 만들지 않는다: 로그아웃한 계정의 열쇠가 남지 않게.
+fn load_store_with(dir: &std::path::Path, set_aside: bool) -> Result<Store, String> {
     let path = dir.join("accounts-tauri.bin");
-    if let Ok(bytes) = std::fs::read(&path) {
-        return dpapi::unprotect(&bytes).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut read = None;
+    for attempt in 0..READ_TRIES {
+        match std::fs::read(&path) {
+            Ok(b) => {
+                read = Some(Some(b));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                read = Some(None);
+                break;
+            }
+            Err(e) => {
+                if attempt + 1 == READ_TRIES {
+                    crate::core::crash_log::write_plain("account-read", &format!("accounts-tauri.bin을 읽지 못했어요({e}). 파일은 그대로 뒀어요."));
+                } else {
+                    std::thread::sleep(Duration::from_millis(READ_WAIT_MS));
+                }
+            }
+        }
     }
-    let Some(old) = load_legacy(dir) else { return Store::default() };
-    let store = Store { active: old.id.clone(), list: vec![old] };
-    let _ = write_encrypted(&path, &store);
-    store
+    match read {
+        None => Err(UNREADABLE.into()),
+        Some(Some(bytes)) => match dpapi::unprotect(&bytes).ok().and_then(|b| serde_json::from_slice(&b).ok()) {
+            Some(store) => Ok(store),
+            None if !set_aside => Err(UNREADABLE.into()),
+            None => {
+                let broken = dir.join("accounts-tauri.bin.broken");
+                let _ = std::fs::remove_file(&broken);
+                match std::fs::rename(&path, &broken) {
+                    Ok(()) => {
+                        crate::core::crash_log::write_plain("account-broken", "accounts-tauri.bin이 깨졌거나 이 PC에서 풀 수 없어서 .broken으로 옮겨 뒀어요. 다시 로그인해 주세요.");
+                        Ok(Store::default())
+                    }
+                    Err(_) => Err(UNREADABLE.into()),
+                }
+            }
+        },
+        Some(None) => {
+            let Some(old) = load_legacy(dir) else { return Ok(Store::default()) };
+            let store = Store { active: old.id.clone(), list: vec![old] };
+            let _ = write_encrypted(&path, &store);
+            Ok(store)
+        }
+    }
 }
 
 fn same(a: &Saved, b: &Saved) -> bool {
@@ -425,7 +481,7 @@ pub fn active_of(store: &Store) -> Option<&Saved> {
 // 열쇠를 새로 받았을 때 (갱신): 고른 계정은 바꾸지 않는다
 pub fn save(data: &Saved) -> Result<(), String> {
     let _g = STORE_LOCK.lock().unwrap();
-    let mut s = load_store();
+    let mut s = try_load_store_in(&paths::user_data())?;
     upsert(&mut s, data, false)?;
     write_encrypted(&accounts_path(), &s)
 }
@@ -433,7 +489,7 @@ pub fn save(data: &Saved) -> Result<(), String> {
 // 로그인했을 때: 목록에 넣고 그 계정을 고른다
 pub fn save_login(data: &Saved) -> Result<(), String> {
     let _g = STORE_LOCK.lock().unwrap();
-    let mut s = load_store();
+    let mut s = try_load_store_in(&paths::user_data())?;
     upsert(&mut s, data, true)?;
     write_encrypted(&accounts_path(), &s)?;
     forget_session();
@@ -447,7 +503,7 @@ pub fn load() -> Option<Saved> {
 // 계정 바꾸기: 목록에 있는 UUID만
 pub fn switch(id: &str) -> Result<(), String> {
     let _g = STORE_LOCK.lock().unwrap();
-    let mut s = load_store();
+    let mut s = try_load_store_in(&paths::user_data())?;
     if !s.list.iter().any(|x| x.id.as_deref() == Some(id)) {
         return Err("목록에 없는 계정이에요.".into());
     }
@@ -480,7 +536,7 @@ fn remove_in(dir: &std::path::Path, id: Option<&str>) -> Result<(), String> {
         eprintln!("로그아웃: {what} 실패 ({e})");
         failed = true;
     };
-    let mut s = load_store_in(dir);
+    let mut s = try_load_store_in(dir).map_err(|_| "로그아웃하지 못했어요. 로그인 정보 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".to_string())?;
     let target = id.map(String::from).or_else(|| active_of(&s).and_then(|a| a.id.clone()));
     s.list.retain(|x| x.id.is_none() || x.id != target);
     if s.active == target || !s.list.iter().any(|x| x.id == s.active) {
@@ -656,6 +712,50 @@ mod tests {
         let blocked = d.join("blocked");
         std::fs::create_dir_all(blocked.join("accounts-tauri.bin")).unwrap();
         assert!(remove_in(&blocked, None).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A3: 못 읽은 파일은 "계정 없음"으로 보고 덮어쓰지 않는다. 깨진 파일은 .broken으로 남기고 다시 로그인할 수 있다 (만들어 낸 계정 자료만 쓴다)
+    #[test]
+    fn unreadable_or_broken_store_is_not_wiped() {
+        let d = std::env::temp_dir().join(format!("mlw-accounts-safe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("accounts-tauri.bin");
+        let mut s = Store::default();
+        upsert(&mut s, &acct("a"), true).unwrap();
+        upsert(&mut s, &acct("b"), false).unwrap();
+        write_encrypted(&file, &s).unwrap();
+        // 1) 잠깐 잠긴 것: 쓰기까지 막는 잠금이 100ms 뒤 풀리면 다시 읽어서 두 계정이 그대로 읽힌다
+        use std::os::windows::fs::OpenOptionsExt;
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            drop(lock);
+        });
+        assert_eq!(try_load_store_in(&d).unwrap().list.len(), 2);
+        t.join().unwrap();
+        // 2) 계속 잠겨 있으면 오류 (없음으로 보지 않는다)
+        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        assert!(try_load_store_in(&d).is_err());
+        drop(lock);
+        assert_eq!(try_load_store_in(&d).unwrap().list.len(), 2);
+        // 3) 파일 자리에 폴더가 있어 못 읽으면 오류, 폴더는 그대로
+        let blocked = d.join("blocked");
+        std::fs::create_dir_all(blocked.join("accounts-tauri.bin")).unwrap();
+        assert!(try_load_store_in(&blocked).is_err());
+        assert!(blocked.join("accounts-tauri.bin").is_dir());
+        // 4) 깨졌으면 .broken으로 보관하고 비어 있는 목록, 그 위에 다시 로그인하면 새로 만든다. .bak는 만들지 않는다
+        std::fs::write(&file, b"not a real file").unwrap();
+        assert!(load_store_in(&d).list.is_empty() && file.exists(), "읽기만 할 때는 옮기지 않아요");
+        let s = try_load_store_in(&d).unwrap();
+        assert!(s.list.is_empty());
+        assert_eq!(std::fs::read(d.join("accounts-tauri.bin.broken")).unwrap(), b"not a real file");
+        assert!(!file.exists() && !d.join("accounts-tauri.bin.bak").exists());
+        let mut s = s;
+        upsert(&mut s, &acct("c"), true).unwrap();
+        write_encrypted(&file, &s).unwrap();
+        assert_eq!(try_load_store_in(&d).unwrap().list.len(), 1);
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -212,11 +212,38 @@ fn read_at(id: &str, file: &std::path::Path) -> Option<Instance> {
     (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
 }
 
+// instance.json을 읽고-고치고-쓰는 일이 서로 덮어쓰지 않게 하나씩 하게 하는 잠금 (write·update·modify가 쓴다).
+// 이 잠금을 쥔 채로(고치는 함수 `change` 안에서) write·update·modify를 다시 부르면 멈추므로 부르지 않는다.
+static INFO_LOCK: Mutex<()> = Mutex::new(());
+
+fn info_lock() -> std::sync::MutexGuard<'static, ()> {
+    INFO_LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+// 통째로 쓴다 (새로 만들 때). 이미 있는 인스턴스의 칸 하나를 바꿀 때는 modify·update를 쓴다 (그 사이 바뀐 다른 칸을 지우지 않게).
 pub fn write(i: &Instance) -> Result<(), String> {
     if !safe_id(&i.id) {
         return Err("인스턴스 이름표(id)가 올바르지 않아요.".into());
     }
+    let _g = info_lock();
     jsonfile::write_json_protected(&dir_of(&i.id).join(INFO_FILE), i, true)
+}
+
+// 디스크에서 다시 읽어 `change`가 만지는 칸만 바꿔 저장한다 (잠금 안에서). 저장한 최신 모습을 돌려준다. 없으면 Err.
+pub fn modify(id: &str, change: impl FnOnce(&mut Instance)) -> Result<Instance, String> {
+    if !safe_id(id) {
+        return Err("인스턴스를 찾지 못했어요.".into());
+    }
+    let file = dir_of(id).join(INFO_FILE);
+    modify_at(id, &file, change)
+}
+
+fn modify_at(id: &str, file: &std::path::Path, change: impl FnOnce(&mut Instance)) -> Result<Instance, String> {
+    let _g = info_lock();
+    let mut cur = read_at(id, file).ok_or("인스턴스를 찾지 못했어요.")?;
+    change(&mut cur);
+    jsonfile::write_json_protected(file, &cur, true)?;
+    Ok(cur)
 }
 
 // 오래 걸리는 일(받기·설치)이 끝날 때 instance.json을 쓰는 방법: 처음 읽어 둔 Instance를 통째로 쓰면 그 사이 사용자가 바꾼
@@ -230,6 +257,7 @@ pub fn update(inst: &mut Instance, change: impl FnOnce(&mut Instance)) -> Result
 }
 
 fn update_at(inst: &mut Instance, file: &std::path::Path, change: impl FnOnce(&mut Instance)) -> Result<(), String> {
+    let _g = info_lock();
     let mut cur = read_at(&inst.id, file).unwrap_or_else(|| inst.clone());
     change(&mut cur);
     jsonfile::write_json_protected(file, &cur, true)?;
@@ -389,18 +417,12 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
 }
 
 pub fn mark_played(id: &str) {
-    if let Some(mut i) = read(id) {
-        i.last_played = Some(chrono::Utc::now().to_rfc3339());
-        let _ = write(&i);
-    }
+    let _ = modify(id, |i| i.last_played = Some(chrono::Utc::now().to_rfc3339()));
 }
 
 // 게임이 끝났을 때: 켜 둔 시간을 더한다
 pub fn add_play_time(id: &str, seconds: u64) {
-    if let Some(mut i) = read(id) {
-        i.play_seconds = i.play_seconds.saturating_add(seconds);
-        let _ = write(&i);
-    }
+    let _ = modify(id, |i| i.play_seconds = i.play_seconds.saturating_add(seconds));
 }
 
 fn to_view(i: &Instance) -> Value {
@@ -426,10 +448,8 @@ fn fail(e: impl Into<String>) -> Value {
 // 이 인스턴스만의 화면 분위기를 저장한다 (null이면 전체 설정을 따른다). 이상한 값은 Rust가 버린다
 #[tauri::command]
 pub fn instance_set_look(id: String, look: Option<Look>) -> Value {
-    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
-    i.look = look.and_then(Look::cleaned);
-    match write(&i) {
-        Ok(()) => json!({ "ok": true, "look": i.look }),
+    match modify(&id, |i| i.look = look.and_then(Look::cleaned)) {
+        Ok(i) => json!({ "ok": true, "look": i.look }),
         Err(e) => fail(e),
     }
 }
@@ -448,10 +468,8 @@ pub fn instance_set_icon(id: String, icon: Option<String>) -> Value {
     if icon.as_deref().is_some_and(|u| !drawn_icon_ok(u)) {
         return fail("이 그림은 아이콘으로 쓸 수 없어요.");
     }
-    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
-    i.icon = icon;
-    match write(&i) {
-        Ok(()) => json!({ "ok": true }),
+    match modify(&id, |i| i.icon = icon) {
+        Ok(_) => json!({ "ok": true }),
         Err(e) => fail(e),
     }
 }
@@ -471,9 +489,8 @@ pub fn instance_create(app: AppHandle, name: String, mc_version: String, loader:
     if moving_library(&app) {
         return fail("게임 폴더를 옮기는 중이라 지금은 만들 수 없어요. 끝난 뒤 다시 해 주세요.");
     }
-    match create(&name, &mc_version, &loader, &loader_version, None, icon).and_then(|mut i| {
-        i.first_options = true; // 직접 만든 인스턴스: 처음 켤 때 기본 옵션을 넣는다
-        write(&i).map(|_| i)
+    match create(&name, &mc_version, &loader, &loader_version, None, icon).and_then(|i| {
+        modify(&i.id, |c| c.first_options = true) // 직접 만든 인스턴스: 처음 켤 때 기본 옵션을 넣는다
     }) {
         Ok(i) => {
             let mut v = view_all();
@@ -520,10 +537,10 @@ pub async fn instance_select(id: String) -> Value {
 
 #[tauri::command]
 pub fn instance_rename(id: String, name: String) -> Value {
-    let (Some(mut i), Some(n)) = (read(&id), clean_name(&name)) else { return fail("이름을 바꾸지 못했어요.") };
-    i.name = n;
-    match write(&i) {
-        Ok(()) => view_all(),
+    let Some(n) = clean_name(&name) else { return fail("이름을 바꾸지 못했어요.") };
+    match modify(&id, |i| i.name = n) {
+        Ok(_) => view_all(),
+        Err(_) if read(&id).is_none() => fail("이름을 바꾸지 못했어요."),
         Err(e) => fail(e),
     }
 }
@@ -567,7 +584,7 @@ pub fn instance_change_version(id: String, mc_version: String, loader: String, l
     if crate::game::is_busy(&id) {
         return fail("게임이 켜져 있거나 받는 중에는 버전을 바꿀 수 없어요.");
     }
-    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
+    let Some(i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     if i.id == SERVER_ID || i.managed.is_some() {
         return fail("서버 인스턴스의 버전은 서버가 정해요. 바꿀 수 없어요.");
     }
@@ -579,12 +596,14 @@ pub fn instance_change_version(id: String, mc_version: String, loader: String, l
         return view_all(); // 바뀐 게 없다
     }
     crate::game::timemachine::auto_blocking(&id, "버전 바꾸기 전");
-    i.mc_version = mc_version;
-    i.loader = loader;
-    i.loader_version = loader_version;
-    i.version_id = None;
-    match write(&i) {
-        Ok(()) => view_all(),
+    let r = modify(&id, |i| {
+        i.mc_version = mc_version;
+        i.loader = loader;
+        i.loader_version = loader_version;
+        i.version_id = None;
+    });
+    match r {
+        Ok(_) => view_all(),
         Err(e) => fail(e),
     }
 }
@@ -601,10 +620,8 @@ pub async fn instance_settings_get(id: String) -> Value {
 
 #[tauri::command]
 pub fn instance_settings_set(id: String, overrides: Value) -> Value {
-    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
-    i.settings = clean_overrides(&overrides);
-    match write(&i) {
-        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+    match modify(&id, |i| i.settings = clean_overrides(&overrides)) {
+        Ok(i) => json!({ "ok": true, "overrides": i.settings }),
         Err(e) => fail(e),
     }
 }
@@ -612,12 +629,13 @@ pub fn instance_settings_set(id: String, overrides: Value) -> Value {
 // 모드팩이 권장하는 메모리로 바꾸기 (메모리 안내 창의 "바꾸고 시작"): 이 인스턴스만 따로 정한다.
 #[tauri::command]
 pub fn instance_set_max_ram(id: String, max_ram: i64) -> Value {
-    let Some(mut i) = read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
-    let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
-    cur["maxRam"] = max_ram.into();
-    i.settings = clean_overrides(&cur);
-    match write(&i) {
-        Ok(()) => json!({ "ok": true, "overrides": i.settings }),
+    let r = modify(&id, |i| {
+        let mut cur = serde_json::to_value(&i.settings).unwrap_or(Value::Null);
+        cur["maxRam"] = max_ram.into();
+        i.settings = clean_overrides(&cur);
+    });
+    match r {
+        Ok(i) => json!({ "ok": true, "overrides": i.settings }),
         Err(e) => fail(e),
     }
 }
@@ -694,6 +712,26 @@ mod tests {
         let mut fresh = started.clone();
         update_at(&mut fresh, &file, |c| c.version_id = Some("x".into())).unwrap();
         assert_eq!(read_at("t1", &file).unwrap().name, "처음 이름");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // B7: 플레이 시간 더하기와 이름 바꾸기가 동시에 일어나도 서로 덮어쓰지 않는다 (잠금 없이는 둘 중 하나가 자주 사라졌다)
+    #[test]
+    fn concurrent_modify_does_not_lose_updates() {
+        let dir = std::env::temp_dir().join(format!("mlw-inst-conc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(INFO_FILE);
+        let started = Instance { id: "t2".into(), name: "n0".into(), mc_version: "1.20.1".into(), loader: "vanilla".into(), ..Default::default() };
+        jsonfile::write_json_protected(&file, &started, true).unwrap();
+        let (f1, f2) = (file.clone(), file.clone());
+        let t1 = std::thread::spawn(move || (0..100).for_each(|_| drop(modify_at("t2", &f1, |i| i.play_seconds += 1).unwrap())));
+        let t2 = std::thread::spawn(move || (0..100).for_each(|n| drop(modify_at("t2", &f2, |i| i.name = format!("n{n}")).unwrap())));
+        t1.join().unwrap();
+        t2.join().unwrap();
+        let after = read_at("t2", &file).unwrap();
+        assert_eq!(after.play_seconds, 100);
+        assert_eq!(after.name, "n99");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -55,7 +55,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
     if (result.ok) {
       await closeDialog(dialog);
       setRestoreMessage(result.safety ? `"${world}" 월드를 복원했어요. 이전 월드는 백업 폴더의 ${result.safety}에 옮겨 뒀어요.` : `"${world}" 월드를 복원했어요.`);
-    } else setRestoreError(`${result.error} (지금 월드는 그대로예요.)`);
+    } else setRestoreError(result.error); // "지금 월드는 그대로예요"는 Rust가 사실일 때만 오류 글에 붙인다
   };
 
   // ---- 되돌리기(타임머신) 기록 (Rust game/safety/timemachine.rs tm_usage·tm_clear_all). 묶음이 화면에 보일 때 용량을 계산한다 ----
