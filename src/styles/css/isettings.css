@@ -384,5 +384,6 @@
   margin-right: var(--space-2);
   display: inline-grid;
   place-items: center;
+  line-height: 1; /* .is-v 줄 높이(40px)를 물려받으면 글자가 아래로 처진다 */
   vertical-align: middle;
 }
