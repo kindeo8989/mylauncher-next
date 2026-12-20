@@ -217,7 +217,7 @@ pub(in crate::mods) fn to_icon(bytes: &[u8]) -> Option<String> {
     if w == 0 || h == 0 || w > MAX_LOGO_PIXELS || h > MAX_LOGO_PIXELS {
         return None;
     }
-    let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?;
+    let img = crate::core::img::open_bytes(bytes, Some(image::ImageFormat::Png), crate::core::img::ICON)?;
     let img = if w.max(h) > ICON_SIZE { img.resize(ICON_SIZE, ICON_SIZE, image::imageops::FilterType::Lanczos3) } else { img };
     let mut out = std::io::Cursor::new(vec![]);
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;

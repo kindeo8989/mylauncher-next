@@ -15,6 +15,9 @@ use std::path::Path;
 
 const MAX_LEVEL_BYTES: u64 = 64 * 1024 * 1024; // 풀었을 때 크기 (모드 많은 월드도 몇 MB)
 const MAX_DEPTH: usize = 64;
+// 한 번 읽을 때 만들 수 있는 태그(목록 원소·묶음 칸 포함)의 총 수. 모드 많은 월드의 fml.Registries는 항목 하나가 태그 3개(묶음·K·V)라
+// 10만 항목이면 30만 개다. 200만이면 항목 60만 개까지라 실제 월드에는 넉넉하고, 태그 하나가 약 60바이트라 최악이어도 100MB대다.
+const MAX_TAGS: u32 = 2_000_000;
 const MAX_COPY_BYTES: u64 = 32 * crate::core::system::GB;
 // 모드가 아닌 이름 (게임·로더 자신)
 const NOT_MODS: [&str; 6] = ["minecraft", "forge", "neoforge", "fml", "mcp", "javafml"];
@@ -66,6 +69,7 @@ impl Tag {
 struct Reader<'a> {
     b: &'a [u8],
     o: usize,
+    left: u32, // 앞으로 더 만들 수 있는 태그 수
 }
 
 impl Reader<'_> {
@@ -88,10 +92,15 @@ impl Reader<'_> {
         let n = u16::from_be_bytes(self.take(2)?.try_into().unwrap()) as usize;
         Ok(String::from_utf8_lossy(self.take(n)?).into_owned()) // NBT는 변형 UTF-8이지만 이름 비교에는 충분하다
     }
+    fn rest(&self) -> usize {
+        self.b.len() - self.o
+    }
     fn payload(&mut self, t: u8, depth: usize) -> Result<Tag, String> {
         if depth > MAX_DEPTH {
             return Err("level.dat이 너무 깊어요".into());
         }
+        // 모든 태그(목록 원소 포함)를 센다: 작은 파일로 메모리를 부풀리지 못하게
+        self.left = self.left.checked_sub(1).ok_or("level.dat 항목이 너무 많아요")?;
         Ok(match t {
             1 => Tag::Num(self.take(1)?[0] as i8 as f64),
             2 => Tag::Num(i16::from_be_bytes(self.take(2)?.try_into().unwrap()) as f64),
@@ -108,8 +117,18 @@ impl Reader<'_> {
             9 => {
                 let et = self.u8()?;
                 let n = self.len()?;
-                if n > self.b.len() {
+                if n == 0 {
+                    return Ok(Tag::List(vec![]));
+                }
+                // 원소 종류 0(끝)인데 개수가 있는 목록은 거짓. 원소 하나의 최소 크기보다 남은 바이트가 적어도 거짓.
+                let min = min_size(et).ok_or("level.dat 목록 종류가 이상해요")?;
+                if min == 0 || n.checked_mul(min).is_none_or(|need| need > self.rest()) {
                     return Err("level.dat 목록 길이가 이상해요".into());
+                }
+                // 숫자·배열 목록은 아무도 읽지 않는다: 저장하지 않고 건너뛴다 (메모리 32배 부풀림 방지)
+                if let Some(fixed) = fixed_size(et) {
+                    self.take(n * fixed)?;
+                    return Ok(Tag::Other);
                 }
                 let mut v = Vec::with_capacity(n.min(4096));
                 for _ in 0..n {
@@ -139,14 +158,38 @@ impl Reader<'_> {
                 self.take(n.checked_mul(8).ok_or("길이가 이상해요")?)?;
                 Tag::Other
             }
-            0 if depth > 0 => Tag::Other, // 빈 목록의 원소 종류
             _ => return Err(format!("level.dat 형식이 이상해요 (태그 {t})")),
         })
     }
 }
 
+// 목록 원소 하나의 최소 크기 (남은 바이트로 개수가 말이 되는지 보는 데 쓴다). 모르는 종류·0(끝)은 None.
+fn min_size(t: u8) -> Option<usize> {
+    Some(match t {
+        1 => 1,
+        2 => 2,
+        3 | 5 | 7 | 11 | 12 => 4, // 배열은 길이 칸 4바이트
+        4 | 6 => 8,
+        8 => 2,
+        9 => 5,
+        10 => 1,
+        _ => return None,
+    })
+}
+
+// 크기가 정해진 숫자 종류의 원소 크기 (이 목록은 읽지 않고 건너뛴다)
+fn fixed_size(t: u8) -> Option<usize> {
+    match t {
+        1 => Some(1),
+        2 => Some(2),
+        3 | 5 => Some(4),
+        4 | 6 => Some(8),
+        _ => None,
+    }
+}
+
 pub fn parse_nbt(raw: &[u8]) -> Result<Tag, String> {
-    let mut r = Reader { b: raw, o: 0 };
+    let mut r = Reader { b: raw, o: 0, left: MAX_TAGS };
     let t = r.u8()?;
     if t != 10 {
         return Err("level.dat 형식이 이상해요".into());
@@ -199,7 +242,11 @@ pub fn world_info(root: &Tag) -> WorldInfo {
 pub fn read_level(path: &Path) -> Result<WorldInfo, String> {
     let f = std::fs::File::open(path).map_err(|_| "level.dat을 열지 못했어요.".to_string())?;
     let mut raw = vec![];
-    flate2::read::GzDecoder::new(f).take(MAX_LEVEL_BYTES).read_to_end(&mut raw).map_err(|_| "level.dat을 읽지 못했어요.".to_string())?;
+    // 한도보다 1바이트 더 읽어 보고, 넘으면 잘라서 읽지 않고 거부한다 (잘린 채로 읽으면 엉뚱한 결과가 나온다)
+    flate2::read::GzDecoder::new(f).take(MAX_LEVEL_BYTES + 1).read_to_end(&mut raw).map_err(|_| "level.dat을 읽지 못했어요.".to_string())?;
+    if raw.len() as u64 > MAX_LEVEL_BYTES {
+        return Err("level.dat이 너무 커서 읽지 않았어요.".into());
+    }
     Ok(world_info(&parse_nbt(&raw)?))
 }
 
@@ -446,6 +493,117 @@ mod tests {
         let p = std::env::var("MLW_LEVEL").expect("MLW_LEVEL");
         let w = read_level(Path::new(&p)).unwrap();
         println!("{:?} {:?} {:?} fml={} mods={} content={}", w.version_name, w.data_version, w.brands, w.has_fml, w.mods.len(), w.content.len());
+    }
+
+    // 공격 모양: 시험 NBT 머리(맨 위 묶음 + 이름 "x"의 목록) 뒤에 본문을 붙인다
+    fn attack(body: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
+        let mut b = vec![];
+        named(&mut b, 10, "");
+        named(&mut b, 9, "x");
+        body(&mut b);
+        b
+    }
+
+    #[test]
+    fn attack_shapes_fail_fast() {
+        let big = 0x7fff_ffffi32.to_be_bytes();
+        // 종류 0(끝) 목록에 큰 개수
+        let b = attack(|b| {
+            b.push(0);
+            b.extend(big);
+        });
+        assert!(parse_nbt(&b).is_err());
+        // 1바이트짜리 목록에 큰 개수 (남은 바이트보다 큼)
+        let b = attack(|b| {
+            b.push(1);
+            b.extend(60_000_000i32.to_be_bytes());
+            b.extend([0u8; 16]);
+        });
+        assert!(parse_nbt(&b).is_err());
+        // 빈 묶음 목록·문자열 목록에 거짓 개수
+        for et in [10u8, 8, 9, 7, 11] {
+            let b = attack(|b| {
+                b.push(et);
+                b.extend(1_000_000i32.to_be_bytes());
+                b.extend([0u8; 32]);
+            });
+            assert!(parse_nbt(&b).is_err(), "종류 {et}");
+        }
+        // 빈 묶음이 가득 든 목록: 항목 수 한도에서 멈춘다 (파일은 몇 MB)
+        let n = 3_000_000i32;
+        let b = attack(|b| {
+            b.push(10);
+            b.extend(n.to_be_bytes());
+            b.extend(vec![0u8; n as usize]);
+        });
+        let t = std::time::Instant::now();
+        assert!(parse_nbt(&b).unwrap_err().contains("너무 많아요"));
+        assert!(t.elapsed().as_secs() < 5);
+        // 빈 목록을 겹겹이 (목록의 목록...): 깊이 한도
+        let b = attack(|b| {
+            for _ in 0..100 {
+                b.push(9);
+                b.extend(1i32.to_be_bytes());
+            }
+            b.push(1);
+            b.extend(0i32.to_be_bytes());
+        });
+        assert!(parse_nbt(&b).is_err());
+        // 겹겹이 든 빈 묶음
+        let b = attack(|b| {
+            b.push(10);
+            b.extend(1i32.to_be_bytes());
+            for _ in 0..200 {
+                named(b, 10, "a");
+            }
+        });
+        assert!(parse_nbt(&b).is_err());
+    }
+
+    #[test]
+    fn normal_lists_still_parse() {
+        // 숫자 목록은 건너뛰고 Other, 개수 0인 종류 0 목록은 괜찮다, 문자열·묶음 목록은 읽는다
+        let b = attack(|b| {
+            b.push(3);
+            b.extend(2i32.to_be_bytes());
+            b.extend([0u8; 8]);
+            named(b, 9, "empty");
+            b.push(0);
+            b.extend(0i32.to_be_bytes());
+            named(b, 9, "strs");
+            b.push(8);
+            b.extend(2i32.to_be_bytes());
+            s(b, "a");
+            s(b, "b");
+            b.push(0);
+        });
+        let t = parse_nbt(&b).unwrap();
+        assert_eq!(t.get("x"), Some(&Tag::Other));
+        assert_eq!(t.get("empty"), Some(&Tag::List(vec![])));
+        assert_eq!(t.get("strs").unwrap().list().len(), 2);
+    }
+
+    #[test]
+    fn many_registry_entries_fit_budget() {
+        // 항목 50만 개(태그 150만 개)인 큰 모드팩 월드도 읽힌다
+        let names: Vec<String> = (0..500_000).map(|i| format!("m{}", i % 400)).collect();
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let w = world_info(&parse_nbt(&level("1.20.1", "forge", &["create"], &refs)).unwrap());
+        assert_eq!(w.content.len(), 400);
+    }
+
+    #[test]
+    fn oversized_level_is_rejected_not_truncated() {
+        let d = std::env::temp_dir().join(format!("mlw-wc-big-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut gz = flate2::write::GzEncoder::new(std::fs::File::create(d.join("level.dat")).unwrap(), flate2::Compression::fast());
+        let chunk = vec![0u8; 1024 * 1024];
+        for _ in 0..(MAX_LEVEL_BYTES / chunk.len() as u64 + 1) {
+            gz.write_all(&chunk).unwrap();
+        }
+        gz.finish().unwrap();
+        assert!(read_level(&d.join("level.dat")).unwrap_err().contains("너무 커서"));
+        let _ = std::fs::remove_dir_all(d);
     }
 
     #[test]

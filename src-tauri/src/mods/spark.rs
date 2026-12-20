@@ -12,6 +12,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
+// 풀기 전에 세어 보는 상한 (노드 하나가 메모리 약 100바이트라, 작은 파일이 빈 노드를 수천만 개 적어 두면 풀기만 해도 메모리가 찬다).
+// 실제 파일은 모드 많은 팩의 긴 측정도 노드 수십만 개다.
+const MAX_THREADS: usize = 2048;
+const MAX_NODES: usize = 2_000_000;
+const MAX_SOURCES: usize = 500_000;
+const TOO_BIG: &str = "이 spark 파일은 너무 커서 읽지 않았어요. 더 짧게 다시 재 주세요.";
 const TOP: usize = 5;
 const OTHER: &str = "마인크래프트·자바"; // 모드를 알 수 없는 코드
 
@@ -68,7 +74,69 @@ fn is_idle(class: &str, method: &str) -> bool {
         && matches!(method, "sleep" | "sleep0" | "sleepNanos" | "sleepNanos0" | "park" | "parkNanos" | "wait" | "wait0" | "yield" | "yield0" | "onSpinWait")
 }
 
+// protobuf 바이트를 풀지 않고 한 겹만 훑는다: (칸 번호, 길이가 있는 칸의 내용). 길이 없는 칸은 건너뛴다. 모양이 틀리면 None.
+fn wire_fields(mut b: &[u8], mut f: impl FnMut(u64, &[u8])) -> Option<()> {
+    fn varint(b: &mut &[u8]) -> Option<u64> {
+        let (mut v, mut shift) = (0u64, 0u32);
+        loop {
+            let (&x, rest) = b.split_first()?;
+            *b = rest;
+            if shift >= 64 {
+                return None;
+            }
+            v |= u64::from(x & 0x7f) << shift;
+            if x & 0x80 == 0 {
+                return Some(v);
+            }
+            shift += 7;
+        }
+    }
+    while !b.is_empty() {
+        let tag = varint(&mut b)?;
+        match tag & 7 {
+            0 => {
+                varint(&mut b)?;
+            }
+            1 | 5 => {
+                let n = if tag & 7 == 1 { 8 } else { 4 };
+                b = b.get(n..)?;
+            }
+            2 => {
+                let n = usize::try_from(varint(&mut b)?).ok()?;
+                let (body, rest) = (b.get(..n)?, b.get(n..)?);
+                f(tag >> 3, body);
+                b = rest;
+            }
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+// 풀기 전 검사: 스레드·노드·클래스 출처 개수가 상한 안인지
+fn check_counts(bytes: &[u8]) -> Result<(), String> {
+    let (mut threads, mut nodes, mut sources) = (0usize, 0usize, 0usize);
+    let ok = wire_fields(bytes, |field, body| match field {
+        2 => {
+            threads += 1;
+            let _ = wire_fields(body, |f, _| nodes += usize::from(f == 3));
+        }
+        3 => sources += 1,
+        _ => {}
+    });
+    if ok.is_none() {
+        return Err("spark 파일을 읽지 못했어요. (spark 버전이 다르거나 망가진 파일)".into());
+    }
+    if threads > MAX_THREADS || nodes > MAX_NODES || sources > MAX_SOURCES {
+        return Err(TOO_BIG.into());
+    }
+    Ok(())
+}
+
 pub fn summarize(d: &SamplerData) -> Result<Summary, String> {
+    if d.threads.len() > MAX_THREADS || d.threads.iter().map(|t| t.children.len()).sum::<usize>() > MAX_NODES {
+        return Err(TOO_BIG.into());
+    }
     if d.metadata.as_ref().is_some_and(|m| m.sampler_mode != 0) {
         return Err("시간을 잰 파일이 아니에요 (메모리·잠금 측정). profiler start로 다시 재 주세요.".into());
     }
@@ -77,22 +145,23 @@ pub fn summarize(d: &SamplerData) -> Result<Summary, String> {
     let mut idle = 0.0;
     for th in &d.threads {
         let nodes = &th.children;
+        let own_sum: Vec<f64> = nodes.iter().map(|n| sum(&n.times)).collect(); // 노드마다 한 번만 합한다
         let get = |r: &i32| usize::try_from(*r).ok().filter(|i| *i < nodes.len());
         // (노드 번호, 물려받은 주인). 깊이 우선으로 내려가며 각 노드의 자기 시간을 주인에게 더한다.
         // post-order라 자식 번호는 부모보다 작아야 한다 → 그렇지 않은 번호는 버려 고리를 막는다.
         let mut stack: Vec<(usize, Option<&str>)> = th.children_refs.iter().filter_map(get).map(|i| (i, None)).collect();
-        let mut seen = 0usize;
+        // 노드는 한 번만 본다: 한 자식을 여러 부모가 가리키게 적어 둬도 일이 노드·참조 수를 넘지 않는다 (보통 파일은 나무라 그대로)
+        let mut seen = vec![false; nodes.len()];
         while let Some((i, owner)) = stack.pop() {
-            seen += 1;
-            if seen > nodes.len() * 2 + 16 {
-                return Err("파일 모양이 이상해요.".into());
+            if std::mem::replace(&mut seen[i], true) {
+                continue;
             }
             let n = &nodes[i];
             let owner = d.class_sources.get(&n.class_name).map(String::as_str).filter(|s| !s.is_empty()).or(owner);
             let kids: Vec<usize> = n.children_refs.iter().filter_map(get).filter(|c| *c < i).collect();
-            let own = (sum(&n.times) - kids.iter().map(|c| sum(&nodes[*c].times)).sum::<f64>()).max(0.0);
+            let own = (own_sum[i] - kids.iter().map(|c| own_sum[*c]).sum::<f64>()).max(0.0);
             if is_idle(&n.class_name, &n.method_name) {
-                idle += sum(&n.times); // 쉬는 함수 아래는 모두 쉬는 시간
+                idle += own_sum[i]; // 쉬는 함수 아래는 모두 쉬는 시간
                 continue;
             }
             *by.entry(owner.unwrap_or(OTHER).to_string()).or_default() += own;
@@ -130,6 +199,7 @@ pub fn read_profile(path: &Path) -> Result<Summary, String> {
         return Err("파일이 너무 커요.".into());
     }
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    check_counts(&bytes)?;
     let d = SamplerData::decode(bytes.as_slice()).map_err(|_| "spark 파일을 읽지 못했어요. (spark 버전이 다르거나 망가진 파일)".to_string())?;
     summarize(&d)
 }
@@ -219,6 +289,43 @@ mod tests {
         assert_eq!(s.busy, 70.0);
         // 망가진 바이트
         assert!(SamplerData::decode(&b"\xff\xff\xff"[..]).is_err());
+    }
+
+    #[test]
+    fn rejects_huge_counts_and_shared_children() {
+        // 빈 노드 수백만 개를 적은 작은 파일: 풀기 전에 거른다 (스레드 하나 안에 `1a 00` = 칸 3, 길이 0 을 반복)
+        let empty = [0x1au8, 0x00];
+        let mut thread = vec![];
+        for _ in 0..(MAX_NODES + 1) {
+            thread.extend(empty);
+        }
+        let mut file = vec![0x12u8]; // 칸 2 (스레드)
+        let mut len = thread.len();
+        while len >= 0x80 {
+            file.push((len as u8 & 0x7f) | 0x80);
+            len >>= 7;
+        }
+        file.push(len as u8);
+        file.extend(&thread);
+        assert_eq!(check_counts(&file).unwrap_err(), TOO_BIG);
+        assert!(check_counts(&sample().encode_to_vec()).is_ok());
+        assert!(check_counts(b"\x12\x05ab").is_err()); // 길이가 파일보다 김
+        // 한 자식을 모든 부모가 가리키는 사다리: 노드 40개여도 일이 늘지 않고, 같은 자식은 한 번만 센다
+        let mut nodes = vec![node("a.B", "c", 10.0, &[])];
+        for k in 1..40 {
+            let prev = k - 1;
+            nodes.push(node("a.B", "c", 10.0, &[prev, prev, 0]));
+        }
+        let mut d = sample();
+        d.threads[0].children = nodes;
+        d.threads[0].children_refs = vec![39, 39];
+        let t = std::time::Instant::now();
+        assert!(summarize(&d).is_ok());
+        assert!(t.elapsed().as_secs() < 2);
+        // 참조가 어마어마하게 많은 한 노드도 한 번만 훑는다
+        let mut d = sample();
+        d.threads[0].children[4].children_refs = vec![2; 5_000_000];
+        assert!(summarize(&d).is_ok());
     }
 
     // 실제 파일로 확인: MLW_SPARK=<.sparkprofile> cargo test live_spark -- --ignored --nocapture

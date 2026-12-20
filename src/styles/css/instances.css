@@ -90,6 +90,7 @@
   overflow-y: auto;
 }
 .inst-manual li {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   gap: 12px;

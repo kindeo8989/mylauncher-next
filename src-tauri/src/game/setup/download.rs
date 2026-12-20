@@ -134,6 +134,18 @@ fn size_matches(has_sha1: bool, size: Option<u64>, got: u64) -> bool {
     has_sha1 || size.is_none_or(|s| s == got)
 }
 
+// 받아도 되는 최대 바이트. 적힌 크기가 가끔 틀려도(지문은 맞는) 받아지던 파일이 계속 받아지도록, 지문이 있으면 크기의 2배와 크기+64MiB 중 큰 쪽까지 여유를 둔다.
+// 지문이 없고 크기를 알면 그 크기까지만(넘으면 어차피 크기가 달라 실패한다). 크기를 모르면 MAX_UNVERIFIED_BYTES.
+const SLACK_BYTES: u64 = 64 * 1024 * 1024;
+fn max_bytes(has_sha1: bool, size: Option<u64>) -> u64 {
+    let unknown = crate::core::trusted::MAX_UNVERIFIED_BYTES;
+    match (has_sha1, size) {
+        (true, Some(s)) => s.saturating_mul(2).max(s.saturating_add(SLACK_BYTES)).min(unknown),
+        (false, Some(s)) => s,
+        (_, None) => unknown,
+    }
+}
+
 async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
     // 같은 파일이 저장돼 있으면 받지 않고 하드 링크로 잇는다 (인스턴스의 모드·팩만, game/setup/dedup.rs). 링크한 파일도 지문을 확인한다.
     if let Some(want) = f.sha1.clone() {
@@ -154,13 +166,13 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
         let mut got: u64 = 0;
         let result: Result<(), String> = async {
             let res = open(client, key, &f.url, f.sha1.is_none()).await?;
-            // 지문도 크기도 모르는 파일은 크기 상한을 둔다
-            let capped = f.sha1.is_none() && f.size.is_none();
-            if capped && res.content_length().is_some_and(|l| l > crate::core::trusted::MAX_UNVERIFIED_BYTES) {
-                return Err("받을 파일이 너무 커요".into());
-            }
+            // 어떤 파일이든 받는 크기에 상한을 둔다 (디스크가 차는 것 방지)
+            let cap = max_bytes(f.sha1.is_some(), f.size);
             if !res.status().is_success() {
                 return Err(format!("HTTP {}", res.status().as_u16()));
+            }
+            if res.content_length().is_some_and(|l| l > cap) {
+                return Err("받을 파일이 너무 커요".into());
             }
             let mut tmp = f.path.clone().into_os_string();
             tmp.push(".part");
@@ -183,12 +195,12 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
                 hasher.update(&chunk);
                 out.write_all(&chunk).await.map_err(|e| e.to_string())?;
                 got += chunk.len() as u64;
-                if capped && got > crate::core::trusted::MAX_UNVERIFIED_BYTES {
+                done.fetch_add(chunk.len() as u64, Ordering::Relaxed); // 실패하면 바깥에서 got만큼 빼므로 먼저 더한다
+                if got > cap {
                     drop(out);
                     let _ = tokio::fs::remove_file(&tmp).await;
                     return Err("받을 파일이 너무 커요".into());
                 }
-                done.fetch_add(chunk.len() as u64, Ordering::Relaxed);
             }
             out.flush().await.map_err(|e| e.to_string())?;
             drop(out);
@@ -301,6 +313,25 @@ mod tests {
         assert!(!size_matches(false, Some(10), 11));
         assert!(size_matches(false, None, 4)); // 크기를 모르면 따지지 않는다
         assert!(size_matches(true, Some(10), 4)); // 지문이 있으면 지문이 확인한다 (동작 그대로)
+    }
+
+    #[test]
+    fn download_size_caps() {
+        const MIB: u64 = 1024 * 1024;
+        let unknown = crate::core::trusted::MAX_UNVERIFIED_BYTES;
+        // 지문 있음 + 크기 앎: 작은 파일은 크기+64MiB, 큰 파일은 2배
+        assert_eq!(max_bytes(true, Some(10 * MIB)), 74 * MIB);
+        assert_eq!(max_bytes(true, Some(100 * MIB)), 200 * MIB);
+        assert_eq!(max_bytes(true, Some(0)), 64 * MIB);
+        // 적힌 크기가 조금 틀려도 (실제가 1.5배) 받아진다
+        assert!(max_bytes(true, Some(20 * MIB)) >= 30 * MIB);
+        // 지문 있음 + 크기 모름: 기존 상한
+        assert_eq!(max_bytes(true, None), unknown);
+        assert_eq!(max_bytes(false, None), unknown);
+        // 지문 없음 + 크기 앎: 크기까지만
+        assert_eq!(max_bytes(false, Some(5 * MIB)), 5 * MIB);
+        // 어마어마한 크기를 적어도 넘치지 않고 기존 상한을 넘지 않는다
+        assert_eq!(max_bytes(true, Some(u64::MAX)), unknown);
     }
 
     #[test]

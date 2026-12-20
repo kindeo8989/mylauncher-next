@@ -313,7 +313,7 @@ async fn download_image(id: &str) -> Result<Vec<u8>, String> {
 
 // 사진을 열어서(깨진 파일이면 여기서 걸러진다) 폭 640px 이하의 새 JPEG로 다시 만든다.
 pub fn reencode(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let img = image::load_from_memory(bytes).map_err(|_| "사진을 열지 못했어요.".to_string())?;
+    let img = crate::core::img::open_bytes(bytes, None, crate::core::img::NOTICE).ok_or("사진을 열지 못했어요.".to_string())?;
     let img = if img.width() > IMAGE_WIDTH { img.resize(IMAGE_WIDTH, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
     let mut out = std::io::Cursor::new(vec![]);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY).encode_image(&img.to_rgb8()).map_err(|e| e.to_string())?;

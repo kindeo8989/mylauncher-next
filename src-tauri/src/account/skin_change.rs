@@ -43,7 +43,7 @@ pub fn clean_variant(v: &str) -> Option<&'static str> {
 
 // 얇은 팔 스킨은 오른팔 바깥 두 줄(x 54~55, y 20~31)이 비어 있다. 64×64일 때만 추측한다.
 pub fn guess_slim(b: &[u8]) -> bool {
-    let Ok(img) = image::load_from_memory_with_format(b, image::ImageFormat::Png) else { return false };
+    let Some(img) = crate::core::img::open_bytes(b, Some(image::ImageFormat::Png), crate::core::img::SKIN) else { return false };
     let img = img.to_rgba8();
     if img.height() != 64 {
         return false;

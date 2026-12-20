@@ -253,6 +253,35 @@ export interface Manual {
   sourceUrl?: string | null; // 만든 사람의 GitHub 저장소 (있을 때만)
 }
 
+// 지문을 모르는 직접 받을 파일의 후보 (다운로드 폴더에서 이름이 같은 파일). 사용자가 [넣기]를 눌러야 넣는다. Rust packs/manual.rs와 같은 모양
+export interface ManualCandidate {
+  name: string;
+  folder: string;
+  size: number;
+  modified: number; // 고친 시각(ms)
+  sha1: string;
+}
+// 악성코드 흔적이 있어 넣지 않은 파일
+export interface ManualBlocked {
+  name: string;
+  reason: string;
+}
+export interface ManualResult {
+  ok: boolean;
+  error?: string;
+  imported?: string[];
+  remaining?: Manual[];
+  candidates?: ManualCandidate[];
+  blocked?: ManualBlocked[];
+  busy?: boolean; // 게임이 켜져 있거나 받는 중이라 넣지 않았다
+}
+export interface ManualAccept {
+  ok: boolean;
+  error?: string;
+  accepted?: boolean; // 거짓이면 악성코드 흔적 때문에 넣지 않은 것 (reason)
+  reason?: string;
+}
+
 export interface PackState {
   state: 'running' | 'done' | 'error';
   error?: string;

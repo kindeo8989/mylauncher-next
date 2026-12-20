@@ -461,6 +461,7 @@ fn main() {
             packs::import_local::import_fix_icons,
             packs::manual::packs_manual_list,
             packs::manual::packs_manual_import,
+            packs::manual::packs_manual_accept,
             packs::checker::packs_checker_fetch,
             packs::checker::packs_checker_count,
             packs::manual::packs_manual_open_all,

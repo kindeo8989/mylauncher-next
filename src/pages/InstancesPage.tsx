@@ -12,7 +12,8 @@ import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/game
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { ago, reloadInstances, useInstances } from '../lib/instances/instancesStore';
-import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type PackState, type PatchNotes } from './instances/types';
+import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type ManualAccept, type ManualBlocked, type ManualCandidate, type ManualResult, type PackState, type PatchNotes } from './instances/types';
+import { formatSize } from '../lib/format';
 import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/dialogs/CreateDialog';
 import InstallPane from './instances/InstallPane';
@@ -52,7 +53,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [packIcon, setPackIcon] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // 직접 받을 파일 안내 칸: 어느 인스턴스의 것인지와 아직 못 받은 파일들
-  const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; note: string } | null>(null);
+  const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; candidates: ManualCandidate[]; blocked: ManualBlocked[]; busy: boolean; note: string } | null>(null);
   const { updates } = useUpdates();
   const [ask, setAsk] = useState<Ask | null>(null);
   const askUser = (a: Omit<Ask, 'resolve'>) => new Promise<string | null>((resolve) => setAsk({ ...a, resolve }));
@@ -160,7 +161,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       setPackIcon(null);
       if (s.state === 'done') {
         // 게임까지 받았으면 바로 플레이할 수 있다. 게임을 못 받았으면(취소·오류) 이유를 같이 알린다.
-        if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, note: '' });
+        if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, candidates: [], blocked: [], busy: false, note: '' });
         checkUpdates();
         // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았을 때만 이유를 알린다
         setNote(s.result?.gameNote ? `${s.result.name}: ${s.result.gameNote}` : '');
@@ -185,9 +186,9 @@ export default function InstancesPage({ active }: { active: boolean }) {
     async (id: string) => {
       if (importing.current) return;
       importing.current = true;
-      let r: { ok: boolean; error?: string; imported?: string[]; remaining?: Manual[] };
+      let r: ManualResult;
       try {
-        r = await invoke<{ ok: boolean; error?: string; imported?: string[]; remaining?: Manual[] }>('packs_manual_import', { id });
+        r = await invoke<ManualResult>('packs_manual_import', { id });
       } catch (e) {
         return setManual((m) => (m && m.id === id ? { ...m, note: String(e) } : m));
       } finally {
@@ -202,10 +203,28 @@ export default function InstancesPage({ active }: { active: boolean }) {
         setNote('직접 받을 파일을 모두 가져왔어요.');
         return;
       }
-      setManual((m) => (m && m.id === id ? { ...m, items: left, note: got.length ? `가져옴: ${got.join(', ')}` : m.note } : m));
+      setManual((m) => (m && m.id === id ? { ...m, items: left, candidates: r.candidates ?? [], blocked: r.blocked ?? [], busy: !!r.busy, note: got.length ? `가져옴: ${got.join(', ')}` : m.note } : m));
     },
     [reload, setNote],
   );
+  // 지문을 모르는 파일은 사용자가 [넣기]를 눌렀을 때만 넣는다 (Rust가 그 파일이 그대로인지 다시 확인하고, .jar는 악성코드 검사를 한다)
+  const acceptManual = async (id: string, c: ManualCandidate) => {
+    // 3초 조회가 도는 중이면 끝날 때까지 기다린다 (그냥 돌아가면 누른 것이 사라진다)
+    while (importing.current) await new Promise((done) => setTimeout(done, 50));
+    importing.current = true;
+    let r: ManualAccept;
+    try {
+      r = await invoke<ManualAccept>('packs_manual_accept', { id, name: c.name, folder: c.folder, sha1: c.sha1 });
+    } catch (e) {
+      importing.current = false;
+      return setManual((m) => (m && m.id === id ? { ...m, note: String(e) } : m));
+    }
+    importing.current = false;
+    const note = !r.ok ? (r.error ?? '넣지 못했어요.') : r.accepted ? `넣었어요: ${c.name}` : '악성코드 흔적이 있어서 넣지 않았어요.';
+    setManual((m) => (m && m.id === id ? { ...m, note } : m));
+    if (r.ok && r.accepted) reload();
+    void importManual(id); // 남은 것·후보를 다시 불러온다
+  };
   // 안내 칸이 열려 있는 동안 3초마다 다운로드 폴더를 확인한다
   const manualId = manual?.id;
   useEffect(() => {
@@ -215,8 +234,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
   }, [active, manualId, importManual]);
 
   const openManual = async (i: Instance) => {
-    const r = await invoke<{ ok: boolean; remaining?: Manual[] }>('packs_manual_list', { id: i.id });
-    if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, note: '' });
+    const r = await invoke<ManualResult>('packs_manual_list', { id: i.id });
+    if (r.ok && r.remaining?.length) setManual({ id: i.id, name: i.name, items: r.remaining, candidates: [], blocked: [], busy: false, note: '' });
   };
 
   // 목록의 바로 플레이: 그 인스턴스로 바꾸고 바로 시작한다 (로그인·받기 안내는 플레이 버튼이 맡는다)
@@ -478,25 +497,41 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <h2>
                   {manual.name}: 직접 받아야 하는 파일 {manual.items.length}개
                 </h2>
-                <p className="versions">만든 사람이 런처에서 받는 것을 막아 둔 파일이에요. 페이지에서 받기만 하면 다운로드 폴더에서 찾아 자동으로 넣어 드려요. (이 칸이 열려 있는 동안 3초마다 확인해요)</p>
+                <p className="versions">만든 사람이 런처에서 받는 것을 막아 둔 파일이에요. 페이지에서 받으면 다운로드 폴더에서 찾아 자동으로 넣어 드려요. (이 칸이 열려 있는 동안 3초마다 확인해요) 올바른 파일인지 알 수 없는 것은 확인한 뒤 [넣기]를 눌러 주세요.</p>
+                {manual.busy && <p className="versions">게임이 켜져 있거나 받는 중이라 지금은 넣지 않아요. 끝나면 다시 확인해요.</p>}
                 <ul>
-                  {manual.items.map((m) => (
-                    <li key={m.name}>
-                      <span className="inst-mono">
-                        {m.folder}/{m.name}
-                      </span>
-                      {m.url && (
-                        <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.url })}>
-                          페이지 열기
-                        </button>
-                      )}
-                      {m.sourceUrl && (
-                        <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.sourceUrl })}>
-                          만든 사람 GitHub
-                        </button>
-                      )}
-                    </li>
-                  ))}
+                  {manual.items.map((m) => {
+                    const cand = manual.candidates.find((c) => c.name === m.name && c.folder === m.folder);
+                    const blocked = manual.blocked.find((b) => b.name === m.name);
+                    return (
+                      <li key={`${m.folder}/${m.name}`}>
+                        <span className="inst-mono">
+                          {m.folder}/{m.name}
+                        </span>
+                        {cand && (
+                          <>
+                            <span className="versions">
+                              다운로드 폴더에 같은 이름의 파일이 있어요 · {formatSize(cand.size)} · {ago(cand.modified) || '날짜 모름'}
+                            </span>
+                            <button className="outline-button" type="button" disabled={manual.busy} onClick={() => acceptManual(manual.id, cand)}>
+                              넣기
+                            </button>
+                          </>
+                        )}
+                        {blocked && <span className="versions bad">악성코드 흔적이 있어서 넣지 않았어요 ({blocked.reason})</span>}
+                        {m.url && (
+                          <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.url })}>
+                            페이지 열기
+                          </button>
+                        )}
+                        {m.sourceUrl && (
+                          <button className="link-button" type="button" onClick={() => invoke('packs_open_link', { url: m.sourceUrl })}>
+                            만든 사람 GitHub
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
                 <p className="versions" role="status">
                   {manual.note}

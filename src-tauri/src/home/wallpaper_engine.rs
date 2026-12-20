@@ -241,13 +241,7 @@ pub fn preview_url(path: &Path) -> Option<String> {
     if std::fs::metadata(path).ok()?.len() > MAX_PREVIEW_FILE {
         return None;
     }
-    let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(4096);
-    limits.max_image_height = Some(4096);
-    limits.max_alloc = Some(128 * 1024 * 1024);
-    reader.limits(limits);
-    let img = reader.decode().ok()?;
+    let img = crate::core::img::open_file(path, crate::core::img::PREVIEW)?;
     let img = if img.width() > PREVIEW_WIDTH { img.resize(PREVIEW_WIDTH, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
     let mut out = std::io::Cursor::new(Vec::new());
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 75).encode_image(&img.to_rgb8()).ok()?;

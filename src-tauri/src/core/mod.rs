@@ -12,6 +12,7 @@ pub mod crash_log;
 pub mod dpapi;
 pub mod first_run;
 pub mod http;
+pub mod img;
 pub mod jsonfile;
 pub mod logbus;
 pub mod paths;

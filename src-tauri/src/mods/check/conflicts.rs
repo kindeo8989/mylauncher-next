@@ -18,6 +18,10 @@ const CACHE_VERSION: i64 = 8; // 7·8: standalone 포장 jar(jarjar 안쪽 모�
 const MAX_INFO: u64 = 256 * 1024;
 const MAX_NESTED: u64 = 16 * 1024 * 1024; // jar 안 jar 하나를 메모리로 읽는 상한
 const MAX_NESTED_COUNT: usize = 200;
+// jar 하나를 읽는 동안 jar 안 jar를 열어 볼 수 있는 총 횟수·총 바이트 (안 jar 안에 또 안 jar를 겹쳐 두면 곱절로 늘어나는 것 방지)
+const MAX_NESTED_TOTAL: usize = 400;
+const MAX_NESTED_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_IDS: usize = 2000; // 한 jar가 주는 modId·필수 의존 수 상한 (파일이 커도 같은 값을 계속 찾느라 느려지지 않게)
 const MAX_JARS: usize = 1500;
 // 모드가 아니라 게임·로더 자신이라 "없다"고 하지 않을 이름
 const BUILTIN: [&str; 12] = ["minecraft", "forge", "neoforge", "fml", "javafml", "lowcodefml", "fabricloader", "fabric-loader", "quilt_loader", "quilt_base", "java", "mcp"];
@@ -76,18 +80,14 @@ pub fn expand_inline_mods(text: &str) -> String {
             out.push('\n');
             continue;
         };
-        let mut buf = line[m.end()..].to_string();
-        let items = loop {
-            if let Some(items) = scan_inline_items(&buf) {
-                break Some(items);
-            }
-            if i >= lines.len() {
-                break None;
-            }
-            buf.push('\n');
-            buf.push_str(lines[i]);
+        // 줄을 하나씩 이어 붙이며 읽던 자리에서 계속 읽는다 (줄마다 처음부터 다시 훑으면 줄 수의 제곱만큼 걸린다)
+        let mut sc = InlineScan::default();
+        let mut items = sc.feed(&line[m.end()..]);
+        while items.is_none() && i < lines.len() {
+            sc.feed("\n");
+            items = sc.feed(lines[i]);
             i += 1;
-        };
+        }
         match items {
             Some(items) => {
                 for pairs in items {
@@ -107,51 +107,63 @@ pub fn expand_inline_mods(text: &str) -> String {
     out
 }
 
-// `[` 뒤부터 짝이 맞는 `]`까지: { 키 = 값, ... } 칸마다 "키 = 값" 줄들. 아직 안 닫혔으면 None
-fn scan_inline_items(buf: &str) -> Option<Vec<Vec<String>>> {
-    let (mut items, mut pairs, mut cur) = (vec![], vec![], String::new());
-    let (mut quote, mut brace, mut comment) = (None::<char>, false, false);
-    let mut chars = buf.chars();
-    while let Some(c) = chars.next() {
-        if comment {
-            comment = c != '\n';
-            continue;
-        }
-        if let Some(q) = quote {
-            cur.push(c);
-            if c == '\\' && q == '"' {
-                cur.extend(chars.next());
-            } else if c == q {
-                quote = None;
+// `[` 뒤부터 짝이 맞는 `]`까지: { 키 = 값, ... } 칸마다 "키 = 값" 줄들. 글을 이어서 넣을 수 있다 (feed). 아직 안 닫혔으면 None.
+#[derive(Default)]
+struct InlineScan {
+    items: Vec<Vec<String>>,
+    pairs: Vec<String>,
+    cur: String,
+    quote: Option<char>,
+    brace: bool,
+    comment: bool,
+    esc: bool, // 따옴표 안의 \ 바로 뒤 (다음 글자는 그대로 넣는다)
+}
+
+impl InlineScan {
+    fn feed(&mut self, text: &str) -> Option<Vec<Vec<String>>> {
+        for c in text.chars() {
+            if self.comment {
+                self.comment = c != '\n';
+                continue;
             }
-            continue;
-        }
-        match c {
-            '"' | '\'' if brace => {
-                quote = Some(c);
-                cur.push(c);
-            }
-            '{' if !brace => {
-                brace = true;
-                cur.clear();
-            }
-            ',' | '}' if brace => {
-                if !cur.trim().is_empty() {
-                    pairs.push(cur.trim().to_string());
+            if let Some(q) = self.quote {
+                self.cur.push(c);
+                if !std::mem::take(&mut self.esc) {
+                    if c == '\\' && q == '"' {
+                        self.esc = true;
+                    } else if c == q {
+                        self.quote = None;
+                    }
                 }
-                cur.clear();
-                if c == '}' {
-                    brace = false;
-                    items.push(std::mem::take(&mut pairs));
-                }
+                continue;
             }
-            ']' if !brace => return Some(items),
-            '#' if !brace => comment = true,
-            _ if brace => cur.push(c),
-            _ => {}
+            match c {
+                '"' | '\'' if self.brace => {
+                    self.quote = Some(c);
+                    self.cur.push(c);
+                }
+                '{' if !self.brace => {
+                    self.brace = true;
+                    self.cur.clear();
+                }
+                ',' | '}' if self.brace => {
+                    if !self.cur.trim().is_empty() {
+                        self.pairs.push(self.cur.trim().to_string());
+                    }
+                    self.cur.clear();
+                    if c == '}' {
+                        self.brace = false;
+                        self.items.push(std::mem::take(&mut self.pairs));
+                    }
+                }
+                ']' if !self.brace => return Some(std::mem::take(&mut self.items)),
+                '#' if !self.brace => self.comment = true,
+                _ if self.brace => self.cur.push(c),
+                _ => {}
+            }
         }
+        None
     }
-    None
 }
 
 // mods.toml(Forge·NeoForge): [[mods]]의 modId 전부, 첫 모드의 version, 필수 의존 modId들
@@ -178,7 +190,7 @@ pub fn forge_toml(text: &str, neoforge: bool) -> (Vec<String>, Option<String>, V
             (None, None) => neoforge,
         };
         let server_only = d.side.is_some_and(|s| s.eq_ignore_ascii_case("server"));
-        if required && !server_only && !deps.contains(&id) {
+        if required && !server_only && deps.len() < MAX_IDS && !deps.contains(&id) {
             deps.push(id);
         }
     };
@@ -208,7 +220,7 @@ pub fn forge_toml(text: &str, neoforge: bool) -> (Vec<String>, Option<String>, V
         match (table, &p[1]) {
             ("mods", "modId") => {
                 if let Some(id) = clean_id(&v) {
-                    if !ids.contains(&id) {
+                    if ids.len() < MAX_IDS && !ids.contains(&id) {
                         ids.push(id);
                     }
                 }
@@ -270,8 +282,14 @@ enum Reader {
     Fabric,
 }
 
+// 한 jar를 읽는 동안 jar 안 jar에 쓸 수 있는 남은 몫
+struct Budget {
+    count: usize,
+    bytes: u64,
+}
+
 // zip 하나(jar 또는 jar 안 jar)를 읽어 info에 더한다. top이면 이름·버전·필수 의존도 적는다.
-fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth: u8, top: bool, info: &mut JarInfo) {
+fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth: u8, top: bool, info: &mut JarInfo, budget: &mut Budget) {
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).to_string();
     let toml = |zip: &mut zip::ZipArchive<R>| match reader {
         Reader::LegacyForge => None,
@@ -305,7 +323,7 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
             info.requires = deps.into_iter().filter(|d| !BUILTIN.contains(&d.as_str())).collect();
         }
         for id in ids {
-            if !info.provides.contains(&id) {
+            if info.provides.len() < MAX_IDS && !info.provides.contains(&id) {
                 info.provides.push(id);
             }
         }
@@ -320,9 +338,14 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
         .map(String::from)
         .collect();
     for n in nested {
-        let Some(bytes) = entry(zip, &n, MAX_NESTED) else { continue };
+        if budget.count == 0 || budget.bytes == 0 {
+            break;
+        }
+        budget.count -= 1;
+        let Some(bytes) = entry(zip, &n, MAX_NESTED.min(budget.bytes)) else { continue };
+        budget.bytes = budget.bytes.saturating_sub(bytes.len() as u64);
         if let Ok(mut inner) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
-            read_zip(&mut inner, reader, depth + 1, false, info);
+            read_zip(&mut inner, reader, depth + 1, false, info, budget);
         }
     }
 }
@@ -336,7 +359,7 @@ pub fn read_jar(jar: &Path, mc: &str, loader: &str) -> JarInfo {
         _ => Reader::Forge,
     };
     if let Some(mut zip) = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok()) {
-        read_zip(&mut zip, reader, 0, true, &mut info);
+        read_zip(&mut zip, reader, 0, true, &mut info, &mut Budget { count: MAX_NESTED_TOTAL, bytes: MAX_NESTED_BYTES });
     }
     info.compat = compat::check_jar_with(jar, mc, loader, true);
     info.loader_issue = info.compat.as_deref().is_some_and(|c| c.contains("용 모드라서") || c.contains("바닐라"));
@@ -653,6 +676,23 @@ mod tests {
         assert!(forge_toml("mods = [\n { modId = 'x'", false).0.is_empty());
         let meta = crate::mods::meta::parse_mods_toml("mods = [\n { modId = 'm', displayName = 'Nice Name', version = '1' }\n]\n");
         assert_eq!(meta.get("name").map(String::as_str), Some("Nice Name"));
+    }
+
+    #[test]
+    fn long_inline_table_is_linear() {
+        // 줄이 아주 많은 표 (줄마다 처음부터 다시 훑으면 몇 분 걸린다)
+        let mut t = String::from("mods = [\n");
+        for i in 0..60_000 {
+            t.push_str(&format!("{{ modId = 'm{i}' }},\n"));
+        }
+        t.push_str("]\n");
+        let start = std::time::Instant::now();
+        let out = expand_inline_mods(&t);
+        assert!(start.elapsed().as_secs() < 5);
+        assert_eq!(out.matches("[[mods]]").count(), 60_000);
+        // 닫히지 않은 채 끝나도 오래 걸리지 않고, 앞 줄만 남는다 (예전과 같은 동작)
+        let open = t.replace("]\n", "");
+        assert_eq!(expand_inline_mods(&open).trim(), "mods = [");
     }
 
     #[test]

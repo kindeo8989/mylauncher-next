@@ -58,7 +58,7 @@ pub(super) fn make_thumb(file: &Path) -> Option<String> {
 
 // 가로 width 이하의 JPEG(data URL)
 fn make_jpeg(file: &Path, width: u32) -> Option<String> {
-    let img = image::open(file).ok()?;
+    let img = crate::core::img::open_file(file, crate::core::img::PHOTO)?; // 8K까지는 열고, 거대한 거짓 그림은 거른다
     let small = if img.width() > width { img.resize(width, u32::MAX, image::imageops::FilterType::Triangle) } else { img };
     let mut out = std::io::Cursor::new(vec![]);
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 80).encode_image(&small.to_rgb8()).ok()?;
