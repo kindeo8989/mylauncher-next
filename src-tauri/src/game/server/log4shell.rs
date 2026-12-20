@@ -99,6 +99,14 @@ pub fn defence_for(version: &Value) -> Defence {
     log4j_core_versions(version).iter().map(|v| defence_for_version(v)).max().unwrap_or(Defence::None)
 }
 
+// 서버를 켤 때 쓰는 막기: defence_for 결과에 더해, 아무 문제가 없어 보여도(없음·2.17 이상) 최소한 인자(Flag)는 붙인다.
+// 이유: 로더가 공식 버전 json에 안 보이는 옛 log4j를 따로 들고 올 수 있다. 인자는 모든 버전에 해롭지 않다.
+// 인자는 사용자 JVM 인자 뒤에 한 번만 붙는다(Defence::args가 한 번만 내므로 겹치지 않는다).
+// 주의: defence_for 자체는 "뚫린 log4j가 있나" 판단(setup/install.rs log4j_vulnerable)에도 쓰여서 그대로 둔다.
+pub fn defence_for_server(version: &Value) -> Defence {
+    defence_for(version).max(Defence::Flag)
+}
+
 // 켜기 직전에 필요한 설정 파일을 서버 폴더에 (덮어)쓴다. 쓰지 못하면 오류 → 서버를 켜지 않는다(막기 없이 켜지 않게).
 pub fn prepare(dir: &Path, defence: Defence) -> Result<(), String> {
     let Some((name, text)) = defence.file() else { return Ok(()) };
@@ -147,6 +155,26 @@ mod tests {
         assert_eq!(Defence::Flag.args(), [NO_LOOKUPS_FLAG]);
         assert_eq!(Defence::Xml112.args(), [NO_LOOKUPS_FLAG, "-Dlog4j.configurationFile=mylauncher-log4j2-112.xml"]);
         assert_eq!(Defence::Xml17.args(), [NO_LOOKUPS_FLAG, "-Dlog4j.configurationFile=mylauncher-log4j2-17.xml"]);
+    }
+
+    #[test]
+    fn server_always_gets_the_flag_exactly_once() {
+        let flag_count = |d: Defence| d.args().iter().filter(|a| a.as_str() == NO_LOOKUPS_FLAG).count();
+        for v in [None, Some("2.0-beta9"), Some("2.8.1"), Some("2.14.1"), Some("2.17.0"), Some("2.19.0"), Some("garbage")] {
+            let ver = version_with(v);
+            let d = defence_for_server(&ver);
+            assert_eq!(flag_count(d), 1, "{v:?}");
+            // 더 센 막기는 그대로 (줄어들지 않는다)
+            assert!(d >= defence_for(&ver), "{v:?}");
+        }
+        // 막기가 필요 없던 경우는 인자만, 설정 파일은 없다
+        assert_eq!(defence_for_server(&version_with(None)), Defence::Flag);
+        assert_eq!(defence_for_server(&version_with(Some("2.17.1"))), Defence::Flag);
+        assert_eq!(defence_for_server(&json!({})), Defence::Flag);
+        assert_eq!(defence_for_server(&version_with(Some("2.8.1"))), Defence::Xml112);
+        assert_eq!(defence_for_server(&version_with(Some("2.0-rc2"))), Defence::Xml17);
+        // 판단용 defence_for는 그대로 None을 돌려준다(설치 쪽이 뚫림 여부로 씀)
+        assert_eq!(defence_for(&version_with(None)), Defence::None);
     }
 
     #[test]

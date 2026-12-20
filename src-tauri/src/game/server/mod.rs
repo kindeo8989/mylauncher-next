@@ -36,6 +36,10 @@ fn fail(e: impl Into<String>) -> Value {
 // 화면에 보낼 모양: server.json + 지금 상태
 fn view(s: &ServerInfo) -> Value {
     let mut v = serde_json::to_value(s).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("packPending"); // 모드팩 주소 정보는 화면에 보내지 않고, 끝나지 않았다는 사실만 보낸다
+    }
+    v["packPending"] = s.pack_pending.is_some().into();
     let (state, players) = run::state_of(&s.id).map(|(st, p)| (json!(st), p)).unwrap_or((json!("stopped"), vec![]));
     v["state"] = state;
     v["players"] = json!(players);

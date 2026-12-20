@@ -4,6 +4,7 @@
 // 표시가 없거나 빠진 모드가 많아서(CurseForge는 아예 없다), 받은 뒤 Modrinth에서 손님 전용으로 확인된 모드는 모두 끈다(.disabled).
 use super::{from_instance, model, run};
 use crate::core::{paths, system};
+use crate::game::control;
 use crate::game::download::{self, DlFile};
 use crate::packs::{self, blocked, curseforge, modrinth, safe_rel};
 use serde_json::{json, Value};
@@ -15,10 +16,6 @@ const SPACE_MARGIN: u64 = system::GB / 2;
 
 fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
-}
-
-fn safe_api_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
 // 손님 전용으로 확인된 모드를 끈다. 끈 개수.
@@ -85,32 +82,44 @@ fn server_pack_root(zip_path: &std::path::Path) -> String {
 }
 
 // 서버 팩에 든 시작 스크립트·설치 프로그램·eula.txt는 쓰지 않는다 (런처가 직접 서버를 켜고, EULA는 사용자가 동의해야 한다)
-fn clean_server_pack(dir: &std::path::Path) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+// 지우는 것은 휴지통으로 보낸다 (모드팩 단계를 다시 할 때 사용자가 놓아 둔 파일이 있을 수 있다)
+fn clean_server_pack(dir: &std::path::Path) -> Result<(), String> {
+    clean_server_pack_with(dir, &system::move_to_trash)
+}
+
+fn clean_server_pack_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::Path) -> Result<(), String>) -> Result<(), String> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Ok(()) };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_lowercase();
         let junk = e.file_type().map(|t| t.is_file()).unwrap_or(false)
             && (name == "eula.txt" || [".bat", ".sh", ".ps1", ".command", ".cmd"].iter().any(|x| name.ends_with(x)) || (name.contains("installer") && name.ends_with(".jar")));
         if junk {
-            let _ = std::fs::remove_file(e.path());
+            let path = e.path();
+            delete(&path).map_err(|err| format!("서버 팩에 든 {}을(를) 치우지 못했어요. ({err})", e.file_name().to_string_lossy()))?;
         }
     }
+    Ok(())
 }
 
 // 모드팩이 넣은 위험한 서버 설정을 없앤다 (서버 팩이든 일반 모드팩이든, 풀고 난 뒤 곧바로).
 // - 관리자·화이트리스트·유저 캐시 파일: 만든 사람의 계정이 관리자로 남거나, 이름이 엉뚱한 UUID로 이어지는 것을 막는다.
 // - server.properties: 원격 콘솔(rcon)·관리 서버는 끄고 비밀번호는 비운다. online-mode는 그대로 둔다(프록시 서버는 꺼야 한다).
-// 지우거나 바꾼 것을 쉬운 말로 돌려준다. 지우거나 저장하지 못하면 오류(그대로 두고 서버를 쓰게 하지 않는다).
+// 지우는 것은 휴지통으로 보낸다. 지우거나 바꾼 것을 쉬운 말로 돌려준다. 지우거나 저장하지 못하면 오류(그대로 두고 서버를 쓰게 하지 않는다).
 const PACK_DANGEROUS_FILES: [&str; 5] = ["ops.json", "ops.txt", "whitelist.json", "white-list.txt", "usercache.json"];
 
 pub fn clean_pack_settings(dir: &std::path::Path) -> Result<Vec<String>, String> {
+    clean_pack_settings_with(dir, &system::move_to_trash)
+}
+
+// delete: 지우는 방법 (실제로는 휴지통으로 보낸다. 시험에서만 다른 것을 넣는다)
+fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::Path) -> Result<(), String>) -> Result<Vec<String>, String> {
     let mut notes = vec![];
     if let Ok(rd) = std::fs::read_dir(dir) {
         let mut names: Vec<(String, std::path::PathBuf)> = rd.flatten().filter(|e| e.file_type().map(|t| !t.is_dir()).unwrap_or(false)).map(|e| (e.file_name().to_string_lossy().to_string(), e.path())).collect();
         names.sort();
         for (name, path) in names {
             if PACK_DANGEROUS_FILES.contains(&name.to_lowercase().as_str()) {
-                std::fs::remove_file(&path).map_err(|e| format!("모드팩이 넣은 {name}을(를) 지우지 못했어요. ({e})"))?;
+                delete(&path).map_err(|e| format!("모드팩이 넣은 {name}을(를) 지우지 못했어요. ({e})"))?;
                 notes.push(format!("모드팩이 넣은 {name}을(를) 지웠어요. (관리자·접속 허용 목록은 직접 정하세요)"));
             }
         }
@@ -129,41 +138,37 @@ pub fn clean_pack_settings(dir: &std::path::Path) -> Result<Vec<String>, String>
         if changed {
             crate::core::jsonfile::write_atomic(&file, text.as_bytes()).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
         }
-        if super::props::get(&text, "online-mode").as_deref() == Some("false") {
+        if !super::props::flag(&text, "online-mode", true) {
             notes.push("경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요.".into());
         }
     }
     Ok(notes)
 }
 
-// 모드팩 파일에서 서버를 만든다. 모드팩 파일(작은 zip)을 받아 읽을 때까지 기다리고, 모드는 뒤에서 받는다.
-#[tauri::command]
-pub async fn server_from_pack(app: AppHandle, provider: String, project_id: String, version_id: String, title: String) -> Value {
-    if !safe_api_id(&version_id) || !(provider == "modrinth" && project_id.is_empty() || safe_api_id(&project_id)) {
-        return fail("모드팩 정보가 올바르지 않아요.");
-    }
+// 모드팩 단계에 필요한 것: 받아 둔 모드팩 파일(.mrpack·zip), 읽은 계획, (CurseForge) 서버 팩 파일
+struct Fetched {
+    zip: std::path::PathBuf,
+    plan: packs::Plan,
+    server_zip: Option<std::path::PathBuf>,
+}
+
+// 모드팩 파일을 공식 서버에서 받아 읽는다 (처음 만들 때와 모드팩 단계를 다시 할 때 같은 길). 실패하면 받은 파일은 지운다.
+async fn fetch(provider: &str, project_id: &str, version_id: &str, token: &CancellationToken) -> Result<Fetched, String> {
     let cache = paths::user_data().join("pack-cache");
     let nolog = |_: &str| {};
-    let archive = match provider.as_str() {
-        "modrinth" => modrinth::archive(&version_id, &cache).await,
-        "curseforge" => curseforge::archive(&project_id, &version_id, &cache).await,
-        _ => return fail("이 모드팩은 서버로 만들 수 없어요."),
-    };
-    let archive = match archive {
-        Ok(a) => a,
-        Err(e) => return fail(e),
-    };
-    let token = CancellationToken::new();
+    let archive = match provider {
+        "modrinth" => modrinth::archive(version_id, &cache).await,
+        "curseforge" => curseforge::archive(project_id, version_id, &cache).await,
+        _ => return Err("이 모드팩은 서버로 만들 수 없어요.".into()),
+    }?;
     let got = if archive.blocked {
-        blocked::get_archive(&archive.file, &token).await
+        blocked::get_archive(&archive.file, token).await
     } else if provider == "curseforge" {
         download::download_curseforge(vec![archive.file.clone()], STAGE, token.clone(), &nolog).await
     } else {
         download::download_all(vec![archive.file.clone()], STAGE, true, token.clone(), &nolog).await
     };
-    if let Err(e) = got {
-        return fail(e);
-    }
+    got?;
     let zip = archive.file.path.clone();
     let z = zip.clone();
     let parsed = tauri::async_runtime::spawn_blocking(move || Ok::<_, String>((packs::read_zip_json(&z, "modrinth.index.json")?, packs::read_zip_json(&z, "manifest.json")?))).await;
@@ -178,82 +183,143 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
         Ok(p) => p,
         Err(e) => {
             let _ = std::fs::remove_file(&zip);
-            return fail(e);
+            return Err(e);
         }
     };
     // CurseForge: 만든 사람이 올려 둔 서버 팩이 있으면 그걸 쓴다 (모드 목록이 가장 정확하다)
-    let server_zip = if provider == "curseforge" { download_server_pack(&project_id, &version_id, &cache, &token).await } else { None };
-    let used_server_pack = server_zip.is_some();
+    let server_zip = if provider == "curseforge" { download_server_pack(project_id, version_id, &cache, token).await } else { None };
+    Ok(Fetched { zip, plan, server_zip })
+}
+
+// 모드팩 단계 본체: 모드·설정 파일을 서버 폴더에 받고, 위험한 설정을 정리한다.
+// 몇 번을 다시 해도 안전하다: 받기는 지문이 맞는 파일을 건너뛰고, 풀기는 같은 모드팩 파일로 덮어쓰고, 정리는 늘 다시 한다.
+async fn pack_step(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let Fetched { zip, plan, server_zip } = f;
+    let skipped = plan.extra.len() + plan.manual.len(); // 만든 사람이 받기를 막아 둔 파일(서버에서는 받지 않는다)
+    if let Some(sz) = server_zip {
+        // 서버 팩: 통째로 푼다 (모드·설정 모두 만든 사람이 고른 것)
+        let size = std::fs::metadata(&sz).map(|m| m.len()).unwrap_or(0);
+        let space = system::ensure_free_space(&dir, size * 3 + SPACE_MARGIN);
+        if let Err(e) = space {
+            let _ = std::fs::remove_file(&sz);
+            let _ = std::fs::remove_file(&zip);
+            return Err(e);
+        }
+        log("단계: 서버 팩 푸는 중");
+        log("만든 사람이 올려 둔 서버 팩을 써요.");
+        let (z, d) = (sz.clone(), dir.clone());
+        let r = tauri::async_runtime::spawn_blocking(move || {
+            let root = server_pack_root(&z);
+            let n = packs::extract_overrides(&z, &[root], &d)?;
+            clean_server_pack(&d)?;
+            let notes = clean_pack_settings(&d)?;
+            Ok::<_, String>((n, notes))
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+        let _ = std::fs::remove_file(&sz);
+        let _ = std::fs::remove_file(&zip);
+        let (n, notes) = r?;
+        log(&format!("서버 팩의 파일 {n}개를 넣었어요."));
+        notes.iter().for_each(|l| log(l));
+        return Ok(());
+    }
+    let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
+    if let Err(e) = system::ensure_free_space(&dir, need) {
+        let _ = std::fs::remove_file(&zip);
+        return Err(e);
+    }
+    let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
+    log(&format!("단계: {STAGE}"));
+    let r = if plan.curseforge { download::download_curseforge(files, STAGE, cancel.clone(), log).await } else { download::download_all(files, STAGE, true, cancel.clone(), log).await };
+    let extracted = match r {
+        Ok(()) => {
+            log("모드팩 설정 파일을 푸는 중...");
+            let (z, pre, d) = (zip.clone(), plan.overrides.clone(), dir.clone());
+            tauri::async_runtime::spawn_blocking(move || packs::extract_overrides(&z, &pre, &d)).await.map_err(|e| e.to_string()).and_then(|r| r)
+        }
+        Err(e) => Err(e),
+    };
+    let _ = std::fs::remove_file(&zip);
+    let extracted = extracted?;
+    // 모드팩의 overrides에도 관리자·rcon 같은 위험한 설정이 들어 있을 수 있다
+    for l in clean_pack_settings(&dir)? {
+        log(&l);
+    }
+    {
+        let n = disable_client_only(&dir, log).await;
+        if n > 0 {
+            log(&format!("손님 전용 모드 {n}개를 껐어요."));
+        }
+    }
+    if skipped > 0 {
+        log(&format!("경고: 만든 사람이 받기를 막아 둔 모드 {skipped}개는 받지 않았어요. 서버가 안 켜지면 모드를 직접 넣어 주세요."));
+    }
+    log(&format!("모드 {}개, 설정 파일 {extracted}개를 넣었어요.", plan.files.len()));
+    Ok(())
+}
+
+// 처음 만들 때의 모드팩 단계: 방금 받은 모드팩을 그대로 쓴다.
+fn first_pre(f: Fetched, dir: std::path::PathBuf) -> run::PreStep {
+    Box::new(move |cancel, log| Box::pin(pack_step(f, dir, cancel, log)))
+}
+
+pub const PACK_GONE: &str = "이 서버의 모드팩을 다시 받을 수 없어요. 서버를 지우고 모드팩으로 다시 만들어 주세요.";
+
+// 인터넷이 잠깐 끊긴 것일 수도 있으니, 받기에 실패했을 때는 먼저 다시 해 보라고 한다.
+pub const PACK_RETRY: &str = "모드팩을 다시 받지 못했어요. 인터넷을 확인하고 다시 시도해 주세요. 계속 안 되면 서버를 지우고 모드팩으로 다시 만들어 주세요.";
+
+// 모드팩 단계가 끝나지 않은 서버의 단계를 다시 한다 (run.rs pack_gate가 부른다). 기록을 쓸 수 없으면 PACK_GONE,
+// 모드팩을 다시 받지 못하면 PACK_RETRY 오류를 낸다. 어느 쪽도 일반 설치로 넘어가지 않는다.
+pub fn redo_pre(id: &str, p: &model::PackPending) -> Result<run::PreStep, String> {
+    if !p.usable() || !model::safe_id(id) {
+        return Err(PACK_GONE.into());
+    }
+    let (p, dir) = (p.clone(), model::dir_of(id));
+    Ok(Box::new(move |cancel, log| {
+        Box::pin(async move {
+            log("모드팩을 다시 받는 중...");
+            let f = fetch(&p.provider, &p.project_id, &p.version_id, &cancel).await.map_err(|e| {
+                if e == control::CANCELLED {
+                    e
+                } else {
+                    format!("{PACK_RETRY} ({e})")
+                }
+            })?;
+            pack_step(f, dir, cancel, log).await
+        })
+    }))
+}
+
+// 모드팩 파일에서 서버를 만든다. 모드팩 파일(작은 zip)을 받아 읽을 때까지 기다리고, 모드는 뒤에서 받는다.
+// 서버를 만들 때 "모드팩 단계 안 끝남"을 server.json에 같이 적고, 단계가 끝까지 성공해야 지워진다 (끊기거나 실패하면 다시 받기·켜기가 이어서 한다).
+#[tauri::command]
+pub async fn server_from_pack(app: AppHandle, provider: String, project_id: String, version_id: String, title: String) -> Value {
+    let Some(pending) = model::PackPending::new(&provider, &project_id, &version_id) else {
+        return fail(if matches!(provider.as_str(), "modrinth" | "curseforge") { "모드팩 정보가 올바르지 않아요." } else { "이 모드팩은 서버로 만들 수 없어요." });
+    };
+    let token = CancellationToken::new();
+    let fetched = match fetch(&provider, &project_id, &version_id, &token).await {
+        Ok(f) => f,
+        Err(e) => return fail(e),
+    };
+    let used_server_pack = fetched.server_zip.is_some();
     let taken: Vec<u16> = model::list().iter().map(|s| s.port).collect();
-    let name = if title.trim().is_empty() { plan.name.clone() } else { title };
-    let server = match model::create(&name, &plan.mc, &plan.loader, &plan.loader_version, model::next_free_port(&taken)) {
+    let name = if title.trim().is_empty() { fetched.plan.name.clone() } else { title };
+    let p = &fetched.plan;
+    let server = match model::create_with(&name, &p.mc, &p.loader, &p.loader_version, model::next_free_port(&taken), Some(pending)) {
         Ok(s) => s,
         Err(e) => {
-            let _ = std::fs::remove_file(&zip);
+            let _ = std::fs::remove_file(&fetched.zip);
+            if let Some(sz) = &fetched.server_zip {
+                let _ = std::fs::remove_file(sz);
+            }
             return fail(e);
         }
     };
     let id = server.id.clone();
-    let dir = model::dir_of(&id);
-    let skipped = plan.extra.len() + plan.manual.len(); // 만든 사람이 받기를 막아 둔 파일(서버에서는 받지 않는다)
-    let pre: run::PreStep = Box::new(move |cancel, log| {
-        Box::pin(async move {
-            if let Some(sz) = server_zip {
-                // 서버 팩: 통째로 푼다 (모드·설정 모두 만든 사람이 고른 것)
-                let size = std::fs::metadata(&sz).map(|m| m.len()).unwrap_or(0);
-                system::ensure_free_space(&dir, size * 3 + SPACE_MARGIN)?;
-                log("단계: 서버 팩 푸는 중");
-                log("만든 사람이 올려 둔 서버 팩을 써요.");
-                let (z, d) = (sz.clone(), dir.clone());
-                let r = tauri::async_runtime::spawn_blocking(move || {
-                    let root = server_pack_root(&z);
-                    let n = packs::extract_overrides(&z, &[root], &d)?;
-                    clean_server_pack(&d);
-                    let notes = clean_pack_settings(&d)?;
-                    Ok::<_, String>((n, notes))
-                })
-                .await
-                .map_err(|e| e.to_string())
-                .and_then(|r| r);
-                let _ = std::fs::remove_file(&sz);
-                let _ = std::fs::remove_file(&zip);
-                let (n, notes) = r?;
-                log(&format!("서버 팩의 파일 {n}개를 넣었어요."));
-                notes.iter().for_each(|l| log(l));
-                return Ok(());
-            }
-            let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
-            system::ensure_free_space(&dir, need)?;
-            let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
-            log(&format!("단계: {STAGE}"));
-            let r = if plan.curseforge { download::download_curseforge(files, STAGE, cancel.clone(), log).await } else { download::download_all(files, STAGE, true, cancel.clone(), log).await };
-            let extracted = match r {
-                Ok(()) => {
-                    log("모드팩 설정 파일을 푸는 중...");
-                    let (z, pre, d) = (zip.clone(), plan.overrides.clone(), dir.clone());
-                    tauri::async_runtime::spawn_blocking(move || packs::extract_overrides(&z, &pre, &d)).await.map_err(|e| e.to_string()).and_then(|r| r)
-                }
-                Err(e) => Err(e),
-            };
-            let _ = std::fs::remove_file(&zip);
-            let extracted = extracted?;
-            // 모드팩의 overrides에도 관리자·rcon 같은 위험한 설정이 들어 있을 수 있다
-            for l in clean_pack_settings(&dir)? {
-                log(&l);
-            }
-            {
-                let n = disable_client_only(&dir, log).await;
-                if n > 0 {
-                    log(&format!("손님 전용 모드 {n}개를 껐어요."));
-                }
-            }
-            if skipped > 0 {
-                log(&format!("경고: 만든 사람이 받기를 막아 둔 모드 {skipped}개는 받지 않았어요. 서버가 안 켜지면 모드를 직접 넣어 주세요."));
-            }
-            log(&format!("모드 {}개, 설정 파일 {extracted}개를 넣었어요.", plan.files.len()));
-            Ok(())
-        })
-    });
+    let pre = first_pre(fetched, model::dir_of(&id));
     let sid = id.clone();
     tauri::async_runtime::spawn(async move {
         let r = run::install_now_pre(&app, &sid, CancellationToken::new(), Some(pre)).await;
@@ -270,6 +336,10 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
 mod tests {
     use super::*;
     use std::io::Write;
+
+    fn rm(p: &std::path::Path) -> Result<(), String> {
+        std::fs::remove_file(p).map_err(|e| e.to_string())
+    }
 
     fn zip_of(path: &std::path::Path, names: &[&str]) {
         let mut w = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
@@ -295,7 +365,7 @@ mod tests {
         for f in ["start.bat", "run.sh", "eula.txt", "forge-installer.jar", "keep.txt"] {
             std::fs::write(d.join(f), b"x").unwrap();
         }
-        clean_server_pack(&d);
+        clean_server_pack_with(&d, &rm).unwrap();
         assert!(d.join("keep.txt").exists() && !d.join("start.bat").exists() && !d.join("eula.txt").exists() && !d.join("forge-installer.jar").exists() && !d.join("run.sh").exists());
         let _ = std::fs::remove_dir_all(d);
     }
@@ -310,7 +380,7 @@ mod tests {
         }
         std::fs::write(d.join("config").join("ops.json"), b"x").unwrap(); // 안쪽 폴더는 건드리지 않는다
         std::fs::write(d.join("server.properties"), "motd=hi\r\nenable-rcon=true\r\nrcon.password=secret\r\nmanagement-server-enabled=true\r\nonline-mode=false\r\nwhite-list=true\r\n").unwrap();
-        let notes = clean_pack_settings(&d).unwrap();
+        let notes = clean_pack_settings_with(&d, &rm).unwrap();
         for f in ["ops.json", "OPS.TXT", "Whitelist.json", "white-list.txt", "usercache.json"] {
             assert!(!d.join(f).exists(), "{f}");
         }
@@ -323,14 +393,14 @@ mod tests {
         assert!(text.contains("\r\n"));
         assert!(notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")) && notes.iter().any(|n| n.starts_with("경고") && n.contains("online-mode")));
         // 다시 해도 바뀌는 것이 없다 (경고만)
-        let again = clean_pack_settings(&d).unwrap();
+        let again = clean_pack_settings_with(&d, &rm).unwrap();
         assert!(again.iter().all(|n| n.starts_with("경고")));
         // 없는 키는 만들지 않는다 / server.properties가 없어도 된다
         std::fs::write(d.join("server.properties"), "motd=hi\n").unwrap();
-        assert!(clean_pack_settings(&d).unwrap().is_empty());
+        assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty());
         assert_eq!(std::fs::read_to_string(d.join("server.properties")).unwrap(), "motd=hi\n");
         std::fs::remove_file(d.join("server.properties")).unwrap();
-        assert!(clean_pack_settings(&d).unwrap().is_empty() && !d.join("server.properties").exists());
+        assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty() && !d.join("server.properties").exists());
         let _ = std::fs::remove_dir_all(d);
     }
 }

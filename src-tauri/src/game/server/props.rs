@@ -88,6 +88,14 @@ pub fn get(text: &str, key: &str) -> Option<String> {
     text.lines().filter_map(split_line).filter(|(k, _)| k == key).map(|(_, v)| v).next_back()
 }
 
+// 켜기/끄기 값 읽기. 진짜 서버(자바 Boolean.parseBoolean)처럼 읽는다:
+// 키가 없으면 기본값, 있으면 "true"(대소문자 무시)만 켜짐. FALSE·no·0·빈 값·"true "(뒤 공백)은 모두 꺼짐.
+// get()은 값 앞 공백만 없애고 뒤 공백은 남기므로(자바 Properties와 같다) 여기서 따로 다듬지 않는다.
+// 경고 쪽 판단이 서버와 어긋나지 않게, 정품 확인·화이트리스트 같은 안전 값은 모두 이 함수로 읽는다.
+pub fn flag(text: &str, key: &str, default: bool) -> bool {
+    get(text, key).map_or(default, |v| v.eq_ignore_ascii_case("true"))
+}
+
 // 키가 있으면 그 줄만 바꾸고(같은 키가 여럿이면 마지막 줄), 없으면 맨 끝에 덧붙인다.
 pub fn set(text: &str, key: &str, value: &str) -> String {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
@@ -241,6 +249,27 @@ mod tests {
         assert_eq!(get(t, "note"), None);
         assert_eq!(get(t, "#Minecraft"), None);
         assert_eq!(get(r"a=x\:y\\zA", "a").as_deref(), Some("x:y\\zA"));
+    }
+
+    #[test]
+    fn flag_reads_like_java_boolean() {
+        // 없으면 기본값
+        assert!(flag("motd=hi\n", "online-mode", true));
+        assert!(!flag("", "white-list", false));
+        // 켜짐은 true(대소문자 무시)뿐
+        for on in ["true", "TRUE", "True", "tRuE", "  true"] {
+            assert!(flag(&format!("online-mode={on}\n"), "online-mode", false), "{on}");
+        }
+        // 나머지는 모두 꺼짐 (진짜 1.16.5 서버에서 확인한 값들 포함)
+        for off in ["false", "FALSE", "no", "0", "", "yes", "1", "on", "true ", "truee", "t"] {
+            assert!(!flag(&format!("online-mode={off}\n"), "online-mode", true), "{off:?}");
+        }
+        // 값 없이 키만 있어도 "있는" 것이라 꺼짐
+        assert!(!flag("online-mode\n", "online-mode", true));
+        // 같은 키가 여럿이면 마지막 줄
+        assert!(!flag("online-mode=true\nonline-mode=FALSE\n", "online-mode", true));
+        // 윈도우 줄바꿈
+        assert!(flag("online-mode=TRUE\r\n", "online-mode", false));
     }
 
     #[test]

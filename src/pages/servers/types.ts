@@ -25,6 +25,7 @@ export interface Server {
   sleepError: string | null; // 포트를 지키지 못한 이유
   eulaAccepted: boolean;
   installed: boolean;
+  packPending: boolean; // 모드팩 모드를 아직 다 받지 못함 (다시 받기·켜기가 모드팩부터 이어서 한다)
   created: string;
   lastStarted: string | null;
   playTime: number;

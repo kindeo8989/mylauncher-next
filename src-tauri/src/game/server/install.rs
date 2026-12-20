@@ -66,8 +66,14 @@ async fn fabric_installer_version(cancel: &CancellationToken) -> Result<String, 
         .ok_or_else(|| "Fabric 설치 도구 버전을 찾지 못했어요.".into())
 }
 
+pub const PACK_UNFINISHED: &str = "모드팩 모드를 아직 다 받지 못한 서버예요. 다시 받기를 눌러 모드팩부터 이어서 받아 주세요.";
+
 // 서버 파일을 받고 info의 installed·launch를 채운 뒤 저장한다 (이미 받은 서버 파일이 맞으면 건너뛴다).
 pub async fn install(info: &mut ServerInfo, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    // 모드팩 단계가 끝나지 않은 서버는 설치 완료로 만들지 않는다 (run.rs pack_gate가 먼저 끝내고 표시를 지운다)
+    if info.pack_pending.is_some() {
+        return Err(PACK_UNFINISHED.into());
+    }
     if !SUPPORTED.contains(&info.loader.as_str()) {
         return Err("이 모드 로더의 서버는 아직 받을 수 없어요.".into());
     }

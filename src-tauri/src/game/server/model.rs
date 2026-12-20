@@ -21,6 +21,49 @@ pub enum Launch {
     Args { args_file: String },
 }
 
+// 모드팩으로 만든 서버의 "모드팩 단계가 아직 안 끝났다" 표시와, 그 단계를 다시 하는 데 필요한 최소한의 정보.
+// 모드팩 파일은 이 정보로 처음과 같은 공식 서버에서 다시 받는다 (임시 파일에 기대지 않는다).
+// 서버 파일 받기(설치)와 켜기는 이 표시가 있는 동안 모드팩 단계를 먼저 다시 한다 (run.rs pack_gate).
+// 값이 이상하거나 모양이 틀리면 "쓸 수 없음"(provider가 빈 글자) 상태가 된다 — 표시는 남기고, 다시 할 때 오류를 낸다.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PackPending {
+    pub provider: String,   // modrinth · curseforge
+    pub project_id: String, // Modrinth는 빈 글자일 수 있다
+    pub version_id: String,
+}
+
+pub fn safe_api_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 32 && id.chars().all(|c| c.is_ascii_alphanumeric())
+}
+
+impl PackPending {
+    pub fn new(provider: &str, project_id: &str, version_id: &str) -> Option<PackPending> {
+        let p = PackPending { provider: provider.into(), project_id: project_id.into(), version_id: version_id.into() };
+        p.usable().then_some(p)
+    }
+
+    // 다시 받을 수 있는 정보인가 (server.json은 믿지 않고 읽을 때마다 검사한다)
+    pub fn usable(&self) -> bool {
+        safe_api_id(&self.version_id)
+            && match self.provider.as_str() {
+                "modrinth" => self.project_id.is_empty() || safe_api_id(&self.project_id),
+                "curseforge" => safe_api_id(&self.project_id),
+                _ => false,
+            }
+    }
+}
+
+// server.json의 packPending: 없거나 null이면 None. 모양이 틀린 값은 "쓸 수 없음" 표시로 남긴다 (None으로 두면 모드팩 없이 설치되어 버린다).
+fn pack_pending_lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<PackPending>, D::Error> {
+    let v = Value::deserialize(d)?;
+    if v.is_null() {
+        return Ok(None);
+    }
+    let p: PackPending = serde_json::from_value(v).unwrap_or_default();
+    Ok(Some(if p.usable() { p } else { PackPending::default() }))
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerInfo {
@@ -47,6 +90,9 @@ pub struct ServerInfo {
     pub icon: Option<String>,
     pub remote_start: bool, // 친구가 켤 수 있게 (sleep.rs): 꺼져 있는 동안 런처가 포트를 지키고 링크를 가진 친구의 요청으로 켠다
     pub remote_key: String, // 그 링크의 열쇠 (base64url 32바이트). 바꾸면 예전 링크는 안 된다
+    // 모드팩 단계(모드 받기·설정 정리)가 끝나지 않았으면 있다. 끝까지 성공해야만 지워진다. 옛 server.json에는 없다.
+    #[serde(deserialize_with = "pack_pending_lenient", skip_serializing_if = "Option::is_none")]
+    pub pack_pending: Option<PackPending>,
 }
 
 // 게임 폴더 안의 서버 폴더 이름 (게임 폴더 옮기기 move_library.rs도 쓴다)
@@ -146,6 +192,11 @@ pub fn clean_ram(max: i64, min: i64, total: i64) -> (i64, i64) {
 }
 
 pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, port: u16) -> Result<ServerInfo, String> {
+    create_with(name, mc_version, loader, loader_version, port, None)
+}
+
+// pack_pending은 처음 저장할 때 같이 적는다 (만들어진 뒤 표시가 없는 순간이 생기지 않게)
+pub fn create_with(name: &str, mc_version: &str, loader: &str, loader_version: &str, port: u16, pack_pending: Option<PackPending>) -> Result<ServerInfo, String> {
     if crate::game::library_moving() {
         return Err(MOVING.into());
     }
@@ -173,6 +224,7 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
         max_ram,
         min_ram,
         created: chrono::Utc::now().to_rfc3339(),
+        pack_pending,
         ..Default::default()
     };
     std::fs::create_dir_all(dir_of(&s.id)).map_err(|e| e.to_string())?;
@@ -226,6 +278,47 @@ pub fn apply_changes(cur: &ServerInfo, changes: &Value, taken_ports: &[u16], tot
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pack_pending_loads_old_files_and_distrusts_bad_values() {
+        let base = json!({ "id": "a", "name": "A", "mcVersion": "1.20.1", "loader": "fabric", "loaderVersion": "0.16.14", "port": 25565, "installed": false });
+        // 옛 server.json(칸이 없음)·null은 그대로 불러온다
+        assert_eq!(serde_json::from_value::<ServerInfo>(base.clone()).unwrap().pack_pending, None);
+        let mut v = base.clone();
+        v["packPending"] = json!(null);
+        assert_eq!(serde_json::from_value::<ServerInfo>(v).unwrap().pack_pending, None);
+        // 올바른 값은 그대로, 칸이 없으면 저장할 때도 적지 않는다
+        let mut v = base.clone();
+        v["packPending"] = json!({ "provider": "curseforge", "projectId": "123", "versionId": "456" });
+        let s: ServerInfo = serde_json::from_value(v).unwrap();
+        assert_eq!(s.pack_pending, PackPending::new("curseforge", "123", "456"));
+        assert!(serde_json::to_value(&s).unwrap()["packPending"]["versionId"] == "456");
+        assert!(serde_json::to_value(serde_json::from_value::<ServerInfo>(base.clone()).unwrap()).unwrap().get("packPending").is_none());
+        // 이상한 값(엉뚱한 모양·경로 글자·모르는 출처)은 지워지지 않고 "쓸 수 없음"으로 남는다 (모드팩 없이 설치되지 않게)
+        for bad in [json!("yes"), json!(true), json!(5), json!({}), json!({ "provider": "evil", "projectId": "1", "versionId": "2" }), json!({ "provider": "modrinth", "projectId": "../x", "versionId": "2" }), json!({ "provider": "modrinth", "projectId": "", "versionId": "a/b" })] {
+            let mut v = base.clone();
+            v["packPending"] = bad.clone();
+            let s: ServerInfo = serde_json::from_value(v).unwrap();
+            let p = s.pack_pending.unwrap_or_else(|| panic!("{bad}"));
+            assert!(!p.usable(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn pack_pending_survives_write_and_read() {
+        let pending = PackPending::new("modrinth", "", "Zz9").unwrap();
+        let s = create_with(&format!("pend {}", std::process::id()), "1.20.1", "fabric", "0.16.14", 25991, Some(pending.clone())).unwrap();
+        assert_eq!(read(&s.id).unwrap().pack_pending, Some(pending));
+        // 다른 항목을 바꿔 저장해도 표시는 남는다
+        let n = apply_changes(&read(&s.id).unwrap(), &json!({ "name": "다른 이름" }), &[], 16384).unwrap();
+        write(&n).unwrap();
+        assert!(read(&s.id).unwrap().pack_pending.is_some());
+        // 옛 모양(칸 없음)으로 직접 적은 파일도 읽힌다
+        let raw = json!({ "name": "old", "mcVersion": "1.20.1", "loader": "fabric", "loaderVersion": "0.16.14", "port": 25565 });
+        std::fs::write(dir_of(&s.id).join(INFO_FILE), raw.to_string()).unwrap();
+        assert_eq!(read(&s.id).unwrap().pack_pending, None);
+        let _ = std::fs::remove_dir_all(dir_of(&s.id));
+    }
 
     #[test]
     fn rel_paths() {

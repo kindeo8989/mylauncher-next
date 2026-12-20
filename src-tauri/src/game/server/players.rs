@@ -123,7 +123,8 @@ fn same_name(v: &Value, name: &str) -> bool {
 }
 
 pub fn online_mode(id: &str) -> bool {
-    std::fs::read(path(id, "server.properties")).ok().and_then(|b| props::get(&String::from_utf8_lossy(&b), "online-mode")).map(|v| v != "false").unwrap_or(true)
+    // 키가 없으면 켜짐, 있으면 "true"(대소문자 무시)일 때만 켜짐 (진짜 서버와 같다). 파일을 못 읽으면 켜짐으로 본다.
+    std::fs::read(path(id, "server.properties")).ok().map_or(true, |b| props::flag(&String::from_utf8_lossy(&b), "online-mode", true))
 }
 
 // 화면에 보일 모양으로 줄인다
@@ -148,7 +149,7 @@ pub fn server_players_get(id: String) -> Value {
         "ok": true,
         "running": running,
         "online": online,
-        "whitelistOn": props::get(&text, "white-list").as_deref() == Some("true"),
+        "whitelistOn": props::flag(&text, "white-list", false),
         "onlineMode": online_mode(&id),
         "whitelist": names(&read_list(&id, WHITELIST)),
         "ops": ops,

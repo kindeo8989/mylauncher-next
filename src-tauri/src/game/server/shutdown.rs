@@ -39,9 +39,20 @@ pub fn anything_open() -> bool {
     sleep::any_sleeping() || upnp::any_open() || playit::any_open()
 }
 
+// 세 가지를 한꺼번에 한다. 차례로 하면 포트 놓기(최대 3초) 뒤에 공유기 닫기(최대 4초)가 시작해서 5초 안에 못 끝난다.
+// 겹쳐도 괜찮은 까닭: 호출하기 전에 sleep::begin_closing()으로 새로 지키기·친구가 켜기가 막혀 있다.
+// 그리고 셋은 서로 다른 목록(SLEEPING·MAPS·OPEN)만 만진다. 잠자는 서버의 공유기·playit 열기는 arm에서만 하고, arm은 끄는 중에는 안 한다.
+async fn run_together<A, B, C>(a: A, b: B, c: C)
+where
+    A: std::future::Future<Output = ()>,
+    B: std::future::Future<Output = ()>,
+    C: std::future::Future<Output = ()>,
+{
+    tokio::join!(a, b, c);
+}
+
 async fn cleanup(app: &AppHandle) {
-    sleep::disarm_all().await; // 친구가 끄는 도중에 서버를 깨우지 못하게 먼저
-    tokio::join!(upnp::close_all(app), playit::close_all(app));
+    run_together(sleep::disarm_all(), upnp::close_all(app), playit::close_all(app)).await;
 }
 
 // 업데이트 설치 프로그램을 켜기 전에 부른다. 설치 프로그램은 켜져 있는 런처를 바로 끝내 버려서, 끝날 때 닫으면 늦을 수 있다.
@@ -83,6 +94,17 @@ pub fn on_exit_requested(app: &AppHandle, code: Option<i32>, api: &tauri::ExitRe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 셋이 겹쳐서 도는지: 각각 300ms 걸리는 일 셋이 차례로면 900ms, 겹치면 300ms 남짓
+    #[tokio::test]
+    async fn cleanup_steps_run_together() {
+        let nap = || tokio::time::sleep(Duration::from_millis(300));
+        let t = std::time::Instant::now();
+        run_together(nap(), nap(), nap()).await;
+        let took = t.elapsed();
+        assert!(took >= Duration::from_millis(290), "{took:?}");
+        assert!(took < Duration::from_millis(600), "{took:?}");
+    }
 
     #[test]
     fn exit_decision() {

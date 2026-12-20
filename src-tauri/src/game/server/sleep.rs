@@ -153,7 +153,7 @@ fn add_fail(ip: IpAddr) {
 
 // ---- 켜기·끄기 ----
 pub fn eligible(i: &ServerInfo) -> bool {
-    i.remote_start && key_ok(&i.remote_key) && i.installed && i.eula_accepted
+    i.remote_start && key_ok(&i.remote_key) && i.installed && i.pack_pending.is_none() && i.eula_accepted
 }
 
 // 화면에 알림 (lib/play/serverStore.ts가 sleeping·sleepError를 맞춘다)
@@ -415,6 +415,14 @@ pub fn start(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unfinished_pack_server_is_not_woken() {
+        let mut i = ServerInfo { remote_start: true, remote_key: new_key(), installed: true, eula_accepted: true, ..Default::default() };
+        assert!(eligible(&i));
+        i.pack_pending = Some(Default::default());
+        assert!(!eligible(&i));
+    }
 
     #[test]
     fn hmac_matches_rfc4231() {

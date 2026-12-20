@@ -165,6 +165,36 @@ pub async fn install_now(app: &AppHandle, id: &str, cancel: CancellationToken) -
 // 서버 파일을 받기 전에 할 일(모드팩의 모드·설정 받기)이 있으면 pre로 준다. 같은 줄·같은 취소를 쓴다.
 pub type PreStep = Box<dyn for<'a> FnOnce(CancellationToken, &'a (dyn Fn(&str) + Sync)) -> futures_util::future::BoxFuture<'a, Result<(), String>> + Send>;
 
+// 서버 파일을 받기 전의 모드팩 단계. 설치·켜기·다시 받기·친구가 켜기가 모두 install_now_pre를 지나므로 여기서 지킨다.
+// - 처음 만들 때는 given(방금 받은 모드팩으로 하는 단계)을 쓴다.
+// - server.json에 "모드팩 단계 안 끝남"(packPending)이 있고 given이 없으면(다시 받기·켜기·런처를 껐다 켠 뒤) redo로 같은 단계를 다시 한다. 단계 안에서 설정 정리도 늘 다시 한다.
+// - 단계가 끝까지 성공한 뒤에만 표시를 지워 저장한다. 실패·취소면 표시가 남고, 모드팩 단계를 만들 수 없으면(옛 정보가 이상함) 일반 설치로 넘어가지 않고 오류를 낸다.
+pub async fn pack_gate(
+    info: &mut ServerInfo,
+    cancel: CancellationToken,
+    given: Option<PreStep>,
+    redo: &(dyn Fn(&str, &model::PackPending) -> Result<PreStep, String> + Sync),
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<(), String> {
+    let pre = match (given, info.pack_pending.as_ref()) {
+        (Some(pre), _) => pre,
+        (None, Some(p)) => {
+            log("모드팩 단계가 아직 끝나지 않아서 먼저 이어서 해요.");
+            redo(&info.id, p)?
+        }
+        (None, None) => return Ok(()),
+    };
+    pre(cancel, log).await?;
+    // 받는 동안 설정에서 바꾼 것(이름·포트·메모리)을 옛 값으로 덮어쓰지 않게 다시 읽는다
+    if let Some(now) = model::read(&info.id) {
+        *info = now;
+    }
+    if info.pack_pending.take().is_some() {
+        model::write(info).map_err(|e| format!("모드팩 단계를 마쳤지만 기록하지 못했어요. 다시 받기를 눌러 주세요. ({e})"))?;
+    }
+    Ok(())
+}
+
 pub async fn install_now_pre(app: &AppHandle, id: &str, cancel: CancellationToken, pre: Option<PreStep>) -> Result<ServerInfo, String> {
     {
         let mut m = INSTALLS.lock().unwrap();
@@ -180,10 +210,8 @@ pub async fn install_now_pre(app: &AppHandle, id: &str, cancel: CancellationToke
         let _turn = tokio::select! { _ = cancel.cancelled() => return Err(control::CANCELLED.to_string()), t = INSTALL_QUEUE.lock() => t };
         let mut info = model::read(id).ok_or("서버를 찾지 못했어요.")?;
         let (a, i) = (app.clone(), id.to_string());
-        if let Some(pre) = pre {
-            let (a2, i2) = (app.clone(), id.to_string());
-            pre(cancel.clone(), &move |l| install_event(&a2, &i2, l)).await?;
-        }
+        let (a2, i2) = (app.clone(), id.to_string());
+        pack_gate(&mut info, cancel.clone(), pre, &super::from_pack::redo_pre, &move |l| install_event(&a2, &i2, l)).await?;
         install_event(app, id, "단계: 서버 파일 받는 중");
         super::install::install(&mut info, cancel.clone(), &move |l| install_event(&a, &i, l)).await?;
         Ok(info)
@@ -311,7 +339,7 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
 
 async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: CancellationToken, cmd_rx: mpsc::UnboundedReceiver<String>) -> Result<(), String> {
     // 서버 파일: 아직이면 받는다
-    if !info.installed || info.launch.is_none() {
+    if !info.installed || info.launch.is_none() || info.pack_pending.is_some() {
         launcher_line(app, id, "서버 파일을 받는 중...");
         info = install_now(app, id, token.clone()).await?;
     }
@@ -350,7 +378,7 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
         return Err(format!("포트 {}을(를) 다른 프로그램이 쓰고 있어요. 서버 설정에서 포트를 바꿔 주세요.", info.port));
     }
     // Log4Shell 막기: 켤 때마다 설정 파일을 다시 쓴다. 쓰지 못하면 막지 못한 채 켜지 않는다.
-    let defence = super::log4shell::defence_for(&version);
+    let defence = super::log4shell::defence_for_server(&version);
     super::log4shell::prepare(&dir, defence)?;
     if let Some(note) = defence.note() {
         launcher_line(app, id, note);
@@ -763,6 +791,95 @@ mod tests {
         let info = ServerInfo { id, eula_accepted: false, ..Default::default() };
         assert!(write_eula(&info).is_ok());
         assert!(!model::dir_of(&info.id).join("eula.txt").exists());
+    }
+
+    // ---- 모드팩 단계 (pack_gate) ----
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    fn pack_server(tag: &str, pending: Option<model::PackPending>) -> ServerInfo {
+        let s = model::create_with(&format!("gate {tag} {}", std::process::id()), "1.20.1", "fabric", "0.16.14", 25990, pending).unwrap();
+        assert!(!s.installed);
+        s
+    }
+
+    fn pending() -> Option<model::PackPending> {
+        model::PackPending::new("modrinth", "", "abcDEF12")
+    }
+
+    fn pre_ok() -> PreStep {
+        Box::new(|_c, _l| Box::pin(async { Ok(()) }))
+    }
+
+    fn pre_err(e: &'static str) -> PreStep {
+        Box::new(move |_c, _l| Box::pin(async move { Err(e.to_string()) }))
+    }
+
+    fn never_redo(_: &str, _: &model::PackPending) -> Result<PreStep, String> {
+        panic!("표시가 없으면 다시 하지 않아요");
+    }
+
+    #[tokio::test]
+    async fn pack_failure_or_cancel_keeps_unfinished_mark() {
+        let mut info = pack_server("fail", pending());
+        assert!(model::read(&info.id).unwrap().pack_pending.is_some(), "만들 때부터 표시가 적혀 있어야 해요");
+        for err in ["받기 실패", control::CANCELLED] {
+            let r = pack_gate(&mut info, CancellationToken::new(), Some(pre_err(err)), &never_redo, &|_| {}).await;
+            assert_eq!(r.unwrap_err(), err);
+            let on_disk = model::read(&info.id).unwrap();
+            assert!(on_disk.pack_pending.is_some() && !on_disk.installed, "실패·취소면 표시가 남고 설치 완료가 아니어야 해요");
+        }
+        let _ = std::fs::remove_dir_all(model::dir_of(&info.id));
+    }
+
+    #[tokio::test]
+    async fn retry_and_launch_redo_pack_step_then_clear() {
+        let mut info = pack_server("redo", pending());
+        let calls = AtomicUsize::new(0);
+        // 다시 받기·켜기(given 없음): 표시가 있으면 모드팩 단계를 다시 한다. 실패하면 표시가 남는다.
+        let id = info.id.clone();
+        let redo_fail = |i: &str, p: &model::PackPending| {
+            assert_eq!((i, p.version_id.as_str()), (id.as_str(), "abcDEF12"));
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(pre_err("또 실패"))
+        };
+        assert_eq!(pack_gate(&mut info, CancellationToken::new(), None, &redo_fail, &|_| {}).await.unwrap_err(), "또 실패");
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(model::read(&id).unwrap().pack_pending.is_some());
+        // 성공하면 표시를 지워 저장한다
+        let redo_ok = |_: &str, _: &model::PackPending| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok(pre_ok())
+        };
+        pack_gate(&mut info, CancellationToken::new(), None, &redo_ok, &|_| {}).await.unwrap();
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        assert!(info.pack_pending.is_none() && model::read(&id).unwrap().pack_pending.is_none());
+        // 끝난 뒤에는 다시 하지 않는다 (설치만 한다)
+        pack_gate(&mut info, CancellationToken::new(), None, &never_redo, &|_| {}).await.unwrap();
+        let _ = std::fs::remove_dir_all(model::dir_of(&id));
+    }
+
+    #[tokio::test]
+    async fn first_run_pre_success_clears_mark() {
+        let mut info = pack_server("first", pending());
+        pack_gate(&mut info, CancellationToken::new(), Some(pre_ok()), &never_redo, &|_| {}).await.unwrap();
+        assert!(model::read(&info.id).unwrap().pack_pending.is_none());
+        let _ = std::fs::remove_dir_all(model::dir_of(&info.id));
+    }
+
+    #[tokio::test]
+    async fn missing_pack_source_is_an_error_not_a_plain_install() {
+        // 모양이 틀린 기록·없어진 출처: 실제 redo(from_pack::redo_pre)가 오류를 내고, 표시는 그대로 남는다
+        for bad in [model::PackPending::default(), model::PackPending { provider: "curseforge".into(), project_id: String::new(), version_id: "1".into() }, model::PackPending { provider: "evil".into(), project_id: "a".into(), version_id: "1".into() }] {
+            let mut info = pack_server("gone", Some(bad));
+            let e = pack_gate(&mut info, CancellationToken::new(), None, &super::super::from_pack::redo_pre, &|_| {}).await.unwrap_err();
+            assert!(e.contains("서버를 지우고") && e.contains("다시 만들어"), "{e}");
+            assert!(model::read(&info.id).unwrap().pack_pending.is_some() && !info.installed);
+            // 설치 자체도 표시가 있으면 거부한다 (다른 길로 설치 완료가 되지 않는다)
+            let e = super::super::install::install(&mut info, CancellationToken::new(), &|_| {}).await.unwrap_err();
+            assert_eq!(e, super::super::install::PACK_UNFINISHED);
+            assert!(!info.installed && info.launch.is_none() && !model::read(&info.id).unwrap().installed);
+            let _ = std::fs::remove_dir_all(model::dir_of(&info.id));
+        }
     }
 
     #[test]

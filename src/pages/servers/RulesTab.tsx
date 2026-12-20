@@ -75,13 +75,15 @@ export default function RulesTab({ server }: { server: Server }) {
 
   if (!values) return <p className="versions">설정을 불러오는 중…</p>;
   const get = (r: Rule) => values[r.key] ?? r.def;
+  // 진짜 서버처럼: "true"(대소문자 무시)만 켜짐. FALSE·no·0·빈 값은 꺼짐 (Rust props::flag와 같다)
+  const isOn = (v: string) => v.toLowerCase() === 'true';
   const q = find.trim().toLowerCase();
   const match = (r: Rule) => !q || r.label.toLowerCase().includes(q) || r.key.includes(q) || (r.desc ?? '').toLowerCase().includes(q);
   const extra = Object.keys(values).filter((k) => !KNOWN.has(k) && !HIDDEN(k) && (!q || k.includes(q) || values[k].toLowerCase().includes(q)));
 
   const control = (r: Rule) => {
     const v = get(r);
-    if (r.kind === 'bool') return <Switch label={r.label} checked={v === 'true'} onChange={(on) => save(r.key, String(on))} />;
+    if (r.kind === 'bool') return <Switch label={r.label} checked={isOn(v)} onChange={(on) => save(r.key, String(on))} />;
     if (r.kind === 'select') {
       const opts = r.options ?? [];
       const all = opts.some((o) => o.value === v) ? opts : [...opts, { value: v, label: v }]; // 파일에 목록에 없는 값이 있어도 그대로 보인다
@@ -112,7 +114,7 @@ export default function RulesTab({ server }: { server: Server }) {
               <Row
                 key={r.key}
                 title={r.label}
-                desc={r.key === 'online-mode' && get(r) === 'false' ? '지금 꺼져 있어요. 누구나 다른 사람 이름으로 들어올 수 있으니 조심하세요.' : r.desc}
+                desc={r.key === 'online-mode' && !isOn(get(r)) ? '지금 꺼져 있어요. 누구나 다른 사람 이름으로 들어올 수 있으니 조심하세요.' : r.desc}
               >
                 {control(r)}
               </Row>
