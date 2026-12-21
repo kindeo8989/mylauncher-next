@@ -1,5 +1,8 @@
 // 화면에 보여 줄 글자 만들기 도우미
 
+// 밀리초: 1초 이상은 "1.2초", 그보다 작으면 "800ms"
+export const formatMs = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}초` : `${ms}ms`);
+
 // 파일 크기: 1MB 이상은 소수 한 자리 MB, 그보다 작으면 KB (최소 1KB)
 export function formatSize(bytes: number) {
   return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024))}KB`;

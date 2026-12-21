@@ -6,6 +6,7 @@
 // 처음 그릴 때와 창 크기가 바뀔 때는 움직이지 않고 바로 자리를 잡는다. 움직임 줄이기에서도 바로 옮긴다.
 // 위치는 transform(옮기기 + scaleX)만 바꾼다. bar를 주면 바탕이 아니라 밑줄(높이·세로 위치는 CSS)로 쓴다.
 import { useLayoutEffect, useRef } from 'react';
+import { reducedMotion as reduced } from '../lib/spring';
 
 const BASE = 100; // 표시의 기본 폭(px). 실제 폭은 scaleX로 맞춘다
 const LEAD: [number, number] = [620, 36]; // 가는 쪽 가장자리: stiffness, damping
@@ -20,7 +21,6 @@ interface Edge {
   c: number;
 }
 
-const reduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function TabIndicator({ bar = false }: { bar?: boolean }) {
   const el = useRef<HTMLSpanElement>(null);

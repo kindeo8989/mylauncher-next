@@ -1,15 +1,5 @@
 /* ---- 새 홈 (인스턴스 화면): 인스턴스 머리 + 스크롤 한 장 ----
    색은 theme.css 변수만. 글자 12·13·14·16·20·24·32·34, 굵기 600 이하, 간격 4px 눈금. 유리 효과는 사진 칸(ihero) 위에만. */
-
-.page.ihome {
-  position: relative;
-  height: 100%;
-  min-height: 0;
-  padding: 0;
-  display: block;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-}
 .ichip {
   height: 24px;
   padding: 0 8px;
@@ -145,15 +135,6 @@
 }
 .pop-menu button.danger {
   color: var(--danger);
-}
-
-/* 서버 소식 (RPG 서버만): 소식 패널을 칸 안에 그대로 앉힌다 */
-.ihome .news {
-  position: static;
-  width: auto;
-  max-height: none;
-  padding: 0;
-  overflow: visible;
 }
 
 /* ---- 콘텐츠 틀 (ContentView): 모드 · 리소스 팩 · 셰이더 팩 · 월드 모두 같은 모양 ---- */
@@ -839,10 +820,6 @@ span.ichip.cv-upd {
 }
 .pop-menu.play2-menu.up {
   transform-origin: bottom right;
-}
-/* 전체 설정 제목도 다른 화면(마켓·내 자료)과 같은 크기 */
-.page[data-page='settings'] .page-head h1 {
-  font-size: 24px;
 }
 .pop-menu.play2-menu {
   min-width: 0;

@@ -168,12 +168,6 @@
   font-size: var(--font-small);
 }
 
-#account-face {
-  width: 40px;
-  height: 40px;
-  image-rendering: pixelated; /* 도트 얼굴이 흐려지지 않게 */
-}
-
 .chev {
   width: auto;
   color: var(--text-muted);
@@ -313,12 +307,4 @@
 /* 첫 번째 사진(분수 광장)은 너무 밝아서 조금 어둡게 한다 */
 .hero-slide:first-child {
   filter: brightness(0.8);
-}
-
-/* 아래 바 가운데 상태 제목: 좁은 창·큰 글자에서도 무엇을 할지 읽히게 두 줄까지는 꺾고, 그보다 길면 "…" (전체 글은 마우스를 올리면 보인다) */
-#play-title {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }

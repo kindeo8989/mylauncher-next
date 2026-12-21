@@ -4,6 +4,7 @@
 // 켜짐 색(--switch-on, 중립색: 주황은 플레이와 고른 것에만)이 꺼짐 색(--switch-off) 위로 번지듯 채워진다. "움직임 줄이기"(.reduce-motion)·OS의 동작 줄이기를 켠 사람에게는
 // 늘어남 없이 튕김도 없이(임계 감쇠) 부드럽게만 간다.
 import { useEffect, useLayoutEffect, useRef } from 'react';
+import { clamp, reducedMotion as reduced } from '../lib/spring';
 
 const POS = { k: 320, c: 18 }; // 위치 용수철
 const STRETCH = { k: 300, c: 20 }; // 늘어남 용수철
@@ -22,8 +23,6 @@ interface Spring {
 }
 
 const spring = (x: number, k: number, c: number): Spring => ({ x, v: 0, t: x, k, c });
-const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-const reduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 interface Props {
   label: string;

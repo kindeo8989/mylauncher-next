@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { openLogs } from '../lib/play/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../lib/play/playStore';
 import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
-import { focusFirstItem, onMenuKeyDown } from '../lib/menuKeys';
+import { onMenuKeyDown, useMenuDismiss } from '../lib/menuKeys';
 import { usePresence } from '../lib/usePresence';
 import { G } from './Ico';
 
@@ -39,27 +39,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
     if (busy) setOpen(false);
   }, [busy]);
 
-  useEffect(() => {
-    if (!open) return;
-    focusFirstItem(menu.current);
-    const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      toggle.current?.focus();
-    };
-    const onScroll = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('scroll', onScroll, true);
-    };
-  }, [open]);
+  useMenuDismiss(open, setOpen, menu, toggle);
 
   const pick = (fn: () => void) => () => {
     setOpen(false);

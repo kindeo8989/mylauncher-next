@@ -1,4 +1,4 @@
-// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서 직접 그린다 (.dd, styles/css/settings.css).
+// 선택 목록. 기본 <select>는 펼침·닫힘 애니메이션과 모양을 바꿀 수 없어서 직접 그린다 (.dd, styles/css/settings-parts.css).
 // 설정·백업 복원 창의 목록도 이 부품을 쓴다 (field={false}, fit, liveKeys).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { usePresence } from '../lib/usePresence';

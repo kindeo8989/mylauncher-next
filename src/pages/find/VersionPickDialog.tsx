@@ -13,6 +13,7 @@ import { newsDate } from '../../lib/news/newsFeed';
 import { afterFade, closeDialog } from '../../lib/ui';
 import { invoke } from '../../lib/tauri';
 import { LOADERS, loaderLabel, type McVersion } from '../instances/types';
+import { mcDesc, TYPE_RANK } from './detailTypes';
 import { TYPE_LABEL } from './labels';
 import { Pager, keep, saved } from './list';
 import { mergeVersions, type Site, type SiteVersion, type VersionRow } from './merge';
@@ -25,16 +26,7 @@ type Loaded<V> = { ok: boolean; error?: string; versions?: V[]; total?: number }
 const PAGE = 50; // 한 쪽 (Rust packs::VERSION_PAGE와 같다)
 
 const SITES: Site[] = ['modrinth', 'curseforge'];
-const TYPE_RANK: Record<string, number> = { release: 0, beta: 1, alpha: 2 };
 const mcLine = (mc: string[]) => (mc.length > 3 ? `${mc.slice(0, 3).join(', ')} 외 ${mc.length - 3}개` : mc.join(', '));
-const nums = (v: string) => v.split(/\D+/).filter(Boolean).map(Number);
-// 마인크래프트 버전: 새것부터
-const mcDesc = (a: string, b: string) => {
-  const x = nums(a);
-  const y = nums(b);
-  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] ?? -1) !== (y[i] ?? -1)) return (y[i] ?? -1) - (x[i] ?? -1);
-  return b.localeCompare(a);
-};
 
 interface Props<V extends SiteVersion> {
   hit: Found;

@@ -7,7 +7,7 @@ import TabIndicator from '../../components/TabIndicator';
 import { G, Ico } from '../../components/Ico';
 import { clearFailed, reloadServers, useServers } from '../../lib/play/serverStore';
 import { joinServer, requestStart } from '../../lib/play/serverFlow';
-import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
+import { onMenuKeyDown, useMenuDismiss } from '../../lib/menuKeys';
 import { invoke } from '../../lib/tauri';
 import { confirmRequests } from '../../lib/play/playDialogs';
 import { showToast } from '../../lib/toast';
@@ -52,27 +52,7 @@ function MoreMenu({ server, onRename, onRemove }: { server: Server; onRename: ()
   const menu = useRef<HTMLDivElement>(null);
   const pres = usePresence(open, menu);
   const live = server.state !== 'stopped';
-  useEffect(() => {
-    if (!open) return;
-    focusFirstItem(menu.current);
-    const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      toggle.current?.focus();
-    };
-    const onScroll = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('scroll', onScroll, true);
-    };
-  }, [open]);
+  useMenuDismiss(open, setOpen, menu, toggle);
 
   const items = [
     ...(live

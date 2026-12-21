@@ -15,26 +15,3 @@
   border: 1px solid var(--border);
   background: var(--card-bg);
 }
-
-/* 고른 목록 줄: 옅은 포인트 색 바탕 + 포인트 색 글자. 왼쪽 색 막대는 메뉴(사이드바·설정 탭)에만 쓰고 목록 줄에는 쓰지 않는다 */
-
-/* 설정 메뉴의 고른 항목: 모드 목록처럼 둥근 칸 안쪽에 금 막대가 살짝 떨어져 들어가고, 바탕은 칸 모양을 따라 은은하게 깔린다 */
-
-.settings-tab::before {
-  content: '';
-  position: absolute;
-  left: 6px;
-  top: 25%;
-  bottom: 25%;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-  opacity: 0;
-  transform: scaleY(0.4);
-  transition: opacity var(--motion-fast), transform var(--motion-fast);
-}
-
-.settings-tab.active::before {
-  opacity: 1;
-  transform: scaleY(1);
-}

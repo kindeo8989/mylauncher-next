@@ -2,6 +2,7 @@
 // 값은 lib/settings/settingsStore.ts에 모이고, 묶음마다 pages/settings/*Section.tsx가 그린다. 바꾸면 바로 저장하고 아래 안내에 [되돌리기]가 붙는다.
 // 다른 화면이 showSettingsTab('account' …)을 부르면 그 묶음으로 내려간다 (JUMP).
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { reducedMotion as reduced } from '../lib/spring';
 import { useApp } from '../app/AppContext';
 import { SmallFace } from '../components/AccountCard';
 import SkinPanel from '../components/SkinPanel';
@@ -69,7 +70,6 @@ const JUMP: Record<string, string> = {
   info: 's-info',
 };
 
-const reduced = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- 찾기: 화면 글자를 보고 거른다 (data-off로 숨김, data-why로 "별칭으로 찾음", data-last로 마지막 줄 선 없애기) ----
 const lc = (s: string | null | undefined) => (s ?? '').toLowerCase();

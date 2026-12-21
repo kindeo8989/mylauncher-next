@@ -66,10 +66,6 @@ h1 {
     font-size: 24px;
   }
 }
-.settings-tab.active:hover:not(:disabled) {
-  background: var(--glass-active);
-  color: var(--text);
-}
 .quick-kbd {
   padding: 0 4px;
   border: 1px solid var(--border);

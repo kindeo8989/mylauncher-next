@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { usePresence } from '../../lib/usePresence';
 import { G, Ico } from '../../components/Ico';
-import { focusFirstItem, onMenuKeyDown } from '../../lib/menuKeys';
+import { onMenuKeyDown, useMenuDismiss } from '../../lib/menuKeys';
 import { packStarted } from '../../lib/play/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
 import { disableFriendPlay, enableFriendPlay, type E4mcStatus } from '../../lib/friendPlay';
@@ -63,27 +63,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     };
   }, [open, inst.id]);
 
-  useEffect(() => {
-    if (!open) return;
-    focusFirstItem(menu.current);
-    const onDown = (e: MouseEvent) => {
-      if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      toggle.current?.focus();
-    };
-    const onScroll = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('scroll', onScroll, true);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('scroll', onScroll, true);
-    };
-  }, [open]);
+  useMenuDismiss(open, setOpen, menu, toggle);
 
   const reinstall = async () => {
     if (!pack) return void getPlayActions().startGame('verify');

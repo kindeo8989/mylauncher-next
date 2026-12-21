@@ -1,4 +1,3 @@
-import type { Found } from '../../pages/find/useFindSearch';
 import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../accountStore';
 import { addLog } from '../logStore';
 import { invoke } from '../tauri';
@@ -22,9 +21,8 @@ import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveS
 import { formatRam } from '../format';
 import { normalizeVersion, decideWhatsNew, cleanWhatsNewNotes } from '../news/whatsnew';
 import { setStartFilter } from '../searchJump';
-
-// 화면 이동은 React(App.tsx)가 맡는다
-const showPage = (name: string) => window.__reactNav.showPage(name);
+import { showPage } from './playState';
+export { packStarted, openShareInstall, openRestoreServer, openImportLocal, openPackDetail, backToInstances, openNewInstance, type PackStarted, type NewInstanceKind } from './navigate';
 
 // ---- 홈: 하단 플레이 바 ----
 // 플레이 버튼 하나가 상황에 맞게 바뀐다: 로그인 필요 / 새 버전 있음 / 최신 / 준비·받는 중 / 실행 중.
@@ -765,54 +763,11 @@ export function openFind(target: FindTarget) {
   setTimeout(() => window.dispatchEvent(new CustomEvent<FindTarget>('mylauncher:find', { detail: target })), 0);
 }
 
-// 모드팩 설치를 시작했다: 인스턴스 화면으로 가서 설치하는 모습을 보여 준다 (InstancesPage·packTaskStore가 mylauncher:pack-started를 받는다)
-export interface PackStarted {
-  title: string;
-  icon: string | null;
-}
-export function packStarted(title: string, icon: string | null) {
-  window.dispatchEvent(new CustomEvent<PackStarted>('mylauncher:pack-started', { detail: { title, icon } }));
-  showPage('instances');
-}
-
-// 공유 코드로 모드팩을 설치하는 창을 연다 (dialogs/ShareCodeDialog)
-export function openShareInstall() {
-  window.dispatchEvent(new Event('mylauncher:share-install'));
-}
-
-// 서버 모드 폴더를 서버 기준으로 되돌리는 창을 연다 (dialogs/RestoreDialog)
-export function openRestoreServer() {
-  window.dispatchEvent(new Event('mylauncher:restore-server'));
-}
-
-// 다른 런처(CurseForge 앱·Modrinth 앱·프리즘)에서 가져오기 창을 연다 (dialogs/ImportDialog)
-export function openImportLocal() {
-  window.dispatchEvent(new Event('mylauncher:import-local'));
-}
-
 // 고른 인스턴스의 로그 칸을 연다 (launcher: 받기가 실패했을 때처럼 런처 기록부터). 인스턴스가 없으면 로그 화면
 export function openLogs(launcher = false) {
   const id = settingsMeta?.info.instanceId as string | undefined;
   if (id) void openInstanceManage(id, launcher ? 'logs:launcher' : 'logs');
   else showPage('log');
-}
-
-// 모드팩 찾기 화면의 상세를 바로 연다 (인스턴스 개요의 [보기]). FindPage가 mylauncher:find-pack을 받는다.
-export function openPackDetail(hit: Found) {
-  showPage('find');
-  setTimeout(() => window.dispatchEvent(new CustomEvent<Found>('mylauncher:find-pack', { detail: hit })), 0);
-}
-
-// 인스턴스 화면으로 돌아간다 (개요의 [보기]로 연 모드팩 상세에서 뒤로 갈 때). 화면은 숨겨져도 남아 있어 보던 인스턴스·칸 그대로다.
-export function backToInstances() {
-  showPage('instances');
-}
-
-// 새 인스턴스: 인스턴스 화면을 열고 새 인스턴스 창(직접 만들기 / 모드팩 찾기 / 파일 불러오기)을 띄워 달라고 알린다.
-export type NewInstanceKind = 'create' | 'import' | 'list';
-export function openNewInstance(kind: NewInstanceKind) {
-  showPage('instances');
-  setTimeout(() => window.dispatchEvent(new CustomEvent<NewInstanceKind>('mylauncher:new-instance', { detail: kind })), 0);
 }
 
 // 어느 화면에서든 인스턴스 화면의 칸을 연다: 그 인스턴스를 고르고 칸을 바꾼다 (InstancesPage가 mylauncher:inst-tab을 받는다). 'mods:market'·'settings:memory'처럼 안쪽 칸도 적을 수 있다.

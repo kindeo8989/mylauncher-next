@@ -1,6 +1,7 @@
 // 로그 칸 › 성능: 로딩 시간·메모리·모드별 로딩 시간·느린 원인 찾기. 모두 게임 로그·기록에서 읽는 정보라 로그 칸에 둔다.
 // 개요에는 PerfSummary 한 줄만 있고 [자세히]를 누르면 여기로 온다 (탭 'logs:perf').
 import { useEffect, useState } from 'react';
+import { formatMs as sec } from '../../../lib/format';
 import { G, Ico } from '../../../components/Ico';
 import { EmptyState } from '../../../components/EmptyState';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
@@ -33,7 +34,6 @@ const dur = (s: number) => {
   const r = Math.round(Math.abs(s));
   return r >= 60 ? `${Math.floor(r / 60)}분${r % 60 ? ` ${r % 60}초` : ''}` : `${r}초`;
 };
-const sec = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}초` : `${ms}ms`);
 
 // 개요의 "성능" 한 줄: 지난번 로딩 시간 + 가장 오래 걸린 모드. 기록이 없으면 안 보인다.
 export function PerfSummary({ inst, running, onMore }: { inst: Instance; running: boolean; onMore: () => void }) {

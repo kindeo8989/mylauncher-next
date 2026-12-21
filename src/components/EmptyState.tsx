@@ -1,4 +1,4 @@
-// 빈 화면 공용 부품: 아이콘 · 제목 · 설명(자식) · 버튼. 모양은 .cv-empty 하나(ihome.css).
+// 빈 화면 공용 부품: 아이콘 · 제목 · 설명(자식) · 버튼. 모양은 .cv-empty 하나(instance-home.css).
 // 홈(사진 위)의 빈 모양과 인스턴스·서버가 하나도 없을 때의 큰 첫 화면(.ip-empty)은 일부러 따로 둔다.
 import type { ReactNode } from 'react';
 import { Ico } from './Ico';

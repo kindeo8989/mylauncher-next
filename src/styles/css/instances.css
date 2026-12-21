@@ -156,12 +156,6 @@
   display: none;
 }
 
-/* 설정 화면의 인스턴스 안내 칸: 얇은 한 줄. 코드 순서로는 제목보다 앞이지만(React 바깥 칸),
-   화면에서는 제목(.page-head)을 맨 위로 올려서 "설정" 제목 바로 아래에 오게 한다 (.page는 세로 flex) */
-.page[data-page='settings'] > .page-head {
-  order: -1;
-}
-
 /* 새 인스턴스 창: 버전 고르기(넓게) + 찾기 칸(좁게, 돋보기)을 한 줄에 */
 .inst-version-row {
   display: flex;

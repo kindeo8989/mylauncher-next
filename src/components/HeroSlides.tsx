@@ -2,11 +2,11 @@
 // 사진 6장(각 1920×1080)을 처음부터 모두 불러오면 메모리를 많이 쓰므로, 지금 사진과 다음 사진만 불러 둔다.
 // (사진에는 src 대신 data-src가 있고, 필요할 때 src로 옮긴다. src와 클래스는 React가 아니라 이 코드가 직접 바꾼다.)
 import { memo, useEffect, useRef } from 'react';
+import { reducedMotion } from '../lib/spring';
 
 const INTERVAL_MS = 12000;
 const COUNT = 6;
 
-const reducedMotion = () => document.documentElement.classList.contains('reduce-motion') || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default memo(function HeroSlides() {
   const box = useRef<HTMLDivElement>(null);
