@@ -91,13 +91,21 @@ fn first_hop(url: &str, need_trusted: bool) -> Result<url::Url, String> {
 
 // 파일 받기 요청을 보낸다. client는 리다이렉트를 따라가지 않는 것이고, 넘어가는 주소는 여기서 한 단계씩 믿을 서버인지 보며 따라간다.
 // 열쇠가 있고 CurseForge의 edge 주소이면 그 요청에만 열쇠를 붙인다 (넘어간 서버에는 보내지 않는다).
-async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str, need_trusted: bool) -> Result<reqwest::Response, String> {
+// range_from이 0보다 크면 그 바이트부터 이어받기를 요청한다(Range). 위치가 맞으려면 압축 없이 받아야 하므로 identity도 같이 보낸다.
+async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str, need_trusted: bool, range_from: u64) -> Result<reqwest::Response, String> {
     let short = |e: reqwest::Error| crate::core::http::short_error(&e);
+    let ranged = |b: reqwest::RequestBuilder| {
+        if range_from > 0 {
+            b.header("range", format!("bytes={range_from}-")).header("accept-encoding", "identity")
+        } else {
+            b
+        }
+    };
     let mut cur = first_hop(url, need_trusted)?;
     for _ in 0..=crate::core::trusted::MAX_REDIRECTS {
         let mut res = None;
         if let Some(k) = key.filter(|_| cur.host_str() == Some(KEY_HOST)) {
-            let r = client.get(cur.clone()).header("x-api-key", &k.key).send().await.map_err(short)?;
+            let r = ranged(client.get(cur.clone()).header("x-api-key", &k.key)).send().await.map_err(short)?;
             // 열쇠를 받아 주지 않으면 예전처럼 열쇠 없이 받아 본다
             if !matches!(r.status().as_u16(), 401 | 403) {
                 res = Some(r);
@@ -105,7 +113,7 @@ async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str, need_tru
         }
         let res = match res {
             Some(r) => r,
-            None => client.get(cur.clone()).send().await.map_err(short)?,
+            None => ranged(client.get(cur.clone())).send().await.map_err(short)?,
         };
         if !res.status().is_redirection() {
             return Ok(res);
@@ -114,6 +122,33 @@ async fn open(client: &reqwest::Client, key: Option<&Keyed>, url: &str, need_tru
         cur = next_hop(&cur, loc)?;
     }
     Err("주소가 너무 많이 넘어가요".into())
+}
+
+// 받을 응답을 시험에서 바꿔 끼울 수 있게 줄여 둔 모양 (진짜는 reqwest 응답에서 만든다).
+struct Source {
+    status: u16,
+    content_length: Option<u64>,
+    content_range: Option<String>,
+    body: futures_util::stream::BoxStream<'static, Result<Vec<u8>, String>>,
+}
+
+fn source_of(res: reqwest::Response) -> Source {
+    let content_range = res.headers().get("content-range").and_then(|v| v.to_str().ok()).map(String::from);
+    let (status, content_length) = (res.status().as_u16(), res.content_length());
+    let body = res.bytes_stream().map(|c| c.map(|b| b.to_vec()).map_err(|e| crate::core::http::short_error(&e))).boxed();
+    Source { status, content_length, content_range, body }
+}
+
+// "bytes 100-199/200" → (시작, 전체 크기). 전체를 모르면("*") 크기는 None.
+fn parse_content_range(v: &str) -> Option<(u64, Option<u64>)> {
+    let rest = v.trim().strip_prefix("bytes")?.trim_start();
+    let (range, total) = rest.split_once('/')?;
+    let (start, _end) = range.split_once('-')?;
+    let total = match total.trim() {
+        "*" => None,
+        t => Some(t.parse().ok()?),
+    };
+    Some((start.trim().parse().ok()?, total))
 }
 
 // 받는 동안 지킬 설정 (설정 > 네트워크): 멈춤 시간과 속도 제한. 속도 제한은 같이 받는 모든 파일이 하나를 나눠 쓴다.
@@ -146,72 +181,244 @@ fn max_bytes(has_sha1: bool, size: Option<u64>) -> u64 {
     }
 }
 
-async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, done: &AtomicU64, cancel: &CancellationToken, tries: u64) -> Result<(), String> {
+// 받은 양. resumed는 done 중 "이미 있던 .part에서 이어받아 한꺼번에 더해진 바이트"라서 속도 계산에서는 뺀다.
+#[derive(Default)]
+struct Progress {
+    done: AtomicU64,
+    resumed: AtomicU64,
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, prog: &Progress, cancel: &CancellationToken, tries: u64, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     // 같은 파일이 저장돼 있으면 받지 않고 하드 링크로 잇는다 (인스턴스의 모드·팩만, game/setup/dedup.rs). 링크한 파일도 지문을 확인한다.
     if let Some(want) = f.sha1.clone() {
         let path = f.path.clone();
         if tokio::task::spawn_blocking(move || crate::game::dedup::link_from_store(&path, &want)).await.unwrap_or(false) {
-            done.fetch_add(f.size.unwrap_or(0), Ordering::Relaxed);
+            prog.done.fetch_add(f.size.unwrap_or(0), Ordering::Relaxed);
             return Ok(());
         }
     }
+    let open_fn = |from: u64| async move { open(client, key, &f.url, f.sha1.is_none(), from).await.map(source_of) };
+    fetch_core(&open_fn, pace, f, prog, cancel, tries, 500, log).await
+}
+
+// 받다 만 .part가 이만큼 오래되면 믿지 않고 지운다.
+const PART_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+fn part_path(path: &Path) -> PathBuf {
+    let mut tmp = path.to_path_buf().into_os_string();
+    tmp.push(".part");
+    PathBuf::from(tmp)
+}
+
+// 같은 .part를 두 받기가 동시에 만지지 않게 파일 경로마다 하나씩 잠근다 (같은 파일이 목록에 두 번 있을 수 있다: 에셋 등).
+async fn lock_part(tmp: &Path) -> tokio::sync::OwnedMutexGuard<()> {
+    type Locks = std::collections::HashMap<String, std::sync::Weak<tokio::sync::Mutex<()>>>;
+    static LOCKS: std::sync::LazyLock<std::sync::Mutex<Locks>> = std::sync::LazyLock::new(Default::default);
+    let lock = {
+        let mut map = LOCKS.lock().unwrap();
+        let key = tmp.to_string_lossy().to_lowercase();
+        map.get(&key).and_then(std::sync::Weak::upgrade).unwrap_or_else(|| {
+            map.retain(|_, w| w.strong_count() > 0);
+            let new = Arc::new(tokio::sync::Mutex::new(()));
+            map.insert(key, Arc::downgrade(&new));
+            new
+        })
+    };
+    lock.lock_owned().await
+}
+
+// 이어받을 수 있는 .part인지 보고, 맞으면 이미 있는 바이트를 지문 계산기에 다시 읽어 넣는다(저장해 둔 계산 상태는 믿지 않는다).
+// 돌려주는 파일은 검사한 바로 그 파일이고, 여기에 덧붙여 쓴다 (다시 열지 않는다).
+// 쓸 수 없으면(링크·0바이트·예상 크기 이상·상한 초과·7일 넘음·못 읽음) 이름만 지우고 None. 없으면 None.
+fn prepare_part(tmp: &Path, size: u64, cap: u64) -> Option<(u64, sha1::Sha1, std::fs::File)> {
+    use std::io::Read;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    // 0x0020_0000: 바로 가기(심볼릭 링크)를 따라가지 않고 그 자체를 연다
+    let mut file = std::fs::OpenOptions::new().read(true).append(true).custom_flags(0x0020_0000).open(tmp).ok()?;
+    let meta = file.metadata().ok()?;
+    let linked = meta.file_attributes() & 0x400 != 0 || crate::game::dedup::handle_info(&file).is_none_or(|i| i.1 != 1);
+    let stale = meta.modified().ok().and_then(|m| m.elapsed().ok()).is_some_and(|e| e > PART_MAX_AGE);
+    let n = meta.len();
+    if !meta.is_file() || linked || stale || n == 0 || n >= size || n > cap {
+        let _ = std::fs::remove_file(tmp);
+        return None;
+    }
+    let mut h = sha1::Sha1::new();
+    let mut buf = vec![0u8; 1 << 16];
+    let mut left = n;
+    let read = (|| -> std::io::Result<()> {
+        while left > 0 {
+            let want = buf.len().min(left as usize);
+            let k = file.read(&mut buf[..want])?;
+            if k == 0 {
+                return Err(std::io::ErrorKind::UnexpectedEof.into());
+            }
+            h.update(&buf[..k]);
+            left -= k as u64;
+        }
+        Ok(())
+    })();
+    if read.is_err() {
+        let _ = std::fs::remove_file(tmp);
+        return None;
+    }
+    Some((n, h, file))
+}
+
+fn mb(bytes: u64) -> String {
+    format!("{:.1}MB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+// 이어받기 로그를 남길 만큼 이미 받았는지 (1MB 이상). 작은 파일은 이어받아도 로그에 적지 않는다.
+const RESUME_LOG_MIN: u64 = 1024 * 1024;
+
+fn worth_logging_resume(base: u64) -> bool {
+    base >= RESUME_LOG_MIN
+}
+
+const TOO_BIG: &str = "받을 파일이 너무 커요";
+
+// 파일 하나를 받는다. open_fn(from)은 from바이트부터(0이면 처음부터) 받는 응답을 돌려준다.
+// 지문과 크기를 둘 다 아는 파일은 받다 만 .part가 있으면 이어받는다(서버가 206과 맞는 Content-Range를 줄 때만). 끝은 언제나 지문 확인.
+// .part는 취소·연결 끊김·멈춤·모자라게 끝남에서는 남기고(다음에 이어받음), 지문 불일치·잘못된 Content-Range·상한 초과에서는 바로 지운다.
+#[allow(clippy::too_many_arguments)]
+async fn fetch_core<O, Fut>(open_fn: &O, pace: &Pace, f: &DlFile, prog: &Progress, cancel: &CancellationToken, tries: u64, backoff_ms: u64, log: &(dyn Fn(&str) + Sync)) -> Result<(), String>
+where
+    O: Fn(u64) -> Fut,
+    Fut: std::future::Future<Output = Result<Source, String>>,
+{
     if let Some(dir) = f.path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }
+    let tmp = part_path(&f.path);
+    // 어떤 파일이든 받는 크기에 상한을 둔다 (디스크가 차는 것 방지)
+    let cap = max_bytes(f.sha1.is_some(), f.size);
+    let name = file_name(f);
     let mut last_err = String::new();
+    let _part_lock = tokio::select! {
+        _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
+        g = lock_part(&tmp) => g,
+    };
     for attempt in 0..tries {
         if cancel.is_cancelled() {
             return Err(crate::game::control::CANCELLED.into());
         }
-        let mut got: u64 = 0;
+        let mut got: u64 = 0; // 이번에 새로 받은 바이트
+        let mut base: u64 = 0; // 이어받기로 이미 있던 바이트 (진행률에 더한 만큼)
         let result: Result<(), String> = async {
-            let res = open(client, key, &f.url, f.sha1.is_none()).await?;
-            // 어떤 파일이든 받는 크기에 상한을 둔다 (디스크가 차는 것 방지)
-            let cap = max_bytes(f.sha1.is_some(), f.size);
-            if !res.status().is_success() {
-                return Err(format!("HTTP {}", res.status().as_u16()));
-            }
-            if res.content_length().is_some_and(|l| l > cap) {
-                return Err("받을 파일이 너무 커요".into());
-            }
-            let mut tmp = f.path.clone().into_os_string();
-            tmp.push(".part");
-            let tmp = PathBuf::from(tmp);
-            let mut out = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
             let mut hasher = sha1::Sha1::new();
-            let mut s = res.bytes_stream();
-            loop {
-                let next = tokio::select! {
-                    _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
-                    n = tokio::time::timeout(pace.stall, s.next()) => n.map_err(|_| format!("응답이 {}초 동안 멈췄어요", pace.stall.as_secs()))?,
-                };
-                let Some(chunk) = next else { break };
-                let chunk = chunk.map_err(|e| crate::core::http::short_error(&e))?;
-                // 속도 제한이 있으면 제한에 맞게 쉬었다가 쓴다 (쉬는 동안에도 취소는 바로 먹는다)
-                tokio::select! {
-                    _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
-                    _ = pace.throttle.wait(chunk.len() as u64) => {}
-                }
-                hasher.update(&chunk);
-                out.write_all(&chunk).await.map_err(|e| e.to_string())?;
-                got += chunk.len() as u64;
-                done.fetch_add(chunk.len() as u64, Ordering::Relaxed); // 실패하면 바깥에서 got만큼 빼므로 먼저 더한다
-                if got > cap {
-                    drop(out);
-                    let _ = tokio::fs::remove_file(&tmp).await;
-                    return Err("받을 파일이 너무 커요".into());
+            let mut from = 0u64;
+            let mut part = None; // 이어받을 때만: 검사를 마친 열린 .part
+            if let (Some(_), Some(size)) = (&f.sha1, f.size) {
+                let t = tmp.clone();
+                if let Some((n, h, file)) = tokio::task::spawn_blocking(move || prepare_part(&t, size, cap)).await.unwrap_or(None) {
+                    (from, hasher, part) = (n, h, Some(file));
                 }
             }
-            out.flush().await.map_err(|e| e.to_string())?;
+            let res = open_fn(from).await?;
+            if !(200..300).contains(&res.status) {
+                if from > 0 && res.status == 416 {
+                    let _ = tokio::fs::remove_file(&tmp).await; // 이어받을 자리가 서버 파일과 맞지 않음
+                }
+                return Err(format!("HTTP {}", res.status));
+            }
+            let append = match (res.status, from) {
+                (206, 0) => {
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                    return Err("서버가 요청하지 않은 일부만 보냈어요".into());
+                }
+                (206, _) => {
+                    let ok = res.content_range.as_deref().and_then(parse_content_range).is_some_and(|(start, total)| start == from && total.is_none_or(|t| Some(t) == f.size));
+                    if !ok {
+                        let _ = tokio::fs::remove_file(&tmp).await;
+                        return Err("이어받기 응답(Content-Range)이 맞지 않아요".into());
+                    }
+                    true
+                }
+                (200, _) => {
+                    // 서버가 Range를 무시하고 전부 보냄(또는 처음부터 받는 중): 처음부터 다시 받는다
+                    hasher = sha1::Sha1::new();
+                    false
+                }
+                (other, _) => {
+                    if from > 0 {
+                        let _ = tokio::fs::remove_file(&tmp).await;
+                    }
+                    return Err(format!("HTTP {other}"));
+                }
+            };
+            let start = if append { from } else { 0 };
+            if res.content_length.is_some_and(|l| l.saturating_add(start) > cap) {
+                if append {
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                }
+                return Err(TOO_BIG.into());
+            }
+            let mut out = match part.filter(|_| append) {
+                Some(file) => tokio::fs::File::from_std(file),
+                None => {
+                    // 남아 있던 .part는 비우지 않고 이름을 지운 뒤 새 파일만 만든다 (다른 파일에 이어진 링크여도 그 파일은 그대로)
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                    tokio::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).await.map_err(|e| e.to_string())?
+                }
+            };
+            if append {
+                base = from;
+                prog.done.fetch_add(base, Ordering::Relaxed);
+                prog.resumed.fetch_add(base, Ordering::Relaxed);
+                // 작은 파일은 로그에 "0.0MB부터"만 남아 지저분하므로, 이미 받은 양이 1MB 이상일 때만 적는다
+                if worth_logging_resume(base) {
+                    log(&format!("{name} 이어받기: {}부터 (전체 {})", mb(base), mb(f.size.unwrap_or(0))));
+                }
+            }
+            let mut s = res.body;
+            let streamed: Result<(), String> = async {
+                loop {
+                    let next = tokio::select! {
+                        _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
+                        n = tokio::time::timeout(pace.stall, s.next()) => n.map_err(|_| format!("응답이 {}초 동안 멈췄어요", pace.stall.as_secs()))?,
+                    };
+                    let Some(chunk) = next else { return Ok(()) };
+                    let chunk = chunk?;
+                    // 속도 제한이 있으면 제한에 맞게 쉬었다가 쓴다 (쉬는 동안에도 취소는 바로 먹는다)
+                    tokio::select! {
+                        _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
+                        _ = pace.throttle.wait(chunk.len() as u64) => {}
+                    }
+                    hasher.update(&chunk);
+                    out.write_all(&chunk).await.map_err(|e| e.to_string())?;
+                    got += chunk.len() as u64;
+                    prog.done.fetch_add(chunk.len() as u64, Ordering::Relaxed); // 실패하면 바깥에서 base+got만큼 빼므로 먼저 더한다
+                    if base + got > cap {
+                        return Err(TOO_BIG.into());
+                    }
+                }
+            }
+            .await;
+            // 끊겨도 지금까지 쓴 것은 디스크에 남겨 다음에 이어받게 한다
+            let flushed = out.flush().await.map_err(|e| e.to_string());
             drop(out);
+            if let Err(e) = streamed {
+                if e == TOO_BIG {
+                    let _ = tokio::fs::remove_file(&tmp).await;
+                }
+                return Err(e);
+            }
+            flushed?;
+            let total = base + got;
             // 지문 없이 크기만 아는 파일은 크기로 끊긴 것을 가린다 (지문이 있으면 지문이 확인한다)
-            if !size_matches(f.sha1.is_some(), f.size, got) {
+            if !size_matches(f.sha1.is_some(), f.size, total) {
                 let _ = tokio::fs::remove_file(&tmp).await;
-                return Err(format!("받은 파일 크기가 달라요 ({got}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
+                return Err(format!("받은 파일 크기가 달라요 ({total}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
             }
             if let Some(want) = &f.sha1 {
                 let have = hex::encode(hasher.finalize());
                 if !have.eq_ignore_ascii_case(want) {
+                    // 예상보다 모자라게 끝났으면 끊긴 것이므로 남겨서 이어받게 한다
+                    if f.size.is_some_and(|s| total < s) {
+                        return Err(format!("받은 파일이 모자라요 ({total}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
+                    }
                     let _ = tokio::fs::remove_file(&tmp).await;
                     return Err("받은 파일의 지문(sha1)이 맞지 않아요".into());
                 }
@@ -221,26 +428,29 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
         .await;
         match result {
             Ok(()) => return Ok(()),
-            Err(e) if e == crate::game::control::CANCELLED => return Err(e),
             Err(e) => {
-                done.fetch_sub(got, Ordering::Relaxed); // 다시 받을 것이므로 진행률에서 뺀다
+                // 이번 시도에서 더한 바이트는 모두 뺀다 (이어받는 바이트는 다음 시도에서 다시 한 번만 더해진다)
+                prog.done.fetch_sub(base + got, Ordering::Relaxed);
+                prog.resumed.fetch_sub(base, Ordering::Relaxed);
+                if e == crate::game::control::CANCELLED {
+                    return Err(e); // 취소: .part는 남긴다
+                }
                 last_err = e;
                 if attempt + 1 < tries {
-                    tokio::time::sleep(Duration::from_millis(500 * (attempt + 1))).await;
+                    tokio::time::sleep(Duration::from_millis(backoff_ms * (attempt + 1))).await;
                 }
             }
         }
     }
-    let name = f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     Err(format!("{name} 받기 실패: {last_err}"))
 }
 
 // 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
 pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
-    let (client, done, pace) = (crate::core::http::client_no_redirect(), AtomicU64::new(0), Pace::current());
+    let (client, prog, pace) = (crate::core::http::client_no_redirect(), Progress::default(), Pace::current());
     tokio::select! {
         _ = cancel.cancelled() => Err(crate::game::control::CANCELLED.to_string()),
-        r = fetch_one(&client, None, &pace, f, &done, cancel, 1) => r,
+        r = fetch_one(&client, None, &pace, f, &prog, cancel, 1, &|_| {}) => r,
     }
 }
 
@@ -265,7 +475,7 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
         return Ok(());
     }
     let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
-    let done = Arc::new(AtomicU64::new(0));
+    let prog = Arc::new(Progress::default());
     let client = crate::core::http::client_no_redirect(); // 리다이렉트는 open이 직접 검사하며 따라간다
     let pace = Arc::new(Pace::current());
     let key = key.as_ref();
@@ -280,14 +490,16 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
     let mut tick = || {
         if total > 0 && last.elapsed() >= Duration::from_secs(1) {
             last = Instant::now();
-            let d = done.load(Ordering::Relaxed).min(total);
-            let speed = meter.update(d, total);
+            let d = prog.done.load(Ordering::Relaxed).min(total);
+            // 이어받아 처음부터 있던 바이트는 속도·남은 시간에서 뺀다 (한꺼번에 늘어 속도가 튀는 것 방지)
+            let r = prog.resumed.load(Ordering::Relaxed).min(d);
+            let speed = meter.update(d - r, total - r);
             log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
         }
     };
     let fetch = |f: DlFile, tries: u64| {
-        let (client, done, cancel, pace) = (client.clone(), done.clone(), cancel.clone(), pace.clone());
-        async move { fetch_one(&client, key, &pace, &f, &done, &cancel, tries).await }
+        let (client, prog, cancel, pace) = (client.clone(), prog.clone(), cancel.clone(), pace.clone());
+        async move { fetch_one(&client, key, &pace, &f, &prog, &cancel, tries, log).await }
     };
     run_rounds(todo, parallel, ROUND2_PAUSE, &cancel, fetch, &mut tick).await
 }
@@ -508,5 +720,379 @@ mod tests {
         let edge = url::Url::parse("https://edge.forgecdn.net/files/1/2/a.jar").unwrap();
         assert!(next_hop(&edge, "https://mediafilez.forgecdn.net/files/1/2/a.jar").is_ok());
         assert!(next_hop(&edge, "https://evil.example/files/1/2/a.jar").is_err());
+    }
+
+    // ---- 이어받기 시험 (가짜 응답, 진짜 서버 없음) ----
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    fn tdir(tag: &str) -> PathBuf {
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let d = std::env::temp_dir().join(format!("mylauncher-dl-{tag}-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn data() -> Vec<u8> {
+        (0..1000u32).map(|i| (i % 251) as u8).collect()
+    }
+
+    fn sha(d: &[u8]) -> String {
+        hex::encode(sha1::Sha1::digest(d))
+    }
+
+    fn pace() -> Pace {
+        Pace { stall: Duration::from_secs(5), throttle: Throttle::new(0) }
+    }
+
+    fn file(dir: &Path, d: &[u8]) -> DlFile {
+        DlFile { url: "https://x/a.jar".into(), path: dir.join("a.jar"), sha1: Some(sha(d)), size: Some(d.len() as u64) }
+    }
+
+    fn src(status: u16, range: Option<&str>, chunks: Vec<Result<Vec<u8>, String>>) -> Source {
+        Source { status, content_length: None, content_range: range.map(String::from), body: stream::iter(chunks).boxed() }
+    }
+
+    fn ok(d: &[u8]) -> Vec<Result<Vec<u8>, String>> {
+        d.chunks(100).map(|c| Ok(c.to_vec())).collect()
+    }
+
+    // 준비한 응답을 차례로 내주고, 요청마다 from(이어받기 시작 위치)을 적어 둔다.
+    #[derive(Default)]
+    struct Script {
+        q: Mutex<VecDeque<Source>>,
+        froms: Mutex<Vec<u64>>,
+    }
+
+    impl Script {
+        fn new(v: Vec<Source>) -> Script {
+            Script { q: Mutex::new(v.into()), froms: Mutex::default() }
+        }
+        fn opener(&self) -> impl Fn(u64) -> std::future::Ready<Result<Source, String>> + '_ {
+            move |from| {
+                self.froms.lock().unwrap().push(from);
+                std::future::ready(self.q.lock().unwrap().pop_front().ok_or_else(|| "준비한 응답이 없어요".to_string()))
+            }
+        }
+        fn froms(&self) -> Vec<u64> {
+            self.froms.lock().unwrap().clone()
+        }
+    }
+
+    async fn run(s: &Script, f: &DlFile, prog: &Progress, tries: u64, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+        fetch_core(&s.opener(), &pace(), f, prog, &CancellationToken::new(), tries, 0, log).await
+    }
+
+    fn part_of(f: &DlFile) -> PathBuf {
+        part_path(&f.path)
+    }
+
+    #[tokio::test]
+    async fn resume_with_206() {
+        let (d, dir) = (data(), tdir("r206"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let s = Script::new(vec![src(206, Some("bytes 400-999/1000"), ok(&d[400..]))]);
+        let (prog, logs) = (Progress::default(), Mutex::new(vec![]));
+        run(&s, &f, &prog, 1, &|l| logs.lock().unwrap().push(l.to_string())).await.unwrap();
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert!(!part_of(&f).exists());
+        assert_eq!(s.froms(), vec![400]);
+        assert_eq!((prog.done.load(Ordering::Relaxed), prog.resumed.load(Ordering::Relaxed)), (1000, 400));
+        // 1MB보다 적게 이어받으면 로그에 적지 않는다
+        assert!(logs.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn resume_log_only_for_big_part() {
+        assert!(!worth_logging_resume(0) && !worth_logging_resume(RESUME_LOG_MIN - 1) && worth_logging_resume(RESUME_LOG_MIN));
+        let dir = tdir("rlog");
+        let d: Vec<u8> = (0..(3 * 1024 * 1024u32)).map(|i| (i % 251) as u8).collect();
+        let f = file(&dir, &d);
+        let from = 2 * 1024 * 1024;
+        std::fs::write(part_of(&f), &d[..from]).unwrap();
+        let range = format!("bytes {from}-{}/{}", d.len() - 1, d.len());
+        let s = Script::new(vec![src(206, Some(&range), d[from..].chunks(64 * 1024).map(|c| Ok(c.to_vec())).collect())]);
+        let logs = Mutex::new(vec![]);
+        run(&s, &f, &Progress::default(), 1, &|l| logs.lock().unwrap().push(l.to_string())).await.unwrap();
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let l = logs.lock().unwrap();
+        assert_eq!(l.len(), 1);
+        assert!(l[0].contains("a.jar") && l[0].contains("이어받기: 2.0MB부터 (전체 3.0MB)") && !l[0].contains("https"), "{l:?}");
+    }
+
+    #[tokio::test]
+    async fn range_ignored_200_restarts_whole_file() {
+        let (d, dir) = (data(), tdir("r200"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        let prog = Progress::default();
+        run(&s, &f, &prog, 1, &|_| {}).await.unwrap();
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert_eq!(s.froms(), vec![400]);
+        assert_eq!((prog.done.load(Ordering::Relaxed), prog.resumed.load(Ordering::Relaxed)), (1000, 0));
+        // 이어받지 않았으니 처음부터 센다
+    }
+
+    #[tokio::test]
+    async fn wrong_content_range_deletes_part_and_restarts() {
+        let (d, dir) = (data(), tdir("rbad"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        // 첫 시도: 시작이 틀린 Content-Range → .part 지움. 둘째 시도: 처음부터
+        let s = Script::new(vec![src(206, Some("bytes 0-999/1000"), ok(&d)), src(200, None, ok(&d))]);
+        let prog = Progress::default();
+        run(&s, &f, &prog, 2, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![400, 0]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert_eq!((prog.done.load(Ordering::Relaxed), prog.resumed.load(Ordering::Relaxed)), (1000, 0));
+    }
+
+    #[tokio::test]
+    async fn wrong_total_or_missing_range_header_is_rejected() {
+        let (d, dir) = (data(), tdir("rtot"));
+        let f = file(&dir, &d);
+        for header in [Some("bytes 400-999/2000"), None, Some("junk")] {
+            std::fs::write(part_of(&f), &d[..400]).unwrap();
+            let s = Script::new(vec![src(206, header, ok(&d[400..]))]);
+            let e = run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap_err();
+            assert!(e.contains("Content-Range"), "{e}");
+            assert!(!part_of(&f).exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn dropped_connection_keeps_part_and_next_try_resumes() {
+        let (d, dir) = (data(), tdir("rdrop"));
+        let f = file(&dir, &d);
+        let mut first = ok(&d[..300]);
+        first.push(Err("연결이 끊겼어요".into()));
+        let s = Script::new(vec![src(200, None, first), src(206, Some("bytes 300-999/1000"), ok(&d[300..]))]);
+        let prog = Progress::default();
+        run(&s, &f, &prog, 2, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![0, 300]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        // 실패한 시도의 300바이트는 빠졌다가 이어받을 때 한 번만 더해진다 (1000을 넘지 않는다)
+        assert_eq!((prog.done.load(Ordering::Relaxed), prog.resumed.load(Ordering::Relaxed)), (1000, 300));
+    }
+
+    #[tokio::test]
+    async fn early_end_without_error_keeps_part() {
+        let (d, dir) = (data(), tdir("rshort"));
+        let f = file(&dir, &d);
+        let s = Script::new(vec![src(200, None, ok(&d[..500]))]);
+        let e = run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap_err();
+        assert!(e.contains("모자라요"), "{e}");
+        assert_eq!(std::fs::metadata(part_of(&f)).unwrap().len(), 500);
+    }
+
+    #[tokio::test]
+    async fn cancel_keeps_part_then_resume() {
+        let (d, dir) = (data(), tdir("rcancel"));
+        let f = file(&dir, &d);
+        let hang = stream::iter(ok(&d[..300])).chain(stream::pending()).boxed();
+        let s = Script::new(vec![Source { status: 200, content_length: None, content_range: None, body: hang }]);
+        let (prog, cancel) = (Progress::default(), CancellationToken::new());
+        let c2 = cancel.clone();
+        let (op, pc) = (s.opener(), pace());
+        let (r, _) = tokio::join!(fetch_core(&op, &pc, &f, &prog, &cancel, 1, 0, &|_| {}), async move {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            c2.cancel();
+        });
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+        assert_eq!(std::fs::metadata(part_of(&f)).unwrap().len(), 300);
+        assert_eq!(prog.done.load(Ordering::Relaxed), 0);
+        // 다시 받으면 이어받는다
+        let s2 = Script::new(vec![src(206, Some("bytes 300-999/1000"), ok(&d[300..]))]);
+        run(&s2, &f, &prog, 1, &|_| {}).await.unwrap();
+        assert_eq!(s2.froms(), vec![300]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+    }
+
+    #[tokio::test]
+    async fn final_sha1_mismatch_deletes_part_and_restarts() {
+        let (d, dir) = (data(), tdir("rsha"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let bad = vec![7u8; 600]; // 서버 파일이 바뀐 경우: 이어받은 결과의 지문이 다르다
+        let s = Script::new(vec![src(206, Some("bytes 400-999/1000"), ok(&bad)), src(200, None, ok(&d))]);
+        let prog = Progress::default();
+        run(&s, &f, &prog, 2, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![400, 0]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert_eq!((prog.done.load(Ordering::Relaxed), prog.resumed.load(Ordering::Relaxed)), (1000, 0));
+        // 한 번뿐이면 실패하고 .part도 없다
+        let f2 = DlFile { path: dir.join("b.jar"), ..f.clone() };
+        let s = Script::new(vec![src(200, None, ok(&vec![7u8; 1000]))]);
+        let e = run(&s, &f2, &Progress::default(), 1, &|_| {}).await.unwrap_err();
+        assert!(e.contains("지문"), "{e}");
+        assert!(!part_of(&f2).exists() && !f2.path.exists());
+    }
+
+    #[tokio::test]
+    async fn oversize_is_deleted() {
+        let dir = tdir("rbig");
+        // 지문이 없고 크기를 아는 파일은 크기까지만 받는다 (이어받기 대상 아님)
+        let f = DlFile { url: "https://x/a.jar".into(), path: dir.join("a.jar"), sha1: None, size: Some(10) };
+        let s = Script::new(vec![src(200, None, vec![Ok(vec![1u8; 8]), Ok(vec![1u8; 8])])]);
+        let prog = Progress::default();
+        let e = run(&s, &f, &prog, 1, &|_| {}).await.unwrap_err();
+        assert!(e.contains("너무 커요"), "{e}");
+        assert!(!part_of(&f).exists());
+        assert_eq!(prog.done.load(Ordering::Relaxed), 0);
+        // 지문이 있어도 이어받는 응답이 상한을 넘게 크다고 하면 지운다
+        let (d, dir) = (data(), tdir("rbig2"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let mut big = src(206, Some("bytes 400-999/1000"), ok(&d[400..]));
+        big.content_length = Some(500 * 1024 * 1024);
+        let e = run(&Script::new(vec![big]), &f, &Progress::default(), 1, &|_| {}).await.unwrap_err();
+        assert!(e.contains("너무 커요"), "{e}");
+        assert!(!part_of(&f).exists());
+    }
+
+    #[tokio::test]
+    async fn unusable_parts_are_ignored_and_deleted() {
+        let (d, dir) = (data(), tdir("rold"));
+        let f = file(&dir, &d);
+        // 7일 넘은 .part
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let old = std::time::SystemTime::now() - Duration::from_secs(8 * 24 * 3600);
+        std::fs::File::options().write(true).open(part_of(&f)).unwrap().set_modified(old).unwrap();
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![0]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        // 크기 이상·빈 .part
+        for len in [1000usize, 1500, 0] {
+            let _ = std::fs::remove_file(&f.path);
+            std::fs::write(part_of(&f), vec![0u8; len]).unwrap();
+            let s = Script::new(vec![src(200, None, ok(&d))]);
+            run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+            assert_eq!(s.froms(), vec![0], "len {len}");
+        }
+        // 지문은 있지만 크기를 모르면 이어받지 않는다 (옛 방식으로 처음부터)
+        let g = DlFile { size: None, ..f.clone() };
+        let _ = std::fs::remove_file(&g.path);
+        std::fs::write(part_of(&g), &d[..400]).unwrap();
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &g, &Progress::default(), 1, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![0]);
+        assert_eq!(std::fs::read(&g.path).unwrap(), d);
+    }
+
+    #[tokio::test]
+    async fn range_not_satisfiable_deletes_part() {
+        let (d, dir) = (data(), tdir("r416"));
+        let f = file(&dir, &d);
+        std::fs::write(part_of(&f), &d[..400]).unwrap();
+        let s = Script::new(vec![src(416, None, vec![]), src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 2, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![400, 0]);
+    }
+
+    #[test]
+    fn content_range_parsing() {
+        assert_eq!(parse_content_range("bytes 400-999/1000"), Some((400, Some(1000))));
+        assert_eq!(parse_content_range("bytes 400-999/*"), Some((400, None)));
+        assert_eq!(parse_content_range("bytes */1000"), None);
+        assert_eq!(parse_content_range("items 1-2/3"), None);
+        assert_eq!(parse_content_range(""), None);
+    }
+
+    // 진짜 서버(Mojang)가 Range 요청에 206과 맞는 Content-Range를 주는지. `cargo test live_ -- --ignored --nocapture`
+    #[tokio::test]
+    #[ignore]
+    async fn live_range_request_returns_206() {
+        let client = crate::core::http::client_no_redirect();
+        let get = |u: String| {
+            let client = client.clone();
+            async move { open(&client, None, &u, true, 0).await.unwrap().json::<serde_json::Value>().await.unwrap() }
+        };
+        let manifest = get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json".into()).await;
+        let ver = get(manifest["versions"][0]["url"].as_str().unwrap().into()).await;
+        let url = ver["downloads"]["client"]["url"].as_str().unwrap().to_string();
+        let size = ver["downloads"]["client"]["size"].as_u64().unwrap();
+        let res = open(&client, None, &url, true, 1000).await.unwrap();
+        let cr = res.headers().get("content-range").and_then(|v| v.to_str().ok()).map(String::from);
+        println!("status {} content-range {cr:?} (파일 {size}바이트)", res.status());
+        assert_eq!(res.status().as_u16(), 206);
+        assert_eq!(parse_content_range(&cr.unwrap()), Some((1000, Some(size))));
+        // 본문은 읽지 않고 버린다
+    }
+
+    // ---- .part가 다른 파일에 이어진 링크일 때 ----
+    #[tokio::test]
+    async fn hard_linked_part_is_not_appended_to() {
+        let (d, dir) = (data(), tdir("hlres"));
+        let f = file(&dir, &d);
+        let other = dir.join("other.bin");
+        std::fs::write(&other, &d[..400]).unwrap();
+        std::fs::hard_link(&other, part_of(&f)).unwrap();
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![0]); // 이어받지 않고 처음부터
+        assert_eq!(std::fs::read(&other).unwrap(), &d[..400]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn hard_linked_part_is_not_truncated_from_scratch() {
+        let (d, dir) = (data(), tdir("hlnew"));
+        let f = DlFile { size: None, ..file(&dir, &d) }; // 크기를 모르면 늘 처음부터 받는다
+        let other = dir.join("other.bin");
+        std::fs::write(&other, b"keep me").unwrap();
+        std::fs::hard_link(&other, part_of(&f)).unwrap();
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+        assert_eq!(std::fs::read(&other).unwrap(), b"keep me");
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 심볼릭 링크는 만들 권한(개발자 모드)이 없는 PC가 있어 그때는 건너뛴다
+    #[tokio::test]
+    async fn symlinked_part_is_not_followed() {
+        let (d, dir) = (data(), tdir("symp"));
+        let f = file(&dir, &d);
+        let other = dir.join("other.bin");
+        std::fs::write(&other, &d[..400]).unwrap();
+        if std::os::windows::fs::symlink_file(&other, part_of(&f)).is_err() {
+            eprintln!("심볼릭 링크를 만들 수 없어 건너뜀");
+            return;
+        }
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+        assert_eq!(s.froms(), vec![0]);
+        assert_eq!(std::fs::read(&other).unwrap(), &d[..400]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 같은 파일이 두 번 동시에 받아져도 둘 다 성공한다 (한 번씩만 시도)
+    #[tokio::test]
+    async fn same_path_twice_at_once_both_succeed() {
+        let (d, dir) = (data(), tdir("twice"));
+        let f = file(&dir, &d);
+        let slow = |d: &[u8]| Source {
+            status: 200,
+            content_length: None,
+            content_range: None,
+            body: stream::iter(ok(d))
+                .then(|c| async {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    c
+                })
+                .boxed(),
+        };
+        let (a, b) = (Script::new(vec![slow(&d)]), Script::new(vec![slow(&d)]));
+        let (pa, pb) = (Progress::default(), Progress::default());
+        let (ra, rb) = tokio::join!(run(&a, &f, &pa, 1, &|_| {}), run(&b, &f, &pb, 1, &|_| {}));
+        assert_eq!((ra, rb), (Ok(()), Ok(())));
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert!(!part_of(&f).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

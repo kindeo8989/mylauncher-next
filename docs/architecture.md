@@ -283,7 +283,9 @@
 - 숨은 화면은 로그 새 줄을 듣지 않는다(`LogPage`·`LogsTab`의 `useSyncExternalStore(active ? subscribeLog : listenNothing, …)`).
 - 큰 화면들은 `App.tsx`에서 `memo`로 감싸고, `AppContext`에는 지금 페이지(page)를 넣지 않는다: 화면을 바꿀 때 active가 바뀐 두 화면만 다시 그린다. 지금 페이지가 필요하면 props(active)로 받는다.
 - 이미 있는 파일 확인(`download.rs` `download_with`, 무결성 검사의 sha1 포함)은 `par_map`으로 나눠 한다.
-- 받기는 파일 하나가 실패해도 나머지를 끝까지 받고(`download.rs` `run_batch`), 못 받은 파일만 2초 뒤 둘째 바퀴(파일마다 2번·동시 4개 이하)로 다시 받는다(`run_rounds`). 그래도 남으면 "파일 N개를 받지 못했어요 (…)" 오류. 취소는 언제든 바로 멈춘다. 이어받기는 없다.
+- 받기는 파일 하나가 실패해도 나머지를 끝까지 받고(`download.rs` `run_batch`), 못 받은 파일만 2초 뒤 둘째 바퀴(파일마다 2번·동시 4개 이하)로 다시 받는다(`run_rounds`). 그래도 남으면 "파일 N개를 받지 못했어요 (…)" 오류. 취소는 언제든 바로 멈춘다.
+- 이어받기(`download.rs` `fetch_core`·`prepare_part`): 지문(sha1)과 크기를 둘 다 아는 파일만. 받다 만 `<파일>.part`가 있으면(0 < 길이 < 예상 크기) 그 바이트를 지문 계산기에 다시 읽어 넣고 `Range: bytes=N-`(+ `Accept-Encoding: identity`)로 받는다. 206이고 `Content-Range` 시작이 N·전체 크기가 같을 때만 이어 붙이고, 200이면 처음부터, 그 밖에는 `.part`를 지우고 처음부터. 끝에서는 늘 sha1 확인. `.part`는 취소·끊김·멈춤·모자라게 끝남에서는 남기고, 지문 불일치(크기는 다 참)·잘못된 `Content-Range`·416·상한 초과에서는 지운다. 7일 넘은 `.part`는 그 파일을 받으려 할 때 지운다(폴더를 훑는 정리는 없음, 남은 것은 설정 › 캐시 정리). 진행률은 이어받은 바이트를 시도마다 한 번만 더하고(`Progress.resumed`), 속도·남은 시간에서는 뺀다. 로그는 이미 받은 양이 1MB 이상일 때만 파일 이름·시작 위치·전체 크기 한 줄(주소 없음, `worth_logging_resume`). 시험은 가짜 응답(`Source`), 실제 CDN의 206은 `live_range_request_returns_206`(`#[ignore]`, Mojang에서 확인).
+- `.part`가 링크(하드·심볼릭)면 잇지 않고 이름만 지운 뒤 새 파일(`create_new`)로 받는다. 이어받을 때는 검사한 열린 파일에 그대로 덧붙인다. 같은 경로의 받기는 `lock_part`로 차례대로 한다.
 - 모드 칸의 인터넷 정보(`inst_mods_online`)는 켜기·끄기(`.disabled`)만 바뀌면 다시 묻지 않는다(`ContentView`의 `sameFile`·`onlineOf`).
 
 ## 점검 3차에서 바뀐 구조 (2026-12-19, docs/audit-2026-12-18.md)

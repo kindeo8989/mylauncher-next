@@ -50,9 +50,13 @@ pub struct FileId {
 
 // (몸, 링크 수). 열 수 없으면 None.
 pub fn file_info(path: &Path) -> Option<(FileId, u32)> {
+    handle_info(&std::fs::File::open(path).ok()?)
+}
+
+// 이미 연 파일의 (몸, 링크 수).
+pub fn handle_info(f: &std::fs::File) -> Option<(FileId, u32)> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION};
-    let f = std::fs::File::open(path).ok()?;
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
     if unsafe { GetFileInformationByHandle(f.as_raw_handle() as _, &mut info) } == 0 {
         return None;
