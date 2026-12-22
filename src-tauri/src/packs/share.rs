@@ -158,6 +158,13 @@ pub async fn packs_decode_share(code: String) -> Value {
 mod tests {
     use super::*;
 
+    // 관리 페이지 admin/news-admin.html도 같은 규칙으로 코드를 만든다 (tests/adminPackCode.test.mts의 VECTORS와 같은 값)
+    #[test]
+    fn admin_page_code_vectors() {
+        assert_eq!(encode("modrinth", "1KVo5zza", "TZx5yt37").unwrap(), "ML1-JV6DC-S2WN4-2XU6T-BPRKF-U6BVP-F2DGN-7W");
+        assert_eq!(encode("curseforge", "1229700", "9272906").unwrap(), "ML1-IN6DC-MRSHE-3TAMD-4HEZD-OMRZG-A3EW");
+    }
+
     #[test]
     fn roundtrip_all_providers() {
         for (p, a, b) in [("modrinth", "AANobbMI", "4F2KabcD"), ("curseforge", "1229700", "9272906"), ("ftb", "105", "12345")] {

@@ -28,6 +28,7 @@ interface Invite {
   kind?: 'pack';
   code: string;
   server: string | null;
+  home?: boolean; // 홈의 모드팩 카드에서 열었다 (초대 링크 문구는 쓰지 않는다)
 }
 
 export default function ShareCodeDialog() {
@@ -65,12 +66,12 @@ export default function ShareCodeDialog() {
       const inv = (e as CustomEvent<Invite | undefined>).detail ?? null;
       seq.current++;
       setCode(inv?.code ?? '');
-      setInvite(inv);
+      setInvite(inv && !inv.home ? inv : null);
       setFound(null);
       setMessage('');
       setBusy(false);
       if (!dialog.current?.open) dialog.current?.showModal();
-      if (inv) void check(inv.code); // 링크로 왔으면 바로 이름·버전을 확인한다 (설치는 하지 않는다)
+      if (inv) void check(inv.code); // 링크·홈 카드로 왔으면 바로 이름·버전을 확인한다 (설치는 하지 않는다)
     };
     window.addEventListener('mylauncher:share-install', open);
     return () => window.removeEventListener('mylauncher:share-install', open);

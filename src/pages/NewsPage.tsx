@@ -1,5 +1,5 @@
 // 소식 화면: 큰 대표 사진 + 필터 알약 + 사진 카드 격자. 누르면 같은 자리에 읽기 화면이 열린다. (목업 docs/mockup/news.html)
-// 전체 탭에는 RPG·런처·모드팩 소식과 마인크래프트 공식 소식이 날짜순으로 섞인다. 마인크래프트 탭은 공식 소식(누르면 minecraft.net)과
+// 전체 탭에는 전체 공지·RPG 패치노트·런처 소식과 마인크래프트 공식 소식이 날짜순으로 섞인다. 마인크래프트 탭은 공식 소식(누르면 minecraft.net)과
 // 자바판 패치노트(런처 안에서 읽기). 글자는 React가 글자로만 넣고, 패치노트 본문은 richText가 허용한 태그만 그린다.
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/AppContext';
@@ -10,19 +10,19 @@ import { openInstanceManage } from '../lib/play/playFlow';
 import { useInstances } from '../lib/instances/instancesStore';
 import { refreshNotices } from '../lib/news/newsStore';
 import { fullDate, kindLabel, loadNews, markRead, newsDate, relevant, useNewsFeed, type NewsItem, type NewsKind } from '../lib/news/newsFeed';
+import { TAB_OF, type NewsTab as Tab } from '../lib/news/newsKind';
 import { loadMinecraft, mcOpenLink, mcPatchBody, useMinecraft, type McNews, type McPatch } from '../lib/news/minecraftNews';
 import { josa } from '../lib/josa';
 import { showToast } from '../lib/toast';
 import { usePageBack } from './find/list';
 
-type Tab = 'all' | 'rpg' | 'mc' | 'launcher';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'all', label: '전체' },
+  { id: 'notice', label: '공지' },
   { id: 'mc', label: '마인크래프트' },
   { id: 'launcher', label: '런처' },
   { id: 'rpg', label: 'RPG 서버' },
 ];
-const TAB_OF: Record<NewsKind, Tab> = { notice: 'rpg', server: 'rpg', launcher: 'launcher', pack: 'launcher' };
 const RECENT_DAYS = 45; // 패치노트(RPG·런처)는 이 기간 안의 것만 보인다
 const MC_IN_ALL = 5; // 전체 탭에 섞는 마인크래프트 소식 수 (배너에 있는 2개는 빼고)
 const MC_PATCH_IN_ALL = 3; // 전체 탭에 섞는 마인크래프트 버전 패치노트 수 (정식·시험판 각각)
@@ -346,7 +346,7 @@ export default function NewsPage({ active }: { active: boolean }) {
   };
   const pack = cur?.instId ? list.find((i) => i.id === cur.instId) : undefined;
 
-  // ---- 카드 만들기 (전체·RPG·런처 탭) ----
+  // ---- 카드 만들기 (전체·공지·RPG·런처 탭) ----
   const mine = items.filter(inTab);
   const isPatch = (i: NewsItem) => i.noticeId === undefined && (i.kind === 'server' || i.kind === 'launcher');
   const cards: CardData[] = [];
@@ -444,7 +444,7 @@ export default function NewsPage({ active }: { active: boolean }) {
                   자세히 보기
                 </button>
               )}
-              {(cur.kind === 'notice' || cur.kind === 'server') && server && (
+              {cur.kind === 'server' && server && (
                 <button type="button" className="outline-button" onClick={() => openInstanceManage(server.id, 'overview')}>
                   RPG 서버 열기
                 </button>

@@ -3,6 +3,7 @@
 // 게임 폴더를 찾지 못해서 비어 보이는 것(드라이브를 뺀 경우)이면 그 사실을 먼저 알린다.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { G, Ico } from '../components/Ico';
+import FeaturedPackCard from '../components/FeaturedPackCard';
 import HomeBackdrop from '../components/HomeBackdrop';
 import HomeParticles from '../components/HomeParticles';
 import PhotoFade from '../components/PhotoFade';
@@ -79,6 +80,7 @@ export default function EmptyHome({ active }: { active: boolean }) {
           <>
             <h1>무엇을 플레이할까요?</h1>
             <p>처음이라면 모드팩을 찾아 보세요. 마음에 드는 걸 고르면 필요한 파일을 받아서 바로 플레이할 수 있어요.</p>
+            <FeaturedPackCard inline />
             <div className="eh-card eh-lead">
               <img src="images/home/2.webp" alt="" draggable={false} />
               <div>

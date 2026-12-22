@@ -54,6 +54,8 @@ async fn load_news_feed() -> Value {
     list.extend(notices::update_notice("mods", mods["entries"].get(0), mods["publishedAt"].as_i64()));
     list.extend(notices::update_notice("launcher", launcher["entries"].get(0), launcher["publishedAt"].as_i64()));
     result["notices"] = json!(notices::order_notices(list));
+    // 코드가 있는 공지 중 가장 최근 것의 모드팩 (홈 맨 앞 카드). 공지를 못 받았으면 저장해 둔 공지에서 찾는다.
+    result["featuredPack"] = notices::featured_pack(result["notices"].as_array().map(|a| a.as_slice()).unwrap_or(&[]));
     result
 }
 

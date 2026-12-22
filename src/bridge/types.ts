@@ -44,11 +44,19 @@ export interface Notice {
   imageUrl?: string | null; // 검사하고 줄인 JPEG data URL (사진이 아직 없으면 없음)
   link?: string | null; // 있으면 "자세히 보기"를 보인다 (주소는 Rust가 따로 들고 있다)
 }
+// 홈 맨 앞에 보이는 "지금 같이 하는 모드팩" (Rust home/notices.rs featured_pack): 코드가 있는 공지 중 가장 최근 것
+export interface FeaturedPack {
+  code: string; // 검사하고 다시 만든 공유 코드 (ML1-…)
+  title: string; // 그 공지의 제목
+  date: string;
+  noticeId: number;
+}
 export interface NoticeResult {
   ok: boolean;
   error?: string;
   fromCache?: boolean;
   notices: Notice[];
+  featuredPack?: FeaturedPack | null; // 없거나 공지를 못 받았으면 null
 }
 export interface PatchEntry {
   version: string;

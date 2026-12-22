@@ -1,12 +1,12 @@
 // 인스턴스 화면: 왼쪽 이름 목록(찾기·정렬·묶음·바로 플레이), 오른쪽은 고른 인스턴스의 칸들(InstancePane).
 // 새 인스턴스 만들기, 모드팩 파일 불러오기(끌어다 놓기 포함), 설치 진행, 직접 받을 파일, 모드팩 업데이트도 여기서 한다.
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
-import { holdPlay, openFind, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
+import { holdPlay, openFind, openShareInstall, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
 import { loadModList } from '../lib/mods/modsStore';
 import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/gameRuns';
 import InstArt from '../components/InstArt';
@@ -21,7 +21,9 @@ import InstancePane from './instances/InstancePane';
 import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
-import { markPackUpdate } from '../lib/instances/packTaskStore';
+import { getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
+import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
+import { useFeaturedPack } from '../lib/news/featuredPackStore';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
 
 type Sort = 'recent' | 'time' | 'name';
@@ -346,11 +348,11 @@ export default function InstancesPage({ active }: { active: boolean }) {
   // ---- 왼쪽 목록 ----
   const shown = [...list]
     .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ko') : sort === 'time' ? b.playSeconds - a.playSeconds : (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? '')));
-  const groups = [
-    { label: '서버', list: shown.filter((i) => i.managed) },
-    { label: '모드팩', list: shown.filter((i) => !i.managed && i.source) },
-    { label: '내가 만든 것', list: shown.filter((i) => !i.managed && !i.source) },
-  ].filter((g) => g.list.length);
+  // 주인이 공지에 올린 모드팩: 있으면 그 인스턴스를 맨 위에 고정하고, 없으면 맨 위에 [받기] 줄을 보인다 (홈 카드를 닫아도 그대로)
+  const featured = useFeaturedPack(active);
+  const packTask = useSyncExternalStore(subscribePackTask, getPackTask);
+  const groups = instanceGroups(shown, featured && featured.state.kind !== 'get' ? featured.state.id : null);
+  const toGet = loaded && featured?.state.kind === 'get' ? featured : null;
   const inst = list.find((i) => i.id === (viewId || current)) ?? list.find((i) => i.id === current) ?? null;
   const multi = useMultiPick(shown.filter(canPick).map((i) => i.id)); // 선택 모드 (askRemoveMany가 쓴다)
   const paneInst = useDeferredValue(inst); // 목록의 선택 표시는 바로, 오른쪽 화면은 한 박자 늦게 (빠르게 넘길 때 목록이 버벅이지 않게)
@@ -415,6 +417,21 @@ export default function InstancesPage({ active }: { active: boolean }) {
           </div>
         )}
         <div className="ip-scroll">
+          {toGet && !multi.picking && (
+            <div>
+              <h3>{PIN_LABEL}</h3>
+              <div className="ip-get">
+                <span>
+                  <strong title={toGet.data.title}>{toGet.data.title}</strong>
+                  <small>{toGet.data.versionName || '버전 확인됨'}</small>
+                </span>
+                <button type="button" className="outline-button" disabled={busy || Boolean(packTask)} aria-label={`${toGet.data.title} 받기`} onClick={() => openShareInstall(toGet.featured.code)}>
+                  <Ico g={G.down} />
+                  받기
+                </button>
+              </div>
+            </div>
+          )}
           {/* 아직 인스턴스가 만들어지기 전(모드팩 정보를 받는 중)에는 임시 줄에 진행 막대를 그린다 */}
           {installing && !list.some((i) => i.id === installing.id) && (
             <div className={`ip-row${follow ? ' on' : ''}`}>

@@ -2,6 +2,7 @@
 // 선반에서 고르면 사진·이름이 바뀐다 (←→). 맨 앞은 card-duel 칸(브라우저 카드 게임), 인스턴스는 RPG 서버까지 모두 최근에 한 순서. 오른쪽 위에는 접을 수 있는 소식 판.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useApp } from '../app/AppContext';
+import FeaturedPackCard from '../components/FeaturedPackCard';
 import HeroSlides from '../components/HeroSlides';
 import HomeBackdrop from '../components/HomeBackdrop';
 import HomeParticles from '../components/HomeParticles';
@@ -54,7 +55,7 @@ export function StatusLine({ inst }: { inst: Instance }) {
   );
 }
 
-// ---- 소식 판: 종류마다 가장 새 것 하나씩 (RPG 공지는 크게, 나머지는 한 줄). RPG 소식은 RPG 서버가 있는 사람에게만 ----
+// ---- 소식 판: 종류마다 가장 새 것 하나씩 (전체 공지는 크게, 나머지는 한 줄). RPG 패치노트는 RPG 서버가 있는 사람에게만 ----
 const OPEN_KEY = 'homeNewsOpen';
 const DUEL_ID = '\u0000card-duel'; // ←→ 고르기에서 card-duel 칸을 가리키는 표 (인스턴스 id와 겹치지 않게)
 function NewsBox({ server }: { server: boolean }) {
@@ -405,6 +406,7 @@ export default function HomePage({ active }: { active: boolean }) {
           </button>
         </div>
       </div>
+      <FeaturedPackCard />
       <NewsBox server={list.some((i) => i.managed)} />
     </section>
   );

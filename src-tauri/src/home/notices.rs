@@ -15,8 +15,9 @@ pub const SUPABASE_URL: &str = "https://pudbxkjkmltlldaiswzd.supabase.co";
 const SUPABASE_KEY: &str = "sb_publishable_n5-FGIrRMp8wONgpwCo0pw_pNq_Rq1j";
 const IMAGE_BUCKET: &str = "mylauncher-news";
 const NOTICE_HOST: &str = "pudbxkjkmltlldaiswzd.supabase.co";
-// "런처"는 서버와 상관없는 런처 소식 (화면에서 RPG 공지와 나눠 보여 준다)
-const LABELS: [&str; 5] = ["공지", "업데이트", "이벤트", "점검", "런처"];
+// 모든 분류가 모두에게 보인다. "런처"만 화면에서 런처 소식으로 나누고, 나머지는 "전체 공지"다 (src/lib/news/newsKind.ts)
+// "모드팩"은 지금 같이 하는 모드팩 소식 (관리 페이지 admin/news-admin.html의 분류. pack_code 칸에 공유 코드가 있다)
+const LABELS: [&str; 6] = ["공지", "업데이트", "이벤트", "점검", "런처", "모드팩"];
 const MAX_RESPONSE_CHARS: usize = 1_500_000;
 const MAX_NOTICES: usize = 10;
 const MAX_TITLE: usize = 60;
@@ -28,8 +29,10 @@ const IMAGE_WIDTH: u32 = 640;
 const JPEG_QUALITY: u8 = 80;
 const RETRY_AFTER: Duration = Duration::from_secs(30 * 60);
 
-fn notice_url() -> String {
-    format!("{SUPABASE_URL}/rest/v1/notices?select=id,created_at,category,title,summary,body,image_id,is_main,link&published=eq.true&order=created_at.desc&limit=10")
+// with_pack: 새 칸 pack_code(공유 코드)까지 요청한다. Supabase 표에 그 칸이 아직 없으면 400이 오므로, 그때는 칸 없이 다시 요청한다(fetch_notices).
+fn notice_url(with_pack: bool) -> String {
+    let pack = if with_pack { ",pack_code" } else { "" };
+    format!("{SUPABASE_URL}/rest/v1/notices?select=id,created_at,category,title,summary,body,image_id,is_main,link{pack}&published=eq.true&order=created_at.desc&limit=10")
 }
 
 fn uuid_re() -> &'static Regex {
@@ -105,6 +108,24 @@ fn start_of_day(date: &str) -> i64 {
     chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok().and_then(|d| d.and_hms_opt(0, 0, 0)).and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.timestamp_millis()).unwrap_or(0)
 }
 
+// ---- "지금 같이 하는 모드팩": 공지에 붙은 공개 모드팩 공유 코드(ML1-…) ----
+// 코드는 pack_code 칸에서 읽고, 없거나 이상하면 공지 본문(원문)에서 처음 나오는 코드를 읽는다.
+// 인터넷에서 온 글이라 믿지 않는다: share::decode를 통과한 것만 share::encode로 깨끗하게 다시 만들어 쓴다.
+fn clean_pack_code(text: &str) -> Option<String> {
+    let (provider, project, version) = crate::packs::share::decode(text).ok()?;
+    crate::packs::share::encode(&provider, &project, &version)
+}
+
+// 글 속에서 코드 모양(ML1-AAAAA-BBBBB…)을 찾아 검사를 통과하는 첫 번째를 돌려준다.
+fn find_pack_code(text: &str) -> Option<String> {
+    crate::re!(r"(?i)ML1(?:-[A-Z2-7]{1,5})+").find_iter(text).find_map(|m| clean_pack_code(m.as_str()))
+}
+
+pub fn pack_code_of(column: &Value, body: &Value) -> Option<String> {
+    let from_column = column.as_str().filter(|c| c.chars().count() <= 200).and_then(clean_pack_code);
+    from_column.or_else(|| body.as_str().and_then(find_pack_code))
+}
+
 pub fn to_notice(row: &Value) -> Option<Value> {
     let id = row["id"].as_i64().filter(|_| row["id"].is_i64() || row["id"].is_u64())?;
     let cat = row["category"].as_str().filter(|c| LABELS.contains(c))?;
@@ -123,6 +144,7 @@ pub fn to_notice(row: &Value) -> Option<Value> {
         "image": image,
         "link": clean_link(&row["link"]),
         "time": time,
+        "packCode": pack_code_of(&row["pack_code"], &row["body"]),
     });
     if row["is_main"] == true {
         n["main"] = true.into();
@@ -162,6 +184,16 @@ pub fn order_notices(mut list: Vec<Value>) -> Vec<Value> {
     main.into_iter().chain(list).collect()
 }
 
+// 홈 맨 앞에 보일 모드팩: 코드가 있는 공지 중 가장 최근 것 하나. 없으면 null. (화면 타입: bridge/types.ts FeaturedPack)
+// 여기서도 코드를 한 번 더 검사한다 (캐시에서 온 것도 같은 검사를 거친다).
+pub fn featured_pack(list: &[Value]) -> Value {
+    let best = list.iter().filter(|n| n["auto"] != true).filter_map(|n| Some((n, n["packCode"].as_str().and_then(clean_pack_code)?))).max_by_key(|(n, _)| notice_time(n));
+    match best {
+        Some((n, code)) => json!({ "code": code, "title": n["title"], "date": n["date"], "noticeId": n["id"] }),
+        None => Value::Null,
+    }
+}
+
 fn clean_cached(item: &Value) -> Option<Value> {
     let label = item["label"].as_str().filter(|l| LABELS.contains(l))?;
     let date = item["date"].as_str().filter(|d| crate::re!(r"^\d{4}-\d{2}-\d{2}$").is_match(d))?;
@@ -173,6 +205,7 @@ fn clean_cached(item: &Value) -> Option<Value> {
         "detail": plain_text(item["detail"].as_str().unwrap_or(""), MAX_DETAIL, true),
         "image": item["image"].as_str().filter(|s| uuid_re().is_match(s)),
         "link": clean_link(&item["link"]),
+        "packCode": item["packCode"].as_str().and_then(clean_pack_code),
     });
     if let Some(t) = item["time"].as_i64() {
         n["time"] = t.into();
@@ -187,9 +220,21 @@ fn read_cache(file: &Path) -> Vec<Value> {
     jsonfile::read_json_value(file).and_then(|v| v["notices"].as_array().cloned()).unwrap_or_default().iter().filter_map(clean_cached).take(MAX_NOTICES).collect()
 }
 
+fn status_error(s: u16) -> String {
+    format!("공지 서버 응답 오류 ({s})")
+}
+
+// pack_code 칸을 넣어 요청하고, 표에 그 칸이 아직 없어서 400이 오면 예전 칸만으로 다시 요청한다 (공지 전체가 실패하지 않게).
 async fn fetch_notices() -> Result<Vec<Value>, String> {
+    match fetch_notices_at(notice_url(true)).await {
+        Err(e) if e == status_error(400) => fetch_notices_at(notice_url(false)).await,
+        r => r,
+    }
+}
+
+async fn fetch_notices_at(url: String) -> Result<Vec<Value>, String> {
     let client = http::client();
-    let res = tokio::time::timeout(Duration::from_secs(10), client.get(notice_url()).header("Accept", "application/json").header("apikey", SUPABASE_KEY).send())
+    let res = tokio::time::timeout(Duration::from_secs(10), client.get(url).header("Accept", "application/json").header("apikey", SUPABASE_KEY).send())
         .await
         .map_err(|_| "공지 서버가 시간 안에 응답하지 않았어요.".to_string())?
         .map_err(|_| "공지 서버에 연결하지 못했어요. 인터넷 연결을 확인해 보세요.".to_string())?;
@@ -204,7 +249,7 @@ async fn fetch_notices() -> Result<Vec<Value>, String> {
         return Err("공지 서버가 요청을 받아 주지 않아요. (키나 접근 규칙을 확인해 주세요)".into());
     }
     if !res.status().is_success() {
-        return Err(format!("공지 서버 응답 오류 ({s})"));
+        return Err(status_error(s));
     }
     // 받으면서 크기를 센다 (다 받은 뒤에 재지 않는다)
     let text = http::read_text_limited(res, MAX_RESPONSE_CHARS).await.map_err(|e| match e {
@@ -395,6 +440,90 @@ mod tests {
         let ordered = order_notices(vec![u.clone(), n.clone()]);
         assert_eq!(ordered[0]["id"], 3); // 사람이 쓴 공지가 메인
         assert_eq!(ordered[1]["id"], "update-mods-1.2");
+    }
+
+    fn code(p: &str, a: &str, b: &str) -> String {
+        crate::packs::share::encode(p, a, b).unwrap()
+    }
+
+    fn pc(r: &Value) -> Value {
+        to_notice(r).unwrap()["packCode"].clone()
+    }
+
+    fn row(id: i64, date: &str, body: &str, pack: Value) -> Value {
+        json!({ "id": id, "created_at": date, "category": "공지", "title": format!("글{id}"), "summary": "", "body": body, "image_id": null, "is_main": false, "link": null, "pack_code": pack })
+    }
+
+    #[test]
+    fn pack_code_from_column_or_body() {
+        let a = code("modrinth", "AANobbMI", "4F2KabcD");
+        let b = code("curseforge", "1229700", "9272906");
+        // pack_code 칸이 먼저
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", "본문", json!(a))), json!(a));
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", &format!("코드 {b}"), json!(a))), json!(a));
+        // 칸이 없거나 비면 본문의 코드 (소문자·줄바꿈이 섞여도 깨끗한 모양으로 다시 만든다)
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", &format!("오늘은 이걸로 해요!\n{}\n재밌게 놀아요", b.to_lowercase()), Value::Null)), json!(b));
+        // 관리 페이지의 "모드팩" 분류
+        let mut r = row(1, "2026-12-01T00:00:00Z", "본문", json!(a));
+        r["category"] = json!("모드팩");
+        assert_eq!(to_notice(&r).unwrap()["label"], "모드팩");
+        assert_eq!(pc(&r), json!(a));
+        // 칸이 깨졌으면 본문으로
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", &format!("{a}"), json!("ML1-AAAAA-BBBBB"))), json!(a));
+        // 코드 없음·깨진 코드·모르는 글
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", "그냥 공지", Value::Null)), Value::Null);
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", "ML1-AAAAA-BBBBB-CCCCC", json!(5))), Value::Null);
+        assert_eq!(pc(&row(1, "2026-12-01T00:00:00Z", "ML1-", json!("x".repeat(500)))), Value::Null);
+    }
+
+    #[test]
+    fn body_with_several_codes_uses_first_valid_one() {
+        let a = code("modrinth", "AANobbMI", "4F2KabcD");
+        let b = code("ftb", "105", "12345");
+        let body = format!("틀린 것 ML1-ZZZZZ-ZZZZZ 먼저, 그다음 {a} 그리고 {b}");
+        assert_eq!(find_pack_code(&body), Some(a));
+        assert_eq!(find_pack_code("ML1-"), None);
+    }
+
+    #[test]
+    fn featured_pack_is_latest_notice_with_code() {
+        let a = code("modrinth", "AANobbMI", "4F2KabcD");
+        let b = code("curseforge", "1229700", "9272906");
+        let list: Vec<Value> = vec![
+            to_notice(&row(1, "2026-12-01T00:00:00Z", "", json!(a))).unwrap(),
+            to_notice(&row(2, "2026-12-10T00:00:00Z", "코드 없음", Value::Null)).unwrap(),
+            to_notice(&row(3, "2026-12-05T00:00:00Z", &b, Value::Null)).unwrap(),
+        ];
+        let f = featured_pack(&list);
+        assert_eq!(f["code"], json!(b));
+        assert_eq!(f["noticeId"], 3);
+        assert_eq!(f["title"], "글3");
+        assert_eq!(featured_pack(&[list[1].clone()]), Value::Null);
+        assert_eq!(featured_pack(&[]), Value::Null);
+    }
+
+    #[test]
+    fn cache_path_rechecks_pack_code() {
+        let a = code("modrinth", "AANobbMI", "4F2KabcD");
+        let n = to_notice(&row(1, "2026-12-01T00:00:00Z", "", json!(a))).unwrap();
+        // 저장했다 읽어도 코드가 남는다
+        assert_eq!(clean_cached(&n).unwrap()["packCode"], json!(a));
+        // 캐시 파일이 고쳐져서 코드가 깨졌으면 버린다 (뒤의 글자 하나를 바꾼다)
+        let mut bad = n.clone();
+        bad["packCode"] = json!(a.replace("ML1-", "ML1-A"));
+        assert_eq!(clean_cached(&bad).unwrap()["packCode"], Value::Null);
+        bad["packCode"] = json!("<script>");
+        assert_eq!(clean_cached(&bad).unwrap()["packCode"], Value::Null);
+        // 캐시에서도 featured는 같은 검사를 거친다
+        assert_eq!(featured_pack(&[bad]), Value::Null);
+        assert_eq!(featured_pack(&[n])["code"], json!(a));
+    }
+
+    #[test]
+    fn notice_url_has_pack_column_only_when_asked() {
+        assert!(notice_url(true).contains(",link,pack_code&"));
+        assert!(!notice_url(false).contains("pack_code"));
+        assert_eq!(status_error(400), "공지 서버 응답 오류 (400)");
     }
 
     #[test]

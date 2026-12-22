@@ -14,8 +14,10 @@ export function packStarted(title: string, icon: string | null) {
 }
 
 // 공유 코드로 모드팩을 설치하는 창을 연다 (dialogs/ShareCodeDialog)
-export function openShareInstall() {
-  window.dispatchEvent(new Event('mylauncher:share-install'));
+// code를 주면 채워서 바로 이름·버전을 확인한다 (홈의 "지금 같이 하는 모드팩" [받기]). 설치는 창에서 [설치]를 눌러야 한다.
+export function openShareInstall(code?: string) {
+  if (code) window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: { code, server: null, home: true } }));
+  else window.dispatchEvent(new Event('mylauncher:share-install'));
 }
 
 // 서버 모드 폴더를 서버 기준으로 되돌리는 창을 연다 (dialogs/RestoreDialog)

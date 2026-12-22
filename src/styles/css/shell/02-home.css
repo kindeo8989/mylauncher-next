@@ -705,3 +705,100 @@
 :root.game-running .hm-deco {
   display: none;
 }
+
+/* 홈 맨 앞 "지금 같이 하는 모드팩" 카드 (components/FeaturedPackCard.tsx): 왼쪽 위, 소식 판(.np)과 같은 유리 모양 */
+.hm-pack {
+  position: absolute;
+  top: calc(var(--titlebar-height) + 16px);
+  left: var(--edge);
+  z-index: 3;
+  width: 280px;
+  padding: 12px;
+  display: grid;
+  gap: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--photo-fade-mid);
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
+  color: var(--photo-text);
+}
+.hm-pack header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hm-pack small {
+  color: var(--photo-text-muted);
+  font-size: 12px;
+}
+.hm-pack-x {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: var(--photo-text-muted);
+  font-size: 16px;
+  font-weight: 400;
+}
+.hm-pack-x:hover {
+  background: color-mix(in srgb, var(--photo-text) 14%, transparent);
+  color: var(--photo-text);
+}
+.hm-pack strong {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-pack p {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hm-pack .hm-pack-note {
+  color: var(--photo-text-muted);
+  font-size: 12px;
+}
+.hm-pack-acts {
+  margin-top: 8px;
+  display: flex;
+  gap: 8px;
+}
+.hm-pack-go,
+.hm-pack-sub {
+  min-height: var(--btn-h-sm);
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--photo-text) 14%, transparent);
+  color: var(--photo-text);
+  font-size: 13px;
+  font-weight: 400;
+}
+.hm-pack-go:hover:not(:disabled),
+.hm-pack-sub:hover {
+  background: color-mix(in srgb, var(--photo-text) 24%, transparent);
+}
+/* 첫 홈(EmptyHome): 모드팩 찾기 카드 위, 글 흐름 안 */
+.hm-pack.hm-pack-inline {
+  position: static;
+  width: auto;
+  margin-top: 24px;
+}
+.hm-pack-go .icon {
+  width: auto;
+  font-size: 14px;
+}
+@media (max-height: 640px) {
+  .hm-pack-note {
+    display: none;
+  }
+}

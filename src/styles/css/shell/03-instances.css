@@ -91,6 +91,42 @@
   font-size: 12px;
   font-weight: 400;
 }
+/* 같이 하는 모드팩이 아직 없을 때 맨 위의 [받기] 줄 */
+.ip-get {
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ip-get > span {
+  flex: 1;
+  min-width: 0;
+}
+.ip-get strong,
+.ip-get small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ip-get strong {
+  font-weight: 400;
+}
+.ip-get small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ip-get .outline-button {
+  height: var(--btn-h-sm);
+  padding: 0 12px;
+  flex: none;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.ip-get .outline-button .icon {
+  font-size: 14px;
+}
 .ip-row {
   position: relative;
   border-radius: var(--radius-card);

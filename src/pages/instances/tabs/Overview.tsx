@@ -126,7 +126,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
     invoke('packs_open_link', { url: d.page });
   };
 
-  const rpg = server ? items.filter((i) => i.kind === 'notice' || i.kind === 'server').slice(0, 3) : [];
+  const rpg = server ? items.filter((i) => i.kind === 'server').slice(0, 3) : [];
   const line = (icon: string, title: string, sub: string) => (
     <>
       <Ico g={icon} />
@@ -204,7 +204,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
             </div>
             {rpg.map((n, i) => (
               <button key={n.id} type="button" className="ov-line m-stagger" style={{ '--i': 5 + i } as CSSProperties} onClick={() => openNews({ id: n.id })}>
-                {line(n.kind === 'notice' ? G.bell : G.note, n.title, `${kindLabel(n.kind)} · ${n.label} · ${newsDate(n.date)}`)}
+                {line(G.note, n.title, `${kindLabel(n.kind)} · ${n.label} · ${newsDate(n.date)}`)}
                 {!n.read && <span className="un" role="img" aria-label="안 읽음"></span>}
                 <span className="icon ov-go" aria-hidden="true">
                   {G.right}

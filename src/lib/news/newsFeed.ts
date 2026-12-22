@@ -1,21 +1,15 @@
-// 소식 한곳: RPG 공지 · RPG 패치노트(서버 모드) · 런처 패치노트 · 모드팩 변경 내역을 날짜순으로 모은다.
+// 소식 한곳: 전체 공지 · RPG 패치노트(서버 모드) · 런처 패치노트 · 모드팩 변경 내역을 날짜순으로 모은다.
 // 공지는 newsStore(GitHub)에서, 패치노트는 Rust home/patchnotes.rs에서 온다. 읽음 표시는 이 컴퓨터에만 기억한다.
 import { useSyncExternalStore } from 'react';
 import { getNews, subscribeNews, hasNoticePhoto, type Notice } from './newsStore';
 import { inTauri, invoke } from '../tauri';
 import { packItemsOrKept, type KeptPack } from './keepPack';
+import { kindLabel, noticeKind, relevant, type NewsKind } from './newsKind';
 import { wantsServerNotes } from './serverNotes';
 import type { Instance, ListResult } from '../../pages/instances/types';
 import type { PatchEntry, PatchNotesResult } from '../../bridge/types';
 
-export type NewsKind = 'notice' | 'server' | 'launcher' | 'pack';
-const NEWS_KINDS: { id: NewsKind; label: string }[] = [
-  { id: 'notice', label: 'RPG 공지' },
-  { id: 'server', label: 'RPG 패치노트' },
-  { id: 'launcher', label: '런처' },
-  { id: 'pack', label: '모드팩' },
-];
-export const kindLabel = (k: NewsKind) => NEWS_KINDS.find((x) => x.id === k)!.label;
+export { kindLabel, relevant, type NewsKind };
 
 export interface NewsItem {
   id: string;
@@ -92,7 +86,7 @@ function rebuild() {
     .filter((n) => !String(n.id).startsWith('update-'))
     .map((n): NewsItem => ({
       id: `notice:${n.id}`,
-      kind: n.label === '런처' ? 'launcher' : 'notice', // '런처' 공지는 서버와 상관없는 런처 소식
+      kind: noticeKind(n.label),
       label: n.label === '런처' ? '공지' : n.label,
       title: n.title,
       date: n.date,
@@ -213,9 +207,6 @@ const subscribe = (fn: () => void) => {
   };
 };
 export const useNewsFeed = () => useSyncExternalStore(subscribe, () => snapshot);
-
-// 이 사람과 관련된 소식만: RPG 공지·패치노트는 RPG 서버 인스턴스가 있는 사람에게만 (홈의 소식 판·안 읽음 점)
-export const relevant = (items: NewsItem[], server: boolean) => items.filter((i) => server || (i.kind !== 'notice' && i.kind !== 'server'));
 
 // 소식 화면을 열고 그 소식을 바로 보여 준다 (kind만 주면 그 종류로 거른다)
 export function openNews(target: { id?: string; kind?: NewsKind } = {}) {
