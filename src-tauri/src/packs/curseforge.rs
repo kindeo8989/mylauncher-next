@@ -402,8 +402,10 @@ pub async fn plan(m: &Value, log: &(dyn Fn(&str) + Sync)) -> Result<Plan, String
     log(&format!("CurseForge에서 모드 {}개의 정보를 받는 중...", wanted.len()));
     let file_ids: Vec<u64> = wanted.iter().map(|w| w.1).collect();
     let mod_ids: Vec<u64> = wanted.iter().map(|w| w.0).collect();
+    let t = std::time::Instant::now();
     let files = request(&format!("{API}/mods/files"), Some(&json!({ "fileIds": file_ids }))).await?;
     let mods = request(&format!("{API}/mods"), Some(&json!({ "modIds": mod_ids, "filterPcOnly": true }))).await?;
+    log(&format!("시간: CurseForge 목록 조회 {:.1}초", t.elapsed().as_secs_f32()));
     let info: HashMap<u64, &Value> = mods["data"].as_array().into_iter().flatten().filter_map(|x| Some((x["id"].as_u64()?, x))).collect();
     let by_id: HashMap<u64, &Value> = files["data"].as_array().into_iter().flatten().filter_map(|f| Some((f["id"].as_u64()?, f))).collect();
     let mut cdn: HashMap<String, String> = HashMap::new(); // 막힌 파일의 지문 → CDN 주소
@@ -429,7 +431,9 @@ pub(super) async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, Strin
         return;
     }
     log(&format!("받기가 막힌 모드 {}개를 Modrinth에서 찾는 중...", hashes.len()));
+    let t = std::time::Instant::now();
     let found = super::modrinth::urls_by_sha1(&hashes).await;
+    log(&format!("시간: 막힌 모드 Modrinth에서 찾기 {:.1}초", t.elapsed().as_secs_f32()));
     let total = plan.manual.len();
     let mut left = vec![];
     let items = std::mem::take(&mut plan.manual);
@@ -451,6 +455,7 @@ pub(super) async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, Strin
     let mut github: HashMap<usize, String> = HashMap::new();
     if !jobs.is_empty() {
         log(&format!("GitHub에서 {}개를 찾아보는 중...", jobs.len()));
+        let t = std::time::Instant::now();
         let mut work = futures_util::StreamExt::buffer_unordered(
             futures_util::stream::iter(jobs.into_iter().map(|(i, src, name, h, size)| async move { (i, super::github::find(&src, &name, &h, size).await) })),
             GITHUB_PARALLEL,
@@ -460,6 +465,7 @@ pub(super) async fn resolve_blocked(plan: &mut Plan, cdn: &HashMap<String, Strin
                 github.insert(i, u);
             }
         }
+        log(&format!("시간: 막힌 모드 GitHub에서 찾기 {:.1}초", t.elapsed().as_secs_f32()));
     }
     for (i, mut m) in items.into_iter().enumerate() {
         let sha1 = m["sha1"].as_str().map(str::to_lowercase);

@@ -68,6 +68,16 @@ impl Mux {
         s.mods = s.mods.max(p);
         Self::line(&s)
     }
+    // 모드 쪽 로그 한 줄. stage의 퍼센트는 합친 줄로 바꾸고, 그 밖의 진행 줄("…푸는 중..." 등)은 앞에 빈칸을 붙여 기록만 한다:
+    // 그대로 보내면 화면이 새 일로 알고 게임 쪽까지 합친 퍼센트를 지운다. 보통 글은 그대로.
+    pub fn mods_line(&self, stage: &str, t: &str) -> String {
+        match parse_percent(t) {
+            Some((s, p)) if s == stage => self.mods(p),
+            Some(_) => format!(" {t}"),
+            None if t.starts_with("단계: ") || t.ends_with("...") => format!(" {t}"),
+            None => t.to_string(),
+        }
+    }
     // 게임 받기의 단계 퍼센트 줄. 모르는 단계면 None (그대로 기록만 한다).
     pub fn game(&self, stage: &str, p: u8) -> Option<String> {
         let g = game_percent(stage, p)?;
@@ -159,6 +169,19 @@ mod tests {
         let (_, g) = run_together(w(), w()).await.unwrap();
         g.unwrap();
         assert!(start.elapsed() < Duration::from_millis(280), "{:?}", start.elapsed());
+    }
+
+    // 같이 받는 동안 모드 쪽의 다른 진행 줄이 화면의 합친 퍼센트를 지우지 않는다
+    #[test]
+    fn mods_side_lines_keep_the_percent() {
+        let m = Mux::new(1000, 1000);
+        assert!(m.mods_line("모드팩 받는 중", "모드팩 받는 중... 50% · 3.4MB/s").starts_with("모드팩과 게임 받는 중... 25% "));
+        for t in ["모드팩 설정 파일을 푸는 중...", "막힌 파일 받는 중 (1/3)...", "단계: 다른 일", "다른 일... 10%"] {
+            assert_eq!(m.mods_line("모드팩 받는 중", t), format!(" {t}"));
+        }
+        for t in ["알림: 글", "시간: 설정 파일 풀기 1.2초"] {
+            assert_eq!(m.mods_line("모드팩 받는 중", t), t);
+        }
     }
 
     #[test]

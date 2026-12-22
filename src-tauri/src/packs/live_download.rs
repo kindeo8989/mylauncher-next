@@ -99,3 +99,23 @@ async fn live_curseforge_public_file() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// 모드팩 설치·업데이트를 앱과 같은 코드(run)로 끝까지 해 보고 단계별 시간을 본다. 게임·Java·모드 로더까지 받는다(수 GB일 수 있음).
+// 같은 폴더로 다시 돌리면 "두 번째 설치"가 되고, BENCH_TARGET에 인스턴스 id를 주면 "업데이트"가 된다. 폴더는 지우지 않는다.
+//   MYLAUNCHER_USER_DATA=임시폴더 BENCH_MODRINTH=버전id [BENCH_TARGET=인스턴스id] cargo test live_install_timing -- --ignored --nocapture
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn live_install_timing() {
+    assert!(std::env::var_os("MYLAUNCHER_USER_DATA").is_some(), "MYLAUNCHER_USER_DATA를 임시 폴더로 정해 주세요");
+    let version_id = std::env::var("BENCH_MODRINTH").expect("BENCH_MODRINTH(모드팩 버전 id)를 정해 주세요");
+    let req = super::Request { source: super::Source::Modrinth { version_id }, title: Some("bench".into()), icon: None, target: std::env::var("BENCH_TARGET").ok() };
+    let started = std::time::Instant::now();
+    let log = |t: &str| {
+        // 1초마다 나오는 진행률 줄은 빼고 본다
+        if !t.contains("%") {
+            println!("[{:7.1}] {t}", started.elapsed().as_secs_f32());
+        }
+    };
+    let r = super::run::run(req, &Default::default(), &log, &|_, _| {}).await.unwrap();
+    println!("결과: {} / 직접 받을 파일 {}개 / 게임 {}", r["instanceId"], r["manual"].as_array().map_or(0, Vec::len), r["gameNote"]);
+}

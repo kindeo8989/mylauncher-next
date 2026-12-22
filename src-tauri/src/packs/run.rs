@@ -3,6 +3,9 @@ use super::*;
 // announce(id, 이름): 어느 인스턴스에 설치하는 중인지 화면에 알린다 (인스턴스 카드에 진행 막대를 그리려고).
 pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync)) -> Result<Value, String> {
     let cache = paths::user_data().join("pack-cache");
+    // 단계마다 걸린 시간을 "시간: …" 줄로 로그에 남긴다 (어디가 느린지 보려고)
+    let run_started = std::time::Instant::now();
+    let took = |what: &str, t: std::time::Instant| log(&format!("시간: {what} {:.1}초", t.elapsed().as_secs_f32()));
     log("모드팩 정보를 확인하는 중...");
     // FTB는 파일 목록을 바로 주고, 나머지는 압축 파일 하나를 받아서(또는 골라서) 그 안을 읽는다.
     let (archive, direct) = match &req.source {
@@ -19,6 +22,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             None,
         ),
     };
+    took("모드팩 정보 확인", run_started);
     control.check()?;
     // zip: (압축 파일 경로, 끝난 뒤 남겨 둘지)
     let (mut plan, source, zip): (Plan, PackSource, Option<(PathBuf, bool)>) = match (archive, direct) {
@@ -26,6 +30,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         (Some(archive), None) => {
             if !archive.keep {
                 log(&format!("단계: {STAGE}"));
+                let t = std::time::Instant::now();
                 let file = archive.file.clone();
                 if archive.blocked {
                     blocked::get_archive(&file, &control.token()).await.map_err(|e| if control.cancelled() { e } else { format!("{} ({e})", curseforge::PACK_BLOCKED) })?;
@@ -34,9 +39,11 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
                 } else {
                     download::download_all(vec![file], STAGE, true, control.token(), log).await?;
                 }
+                took("모드팩 압축 파일 받기", t);
             }
             let zip_path = archive.file.path.clone();
             // 모드팩 종류를 알아내고 무엇을 받을지 정한다
+            let t = std::time::Instant::now();
             let zp = zip_path.clone();
             let parsed =
                 tauri::async_runtime::spawn_blocking(move || -> Result<ZipPlan, String> { Ok((read_zip_json(&zp, "modrinth.index.json")?, read_zip_json(&zp, "manifest.json")?, read_mmc(&zp)?)) })
@@ -49,6 +56,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
                 Ok(_) => Err("모드팩 파일이 아니에요. (.mrpack, CurseForge 모드팩 zip, 프리즘 런처에서 내보낸 zip을 불러올 수 있어요)".into()),
                 Err(e) => Err(e),
             };
+            took("받을 목록 만들기", t);
             match plan {
                 Ok(p) => (p, archive.source.clone(), Some((zip_path, archive.keep))),
                 Err(e) => {
@@ -115,7 +123,9 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
     if !created {
         let id = inst.id.clone();
         log("업데이트 전 상태를 기록하는 중... (처음이면 오래 걸릴 수 있어요)");
+        let t = std::time::Instant::now();
         let taken = crate::core::system::blocking(move || crate::game::timemachine::take_before(&id, "모드팩 업데이트 전"));
+        took("업데이트 전 기록(타임머신)", t);
         match taken {
             Ok(Some(t)) => snapshot = Some(t),
             Ok(None) => log("경고: 타임머신이 꺼져 있어서, 업데이트가 실패해도 자동으로 되돌리지 못해요."),
@@ -146,7 +156,9 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         let to = if source.version_name.is_empty() { "새버전".to_string() } else { source.version_name.clone() };
         let token = control.token();
         let backup_dir = dir.clone();
+        let t = std::time::Instant::now();
         let r = crate::core::system::blocking(|| crate::game::backup::backup_before_update(&backup_dir, &from, &to, &token, log));
+        took("월드 백업", t);
         r?;
     }
     // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
@@ -155,10 +167,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
     let together = created;
     let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
     // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
-    let mods_log = |t: &str| match together::parse_percent(t) {
-        Some((stage, p)) if stage == STAGE => log(&mux.mods(p)),
-        _ => log(t),
-    };
+    let mods_log = |t: &str| log(&mux.mods_line(STAGE, t));
     let game_log = |t: &str| match together::parse_percent(t) {
         Some((stage, p)) => match mux.game(&stage, p) {
             Some(line) => log(&line),
@@ -186,6 +195,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         let t = std::time::Instant::now();
         let (d, token) = (dir.clone(), control.token());
         let (files, reused) = tauri::async_runtime::spawn_blocking(move || blocked::reuse_local(files, &d, &token)).await.map_err(|e| e.to_string())?;
+        took("PC의 같은 파일 찾기", t);
         control.check()?;
         if reused > 0 {
             log(&format!("PC에 있던 파일 {reused}개는 받지 않고 가져왔어요. ({:.1}초)", t.elapsed().as_secs_f32()));
@@ -203,14 +213,16 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         if t.elapsed().as_secs() >= 1 {
             log(&format!("시간: 막힌 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
         }
+        let t = std::time::Instant::now();
         let extracted = match &zip {
             Some((zip_path, _)) => {
-                log("모드팩 설정 파일을 푸는 중...");
+                mods_log("모드팩 설정 파일을 푸는 중...");
                 let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
                 tauri::async_runtime::spawn_blocking(move || extract_overrides(&zp, &pre, &d)).await.map_err(|e| e.to_string())??
             }
             None => 0,
         };
+        took("설정 파일 풀기", t);
         // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다.
         let mut wants = match &zip {
             Some((zip_path, _)) => checker::from_zip(zip_path, &plan.overrides),
@@ -235,6 +247,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(kept).collect();
         jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel }), false)?;
         if !wants.is_empty() {
+            let t = std::time::Instant::now();
             match checker::fetch(&wants, &dir, control, mods_log).await {
                 Ok((_, by_hand)) => plan.manual.extend(by_hand),
                 Err(e) => {
@@ -243,6 +256,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
                     plan.manual.extend(checker::all_by_hand(&wants));
                 }
             }
+            took("따로 받는 파일", t);
         }
         Ok(extracted)
     };
@@ -323,6 +337,7 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             Some(msg)
         }
     };
+    took("처음부터 끝까지", run_started);
     if !plan.manual.is_empty() {
         log(&format!("직접 받아야 하는 파일이 {}개 있어요. (만든 사람이 런처에서 받는 것을 막아 둔 파일)", plan.manual.len()));
         for m in &plan.manual {

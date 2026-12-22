@@ -7,6 +7,7 @@ use crate::core::relpath;
 use crate::core::system::HiddenWindow;
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
+use crate::game::setup::{installed_mark, loader_stage};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -120,8 +121,8 @@ pub fn java_requirement(version: &Value) -> (String, u32) {
     (jv["component"].as_str().unwrap_or("jre-legacy").to_string(), jv["majorVersion"].as_u64().unwrap_or(8) as u32)
 }
 
-// 본체 파일 목록을 만든다 (에셋 목록은 여기서 바로 받아 둔다).
-async fn vanilla_files(meta: &Path, mc: &str, version: &Value, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<DlFile>, String> {
+// 본체 jar·라이브러리·log4j 설정 목록. 모드 로더 설치 프로그램은 이것만 있으면 돌 수 있다 (에셋은 쓰지 않는다).
+fn core_files(meta: &Path, mc: &str, version: &Value) -> Result<Vec<DlFile>, String> {
     let vdir = meta.join("versions").join(mc);
     let mut files = vec![];
     let c = &version["downloads"]["client"];
@@ -151,6 +152,12 @@ async fn vanilla_files(meta: &Path, mc: &str, version: &Value, cancel: &Cancella
     if let Some(f) = log_config(meta, version, &Value::Null)?.and_then(|c| c.dl) {
         files.push(f);
     }
+    Ok(files)
+}
+
+// 에셋(소리·그림·언어) 목록. 목록 파일은 여기서 바로 받아 둔다.
+async fn asset_files(meta: &Path, version: &Value, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<Vec<DlFile>, String> {
+    let mut files = vec![];
     let ai = &version["assetIndex"];
     let index_id = ai["id"].as_str().filter(|i| crate::game::instance::safe_version(i)).ok_or("에셋 목록 정보가 없어요.")?;
     let index_file = DlFile {
@@ -173,10 +180,96 @@ async fn vanilla_files(meta: &Path, mc: &str, version: &Value, cancel: &Cancella
     Ok(files)
 }
 
-pub async fn install_vanilla(meta: &Path, mc: &str, version: &Value, verify: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    let files = vanilla_files(meta, mc, version, &cancel, log).await?;
+// "<단계>... 40% · 3MB/s" 줄의 퍼센트를 전체 가운데 base부터 span만큼으로 바꾼다. 다른 줄은 그대로.
+fn scale_percent(line: &str, base: u64, span: u64) -> String {
+    let changed = || {
+        let (head, rest) = line.split_once("... ")?;
+        let (p, tail) = rest.split_once('%')?;
+        let p = p.parse::<u64>().ok()?.min(100);
+        Some(format!("{head}... {}%{tail}", base + span * p / 100))
+    };
+    changed().unwrap_or_else(|| line.to_string())
+}
+
+// 에셋을 받는 동안 같이 도는 모드 로더 설치의 줄을 맡아 둔다: 진행 단계·퍼센트는 마지막 것만 기억했다가 에셋이 끝나면 내보내고,
+// 나머지는 앞에 빈칸을 붙여 로그에만 남긴다 (빈칸으로 시작하는 줄은 화면의 진행 글자를 바꾸지 않는다).
+#[derive(Default)]
+struct LoaderLines(std::sync::Mutex<LoaderState>);
+
+#[derive(Default)]
+struct LoaderState {
+    open: bool,
+    last: Option<String>,
+}
+
+impl LoaderLines {
+    fn pass(&self, line: &str) -> Option<String> {
+        let mut s = self.0.lock().unwrap();
+        if s.open {
+            return Some(line.to_string());
+        }
+        if line.starts_with(&format!("{STAGE_FORGE}...")) || line == format!("단계: {STAGE_FORGE}") {
+            s.last = Some(line.to_string());
+            return None;
+        }
+        Some(format!(" {line}"))
+    }
+    // 에셋이 끝났다. 로더가 아직 설치 중이면 지금 보여 줄 줄들.
+    fn open(&self, loader_done: bool) -> Vec<String> {
+        let mut s = self.0.lock().unwrap();
+        s.open = true;
+        let stage = format!("단계: {STAGE_FORGE}");
+        match s.last.take().filter(|_| !loader_done) {
+            Some(last) if last != stage => vec![stage, last],
+            Some(_) => vec![stage],
+            None => vec![],
+        }
+    }
+}
+
+// 게임 본체와 모드 로더를 설치하고 실행할 버전 이름을 돌려준다.
+// 본체 jar·라이브러리를 먼저 받고, 그다음 에셋(가장 크고 많다) 받기와 모드 로더 설치를 같이 한다.
+// 한쪽이 실패하면 다른 쪽도 멈춘다: 설치 프로그램은 버려질 때 꺼지고(kill_on_drop), 임시 폴더에서 돌던 것이라 meta의 파일은 그대로다(loader_stage).
+// 완료 표시(installed_mark)는 시작 전에 지워 둔 상태라 남지 않는다.
+pub async fn install_all(meta: &Path, inst: &Instance, version: &Value, java: &Path, verify: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
+    let mc = inst.mc_version.as_str();
+    let took = |what: &str, t: std::time::Instant| log(&format!("시간: {what} {:.1}초", t.elapsed().as_secs_f32()));
+    let core = core_files(meta, mc, version)?;
+    let assets = asset_files(meta, version, &cancel, log).await?;
     log(&format!("{mc} 파일 확인/다운로드 중... (처음에는 수백 MB라 몇 분 걸릴 수 있어요)"));
-    download::download_all(files, STAGE_GAME, verify, cancel, log).await
+    // 두 번에 나눠 받아도 진행률은 하나로 이어진다 (크기만큼 나눈다)
+    let bytes = |v: &[DlFile]| v.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>();
+    let share = 100 * bytes(&core) / (bytes(&core) + bytes(&assets)).max(1);
+    let t = std::time::Instant::now();
+    download::download_all(core, STAGE_GAME, verify, cancel.clone(), &|l: &str| log(&scale_percent(l, 0, share))).await?;
+    took("게임 본체·라이브러리 받기", t);
+    if cancel.is_cancelled() {
+        return Err(crate::game::control::CANCELLED.into());
+    }
+    let lines = LoaderLines::default();
+    let loader_done = std::sync::atomic::AtomicBool::new(false);
+    let loader_log = |l: &str| {
+        if let Some(l) = lines.pass(l) {
+            log(&l)
+        }
+    };
+    let asset_log = |l: &str| log(&scale_percent(l, share, 100 - share));
+    let get_assets = async {
+        let t = std::time::Instant::now();
+        download::download_all(assets, STAGE_GAME, verify, cancel.clone(), &asset_log).await?;
+        took("게임 에셋 받기", t);
+        lines.open(loader_done.load(std::sync::atomic::Ordering::Relaxed)).iter().for_each(|l| log(l));
+        Ok::<_, String>(())
+    };
+    let get_loader = async {
+        let t = std::time::Instant::now();
+        let id = install_loader(meta, inst, java, verify, cancel.clone(), &loader_log).await?;
+        loader_done.store(true, std::sync::atomic::Ordering::Relaxed);
+        took("모드 로더 설치", t);
+        Ok(id)
+    };
+    let ((), id) = tokio::try_join!(get_assets, get_loader)?;
+    Ok(id)
 }
 
 // ---- 모드 로더 ----
@@ -237,8 +330,8 @@ impl InstallSteps {
     }
 }
 
-// 설치 프로그램 안의 install_profile.json에서 설치될 버전 이름과 할 일의 수를 읽는다. 옛 방식(1.12.2 초기 이하) 설치 프로그램이면 Err.
-pub fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
+// 설치 프로그램 안의 (install_profile.json, version.json). 옛 방식(1.12.2 초기 이하) 설치 프로그램이면 Err.
+fn installer_docs(jar: &Path) -> Result<(Value, Value), String> {
     let f = std::fs::File::open(jar).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("설치 프로그램을 열지 못했어요. ({e})"))?;
     let entry = zip.by_name("install_profile.json").map_err(|_| "설치 프로그램에 설치 정보가 없어요.".to_string())?;
@@ -247,11 +340,25 @@ pub fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
     if v["install"].is_object() {
         return Err("이 Forge 버전은 너무 오래된 설치 방식이라 아직 지원하지 않아요. 같은 마인크래프트 버전의 더 최신 Forge를 골라 주세요.".into());
     }
-    let id = v["version"].as_str().filter(|s| crate::game::instance::safe_version(s)).map(String::from).ok_or("설치 정보에 버전 이름이 없어요.")?;
-    Ok((id, InstallSteps::new(&v, &version)))
+    Ok((v, version))
 }
 
-// Forge·NeoForge: 공식 설치 프로그램을 화면 없이(--installClient) 실행한다. 설치 프로그램이 라이브러리를 받고 처리 단계를 돌린다.
+// 설치 프로그램 안의 정보에서 설치될 버전 이름과 할 일의 수를 읽는다.
+pub fn installer_info(jar: &Path) -> Result<(String, InstallSteps), String> {
+    let (v, version) = installer_docs(jar)?;
+    info_of(&v, &version)
+}
+
+fn info_of(v: &Value, version: &Value) -> Result<(String, InstallSteps), String> {
+    let id = v["version"].as_str().filter(|s| crate::game::instance::safe_version(s)).map(String::from).ok_or("설치 정보에 버전 이름이 없어요.")?;
+    Ok((id, InstallSteps::new(v, version)))
+}
+
+// 라이브러리 미리 받기가 모드 로더 설치 퍼센트에서 차지하는 몫. 나머지는 설치 프로그램 몫이다.
+const AHEAD_SPAN: u64 = 20;
+
+// Forge·NeoForge: 라이브러리를 미리 받고, 공식 설치 프로그램을 화면 없이(--installClient) 임시 폴더에서 실행한 뒤 결과를 meta로 옮긴다(loader_stage).
+// 설치 프로그램은 못 받은 라이브러리를 마저 받고 처리 단계를 돌린다.
 async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, java: &Path, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
     let label = if loader == "neoforge" { "NeoForge" } else { "Forge" };
     log(&format!("단계: {STAGE_FORGE}"));
@@ -295,17 +402,21 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
         }
     })?;
     let jar = installer.clone();
-    let (vid, mut work) = tauri::async_runtime::spawn_blocking(move || installer_info(&jar)).await.map_err(|e| e.to_string())??;
-    // 설치 프로그램은 공식 런처 폴더인지 이 파일로 확인한다. 없으면 빈 목록으로 만든다.
-    let profiles = meta.join("launcher_profiles.json");
-    if !profiles.exists() {
-        crate::core::jsonfile::write_atomic(&profiles, br#"{"profiles":{}}"#)?;
-    }
+    let (profile, version) = tauri::async_runtime::spawn_blocking(move || installer_docs(&jar)).await.map_err(|e| e.to_string())??;
+    let (vid, mut work) = info_of(&profile, &version)?;
+    log(&format!("{STAGE_FORGE}... 0%"));
+    let libs = loader_stage::libs_to_fetch(&profile, &version);
+    loader_stage::fetch_ahead(meta, &libs, STAGE_FORGE, label, &cancel, &|l: &str| log(&scale_percent(l, 0, AHEAD_SPAN))).await?;
+    // 이 함수가 도중에 버려져도 뒤에서 도는 복사가 멈추게 한다
+    let stop = cancel.child_token();
+    let _stop_on_drop = stop.clone().drop_guard();
+    let stage = loader_stage::Stage::open(meta, &cancel).await?;
+    loader_stage::fill(&stage, meta, mc, libs, &stop).await?;
     let mut child = tokio::process::Command::new(java)
         .arg("-jar")
         .arg(&installer)
         .arg("--installClient")
-        .arg(meta)
+        .arg(stage.root())
         .current_dir(&cache)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -319,9 +430,10 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
     let mut err = tokio::io::BufReader::new(stderr).lines();
     let mut tail: Vec<String> = vec![];
     let mut steps = 0u32;
+    let started = std::time::Instant::now();
+    let mut libs_took = None; // 설치 프로그램이 라이브러리를 다 보고 첫 처리 단계를 시작할 때까지
     let mut shown = 0u8;
     let mut shown_at = std::time::Instant::now();
-    log(&format!("{STAGE_FORGE}... 0%"));
     let status = loop {
         tokio::select! {
             _ = cancel.cancelled() => {
@@ -331,10 +443,13 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
             line = out.next_line() => if let Ok(Some(l)) = line {
                 // 퍼센트 줄은 0.3초에 한 번만 (로그가 쏟아지지 않게)
                 if let Some(p) = work.line(&l) {
+                    if work.seen_procs > 0 && libs_took.is_none() {
+                        libs_took = Some(started.elapsed());
+                    }
                     if p > shown && shown_at.elapsed() >= Duration::from_millis(300) {
                         shown = p;
                         shown_at = std::time::Instant::now();
-                        log(&format!("{STAGE_FORGE}... {p}%"));
+                        log(&scale_percent(&format!("{STAGE_FORGE}... {p}%"), AHEAD_SPAN, 100 - AHEAD_SPAN));
                     }
                 }
                 // 처리 단계 줄만 로그에 보여 준다 (설치 프로그램은 수백 줄을 찍는다).
@@ -349,12 +464,18 @@ async fn install_with_installer(meta: &Path, loader: &str, mc: &str, lv: &str, j
             s = child.wait() => break s.map_err(|e| e.to_string())?,
         }
     };
-    if !status.success() || !version_json(meta, &vid).exists() {
+    if !status.success() || !version_json(stage.root(), &vid).exists() {
         for l in tail.iter().rev().take(8).collect::<Vec<_>>().into_iter().rev() {
             log(&format!("[{label}] {l}"));
         }
         return Err(format!("{label} 설치에 실패했어요. (종료 코드 {})", status.code().map(|c| c.to_string()).unwrap_or("?".into())));
     }
+    let all = started.elapsed();
+    let libs = libs_took.unwrap_or(all);
+    log(&format!("시간: {label} 설치 프로그램 라이브러리 {:.1}초 · 처리 단계 {:.1}초", libs.as_secs_f32(), (all - libs).as_secs_f32()));
+    let started = std::time::Instant::now();
+    let moved = loader_stage::publish(&stage, meta, &vid, &stop).await?;
+    log(&format!("시간: {label} 파일 옮기기 {:.1}초 (새로 {}개 · 바꿈 {}개 · 그대로 {}개)", started.elapsed().as_secs_f32(), moved.added, moved.replaced, moved.kept));
     log(&format!("{label} 설치 완료: {vid}"));
     Ok(vid)
 }
@@ -409,11 +530,18 @@ async fn install_with_profile(meta: &Path, loader: &str, mc: &str, lv: &str, ver
 }
 
 // 인스턴스의 모드 로더를 설치하고, 실행할 버전 이름을 돌려준다. vanilla면 마인크래프트 버전 그대로.
-pub async fn install_loader(meta: &Path, inst: &Instance, java: &Path, verify: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
+async fn install_loader(meta: &Path, inst: &Instance, java: &Path, verify: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
     let (mc, lv) = (inst.mc_version.as_str(), inst.loader_version.as_str());
     match inst.loader.as_str() {
         "vanilla" => Ok(mc.to_string()),
-        "forge" | "neoforge" => install_with_installer(meta, &inst.loader, mc, lv, java, cancel, log).await,
+        "forge" | "neoforge" => {
+            // 같은 로더가 이미 끝까지 깔려 있으면 설치 프로그램을 돌리지 않는다 (installed_mark.rs)
+            let (_, jar) = installer_url(&inst.loader, mc, lv).ok_or("설치할 수 없는 모드 로더예요.")?;
+            let jar = meta.join(".mylauncher").join("installers").join(jar);
+            let key = installed_mark::Key { loader: inst.loader.clone(), mc: mc.into(), lv: lv.into() };
+            let run = install_with_installer(meta, &inst.loader, mc, lv, java, cancel.clone(), log);
+            installed_mark::install_once(meta, key, jar, verify, cancel, log, run).await
+        }
         "fabric" | "quilt" => install_with_profile(meta, &inst.loader, mc, lv, verify, cancel, log).await,
         _ => Err("모르는 모드 로더예요.".into()),
     }
@@ -506,6 +634,10 @@ pub async fn ensure_log_config(meta: &Path, version_id: &str, cancel: &Cancellat
 }
 
 #[cfg(test)]
+#[path = "install_live.rs"]
+mod live_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
@@ -585,23 +717,53 @@ mod tests {
         assert!(library_file(meta, &json!({})).is_err());
     }
 
+    // 본체와 에셋을 나눠 받아도 진행률은 하나로 이어진다
+    #[test]
+    fn percent_is_scaled_into_one_bar() {
+        let line = |p: u8| format!("{STAGE_GAME}... {p}% · 3.4MB/s · 약 2분 남음");
+        assert_eq!(scale_percent(&line(100), 0, 20), line(20));
+        assert_eq!(scale_percent(&line(0), 20, 80), line(20));
+        assert_eq!(scale_percent(&line(50), 20, 80), line(60));
+        assert_eq!(scale_percent(&line(100), 20, 80), line(100));
+        for other in ["단계: 게임 파일 받는 중", "버전 목록을 가져오는 중...", "a.jar 이어받기: 1.0MB부터 (전체 2.0MB)"] {
+            assert_eq!(scale_percent(other, 20, 80), other);
+        }
+    }
+
+    // 에셋을 받는 동안 모드 로더의 진행 줄은 맡아 두고, 에셋이 끝나면 마지막 것부터 보여 준다
+    #[test]
+    fn loader_lines_wait_for_assets() {
+        let stage = format!("단계: {STAGE_FORGE}");
+        let pct = |p: u8| format!("{STAGE_FORGE}... {p}%");
+        let l = LoaderLines::default();
+        assert_eq!(l.pass(&stage), None);
+        assert_eq!(l.open(false), vec![stage.clone()]); // 퍼센트가 아직 없으면 단계만
+        let l = LoaderLines::default();
+        assert_eq!((l.pass(&stage), l.pass(&pct(10)), l.pass(&pct(40))), (None, None, None));
+        assert_eq!(l.pass("Fabric 로더 설치 중...").as_deref(), Some(" Fabric 로더 설치 중...")); // 로그에만
+        assert_eq!(l.open(false), vec![stage.clone(), pct(40)]);
+        assert_eq!(l.pass(&pct(50)), Some(pct(50))); // 그 뒤로는 그대로
+        let l = LoaderLines::default();
+        l.pass(&pct(99));
+        assert!(l.open(true).is_empty()); // 로더가 먼저 끝났으면 보일 것이 없다
+        assert!(LoaderLines::default().open(false).is_empty());
+    }
+
     // 설치할 때도 같다: 이상한 path가 있으면 받기 전에 멈춘다 (건너뛰지 않는다)
     #[test]
-    fn vanilla_files_stops_on_bad_path() {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let cancel = CancellationToken::new();
+    fn core_files_stop_on_bad_path() {
         let meta = Path::new("C:\\meta-not-used");
         for bad in ["C:/evil.jar", "/evil.jar", "a\\b.jar", "../evil.jar"] {
             let v = json!({"downloads":{"client":{}},"libraries":[{"name":"a:b:1","downloads":{"artifact":{"path":bad,"url":"https://libraries.minecraft.net/x","sha1":"0"}}}]});
-            let e = rt.block_on(vanilla_files(meta, "1.0", &v, &cancel, &|_| {})).err().unwrap();
+            let e = core_files(meta, "1.0", &v).err().unwrap();
             assert!(e.contains("파일 경로가 이상해요"), "{bad}");
         }
         // 네이티브(옛 버전)의 path도 같다
         let v = json!({"downloads":{"client":{}},"libraries":[{"name":"a:b:1","natives":{"windows":"natives-windows"},"downloads":{"classifiers":{"natives-windows":{"path":"C:/x.jar","url":"https://libraries.minecraft.net/x"}}}}]});
-        assert!(rt.block_on(vanilla_files(meta, "1.0", &v, &cancel, &|_| {})).is_err());
+        assert!(core_files(meta, "1.0", &v).is_err());
         // 로그 설정 id도 같다
         let v = json!({"downloads":{"client":{}},"libraries":[],"logging":{"client":{"argument":"-Dx=${path}","file":{"id":"..\\x.xml","url":"https://piston-data.mojang.com/x"}}}});
-        assert!(rt.block_on(vanilla_files(meta, "1.0", &v, &cancel, &|_| {})).is_err());
+        assert!(core_files(meta, "1.0", &v).is_err());
     }
 
     // 진짜 버전 정보로 검사기가 멀쩡한 것을 거부하지 않는지 (인터넷 필요: cargo test live_ -- --ignored)

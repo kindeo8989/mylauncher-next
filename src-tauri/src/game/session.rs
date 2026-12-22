@@ -146,7 +146,9 @@ pub async fn install_game(
     let version = install::ensure_version_json(&meta, &inst.mc_version, verify, &control.token(), log).await?;
     control.check()?;
     let (component, need) = install::java_requirement(&version);
+    let t = std::time::Instant::now();
     let choice = java::ensure_java(java.for_need(need).as_deref(), &component, need, verify, control.token(), log).await?;
+    log(&format!("시간: Java 준비 {:.1}초", t.elapsed().as_secs_f32()));
     control.check()?;
     log(&format!("Java {} 확인{}", choice.major, if choice.bundled { " (런처 전용 Java)" } else { " (직접 고른 Java 또는 컴퓨터의 Java)" }));
     if !java::java_ok(need, choice.major) {
@@ -160,9 +162,8 @@ pub async fn install_game(
     } else {
         log(&format!("단계: {}", install::STAGE_GAME));
         system::ensure_free_space(&meta, GAME_INSTALL_BYTES)?;
-        install::install_vanilla(&meta, &inst.mc_version, &version, verify, control.token(), log).await?;
+        let id = install::install_all(&meta, inst, &version, &choice.java, verify, control.token(), log).await?;
         control.check()?;
-        let id = install::install_loader(&meta, inst, &choice.java, verify, control.token(), log).await?;
         // 받는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 설치 끝 표시만 바꿔 쓴다
         instance::update(inst, |c| c.version_id = Some(id.clone()))?;
         id

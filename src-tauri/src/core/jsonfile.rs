@@ -57,7 +57,7 @@ pub fn write_atomic(file: &Path, data: &[u8]) -> Result<(), String> {
 }
 
 // 이름 바꾸기: 백신·OneDrive 등이 잠깐 잡은 것(윈도우 오류 5 접근 거부·32 공유 위반·33 잠금 위반)이면 짧게 몇 번 다시 해 본다. 다른 오류는 바로 실패.
-fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+pub fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut tries = 0;
     loop {
         match std::fs::rename(from, to) {

@@ -457,16 +457,22 @@ pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(),
 // CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
 pub async fn download_curseforge(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let key = crate::packs::curseforge::key().map(|key| Keyed { key });
-    download_with(files, stage, true, key, cancel, log).await
+    download_with(files, stage, true, key, None, cancel, log).await
 }
 
 // 목록의 파일을 받는다. full_check면 이미 있는 파일도 지문을 다시 계산한다 (무결성 검사).
 // log는 진행률 줄을 받는다. 취소되면 CANCELLED 오류.
 pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, full_check, None, cancel, log).await
+    download_with(files, stage, full_check, None, None, cancel, log).await
 }
 
-async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: Option<Keyed>, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+// 못 받아도 되는 파일을 미리 받는다 (모드 로더 라이브러리). 동시에 parallel개까지(설정이 더 적으면 설정대로), 몇 개가 실패하면 나머지는 해 보지 않고 바로 오류로 끝낸다.
+pub async fn download_ahead(files: Vec<DlFile>, stage: &str, parallel: usize, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    download_with(files, stage, true, None, Some(parallel), cancel, log).await
+}
+
+// ahead: 미리 받기(download_ahead)일 때 동시에 받을 수
+async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: Option<Keyed>, ahead: Option<usize>, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     // 이미 있는 파일 확인(무결성 검사면 지문까지)은 파일이 수천 개라 여러 일꾼이 나눠서 한다
     let ok = crate::core::system::blocking(|| crate::core::system::par_map(&files, |f| is_valid(f, full_check)));
     let todo: Vec<DlFile> = files.into_iter().zip(ok).filter(|(_, ok)| !ok).map(|(f, _)| f).collect();
@@ -501,7 +507,38 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
         let (client, prog, cancel, pace) = (client.clone(), prog.clone(), cancel.clone(), pace.clone());
         async move { fetch_one(&client, key, &pace, &f, &prog, &cancel, tries, log).await }
     };
-    run_rounds(todo, parallel, ROUND2_PAUSE, &cancel, fetch, &mut tick).await
+    match ahead {
+        Some(n) => run_ahead(todo, n.min(parallel), fetch, &mut tick).await,
+        None => run_rounds(todo, parallel, ROUND2_PAUSE, &cancel, fetch, &mut tick).await,
+    }
+}
+
+// 미리 받기: 한 바퀴만 돈다. 서버가 막혔을 때 오래 기다리지 않게, AHEAD_GIVE_UP개가 실패하면 남은 파일은 시도하지 않는다.
+const AHEAD_TRIES: u64 = 2;
+const AHEAD_GIVE_UP: usize = 3;
+
+async fn run_ahead<F, Fut>(todo: Vec<DlFile>, parallel: usize, fetch: F, tick: &mut (dyn FnMut() + Send)) -> Result<(), String>
+where
+    F: Fn(DlFile, u64) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let bad = std::sync::atomic::AtomicUsize::new(0);
+    let guarded = |f: DlFile, tries: u64| {
+        let (get, bad) = (fetch(f, tries), &bad);
+        async move {
+            if bad.load(Ordering::Relaxed) >= AHEAD_GIVE_UP {
+                return Err("앞의 파일을 받지 못해 건너뜀".to_string());
+            }
+            get.await.inspect_err(|_| {
+                bad.fetch_add(1, Ordering::Relaxed);
+            })
+        }
+    };
+    let failed = run_batch(todo, parallel, AHEAD_TRIES, &guarded, tick).await?;
+    match failed.first() {
+        None => Ok(()),
+        Some((_, e)) => Err(format!("{}개를 못 받음, 첫 오류: {e}", failed.len())),
+    }
 }
 
 // 첫 바퀴는 파일마다 3번, 못 받은 파일만 다시 도는 둘째 바퀴는 2번(조금 쉬었다가, 동시에 적게) 시도한다.
@@ -631,6 +668,31 @@ mod tests {
         assert!(e.contains("파일 4개를 받지 못했어요"), "{e}");
         assert!(e.contains("외 1개"), "{e}"); // 이름은 세 개까지만
         assert!(e.contains("HTTP 404") && e.contains("다시 누르면"), "{e}");
+    }
+
+    // 미리 받기: 실패가 쌓이면 남은 파일은 시도하지 않고, 한두 개 실패로는 나머지를 멈추지 않는다
+    #[tokio::test]
+    async fn ahead_gives_up_after_some_failures() {
+        use std::sync::atomic::AtomicUsize;
+        for (bad, tried) in [(2, 10), (10, AHEAD_GIVE_UP)] {
+            let calls = AtomicUsize::new(0);
+            let files: Vec<DlFile> = (0..10).map(|i| df(&i.to_string())).collect();
+            let fetch = |f: DlFile, tries: u64| {
+                let calls = &calls;
+                async move {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    assert_eq!(tries, AHEAD_TRIES);
+                    if file_name(&f).parse::<usize>().unwrap() < bad {
+                        Err("HTTP 500".to_string())
+                    } else {
+                        Ok(())
+                    }
+                }
+            };
+            let e = run_ahead(files, 1, fetch, &mut || {}).await.unwrap_err();
+            assert_eq!(calls.into_inner(), tried);
+            assert!(e.contains(&format!("{bad}개를 못 받음, 첫 오류: HTTP 500")), "{e}");
+        }
     }
 
     #[tokio::test]
