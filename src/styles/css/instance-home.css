@@ -63,15 +63,20 @@
 .play2.big .play2-side {
   width: 52px;
 }
-/* 받는 중: 버튼이 조용한 진행 막대가 된다 */
+/* 받는 중: 버튼이 조용한 진행 막대가 된다. waiting: 다른 모드팩을 받는 중이라 꺼 둔 것 */
 .play2.busy > button,
+.play2.waiting > button,
 .play2.playing > button {
   background: var(--secondary-bg);
   color: var(--text);
 }
 .play2.busy > button:hover:not(:disabled),
+.play2.waiting > button:hover:not(:disabled),
 .play2.playing > button:hover:not(:disabled) {
   background: var(--hover-strong);
+}
+.play2.waiting .play2-main {
+  color: var(--text-muted);
 }
 .play2.playing .play2-main {
   color: var(--ok);

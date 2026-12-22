@@ -1,5 +1,5 @@
-// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 공유·멀티플레이(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | (모드 칸이 없을 때만) 타임머신 · 비교 | 지우기.
-// 모드 칸이 있으면 타임머신·GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있다.
+// 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 공유·멀티플레이(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | 되돌리기(타임머신) · (모드 칸이 없을 때만) 비교 | 지우기.
+// 모드 칸이 있으면 GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있고, 되돌리기는 거기 시계 버튼에도 있다.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,6 +7,7 @@ import { usePresence } from '../../lib/usePresence';
 import { G, Ico } from '../../components/Ico';
 import { onMenuKeyDown, useMenuDismiss } from '../../lib/menuKeys';
 import { packStarted } from '../../lib/play/playFlow';
+import { markPackUpdate } from '../../lib/instances/packTaskStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
 import { disableFriendPlay, enableFriendPlay, type E4mcStatus } from '../../lib/friendPlay';
 import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
@@ -69,8 +70,12 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     if (!pack) return void getPlayActions().startGame('verify');
     const ok = await askUser({ title: `'${inst.name}' 모드팩을 다시 설치할까요?`, text: `${pack.versionName} 버전의 모드와 설정 파일을 다시 받아요. 월드는 그대로 둬요.`, okLabel: '다시 설치' });
     if (ok === null) return;
+    markPackUpdate(inst.id); // ↓ 창과 플레이 버튼이 이 인스턴스의 작업으로 알게
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: inst.id, versionId: pack.versionId });
-    if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);
+    if (!r.ok) {
+      markPackUpdate(null);
+      return showToast(r.error ?? '시작하지 못했어요.', true);
+    }
     packStarted(inst.name, inst.icon);
   };
 
@@ -115,13 +120,9 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
       : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
     { label: '공유·멀티플레이', sub: shareRows.length > 1 ? '초대 · 같이 하기 · 서버 만들기' : '내 PC에 서버를 만들어요', grp: 2, icon: '', run: () => setSharing(true) },
-    // 모드 칸이 있는 인스턴스는 타임머신·비교가 모드 칸 도구 줄에 있다 (ModsAddMenu)
-    ...(modsTab
-      ? []
-      : [
-          { label: '되돌리기', sub: '모드·설정을 바꾸기 전 상태로', grp: 3, icon: '', run: () => setTimeTravel(true) },
-          { label: '다른 인스턴스와 비교', sub: '버전·팩 차이를 봐요', grp: 3, icon: '', run: () => setComparing(true) },
-        ]),
+    { label: '되돌리기', sub: '모드·설정을 바꾸기 전 상태로', grp: 3, icon: '', run: () => setTimeTravel(true) },
+    // 모드 칸이 있는 인스턴스는 비교가 모드 칸 도구 줄에 있다 (ModsAddMenu)
+    ...(modsTab ? [] : [{ label: '다른 인스턴스와 비교', sub: '버전·팩 차이를 봐요', grp: 3, icon: '', run: () => setComparing(true) }]),
     { label: '지우기', icon: '', run: onRemove, danger: true, grp: 4 },
   ];
 

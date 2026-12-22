@@ -13,6 +13,7 @@ import { josa } from '../../lib/josa';
 import TranslatableText from '../../components/TranslatableText';
 import SocialRow from './SocialRow';
 import { showToast } from '../../lib/toast';
+import { confirmPackInstall } from './confirmInstall';
 import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
@@ -213,11 +214,16 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   const install = async (v: PackVersion | undefined) => {
     if (!v) return;
     if (find) return find.pick(v); // 넣을 곳 고르기 창에서 이어서
-    setStarting(v.id);
     if (content) {
+      setStarting(v.id);
       await content.install(v.id);
       return setStarting('');
     }
+    confirmPackInstall(hit, v, () => void startPack(v)); // 목록의 [설치]와 같은 확인 창
+  };
+
+  const startPack = async (v: PackVersion) => {
+    setStarting(v.id);
     try {
       const r = await invoke<{ ok: boolean; error?: string }>('packs_install', { provider: hit.provider, projectId: hit.id, versionId: v.id, title: hit.title, icon: hit.icon });
       if (!r.ok) return showToast(r.error ?? '시작하지 못했어요.', true);

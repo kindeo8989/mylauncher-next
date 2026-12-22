@@ -18,6 +18,18 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   const [icon, setIcon] = useState(''); // 직접 고른 사진 (128px로 줄인 data 주소)
   const fileRef = useRef<HTMLInputElement>(null);
 
+  // 닫을 때는 아무것도 비우지 않는다 (사라지는 동안 글이 바뀌어 보이지 않게). 다시 여는 순간에 새 창으로 만든다.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      setIcon('');
+      setMsg('');
+      p.reset();
+    }
+  }
+
   // 고른 사진을 가운데 정사각형으로 잘라 128px로 줄인다 (파일이 커도 저장은 작게)
   const pickPicture = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -54,8 +66,6 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     try {
       const r = await invoke<ListResult>('instance_create', { name: name.trim() || autoName, mcVersion: p.mc, loader: p.loader, loaderVersion: p.loader === 'vanilla' ? '' : p.lv, icon: icon || null });
       if (!r.ok) return setMsg(r.error ?? '만들지 못했어요.');
-      setName('');
-      setIcon('');
       onCreated(r);
       onClose();
     } catch (e) {

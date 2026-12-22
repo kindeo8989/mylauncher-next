@@ -17,6 +17,7 @@ import { CARD_DUEL_NAME, openCardDuel } from '../lib/cardDuel';
 import { invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/play/playStore';
 import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
+import { useWaitingPack } from '../lib/instances/packWaiting';
 import { getServer, subscribeServer } from '../lib/statusStores';
 import { getSettingsData, getSettingsNow, subscribeSettings } from '../lib/settings/settingsStore';
 import { loadModList } from '../lib/mods/modsStore';
@@ -147,6 +148,7 @@ export default function HomePage({ active }: { active: boolean }) {
   const time = useTimeLook(); // 시간대별 분위기가 켜져 있으면 지금 시간대의 배경
   const custom = pickBackground(backgrounds, inst?.background, settings?.homeBg, time.bg);
   const worlds = useWorlds(inst && !preview ? inst : null, active);
+  const waiting = useWaitingPack(activeId); // 다른 모드팩을 받는 중이라 고른 인스턴스를 못 켜는지
 
   const choose = useCallback(
     (id: string, delay = 0) => {
@@ -247,7 +249,7 @@ export default function HomePage({ active }: { active: boolean }) {
   ];
   const go = (tab: string) => openInstanceManage(inst.id, tab);
   // 플레이 아래 한 줄: 받는 중·게임 중·오류일 때만 말한다
-  const line = !view || preview ? '' : view.busy ? (pack ? `${pack.name} · ${pack.text}` : view.sub) : view.mark === 'error' || view.update === 'failed' ? view.title : '';
+  const line = !view || preview ? '' : waiting ? `'${waiting}' 받는 중이라 지금은 켤 수 없어요` : view.busy ? (pack ? `${pack.name} · ${pack.text}` : view.sub) : view.mark === 'error' || view.update === 'failed' ? view.title : '';
 
   return (
     <section className="page hm" data-page="home" hidden={!active}>

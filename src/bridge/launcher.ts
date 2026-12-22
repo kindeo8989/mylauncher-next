@@ -119,8 +119,9 @@ export const launcher = {
   openGameFolder: () => invoke<string>('game_open_folder'),
   openDataFolder: () => invoke<string>('settings_open_data_folder'),
   openBackupsFolder: () => invoke<string>('backups_open_folder'),
-  listBackups: () => invoke<Backup[]>('backups_list'),
-  restoreWorld: (backup: unknown, world: unknown) => invoke<RestoreResult>('backups_restore', { backup, world }),
+  // id를 안 주면 고른 인스턴스
+  listBackups: (id?: string) => invoke<Backup[]>('backups_list', id ? { id } : {}),
+  restoreWorld: (backup: unknown, world: unknown, id?: string) => invoke<RestoreResult>('backups_restore', { backup, world, ...(id ? { id } : {}) }),
   getLibraryInfo: () => invoke<LibraryInfo>('library_info'),
   getLibraryUsage: () => invoke<UsageResult>('library_usage'),
   cleanLibraryLogs: () => invoke<CleanResult>('library_clean_logs'),

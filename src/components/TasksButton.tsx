@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
 import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
+import { packDoneNow } from '../lib/instances/packResult';
 import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
 import { getExportDone, getExportTask, subscribeExport } from '../lib/instances/exportStore';
 import { loadModList } from '../lib/mods/modsStore';
@@ -29,10 +30,11 @@ export default function TasksButton() {
   const launcher = useSyncExternalStore(subscribePlay, getUpdateState);
   const blocked = useSyncExternalStore(subscribePlay, installBlockedReason);
   const pack = useSyncExternalStore(subscribePackTask, getPackTask);
-  const done = useSyncExternalStore(subscribePackTask, getPackDone);
+  const lastDone = useSyncExternalStore(subscribePackTask, getPackDone);
   const exporting = useSyncExternalStore(subscribeExport, getExportTask);
   const exportDone = useSyncExternalStore(subscribeExport, getExportDone);
   const { list } = useInstances();
+  const done = lastDone && packDoneNow(lastDone.state, lastDone, list);
   const { updates, failed, checking, checkedAt } = useUpdates();
   const d = useDrop();
   const [starting, setStarting] = useState(false); // [업데이트]를 누르고 진행이 오기 전 (두 번 누르지 않게)
@@ -143,7 +145,7 @@ export default function TasksButton() {
           )}
           {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
           {exportDone && !exporting && <p className={`versions task-done m-rise${exportDone.bad ? ' bad' : ''}`}>{exportDone.text}</p>}
-          {done && !pack && <p className={`versions task-done m-rise${done.bad ? ' bad' : ''}`}>{done.text}</p>}
+          {done && !pack && !(view?.busy && lastDone.state.result?.gameNote) && <p className={`versions task-done m-rise${done.bad ? ' bad' : ''}`}>{done.text}</p>}
 
           <div className="tasks-head">
             <h2>업데이트</h2>

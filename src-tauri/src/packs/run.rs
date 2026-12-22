@@ -313,10 +313,11 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             None
         }
         Err(e) => {
+            let done = if created { "모드팩은 넣었어요." } else { "모드팩은 업데이트했어요." };
             let msg = if control.cancelled() {
-                "게임 받기를 취소했어요. 모드팩은 받아 두었고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+                format!("{done} 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.")
             } else {
-                format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+                format!("{done} 게임 파일은 받지 못했어요. 플레이를 누르면 이어서 받아요. ({e})")
             };
             log(&format!("경고: {msg}"));
             Some(msg)

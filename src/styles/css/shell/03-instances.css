@@ -367,9 +367,13 @@
   height: 48px;
 }
 .ip-head .play2.busy > button,
+.ip-head .play2.waiting > button,
 .ip-head .play2.playing > button {
   background: var(--photo-fade-strong);
   color: var(--photo-text);
+}
+.ip-head .play2.waiting .play2-main {
+  color: var(--photo-text-muted);
 }
 .ip-head .play2.playing .play2-main {
   color: var(--swatch-forest);
@@ -380,6 +384,15 @@
 .ip-wait {
   color: var(--photo-text-muted);
   font-size: 13px;
+  display: flex;
+  gap: 4px;
+  white-space: nowrap;
+}
+/* 받는 중인 모드팩 이름: 길면 이름만 줄이고 "받는 중"은 남긴다 */
+.ip-wait > span {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ip-tabs {
   flex: none;

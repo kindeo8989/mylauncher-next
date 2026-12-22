@@ -8,14 +8,18 @@ pub fn backups_open_folder(app: AppHandle) -> String {
     system::open_path(&app, &dir)
 }
 
+// id를 주면 그 인스턴스(월드 칸), 안 주면 고른 인스턴스(설정 화면)
 #[tauri::command]
-pub fn backups_list() -> Vec<Value> {
-    backup::list_backups(&library::game_dir())
+pub fn backups_list(id: Option<String>) -> Vec<Value> {
+    match id {
+        Some(id) => instance::read(&id).map(|i| backup::list_backups(&instance::dir_of(&i.id))).unwrap_or_default(),
+        None => backup::list_backups(&library::game_dir()),
+    }
 }
 
 // 월드 하나를 백업에서 복원한다. 게임 중·폴더 옮기는 중·이미 복원 중이면 하지 않는다.
 #[tauri::command]
-pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Value {
+pub async fn backups_restore(app: AppHandle, backup: Value, world: Value, id: Option<String>) -> Value {
     let (Some(b), Some(w)) = (backup.as_str().map(String::from), world.as_str().map(String::from)) else {
         return json!({ "ok": false, "error": "요청이 올바르지 않아요." });
     };
@@ -29,7 +33,13 @@ pub async fn backups_restore(app: AppHandle, backup: Value, world: Value) -> Val
         return intact("게임 폴더를 옮기는 중이라 복원할 수 없어요.");
     }
     // 복원이 끝날 때까지 이 인스턴스를 잡아 둔다: 그 사이 게임 시작·월드 지우기·모드 받기·런처 끄기가 끼어들지 않게 (app_busy가 잠금을 센다)
-    let id = instance::active_id();
+    let id = match id {
+        Some(id) => match instance::read(&id) {
+            Some(i) => i.id,
+            None => return intact("인스턴스를 찾지 못했어요."),
+        },
+        None => instance::active_id(),
+    };
     if id.is_empty() {
         return intact("인스턴스를 고른 뒤에 복원할 수 있어요.");
     }

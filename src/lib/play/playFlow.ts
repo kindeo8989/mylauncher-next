@@ -8,7 +8,7 @@ import { showToast } from '../toast';
 import { explainStartError } from './startError';
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from '../updateStore';
-import { hasServer } from '../instances/instancesStore';
+import { hasServer, reloadInstances } from '../instances/instancesStore';
 import { backupRequests, conflictRequests, dedupOfferRequests, firstRamRequests, memoryRequests, secondLaunchRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
 import type { ModListResult } from '../mods/modTypes';
 import { loadModList, onModResult, setDownloadState } from '../mods/modsStore';
@@ -597,6 +597,7 @@ function applyRuns() {
     // 받기·게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
     if (!running) {
       refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
+      reloadInstances(); // 인스턴스 화면의 "아직 게임 파일을 받지 않았어요"도 같이
       loadModList(true).finally(() => checkUpdates());
     }
   }

@@ -1,61 +1,23 @@
 // 전체 설정 › 백업·되돌리기: 월드 백업(업데이트 전 복사·복원) · 되돌리기 자동 기록(타임머신).
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
 import { BACKUP_KEEP, BACKUP_KEEP_CHOICES, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
-import { closeDialog } from '../../lib/ui';
-import type { Backup, RestoreResult } from '../../bridge/types';
+import RestoreWorldDialog from '../../dialogs/RestoreWorldDialog';
 import { ResetButton, Row, ScopeTag, Sec, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
 
 const BACKUP_KEYS = ['backupWorlds', 'backupKeep', 'timeMachine'];
 
-const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
-const restoreLabel = (b: Backup) => (b.kind === 'restore' ? `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드` : `${restoreDate(b.at)} · 서버 모드 ${b.from} → ${b.to} 업데이트 전`);
-
 export default function BackupSection({ settings: s, data, inst, folderMissing, backupRoot, visible }: { settings: Settings | null; data: SettingsData | null; inst: ActiveInst | null; folderMissing: boolean; backupRoot: string; visible: boolean }) {
   // ---- 월드 백업 · 복원 창 ----
   const backupKeep = s?.backupKeep ?? BACKUP_KEEP;
-  const restoreDialog = useRef<HTMLDialogElement>(null);
-  const [backups, setBackups] = useState<Backup[]>([]);
-  const [backupIndex, setBackupIndex] = useState('0');
-  const [world, setWorld] = useState('');
-  const [restoreBusy, setRestoreBusy] = useState(false);
-  const [restoreError, setRestoreError] = useState('');
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [restoreMessage, setRestoreMessage] = useState('');
-  const worlds = backups[Number(backupIndex)]?.worlds ?? [];
-  const openRestore = async () => {
+  const openRestore = () => {
     setRestoreMessage('');
-    setRestoreError('');
-    const list = await window.launcher.listBackups();
-    setBackups(list);
-    setBackupIndex('0');
-    setWorld(list[0]?.worlds[0] ?? '');
-    setRestoreBusy(false);
-    restoreDialog.current?.showModal();
-  };
-  // 화면은 이름 두 개만 보내고, 경로 검사와 안전 백업은 메인이 한다
-  const restore = async () => {
-    const backup = backups[Number(backupIndex)];
-    if (!backup || !world) return;
-    setRestoreBusy(true);
-    setRestoreError('');
-    const dialog = restoreDialog.current!;
-    dialog.dataset.busy = 'true'; // 복원이 끝날 때까지 창이 닫히지 않게 한다
-    let result: RestoreResult;
-    try {
-      result = await window.launcher.restoreWorld(backup.name, world);
-    } catch (error) {
-      result = { ok: false, error: String((error as Error).message || error) };
-    } finally {
-      delete dialog.dataset.busy;
-      setRestoreBusy(false);
-    }
-    if (result.ok) {
-      await closeDialog(dialog);
-      setRestoreMessage(result.safety ? `"${world}" 월드를 복원했어요. 이전 월드는 백업 폴더의 ${result.safety}에 옮겨 뒀어요.` : `"${world}" 월드를 복원했어요.`);
-    } else setRestoreError(result.error); // "지금 월드는 그대로예요"는 Rust가 사실일 때만 오류 글에 붙인다
+    setRestoreOpen(true);
   };
 
   // ---- 되돌리기(타임머신) 기록 (Rust game/safety/timemachine.rs tm_usage·tm_clear_all). 묶음이 화면에 보일 때 용량을 계산한다 ----
@@ -91,7 +53,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
     >
       <h3 id="g-backup">월드 백업</h3>
       <div className="sp-card">
-        <Row def={['backupWorlds']} k="세이브 저장 백업" title="업데이트 전에 월드 백업" desc="서버 모드가 바뀌기 전에 월드를 복사해 둬요">
+        <Row def={['backupWorlds']} k="세이브 저장 백업" title="업데이트 전에 월드 백업" desc="모드팩을 업데이트하거나 다시 설치하기 전에 월드를 복사해 둬요 (서버 모드가 바뀔 때도)">
           <Switch id="set-backup-worlds" label="업데이트 전에 월드 백업" checked={s?.backupWorlds ?? false} onChange={(v) => saveSettings({ backupWorlds: v }, { label: `업데이트 전에 월드 백업: ${onOff(v)}` })} />
         </Row>
         <Row def={['backupKeep']} k="세이브 백업 개수" title="백업 보관 개수" desc={backupKeep === 0 ? '오래된 백업도 지우지 않고 모두 남겨요' : '넘는 만큼 오래된 백업부터 지워요'}>
@@ -147,48 +109,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
         </Row>
       </div>
 
-      {/* 백업에서 월드 복원 창 */}
-      <dialog ref={restoreDialog} id="restore-dialog" className="notice-dialog logout-dialog" aria-labelledby="restore-title">
-        <div className="notice-dialog-body">
-          <h2 id="restore-title">백업에서 월드 복원</h2>
-          <p className="versions" hidden={backups.length > 0}>
-            복원할 백업이 아직 없어요. 월드 백업을 켜 두면, 서버 모드 업데이트 전에 자동으로 만들어져요.
-          </p>
-          <div hidden={backups.length === 0}>
-            <div className="restore-field">
-              <span>백업</span>
-              <Dropdown
-                value={backupIndex}
-                options={backups.map((b, i) => ({ value: String(i), label: restoreLabel(b) }))}
-                ariaLabel="백업"
-                field={false}
-                fit
-                liveKeys
-                onChange={(v) => {
-                  setBackupIndex(v);
-                  setWorld(backups[Number(v)]?.worlds[0] ?? '');
-                }}
-              />
-            </div>
-            <div className="restore-field">
-              <span>월드</span>
-              <Dropdown value={world} options={worlds.map((w) => ({ value: w, label: w }))} ariaLabel="월드" field={false} fit liveKeys onChange={setWorld} />
-            </div>
-            <p className="versions">고른 월드 하나만 백업 내용으로 바뀌어요. 지금 월드는 지워지지 않고 백업 폴더의 restore-before 폴더로 옮겨 두니, 마음이 바뀌면 다시 복원할 수 있어요. 게임이 꺼져 있을 때만 할 수 있어요.</p>
-          </div>
-          <p className="versions" hidden={!restoreError}>
-            {restoreError}
-          </p>
-          <div className="logout-foot">
-            <button className="secondary-button" type="button" disabled={restoreBusy} onClick={() => closeDialog(restoreDialog.current!)}>
-              닫기
-            </button>
-            <button type="button" hidden={backups.length === 0} disabled={restoreBusy} onClick={restore}>
-              {restoreBusy ? '복원 중…' : '복원'}
-            </button>
-          </div>
-        </div>
-      </dialog>
+      <RestoreWorldDialog open={restoreOpen} onClose={() => setRestoreOpen(false)} onRestored={setRestoreMessage} />
     </Sec>
   );
 }

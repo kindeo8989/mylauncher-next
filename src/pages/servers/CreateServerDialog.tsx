@@ -23,6 +23,16 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
   const [busy, setBusy] = useState(false);
   const making = useRef(false); // 두 번 만들기 방지
 
+  // 다시 여는 순간에 새 창으로 만든다 (닫히는 동안에는 보이던 것을 그대로 둔다)
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setName('');
+      p.reset();
+    }
+  }
+
   // 열 때마다 비어 있는 포트를 받는다
   useEffect(() => {
     if (!open) return;

@@ -1,5 +1,6 @@
 // 마인크래프트 버전 + 모드 로더 + 로더 버전 고르기. 새 인스턴스 창과 관리 화면의 "버전" 탭이 같이 쓴다.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { josa } from '../../lib/josa';
 import { invoke } from '../../lib/tauri';
 import { Dropdown } from '../../components/Dropdown';
 import { LOADERS, PLUGIN_LOADERS, hasBuildNumbers, loaderLabel, type Loader, type LoaderVersion, type McVersion } from './types';
@@ -43,10 +44,11 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
   const initLoader = initial?.loader;
   const initLv = initial?.lv;
   useEffect(() => {
+    if (!active) return; // 창이 닫히는 동안에는 보이던 것을 그대로 둔다 (다시 열면 새로 받는다)
     setLoaderVersions([]);
     setLv('');
     setLoaderNote('');
-    if (!active || loader === 'vanilla' || !mc) return;
+    if (loader === 'vanilla' || !mc) return;
     let stale = false;
     setLoaderNote(`${loaderLabel(loader)} 버전 목록을 받는 중…`);
     invoke<{ ok: boolean; error?: string; versions?: LoaderVersion[] }>('versions_loader', { loader, mcVersion: mc })
@@ -66,13 +68,32 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
 
   const allowed = (t: string) => t === 'release' || (snapshots && t === 'snapshot') || (beta && t === 'old_beta') || (alpha && t === 'old_alpha');
 
-  // 버전 찾기에 맞는 버전이 있으면 그중 첫 번째(가장 새것)를 바로 고른다 (지금 고른 버전이 이미 맞으면 그대로)
+  // 목록에서 직접 고른 것은 찾는 글자를 바꾸기 전까지 그대로 둔다 (보일 종류를 켜고 꺼도)
+  const byHand = useRef<string | null>(null); // 직접 골랐을 때의 찾는 글자
+  const pick = (id: string) => {
+    byHand.current = query.trim();
+    setMc(id);
+  };
+
+  // 버전 찾기: 친 글자와 똑같은 버전이 있으면 그것을 고른다. 그 버전이 꺼 둔 종류라면 고른 것을 비우고 안내한다
+  // (다른 버전이 골라진 채 만들어지지 않게). 찾기를 지우면 처음 버전으로 돌아온다.
+  // 똑같은 것이 없을 때만 맞는 것 중 첫 번째(가장 새것)를 고르고 (지금 고른 버전이 이미 맞으면 그대로), 맞는 것이 없으면 비운다.
+  // 고른 버전이 바뀔 때는 다시 돌지 않는다 (목록에서 직접 고른 것을 되돌리지 않게)
   useEffect(() => {
     const q = query.trim();
-    if (!q || mc.includes(q)) return;
+    if (!versions.length || byHand.current === q) return;
+    byHand.current = null;
+    if (!q) return setMc((cur) => cur || initMc || versions.find((v) => v.type === 'release')?.id || '');
+    const exact = versions.find((v) => v.id === q);
+    if (exact) {
+      return setMc(allowed(exact.type) ? exact.id : '');
+    }
     const first = versions.find((v) => allowed(v.type) && v.id.includes(q));
-    if (first) setMc(first.id);
-  }, [query, versions, snapshots, beta, alpha, mc]);
+    setMc((cur) => (!first ? '' : cur.includes(q) ? cur : first.id));
+  }, [query, versions, snapshots, beta, alpha]);
+
+  // 친 글자와 똑같은 버전이 있는데 꺼 둔 종류라 안 보인다
+  const hidden = versions.find((v) => v.id === query.trim() && !allowed(v.type));
 
   // 찾는 글자에 맞는 버전이 하나도 없다 (빈 목록이 고장 난 것처럼 보이지 않게 안내한다)
   const noMatch = query.trim() !== '' && versions.length > 0 && !versions.some((v) => allowed(v.type) && v.id.includes(query.trim()));
@@ -82,10 +103,21 @@ export function useVersionPicker(active: boolean, initial?: VersionChoice) {
     return versions.filter((v) => v.id === mc || (allowed(v.type) && (!q || v.id.includes(q))));
   }, [versions, snapshots, beta, alpha, mc, query]);
 
+  // 새 창을 열 때처럼 처음 상태로 (받아 둔 버전 목록은 다시 쓴다)
+  const reset = () => {
+    byHand.current = null;
+    setQuery('');
+    setSnapshots(false);
+    setBeta(false);
+    setAlpha(false);
+    setLoader('vanilla');
+    setMc(versions.find((v) => v.type === 'release')?.id ?? '');
+  };
+
   const complete = mc !== '' && (loader === 'vanilla' || lv !== '');
   // 고르지 못한 이유 한 줄 (받는 중 안내가 있으면 그것을 먼저)
   const status = note || loaderNote || (mc === '' ? '마인크래프트 버전을 골라 주세요.' : loader !== 'vanilla' && lv === '' ? `${loaderLabel(loader)} 버전을 골라 주세요.` : '');
-  return { mc, setMc, loader, setLoader, lv, setLv, snapshots, setSnapshots, beta, setBeta, alpha, setAlpha, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote, noMatch };
+  return { mc, pick, loader, setLoader, lv, setLv, snapshots, setSnapshots, beta, setBeta, alpha, setAlpha, query, setQuery, shown, loaderVersions, complete, status, note, loaderNote, noMatch, hidden, reset };
 }
 
 // 모드 로더 한 줄 설명 (처음 쓰는 사람용)
@@ -97,6 +129,7 @@ const LOADER_HINT: Record<string, string> = {
   quilt: 'Fabric과 비슷한 로더예요. Fabric 모드를 거의 그대로 쓸 수 있어요.',
 };
 
+const TYPE_NAME: Record<string, string> = { snapshot: '스냅샷', old_beta: '베타', old_alpha: '알파' };
 const TYPE_NOTE: Record<string, string> = { snapshot: ' (스냅샷)', old_beta: ' (베타)', old_alpha: ' (알파)' };
 
 export type VersionPickerState = ReturnType<typeof useVersionPicker>;
@@ -131,7 +164,7 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
         <span id={mcLabel}>마인크래프트 버전</span>
         {/* 고른 버전(왼쪽)과 목록을 줄이는 찾기 칸(오른쪽, 돋보기)을 한 줄에 둔다. 두 칸이 위아래로 있으면 입력 칸이 두 개처럼 보여 헷갈린다 */}
         <div className="inst-version-row">
-          <Dropdown value={p.mc} onChange={p.setMc} labelledBy={mcLabel} options={p.shown.map((v) => ({ value: v.id, label: `${v.id}${TYPE_NOTE[v.type] ?? ''}` }))} />
+          <Dropdown value={p.mc} onChange={p.pick} labelledBy={mcLabel} options={p.shown.map((v) => ({ value: v.id, label: `${v.id}${TYPE_NOTE[v.type] ?? ''}` }))} />
           <label className="search-box inst-version-search">
             <span className="icon" aria-hidden="true">
               {'\uE721'}
@@ -139,10 +172,16 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
             <input type="search" value={p.query} placeholder="찾기 (예: 1.20)" aria-label="마인크래프트 버전 찾기" onChange={(e) => p.setQuery(e.target.value)} />
           </label>
         </div>
-        {p.noMatch && (
+        {p.hidden ? (
           <p className="versions" role="status">
-            찾는 버전이 없어요. 글자를 바꾸거나, 아래에서 스냅샷·알파·베타를 켜 보세요.
+            {`'${p.hidden.id}' 버전은 아래에서 ${josa(`'${TYPE_NAME[p.hidden.type] ?? '스냅샷'}'`, '을/를')} 켜면 골라져요.`}
           </p>
+        ) : (
+          p.noMatch && (
+            <p className="versions" role="status">
+              찾는 버전이 없어요. 글자를 바꾸거나, 아래에서 스냅샷·알파·베타를 켜 보세요.
+            </p>
+          )
         )}
         <div className="ver-chips" role="group" aria-label="보일 버전 종류">
           {([['스냅샷', p.snapshots, p.setSnapshots], ['알파', p.alpha, p.setAlpha], ['베타', p.beta, p.setBeta]] as const).map(([label, on, set]) => (

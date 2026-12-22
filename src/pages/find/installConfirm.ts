@@ -7,6 +7,17 @@ export interface InstallConfirmInput {
   mc?: string; // 마인크래프트 버전
   loader?: string; // 모드 로더 이름 (이미 보기 좋은 이름)
   size?: string; // 크기를 알 때만 (보기 좋게 만든 글, 예: 120MB)
+  have?: string[]; // 같은 모드팩으로 이미 만든 인스턴스 이름
+}
+
+// 같은 사이트의 같은 모드팩으로 만든 인스턴스 이름들
+export function samePackNames(list: { name: string; source: { provider: string; projectId: string } | null }[], provider: string, projectId: string): string[] {
+  return list.filter((i) => i.source?.provider === provider && i.source.projectId === projectId).map((i) => i.name);
+}
+
+export function samePackLine(have: string[]): string {
+  const more = have.length > 1 ? ` 외 ${have.length - 1}개` : '';
+  return `이미 같은 모드팩 인스턴스가 있어요: '${have[0]}'${more}. 설치하면 하나 더 생겨요.`;
 }
 
 export function installConfirmLines(i: InstallConfirmInput): string[] {
@@ -15,6 +26,7 @@ export function installConfirmLines(i: InstallConfirmInput): string[] {
     `이름: ${i.title}`,
     `버전: ${[i.number, where && `(${where})`].filter(Boolean).join(' ') || '가장 새 정식 버전'}`,
     i.size ? `크기: ${i.size}` : '크기는 받으면서 확인해요. 모드팩은 수백 MB에서 수 GB까지 있어요.',
+    ...(i.have?.length ? [samePackLine(i.have)] : []),
     '새 인스턴스로 설치해요. 받는 중에는 위쪽 ↓ 창에서 취소할 수 있어요.',
   ];
 }

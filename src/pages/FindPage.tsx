@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
 import { backToInstances, openNewInstance, packStarted } from '../lib/play/playFlow';
 import { showToast } from '../lib/toast';
-import { confirmRequests } from '../lib/play/playDialogs';
-import { installConfirmLines } from './find/installConfirm';
+import { confirmPackInstall } from './find/confirmInstall';
+import { samePackLine, samePackNames } from './find/installConfirm';
+import { getInstances } from '../lib/instances/instancesStore';
 import { openServers } from '../lib/play/serverFlow';
 import { reloadServers } from '../lib/play/serverStore';
 import { Dropdown } from '../components/Dropdown';
@@ -261,13 +262,7 @@ export default function FindPage({ active }: { active: boolean }) {
         showToast('모드 로더가 여러 개인 모드팩이에요. 받을 버전을 골라 주세요.');
         return choose(h, 'versions');
       }
-      // 수 GB일 수 있어서 시작 전에 이름·버전을 보여 주고 한 번 묻는다
-      confirmRequests.open({
-        title: '이 모드팩을 설치할까요?',
-        lines: installConfirmLines({ title: h.title, number: pickVersion.number || pickVersion.name, mc: pickVersion.mc[0], loader: (pickVersion.loaders ?? []).slice(0, 1).map(loaderLabel)[0] }),
-        okLabel: '설치',
-        onOk: () => void startInstall(h, pickVersion),
-      });
+      confirmPackInstall(h, pickVersion, () => void startInstall(h, pickVersion));
     } catch (e) {
       showToast(String(e), true);
     } finally {
@@ -321,6 +316,8 @@ export default function FindPage({ active }: { active: boolean }) {
 
   // 버전 고르기 창 (두 사이트에 같이 있는 것): 창에서 고른 마인크래프트 버전·로더, 안 골랐으면 찾기 화면의 필터([모두 보기]면 거르지 않고). 한 쪽 50개씩
   const pickNote = [mcFilter, plugins ? '' : modLoader && loaderLabel(modLoader)].filter(Boolean).join(' · ');
+  // 버전 고르기 창의 [설치]가 곧 확인이라, 같은 모드팩이 있으면 그 창에서 알린다 (두 사이트 것 모두)
+  const pickHave = packs && picker ? [picker, ...(picker.alt ? [picker.alt] : [])].flatMap((p) => samePackNames(getInstances().list, p.provider, p.id)) : [];
   const pickLoad = (s: PickSite, q: PickQuery) => {
     const mc = q.mc || (q.all ? '' : mcFilter);
     const loader = plugins ? loaderValue : q.loader || (q.all ? '' : modLoader);
@@ -365,7 +362,7 @@ export default function FindPage({ active }: { active: boolean }) {
           key={keyOf(picker)}
           hit={picker}
           verb={packs ? '설치' : '받기'}
-          note={pickNote ? `${pickNote}에 맞는 버전만 보여요.` : undefined}
+          note={[pickNote && `${pickNote}에 맞는 버전만 보여요.`, pickHave.length > 0 && samePackLine(pickHave)].filter(Boolean).join(' ') || undefined}
           filters={{ mc: mcFilter, loader: modLoader, loaders: packs || kind === 'mods' }}
           load={pickLoad}
           onPick={(s, v) => pickDone(picker, s, v)}

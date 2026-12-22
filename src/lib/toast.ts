@@ -40,6 +40,11 @@ export function pushToast(list: ToastItem[], item: ToastItem): ToastItem[] {
   return next;
 }
 
+// 버튼을 누른 안내에서는 버튼을 뺀다 (한 번만 누를 수 있다)
+export function spendAction(list: ToastItem[], key: number): ToastItem[] {
+  return list.map((t) => (t.key === key ? { ...t, action: undefined } : t));
+}
+
 // Ctrl+Z가 누를 안내: 버튼이 있고 되돌리기인 것 중 가장 최근 것
 export function undoTarget(list: ToastItem[]): ToastItem | undefined {
   for (let i = list.length - 1; i >= 0; i--) {

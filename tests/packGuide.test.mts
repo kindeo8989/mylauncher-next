@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { packDoneNow, packResultLine, waitingName } from '../src/lib/instances/packResult.ts';
+import { installConfirmLines, samePackNames } from '../src/pages/find/installConfirm.ts';
+
+const done = (gameNote: string | null) => ({ state: 'done' as const, result: { instanceId: 'a', name: '팩', manual: [], gameNote } });
+
+test('게임 파일 받기만 취소·실패했으면 "마쳤어요"라고 하지 않는다', () => {
+  const cancel = packResultLine(done('모드팩은 넣었어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), '팩', false);
+  assert.match(cancel.text, /^팩: 모드팩은 넣었어요\. 게임 파일 받기는 취소/);
+  assert.doesNotMatch(cancel.text, /마쳤/);
+  assert.equal(cancel.bad, false);
+  const fail = packResultLine(done('모드팩은 넣었어요. 게임 파일은 받지 못했어요.'), '팩', false);
+  assert.doesNotMatch(fail.text, /마쳤/);
+  assert.equal(fail.bad, true);
+  assert.equal(packResultLine(done(null), '팩', false).text, "'팩' 설치를 마쳤어요.");
+});
+
+test('취소·실패 글은 설치와 업데이트를 가린다', () => {
+  assert.equal(packResultLine({ state: 'error', error: '받기를 취소했어요.' }, '팩', true).text, "'팩' 업데이트를 취소했어요.");
+  assert.equal(packResultLine({ state: 'error', error: '공간 부족' }, '팩', false).text, "'팩' 설치 실패: 공간 부족");
+});
+
+test('받는 중인 모드팩이 다른 인스턴스의 것일 때만 플레이를 막는다', () => {
+  const pack = { name: '새 팩' };
+  assert.equal(waitingName(pack, null, 'a', false), '새 팩'); // 새로 설치
+  assert.equal(waitingName(pack, 'b', 'a', false), '새 팩');
+  assert.equal(waitingName(pack, 'a', 'a', false), null); // 자기 자신을 받는 중
+  assert.equal(waitingName(pack, 'b', 'a', true), null); // 이미 켜진 게임은 "실행 중" 그대로
+  assert.equal(waitingName(null, null, 'a', false), null);
+});
+
+test('같은 모드팩 인스턴스가 있으면 확인 창에서 알린다', () => {
+  const list = [
+    { name: '하나', source: { provider: 'modrinth', projectId: 'x' } },
+    { name: '둘', source: { provider: 'curseforge', projectId: 'x' } },
+    { name: '셋', source: null },
+  ];
+  const have = samePackNames(list, 'modrinth', 'x');
+  assert.deepEqual(have, ['하나']);
+  assert.match(installConfirmLines({ title: '팩', have }).join('\n'), /이미 같은 모드팩 인스턴스가 있어요: '하나'/);
+  assert.doesNotMatch(installConfirmLines({ title: '팩', have: [] }).join('\n'), /이미 같은/);
+});
+
+test('나머지 게임 파일을 마저 받으면 "취소했어요"가 남지 않는다', () => {
+  const s = done('모드팩은 넣었어요. 게임 파일 받기는 취소했어요.');
+  const line = packResultLine(s, '팩', false);
+  assert.equal(packDoneNow(s, line, [{ id: 'a', installed: false }]), line);
+  assert.equal(packDoneNow(s, line, [{ id: 'b', installed: true }]), line);
+  assert.equal(packDoneNow(s, line, [{ id: 'a', installed: true }]).text, "'팩' 게임 파일까지 다 받았어요.");
+});

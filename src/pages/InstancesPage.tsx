@@ -24,6 +24,7 @@ import { useFileDrop } from './instances/useFileDrop';
 import { getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
 import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
 import { useFeaturedPack } from '../lib/news/featuredPackStore';
+import { packResultLine } from '../lib/instances/packResult';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
 
 type Sort = 'recent' | 'time' | 'name';
@@ -42,12 +43,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
   const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
   const [sort, setSort] = useState<Sort>('recent');
-  const [noteState, setNoteState] = useState({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로
-  const setNote = useCallback((text: string, bad = false) => setNoteState({ text, bad }), []);
-  const note = noteState.text;
+  const [noteState, setNoteState] = useState<{ text: string; bad: boolean; until?: string }>({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로. until: 이 인스턴스의 게임 파일을 다 받으면 지울 안내
+  const setNote = useCallback((text: string, bad = false, until?: string) => setNoteState({ text, bad, until }), []);
+  const note = noteState.until && (runs.prep || list.some((i) => i.id === noteState.until && i.installed)) ? '' : noteState.text;
   const [creating, setCreating] = useState(false);
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (목록 줄에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
+  const installingWhat = useRef({ name: '모드팩', update: false }); // 끝났을 때의 글에 쓴다 (↓ 창과 같은 글)
   const knownIds = useRef<Set<string>>(new Set()); // 목록에 이미 있던 인스턴스 (새로 생긴 줄만 떠오르게)
   const [follow, setFollow] = useState(false); // 오른쪽에 설치하는 모습을 보이는 중
   const followRef = useRef(follow);
@@ -147,15 +149,17 @@ export default function InstancesPage({ active }: { active: boolean }) {
         // 인스턴스가 방금 만들어졌으면 목록을 다시 읽는다
         if (id && installingId.current !== id) reload();
         installingId.current = id;
+        installingWhat.current = { name: s.name ?? '모드팩', update: installingWhat.current.update || Boolean(getPackTask()?.update) };
         setInstalling({ id, name: s.name ?? '모드팩', text: s.text ?? '받는 중', percent: s.percent ?? null, detail: s.detail ?? '' });
         setNote('');
         return;
       }
       installingId.current = null;
       setInstalling(null);
+      const line = packResultLine(s, installingWhat.current.name, installingWhat.current.update);
+      installingWhat.current = { name: '모드팩', update: false };
       if (s.state === 'error') {
-        const cancelled = Boolean(s.error?.includes('취소'));
-        setNote(cancelled ? '모드팩 설치를 취소했어요.' : `모드팩 설치 실패: ${s.error ?? ''}`, !cancelled);
+        setNote(line.text, line.bad);
         instanceChanged(); // 만들다 만 인스턴스가 목록에 남지 않게
       }
       const following = followRef.current;
@@ -166,7 +170,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
         if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, candidates: [], blocked: [], busy: false, note: '' });
         checkUpdates();
         // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았을 때만 이유를 알린다
-        setNote(s.result?.gameNote ? `${s.result.name}: ${s.result.gameNote}` : '');
+        setNote(s.result?.gameNote ? line.text : '', line.bad, s.result?.instanceId);
         instanceChanged(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
         // 설치하는 모습을 보고 있었으면 다 된 인스턴스를 이어서 보여 준다
         if (following && s.result) {

@@ -341,9 +341,9 @@ async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &
                 logbus::log(app, format!("가져오기 완료: {name} (파일 {}개, {})", stats.files, size_text(stats.bytes)));
                 let note = game.err().map(|e| {
                     if control.cancelled() {
-                        "게임 받기를 취소했어요. 파일은 가져왔고, 처음 실행할 때 게임을 이어서 받아요.".to_string()
+                        "파일은 가져왔어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.".to_string()
                     } else {
-                        format!("게임은 받지 못했어요. 처음 실행할 때 이어서 받아요. ({e})")
+                        format!("파일은 가져왔어요. 게임 파일은 받지 못했어요. 플레이를 누르면 이어서 받아요. ({e})")
                     }
                 });
                 if let Some(n) = &note {

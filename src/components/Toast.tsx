@@ -3,7 +3,7 @@
 // 마우스나 초점이 안내 위에 있으면 그 안내는 사라지지 않고, 안내마다 ×로 닫을 수 있다.
 // [되돌리기] 안내가 떠 있을 때 Ctrl+Z(글자 칸 밖)를 누르면 가장 최근 [되돌리기]를 누른 것과 같다.
 import { useEffect, useRef, useState } from 'react';
-import { isUndoAction, pushToast, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
+import { isUndoAction, pushToast, spendAction, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
 
 export default function Toast() {
   const [list, setList] = useState<ToastItem[]>([]);
@@ -38,8 +38,10 @@ export default function Toast() {
 
   const run = (t: ToastItem) => {
     const a = t.action;
-    if (!a) return;
-    setList((l) => l.map((x) => (x.key === t.key ? { ...x, action: undefined } : x))); // 한 번만 누를 수 있다
+    if (!a || !cur.current.some((x) => x.key === t.key && x.action)) return; // 다시 그리기 전에 또 눌린 것
+    // a.run()이 바로 새 안내를 띄워도 쓴 버튼이 되살아나지 않게 cur.current도 먼저 바꾼다
+    cur.current = spendAction(cur.current, t.key);
+    setList((l) => spendAction(l, t.key));
     a.run();
   };
 

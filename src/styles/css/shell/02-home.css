@@ -217,9 +217,13 @@
   font-size: 12px;
 }
 .hm-play .play2.busy > button,
+.hm-play .play2.waiting > button,
 .hm-play .play2.playing > button {
   background: var(--photo-fade-strong);
   color: var(--photo-text);
+}
+.hm-play .play2.waiting .play2-main {
+  color: var(--photo-text-muted);
 }
 .hm-play .play2.playing .play2-main {
   color: var(--swatch-forest);

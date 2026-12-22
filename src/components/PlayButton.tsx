@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { openLogs } from '../lib/play/playFlow';
 import { getPlayActions, getPlayView, subscribePlay } from '../lib/play/playStore';
 import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
+import { useWaitingPack } from '../lib/instances/packWaiting';
+import { useInstances } from '../lib/instances/instancesStore';
 import { onMenuKeyDown, useMenuDismiss } from '../lib/menuKeys';
 import { usePresence } from '../lib/usePresence';
 import { G } from './Ico';
@@ -31,8 +33,10 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   const actions = getPlayActions();
   const busy = view?.busy ?? false;
   const pack = useSyncExternalStore(subscribePackTask, getPackTask); // 모드팩 설치 중이면 무엇을 설치하는지 이름을 밝힌다 (고른 인스턴스의 받기가 아닐 수 있다)
+  // 다른 모드팩을 받는 중이면 진행을 여기에 그리지 않는다: 이 인스턴스의 플레이 버튼을 꺼 두고 진행은 ↓ 창에서 본다
+  const waiting = useWaitingPack(useInstances().active);
   const p = pack ? pack.percent : (view?.progress ?? null);
-  const prep = busy && !view?.playing;
+  const prep = busy && !view?.playing && !waiting;
   const doing = pack ? `${pack.name} 설치 중` : (view?.title ?? '준비 중');
 
   useEffect(() => {
@@ -56,16 +60,16 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   ];
 
   return (
-    <div className={`play2${big ? ' big' : ''}${prep ? ' busy' : ''}${view?.playing ? ' playing' : ''}`}>
+    <div className={`play2${big ? ' big' : ''}${waiting ? ' waiting' : ''}${prep ? ' busy' : ''}${view?.playing ? ' playing' : ''}`}>
       <button
         type="button"
         className="play2-main"
         id={big ? 'play-main' : undefined}
-        disabled={view?.mainDisabled ?? false}
+        disabled={Boolean(waiting) || (view?.mainDisabled ?? false)}
         onClick={() => actions.primary()}
         style={{ '--p': `${p ?? 0}%` } as CSSProperties}
-        title={prep && pack ? `${doing} · ${pack.text}` : undefined}
-        aria-label={prep ? `${doing}${p !== null ? ` ${Math.round(p)}%` : ''}` : undefined}
+        title={waiting ? `'${waiting}' 받는 중` : prep && pack ? `${doing} · ${pack.text}` : undefined}
+        aria-label={waiting ? `플레이. '${waiting}' 받는 중이라 지금은 켤 수 없어요` : prep ? `${doing}${p !== null ? ` ${Math.round(p)}%` : ''}` : undefined}
       >
         {prep ? (
           <span className="play2-prog">
@@ -78,6 +82,13 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
               <i style={{ width: `${p ?? 0}%` }}></i>
             </span>
           </span>
+        ) : waiting ? (
+          <>
+            <span className="icon" aria-hidden="true">
+              {G.play}
+            </span>
+            <span>플레이</span>
+          </>
         ) : (
           <>
             <span className="icon" aria-hidden="true" hidden={busy}>
@@ -87,7 +98,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
           </>
         )}
       </button>
-      {prep && pack ? (
+      {waiting || (prep && pack) ? (
         // 취소는 받는 중 창에서: 여기서 바로 끄면 무엇이 멈추는지 알 수 없다
         <button type="button" className="play2-side" aria-label="받는 중 창 열기" title="받는 중 창 열기" onClick={() => window.dispatchEvent(new Event('mylauncher:open-tasks'))}>
           <span className="icon" aria-hidden="true">

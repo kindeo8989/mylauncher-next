@@ -6,6 +6,7 @@ import { usePhoto } from '../../lib/instances/photos';
 import PhotoFade from '../../components/PhotoFade';
 import TabIndicator from '../../components/TabIndicator';
 import { useGameRuns } from '../../lib/play/gameRuns';
+import { useWaitingPack } from '../../lib/instances/packWaiting';
 import { StatusLine } from '../HomePage';
 import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';
@@ -48,6 +49,7 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
   const serverMods = shown === 'mods' && Boolean(inst.managed);
   // 고르는 중(잠깐)에는 옛 인스턴스의 플레이 상태가 보이지 않게 막아 둔다. 게임 중이면 이유를 적는다.
   const otherRunning = !selected && runs.prep;
+  const waiting = useWaitingPack(inst.id); // 다른 모드팩을 받는 중이면 그 이름을 적는다
 
   return (
     <>
@@ -64,8 +66,13 @@ export default function InstancePane({ inst, selected, active, busy, update, tab
             </p>
           </div>
           <InstanceMenu inst={inst} selected={selected} busy={busy} askUser={askUser} onRename={onRename} onRemove={onRemove} />
+          {waiting && (
+            <span className="ip-wait" title={`'${waiting}' 받는 중`}>
+              <span>{`'${waiting}'`}</span> 받는 중
+            </span>
+          )}
           {otherRunning ? (
-            <span className="ip-wait">지금 하는 일이 끝나면 플레이할 수 있어요</span>
+            !waiting && <span className="ip-wait">지금 하는 일이 끝나면 플레이할 수 있어요</span>
           ) : (
             <div className="ip-head-play" inert={!selected}>
               <PlayButton items={menu} />

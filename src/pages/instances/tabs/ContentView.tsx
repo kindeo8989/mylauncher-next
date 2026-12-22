@@ -23,6 +23,8 @@ import { ItemIcon } from '../ItemIcon';
 import { useFileDrop } from '../useFileDrop';
 import WorldCopyDialog from '../dialogs/WorldCopyDialog';
 import ModsAddMenu from '../ModsAddMenu';
+import RestoreWorldDialog from '../../../dialogs/RestoreWorldDialog';
+import { neededText, offerUndo, type DeleteInfo } from '../../../lib/instances/undoDelete';
 
 const ROWS = 80;
 const DONE_DELETE = '휴지통으로 보냈어요. 필요하면 휴지통에서 되돌릴 수 있어요.';
@@ -105,11 +107,14 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   );
   const edits = useRef(new ChangeGuard()); // 목록을 바꾸는 일이 있었는지 (늦게 온 옛 읽기가 바꾼 결과를 덮지 못하게)
   const run = useCallback(
-    async (cmd: string, args: Record<string, unknown>, okNote?: string) => {
+    async (cmd: string, args: Record<string, unknown>, okNote?: string, after?: (r: DeleteInfo & { ok: boolean }) => void) => {
       setWorking(true);
       edits.current.bump(); // 이 일이 시작되기 전에 시작한 읽기는 결과를 버린다
       try {
-        return apply(await invoke(cmd, { id, kind, ...args }), okNote);
+        const r = await invoke<InstModsResult & InstPacksResult & InstWorldsResult & DeleteInfo>(cmd, { id, kind, ...args });
+        const ok = apply(r, okNote);
+        after?.(r);
+        return ok;
       } catch (e) {
         setNote(String(e));
         return false;
@@ -124,6 +129,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const [reading, setReading] = useState(false); // 모드 파일 안의 이름·그림을 읽는 중
   const [filesTick, setFilesTick] = useState(0);
   const [copyWorld, setCopyWorld] = useState<string | null>(null); // 다른 인스턴스로 복사할 월드 (AD)
+  const [restoring, setRestoring] = useState(false); // 백업에서 복원 창
   useEffect(() => {
     const onFiles = (e: Event) => (e as CustomEvent<string>).detail === id && setFilesTick((n) => n + 1);
     window.addEventListener('mylauncher:inst-files', onFiles);
@@ -272,7 +278,16 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       if (ok !== null && (await run('inst_world_delete', { name: it.key }, `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`))) setSelKey(null);
       return;
     }
-    if (await run(kind === 'mods' ? 'inst_mod_delete' : 'inst_pack_delete', kind === 'mods' ? { fileName: it.key } : { name: it.key }, DONE_DELETE)) setSelKey(null);
+    if (kind !== 'mods') {
+      if (await run('inst_pack_delete', { name: it.key }, DONE_DELETE)) setSelKey(null);
+      return;
+    }
+    const done = `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`;
+    const ok = await run('inst_mod_delete', { fileName: it.key }, undefined, (r) => {
+      // 되돌릴 수 없으면 휴지통에 있다고 알린다
+      if (r.ok && !offerUndo(id, r, done)) setNote(DONE_DELETE + neededText(r.neededBy));
+    });
+    if (ok) setSelKey(null);
   };
   const backup = (it: Item) => {
     setNote('백업하는 중… 큰 월드는 시간이 걸려요.');
@@ -317,7 +332,11 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     const files = chosen.map((it) => it.key);
     const ok = await askUser({ title: `모드 ${files.length}개를 지울까요?`, text: '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
     if (ok === null) return;
-    await run('inst_mods_delete_many', { files }, `${files.length}개를 휴지통으로 보냈어요.`);
+    await run('inst_mods_delete_many', { files }, undefined, (r) => {
+      if (!r.ok) return void offerUndo(id, r, '일부만 휴지통으로 보냈어요.'); // 되돌릴 것이 없으면 아무 일도 안 한다
+      const done = `${files.length}개를 휴지통으로 보냈어요.`;
+      if (!offerUndo(id, r, done)) setNote(done + ' 필요하면 휴지통에서 되돌릴 수 있어요.' + neededText(r.neededBy));
+    });
     setPicked(new Set());
     setSelKey(null);
   };
@@ -595,6 +614,11 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           </button>
         )}
         {isWorlds && (
+          <button type="button" className="outline-button cv-folder" disabled={locked} onClick={() => setRestoring(true)}>
+            백업에서 복원
+          </button>
+        )}
+        {isWorlds && (
           <button type="button" className="fm-sq" title="백업 폴더 열기" aria-label="백업 폴더 열기" onClick={() => invoke('inst_backups_open_folder', { id })}>
             <Ico g={'\uE7B8'} />
           </button>
@@ -670,6 +694,14 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         <div className="ct-scroll">{list}</div>
       )}
       {isWorlds && <WorldCopyDialog inst={inst} world={copyWorld} onClose={() => setCopyWorld(null)} />}
+      {isWorlds && (
+        <RestoreWorldDialog
+          instId={id}
+          open={restoring}
+          onClose={() => setRestoring(false)}
+          onRestored={(message) => void run('inst_worlds_list', {}, message)} // 목록을 새로 읽고 안내를 남긴다
+        />
+      )}
     </div>
   );
 }

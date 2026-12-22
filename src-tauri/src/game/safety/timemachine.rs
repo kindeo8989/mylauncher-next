@@ -285,13 +285,131 @@ fn prune(root: &Path, id: &str, now: i64) {
     }
 }
 
+// ---- 지운 모드 되살리기 ----
+// 지우기 직전에 그 파일만 store에 넣고 snapshots/deleted/<id>/<밀리초>.json에 적어 둔다 (1분 합치기와 상관없고, 되돌리기 목록에는 안 나온다).
+const KEEP_DELETED: usize = 20;
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Deleted {
+    files: Vec<FileRec>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Undone {
+    pub restored: usize,
+    pub conflicts: Vec<String>, // 같은 이름(켜진 것·꺼진 것)이 이미 있어 그대로 둔 파일 이름
+}
+
+fn deleted_dir(root: &Path, id: &str) -> PathBuf {
+    snapshots(root).join("deleted").join(id)
+}
+
+fn read_deleted(path: &Path) -> Option<Deleted> {
+    crate::core::jsonfile::read_json::<Deleted>(path).ok().filter(|d| d.files.iter().all(|f| safe_rel(&f.path) && is_sha1(&f.sha1)))
+}
+
+fn deleted_times(root: &Path, id: &str) -> Vec<i64> {
+    let Ok(rd) = std::fs::read_dir(deleted_dir(root, id)) else { return vec![] };
+    let mut v: Vec<i64> = rd.flatten().filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".json")?.parse().ok()).collect();
+    v.sort_unstable_by(|a, b| b.cmp(a));
+    v
+}
+
+fn real_dir(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !is_link(&m))
+}
+
+// 지울 모드 파일 이름들(mods 폴더 바로 안)을 저장해 둔다. 하나라도 못 담으면 Err (되돌리기를 약속하지 않는다).
+pub fn keep_deleted(root: &Path, id: &str, dir: &Path, names: &[String]) -> Result<i64, String> {
+    if !real_dir(&dir.join("mods")) {
+        return Err("mods 폴더가 올바르지 않아요.".into());
+    }
+    let store = dedup::store_dir(root);
+    let _storing = dedup::store_in_use(); // 기록을 다 쓸 때까지 정리가 이 파일들을 치우지 않게
+    let mut files = vec![];
+    for name in names {
+        let path = format!("mods/{name}");
+        let src = dir.join("mods").join(name);
+        let m = std::fs::symlink_metadata(&src).map_err(|e| e.to_string())?;
+        if !safe_rel(&path) || name.contains('/') || !m.is_file() || is_link(&m) || m.len() > MAX_FILE {
+            return Err(format!("{name}: 저장해 둘 수 없는 파일이에요."));
+        }
+        let f = FileRec { sha1: crate::game::download::sha1_file(&src).ok_or(format!("{name}: 읽지 못했어요."))?, path, size: m.len(), mtime: 0 };
+        put(&store, &f, &src)?;
+        files.push(f);
+    }
+    let rd = deleted_dir(root, id);
+    std::fs::create_dir_all(&rd).map_err(|e| e.to_string())?;
+    let time = deleted_times(root, id).first().map_or(now_ms(), |last| now_ms().max(last + 1));
+    crate::core::jsonfile::write_json(&rd.join(format!("{time}.json")), &Deleted { files }, false)?;
+    for old in deleted_times(root, id).into_iter().skip(KEEP_DELETED) {
+        let _ = std::fs::remove_file(rd.join(format!("{old}.json")));
+    }
+    Ok(time)
+}
+
+// keep_deleted로 남긴 파일만 되살린다. 다른 것은 건드리지 않고, 있는 파일은 덮어쓰지 않는다.
+pub fn restore_deleted(root: &Path, id: &str, dir: &Path, time: i64) -> Result<Undone, String> {
+    let rec = read_deleted(&deleted_dir(root, id).join(format!("{time}.json"))).ok_or("되돌릴 기록을 찾지 못했어요. 휴지통을 확인해 주세요.")?;
+    let store = dedup::store_dir(root);
+    let _storing = dedup::store_in_use();
+    let mods = dir.join("mods");
+    let mut list = vec![];
+    for f in &rec.files {
+        let name = f.path.strip_prefix("mods/").filter(|n| !n.contains('/')).ok_or("기록이 올바르지 않아요.")?;
+        let sp = store_path(&store, &f.sha1);
+        if crate::game::download::sha1_file(&sp).as_deref() != Some(f.sha1.as_str()) {
+            return Err("저장해 둔 파일이 없어져서 되돌릴 수 없어요. 휴지통을 확인해 주세요.".into());
+        }
+        list.push((name, sp, f));
+    }
+    std::fs::create_dir_all(&mods).map_err(|e| e.to_string())?;
+    if !real_dir(&mods) {
+        return Err("mods 폴더가 올바르지 않아요.".into());
+    }
+    let mut out = Undone::default();
+    for (name, sp, f) in list {
+        let target = mods.join(name);
+        let other = mods.join(name.strip_suffix(".disabled").map_or_else(|| format!("{name}.disabled"), String::from));
+        if let Ok(m) = std::fs::symlink_metadata(&target) {
+            // 지우지 못하고 남은 것(내용이 같음)은 알릴 것이 없다
+            if !(m.is_file() && crate::game::download::sha1_file(&target).as_deref() == Some(f.sha1.as_str())) {
+                out.conflicts.push(name.to_string());
+            }
+        } else if std::fs::symlink_metadata(&other).is_ok() {
+            out.conflicts.push(name.to_string());
+        } else {
+            place_new(&sp, &target).map_err(|e| format!("{name}: {e}"))?;
+            out.restored += 1;
+        }
+    }
+    Ok(out)
+}
+
+// 있는 파일을 절대 덮어쓰지 않고 놓는다 (하드 링크, 안 되면 새 파일로 복사)
+fn place_new(from: &Path, to: &Path) -> std::io::Result<()> {
+    if std::fs::hard_link(from, to).is_ok() {
+        return Ok(());
+    }
+    let mut src = std::fs::File::open(from)?;
+    let mut dst = std::fs::File::options().write(true).create_new(true).open(to)?;
+    std::io::copy(&mut src, &mut dst).map(|_| ()).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
+}
+
 // 어느 기록이든 쓰고 있는 지문 (store 정리 때 지우지 않는다)
 pub fn referenced(root: &Path) -> HashSet<String> {
     let mut out = HashSet::new();
-    let Ok(rd) = std::fs::read_dir(snapshots(root).join("records")) else { return out };
-    for d in rd.flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
+    for d in std::fs::read_dir(snapshots(root).join("records")).into_iter().flatten().flatten().filter(|d| d.file_type().is_ok_and(|t| t.is_dir())) {
         for r in list_records(root, &d.file_name().to_string_lossy()) {
             out.extend(r.files.into_iter().map(|f| f.sha1));
+        }
+    }
+    for d in std::fs::read_dir(snapshots(root).join("deleted")).into_iter().flatten().flatten() {
+        let id = d.file_name().to_string_lossy().to_string();
+        for time in deleted_times(root, &id) {
+            out.extend(read_deleted(&deleted_dir(root, &id).join(format!("{time}.json"))).into_iter().flat_map(|d| d.files).map(|f| f.sha1));
         }
     }
     out
@@ -379,7 +497,7 @@ fn apply_restore(root: &Path, dir: &Path, rec: &Record, store: &Path, cur: &Hash
 
 // ---- 다른 코드가 부르는 자동 기록 ----
 
-fn enabled() -> bool {
+pub fn enabled() -> bool {
     crate::game::settings::load()["timeMachine"] != false
 }
 
@@ -455,7 +573,8 @@ pub fn forget(id: &str) {
     }
     let (root, id) = (library::root(), id.to_string());
     std::thread::spawn(move || {
-        if std::fs::remove_dir_all(records_dir(&root, &id)).is_ok() {
+        let records = std::fs::remove_dir_all(records_dir(&root, &id)).is_ok();
+        if std::fs::remove_dir_all(deleted_dir(&root, &id)).is_ok() || records {
             dedup::clean_store(&dedup::store_dir(&root), || referenced(&root));
         }
     });
@@ -543,9 +662,13 @@ pub async fn tm_preview(id: String, time: i64) -> Value {
 }
 
 #[tauri::command]
-pub async fn tm_restore(app: tauri::AppHandle, id: String, time: i64) -> Value {
+pub async fn tm_restore(app: tauri::AppHandle, id: String, time: i64, deleted: Option<bool>) -> Value {
     if !instance::safe_id(&id) || instance::read(&id).is_none() {
         return fail("인스턴스를 찾지 못했어요.");
+    }
+    // deleted: 모드 지우기 안내의 [되돌리기]. 그때 지운 파일만 되살린다
+    if deleted == Some(true) {
+        return undo_delete(id, time).await;
     }
     if crate::game::is_busy(&id) || crate::game::server::content::blocked(&id).is_some() {
         return fail("게임이 켜져 있거나 받는 중이라 되돌릴 수 없어요.");
@@ -565,6 +688,20 @@ pub async fn tm_restore(app: tauri::AppHandle, id: String, time: i64) -> Value {
     crate::game::end_task(&app);
     match r {
         Ok(Ok(r)) => json!({ "ok": true, "restored": r.restored, "removed": r.removed }),
+        Ok(Err(e)) => fail(e),
+        Err(_) => fail("되돌리지 못했어요."),
+    }
+}
+
+async fn undo_delete(id: String, time: i64) -> Value {
+    // 지우기와 같은 검사·같은 잠금 (게임이 켜져 있거나 받는 중이면 거부)
+    let _lock = match crate::game::server::content::lock_for_edit(&id) {
+        Ok(l) => l,
+        Err(e) => return fail(e),
+    };
+    let r = tauri::async_runtime::spawn_blocking(move || restore_deleted(&library::root(), &id, &instance::dir_of(&id), time)).await;
+    match r {
+        Ok(Ok(u)) => json!({ "ok": true, "restored": u.restored, "conflicts": u.conflicts }),
         Ok(Err(e)) => fail(e),
         Err(_) => fail("되돌리지 못했어요."),
     }
@@ -602,6 +739,10 @@ pub async fn tm_clear_all(app: tauri::AppHandle) -> Value {
         let rd = snapshots(&root).join("records");
         if rd.exists() {
             move_to_trash(&rd)?;
+        }
+        let deleted = snapshots(&root).join("deleted");
+        if deleted.exists() {
+            move_to_trash(&deleted)?;
         }
         Ok::<usize, String>(dedup::clean_store(&dedup::store_dir(&root), || referenced(&root)))
     })
@@ -744,6 +885,42 @@ mod tests {
         assert!(!dir.join("mods/a-2.jar").exists() && !dir.join("mods/b-2.jar").exists());
         assert_eq!(std::fs::read_to_string(dir.join("saves/w/level.dat")).unwrap(), "world2");
         assert!(rollback_to(&root, &dir, 1).is_err()); // 없는 기록
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 지운 파일만 되살린다: 그 사이 바꾼 것은 그대로, 같은 이름(켜진 것·꺼진 것)이 있으면 덮어쓰지 않는다
+    #[test]
+    fn restore_deleted_brings_back_only_those_files() {
+        let root = tmp("deleted");
+        let dir = root.join("instances/a");
+        for (p, s) in [("mods/a.jar", "a"), ("mods/b.jar.disabled", "b"), ("mods/c.jar", "c"), ("mods/d.jar", "d"), ("mods/keep.jar", "k")] {
+            write(&dir.join(p), s);
+        }
+        let names: Vec<String> = ["a.jar", "b.jar.disabled", "c.jar", "d.jar"].map(String::from).to_vec();
+        let time = keep_deleted(&root, "a", &dir, &names).unwrap();
+        assert!(list_records(&root, "a").is_empty()); // 되돌리기 목록에는 안 나온다
+        for n in &names[..3] {
+            std::fs::remove_file(dir.join("mods").join(n)).unwrap(); // d.jar는 지우지 못하고 남은 것
+        }
+        // 그 사이: 다른 모드를 바꾸고 더함, c는 같은 이름이 꺼진 채 새로 들어옴
+        write(&dir.join("mods/keep.jar"), "k2");
+        write(&dir.join("mods/new.jar"), "new");
+        write(&dir.join("mods/c.jar.disabled"), "other");
+        // 정리가 곧바로 치우지 않는다
+        assert_eq!(dedup::clean_store(&dedup::store_dir(&root), || referenced(&root)), 0);
+        let u = restore_deleted(&root, "a", &dir, time).unwrap();
+        assert_eq!((u.restored, u.conflicts), (2, vec!["c.jar".to_string()]));
+        let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap();
+        assert_eq!((read("mods/a.jar"), read("mods/b.jar.disabled"), read("mods/keep.jar"), read("mods/new.jar")), ("a".into(), "b".into(), "k2".into(), "new".into()));
+        assert!(!dir.join("mods/c.jar").exists() && !dir.join("mods/b.jar").exists());
+        // 같은 이름에 다른 내용이 있으면 덮어쓰지 않고 알린다
+        std::fs::remove_file(dir.join("mods/a.jar")).unwrap();
+        write(&dir.join("mods/a.jar"), "mine");
+        let u = restore_deleted(&root, "a", &dir, time).unwrap();
+        assert_eq!((u.restored, u.conflicts), (0, vec!["a.jar".to_string(), "c.jar".to_string()]));
+        assert_eq!(read("mods/a.jar"), "mine");
+        assert!(restore_deleted(&root, "a", &dir, 1).is_err());
+        assert!(keep_deleted(&root, "a", &dir, &["../options.txt".into()]).is_err());
         let _ = std::fs::remove_dir_all(&root);
     }
 

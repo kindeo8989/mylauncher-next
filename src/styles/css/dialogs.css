@@ -129,6 +129,11 @@
   margin-top: calc(var(--space-2) * -1);
 }
 
+/* 월드 복원 창: 고르는 칸 바로 뒤의 글은 칸 밑에 깔리지 않게 띄운다 */
+.logout-dialog .restore-field + .versions {
+  margin-top: 12px;
+}
+
 .logout-option {
   display: flex;
   align-items: flex-start;

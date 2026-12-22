@@ -1,5 +1,6 @@
 // 모드팩 업데이트 전 월드(saves) 백업과 복원 (기존 game/world-backup.js).
-// 백업은 게임 폴더 안 mylauncher-backups\saves-<옛버전>-to-<새버전>-<날짜>\ 에 둔다.
+// 백업은 게임 폴더 안 mylauncher-backups\saves-<옛버전>-to-<새버전>-<날짜>\ 에 둔다 (그 안에 월드 폴더들).
+// 월드 칸에서 직접 만든 백업 world-<월드>-<날짜>\ (game/instances/instance_files.rs)는 그 폴더가 월드 내용 그 자체다. 목록·복원은 둘 다 안다.
 // 원칙: 임시 이름으로 다 복사한 뒤에야 진짜 이름으로 바꾼다. 도중에 멈추거나 실패하면 반쯤 복사된 폴더를 남기지 않는다.
 use crate::core::system;
 use regex::Regex;
@@ -20,6 +21,14 @@ fn backup_re() -> &'static Regex {
 }
 fn restore_re() -> &'static Regex {
     crate::re!(r"^restore-before-(\d{8}-\d{6})$")
+}
+// 월드 칸의 직접 백업. 월드 이름에 '-'가 있어도 되게 날짜는 끝에서만 자른다. (자동 정리는 이 이름을 세지도 지우지도 않는다)
+fn world_re() -> &'static Regex {
+    crate::re!(r"^world-([^\\/]+)-(\d{8}-\d{6})$")
+}
+
+fn is_real_dir(p: &Path) -> bool {
+    std::fs::symlink_metadata(p).is_ok_and(|m| m.file_type().is_dir()) // 링크·정션은 아니라고 본다
 }
 
 fn safe(v: &str) -> String {
@@ -201,6 +210,13 @@ pub fn list_backups(game: &Path) -> Vec<Value> {
             continue;
         }
         let name = e.file_name().to_string_lossy().to_string();
+        if let Some(c) = world_re().captures(&name) {
+            if is_safe_world_name(&c[1]) && is_real_dir(&e.path()) {
+                let at = parse_stamp_ms(&c[2]);
+                out.push((at, json!({ "name": name, "kind": "world", "from": null, "to": null, "at": at, "worlds": [&c[1]] })));
+            }
+            continue;
+        }
         let (kind, st) = if let Some(c) = bre.captures(&name) {
             ("update", c[1].to_string())
         } else if let Some(c) = rre.captures(&name) {
@@ -238,16 +254,20 @@ fn restore_world_with(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str
 // Err = (오류 글, 지금 월드가 그대로인가)
 fn restore_inner(game: &Path, backup: &str, world: &str, log: &(dyn Fn(&str) + Sync), ren: &dyn Fn(&Path, &Path) -> std::io::Result<()>) -> Result<Option<String>, (String, bool)> {
     let root = game.join(BACKUP_DIR);
-    if !(backup_re().is_match(backup) || restore_re().is_match(backup)) {
+    let single = world_re().captures(backup).map(|c| c[1].to_string()); // world- 백업이 담은 월드 이름
+    if !(single.is_some() || backup_re().is_match(backup) || restore_re().is_match(backup)) {
         return Err(("백업 이름이 올바르지 않아요.".into(), true));
     }
     if !is_safe_world_name(world) {
         return Err(("월드 이름이 올바르지 않아요.".into(), true));
     }
-    let source = root.join(backup).join(world);
-    match std::fs::symlink_metadata(&source) {
-        Ok(m) if m.is_dir() => {}
-        _ => return Err(("백업에서 그 월드를 찾지 못했어요.".into(), true)),
+    let source = match &single {
+        Some(w) if w == world => root.join(backup),
+        Some(_) => return Err(("백업에서 그 월드를 찾지 못했어요.".into(), true)),
+        None => root.join(backup).join(world),
+    };
+    if !is_real_dir(&root.join(backup)) || !is_real_dir(&source) {
+        return Err(("백업에서 그 월드를 찾지 못했어요.".into(), true));
     }
     let saves = game.join("saves");
     let current = saves.join(world);
@@ -421,6 +441,60 @@ mod tests {
         assert!(err.contains("그대로예요"), "{err}");
         assert_eq!(std::fs::read(g.join("saves").join("World1").join("level.dat")).unwrap(), b"precious");
         assert!(!std::fs::read_dir(g.join(BACKUP_DIR)).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("restore-before-")));
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    // 월드 칸의 직접 백업(world-…): 목록에 나오고 복원된다. 이름에 '-'가 있어도 되고, 자동 정리는 건드리지 않는다
+    #[test]
+    fn world_tab_backup_is_listed_and_restored() {
+        let g = tmp_game("world");
+        let root = g.join(BACKUP_DIR);
+        for n in ["world-World1-20260101-000000", "world-내-세계 - 2-20260102-000000"] {
+            std::fs::create_dir_all(root.join(n).join("region")).unwrap();
+            std::fs::write(root.join(n).join("level.dat"), b"old").unwrap();
+            std::fs::write(root.join(n).join("region").join("r.mca"), b"chunk").unwrap();
+        }
+        let list = list_backups(&g);
+        assert_eq!(list.len(), 2);
+        assert_eq!((list[0]["kind"].as_str(), list[0]["worlds"][0].as_str()), (Some("world"), Some("내-세계 - 2")));
+        assert_eq!(list[1]["worlds"][0].as_str(), Some("World1"));
+        // 지금 월드는 restore-before-…로 옮겨 두고 백업 내용이 들어온다
+        let safety = restore_world(&g, "world-World1-20260101-000000", "World1", &|_| {}).unwrap().unwrap();
+        assert_eq!(std::fs::read(g.join("saves/World1/level.dat")).unwrap(), b"old");
+        assert_eq!(std::fs::read(g.join("saves/World1/region/r.mca")).unwrap(), b"chunk");
+        assert_eq!(std::fs::read(root.join(safety).join("World1/level.dat")).unwrap(), b"v1");
+        // 지워서 없는 월드도 복원된다 (옮겨 둘 것은 없다)
+        assert!(restore_world(&g, "world-내-세계 - 2-20260102-000000", "내-세계 - 2", &|_| {}).unwrap().is_none());
+        assert_eq!(std::fs::read(g.join("saves").join("내-세계 - 2").join("level.dat")).unwrap(), b"old");
+        assert!(root.join("world-World1-20260101-000000").join("level.dat").exists()); // 백업은 남는다
+
+        // 자동 정리: 0개만 남기라고 해도 world- 백업은 그대로
+        backup_worlds_keep(&g, "1.0", "1.1", &CancellationToken::new(), &|_| {}, 0).unwrap();
+        assert!(prune(&root, 0, restore_re()).len() == 1);
+        assert!(root.join("world-World1-20260101-000000").exists());
+        let _ = std::fs::remove_dir_all(g);
+    }
+
+    // 수상한 world- 이름은 목록에 안 나오고 복원도 거부한다
+    #[test]
+    fn suspicious_world_backup_names_are_refused() {
+        let g = tmp_game("worldbad");
+        let root = g.join(BACKUP_DIR);
+        for n in ["world-..-20260101-000000", "world- x-20260101-000000", "world-20260101-000000", ".tmp-world-World1-20260101-000000"] {
+            std::fs::create_dir_all(root.join(n)).unwrap();
+        }
+        assert!(list_backups(&g).is_empty());
+        std::fs::create_dir_all(root.join("world-World1-20260101-000000")).unwrap();
+        for (b, w) in [
+            ("world-..-20260101-000000", ".."),
+            ("world-a/../../x-20260101-000000", "x"),
+            ("world-World1-20260101-000000", "Other"),
+            ("world-World1-20260101-000000", ".."),
+            (".tmp-world-World1-20260101-000000", "World1"),
+        ] {
+            assert!(restore_world(&g, b, w, &|_| {}).is_err(), "{b} {w}");
+        }
+        assert_eq!(std::fs::read(g.join("saves/World1/level.dat")).unwrap(), b"v1");
         let _ = std::fs::remove_dir_all(g);
     }
 

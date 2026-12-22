@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TOAST_MAX, isUndoAction, pushToast, toastLife, undoTarget, type ToastItem } from '../src/lib/toast.ts';
+import { TOAST_MAX, isUndoAction, pushToast, spendAction, toastLife, undoTarget, type ToastItem } from '../src/lib/toast.ts';
 import { stopConfirm } from '../src/pages/servers/stopConfirm.ts';
 import { installConfirmLines } from '../src/pages/find/installConfirm.ts';
 
@@ -35,6 +35,12 @@ test('토스트: Ctrl+Z는 가장 최근 [되돌리기]에만, 다른 버튼에�
   const l = [t(1, { action: act('되돌리기') }), t(2, { action: act('되돌리기') }), t(3, { action: act('플레이') })];
   assert.equal(undoTarget(l)?.key, 2);
   assert.equal(undoTarget([t(1, { action: act('플레이') })]), undefined);
+});
+
+test('토스트: 쓴 [되돌리기]는 빠지고 다음 Ctrl+Z는 그 앞 것', () => {
+  const l = spendAction([t(1, { action: act('되돌리기') }), t(2, { action: act('되돌리기') })], 2);
+  assert.equal(undoTarget(l)?.key, 1);
+  assert.equal(undoTarget(spendAction(l, 1)), undefined);
 });
 
 test('서버 멈추기: 강제 종료는 늘 묻고, 멈추기·다시 시작은 접속자가 있을 때만', () => {

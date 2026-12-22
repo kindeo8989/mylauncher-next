@@ -2,9 +2,11 @@
 // 서버 모드로 관리하는 인스턴스(기본 인스턴스)는 서버 목록이 정하므로 여기서 바꾸지 않는다 (모드 화면에서 본다).
 // 켜기·끄기는 파일 이름 끝의 .disabled, 지우기는 휴지통, 추가는 jar 복사. 게임이 켜져 있는 동안에는 바꾸지 않는다.
 use crate::core::{paths, system};
+use crate::mods::conflicts::JarInfo;
 use crate::mods::list::{list_local_mods, local_mod_name, rename_local_mod};
 use crate::mods::meta::{cached_mod_meta, load_mod_meta};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
@@ -36,6 +38,44 @@ fn editable_lock(id: &str) -> Result<(PathBuf, Option<crate::game::InstanceLock>
     let dir = editable_dir(id)?;
     let lock = crate::game::server::content::lock_for_edit(id)?;
     Ok((dir, lock))
+}
+
+// 지우기 직전: [되돌리기]에 쓸 기록(설정에서 타임머신을 껐거나 저장하지 못하면 None)과, 지울 모드를 필요로 하는 남는 모드 이름
+async fn before_delete(id: &str, dir: &Path, files: &[String]) -> (Option<i64>, Vec<String>) {
+    let (id, dir, files) = (id.to_string(), dir.to_path_buf(), files.to_vec());
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut needed = crate::mods::conflicts::jar_infos(&id).map(|jars| needed_by(&jars, &files)).unwrap_or_default();
+        if !needed.is_empty() {
+            // 파일 이름 대신 목록에 보이는 이름으로
+            let (meta, _) = cached_mod_meta(&dir, &paths::user_data().join("mod-meta").join(format!("{id}.json")));
+            for f in &mut needed {
+                if let Some(name) = meta[f.as_str()]["name"].as_str().filter(|n| !n.is_empty()) {
+                    *f = name.to_string();
+                }
+            }
+        }
+        let inst = crate::game::instance::read(&id).map(|i| crate::game::instance::dir_of(&i.id));
+        let undo =
+            inst.filter(|d| d.join("mods") == dir && crate::game::timemachine::enabled()).and_then(|d| crate::game::timemachine::keep_deleted(&crate::game::library::root(), &id, &d, &files).ok());
+        (undo, needed)
+    })
+    .await
+    .unwrap_or_default()
+}
+
+// 켜 둔 채 남는 모드 중, 지우는 모드만 주던 modId가 꼭 필요한 것들 (파일 이름)
+fn needed_by(jars: &BTreeMap<String, JarInfo>, gone: &[String]) -> Vec<String> {
+    let on = |f: &str| !f.ends_with(".disabled");
+    let (removed, left): (Vec<_>, Vec<_>) = jars.iter().filter(|(f, _)| on(f)).partition(|(f, _)| gone.contains(f));
+    let kept: HashSet<&String> = left.iter().flat_map(|(_, j)| &j.provides).collect();
+    let lost: HashSet<&String> = removed.iter().flat_map(|(_, j)| &j.provides).filter(|p| !kept.contains(p)).collect();
+    left.iter().filter(|(_, j)| j.requires.iter().any(|r| lost.contains(r))).map(|(f, _)| (*f).clone()).collect()
+}
+
+fn with_undo(mut v: Value, undo: Option<i64>, needed: Vec<String>) -> Value {
+    v["undo"] = json!(undo);
+    v["neededBy"] = json!(needed);
+    v
 }
 
 // 목록 한 줄: 파일 정보 + jar 안에서 읽은 이름·버전·설명·제작자·아이콘
@@ -103,10 +143,11 @@ pub async fn inst_mod_delete(id: String, file_name: String) -> Value {
     if !path.is_file() {
         return fail("모드 파일을 찾지 못했어요.");
     }
+    let (undo, needed) = before_delete(&id, &dir, std::slice::from_ref(&file_name)).await;
     if system::move_to_trash(&path).is_err() {
         return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
     }
-    view_async(id, dir).await
+    with_undo(view_async(id, dir).await, undo, needed)
 }
 
 // 여러 개를 한꺼번에 켜거나 끈다. 하나라도 실패하면 어디서 멈췄는지 알리고, 이미 바꾼 것은 그대로 둔다.
@@ -136,14 +177,20 @@ pub async fn inst_mods_delete_many(id: String, files: Vec<String>) -> Value {
     if files.len() > MAX_MANY || files.iter().any(|f| local_mod_name(f).is_none() || !dir.join(f).is_file()) {
         return fail("지울 수 없는 파일이 섞여 있어요. 목록을 새로고침한 뒤 다시 해 주세요.");
     }
+    let (undo, needed) = before_delete(&id, &dir, &files).await;
+    let total = files.len();
+    let all: Vec<PathBuf> = files.iter().map(|f| dir.join(f)).collect();
     let failed = {
         let dir = dir.clone();
         tauri::async_runtime::spawn_blocking(move || files.into_iter().find(|f| system::move_to_trash(&dir.join(f)).is_err())).await.unwrap_or(None)
     };
     if let Some(f) = failed {
-        return fail(format!("{f}: 휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요."));
+        let v = fail(format!("{f}: 휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요."));
+        // 앞의 것들은 이미 휴지통에 갔다: 그것들도 되돌릴 수 있게
+        let gone = all.iter().filter(|p| !p.exists()).count();
+        return if gone > 0 && gone < total { with_undo(v, undo, needed) } else { v };
     }
-    view_async(id, dir).await
+    with_undo(view_async(id, dir).await, undo, needed)
 }
 
 // 고른 jar 파일들을 mods 폴더로 복사한다. 이미 같은 이름(꺼 둔 것 포함)이 있으면 덮어쓰지 않고 건너뛴다.
@@ -331,6 +378,24 @@ pub fn inst_mods_open_folder(app: AppHandle, id: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warns_only_about_mods_left_without_their_library() {
+        let jar = |provides: &[&str], requires: &[&str]| JarInfo {
+            provides: provides.iter().map(|s| s.to_string()).collect(),
+            requires: requires.iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
+        let jars = BTreeMap::from([
+            ("lib.jar".to_string(), jar(&["lib"], &[])),
+            ("lib2.jar".to_string(), jar(&["other"], &[])),
+            ("addon.jar".to_string(), jar(&["addon"], &["lib"])),
+            ("off.jar.disabled".to_string(), jar(&["off"], &["lib"])),
+        ]);
+        assert_eq!(needed_by(&jars, &["lib.jar".into()]), vec!["addon.jar"]);
+        assert!(needed_by(&jars, &["lib2.jar".into()]).is_empty());
+        assert!(needed_by(&jars, &["lib.jar".into(), "addon.jar".into()]).is_empty());
+    }
 
     #[test]
     fn adds_only_new_jars() {
