@@ -11,7 +11,7 @@ import { confirmPackInstall } from './find/confirmInstall';
 import { samePackLine, samePackNames } from './find/installConfirm';
 import { getInstances } from '../lib/instances/instancesStore';
 import { openServers } from '../lib/play/serverFlow';
-import { reloadServers } from '../lib/play/serverStore';
+import { reloadServers, useServersShown } from '../lib/play/serverStore';
 import { Dropdown } from '../components/Dropdown';
 import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
@@ -63,6 +63,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const layout = useFindLayout();
   const { grid, side } = layout;
 
+  const canServe = useServersShown(); // 만든 서버가 있는 사람에게만 플러그인·[서버 파일 받기]를 보인다
   const kindWord = KINDS.find((k) => k.id === kind)!.label;
   const packs = kind === 'modpacks';
   const plugins = kind === 'plugins';
@@ -423,7 +424,7 @@ export default function FindPage({ active }: { active: boolean }) {
                 <span id="find-kind" className="sr-only">
                   찾을 종류
                 </span>
-                <Dropdown className="fm-kind" fit value={kind} onChange={(v) => pickKind(kindOf(v))} labelledBy="find-kind" options={KINDS.map((k) => ({ value: k.id, label: k.label }))} />
+                <Dropdown className="fm-kind" fit value={kind} onChange={(v) => pickKind(kindOf(v))} labelledBy="find-kind" options={KINDS.filter((k) => canServe || k.id !== 'plugins').map((k) => ({ value: k.id, label: k.label }))} />
               </>
             }
             placeholder={`${kindWord} 이름으로 찾기`}
@@ -447,7 +448,7 @@ export default function FindPage({ active }: { active: boolean }) {
             authorLink={(h) => (authorOf(h) ? () => openAuthor(h) : undefined)}
             onVersions={(h) => choose(h, 'versions')}
             onGet={packs ? quickInstall : (h) => getInto(h)}
-            onServer={packs ? quickServer : undefined}
+            onServer={packs && canServe ? quickServer : undefined}
             get={rowGet}
             info={hitVersionLine}
             noneTitle={noneTitle}

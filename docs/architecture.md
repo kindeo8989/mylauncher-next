@@ -43,6 +43,7 @@
 
 ## 구조
 - `src/` React + TypeScript (2026-12 화면 다시 짜기: 목업 `docs/mockup/fusion.html`, 다른 런처 조사 `docs/archive/launchers-plan.md`)
+  - **"내 서버"는 숨겨 둔 기능**: 만들어 둔 서버가 하나라도 있는 사람에게만 보인다(`lib/play/serverStore.ts`의 `serversShown`·`useServersShown`). 없으면 위쪽 메뉴·메뉴 편집·빠른 찾기의 서버, 인스턴스 ⋯ 메뉴의 서버 만들기, 찾기의 플러그인·[서버 파일 받기]를 빼고, 마지막 서버를 지우면 홈으로 간다. Rust 쪽과 파일은 그대로 둔다. 초대 링크·친구와 같이 하기(e4mc)·친구가 켜는 서버의 친구 쪽은 상관없이 된다. 다시 보이게 하려면 이 두 함수가 true를 돌려주면 된다.
   - **위쪽 메뉴 줄** `layout/TopBar.tsx`(제목 줄을 겸한다, 높이 44): 홈 · 인스턴스 · 찾기 · 소식(안 읽음 점) … 빠른 찾기(`components/QuickFind`, Ctrl+K) · **↓ 받기와 업데이트**(`components/TasksButton`: 받는 중 + 받을 수 있는 업데이트, 인스턴스 새 버전은 `lib/updateStore.ts`, 확인하지 못한 것은 `failed`에 담아 "모두 최신"이라고 하지 않는다. 모드팩 [업데이트]는 묻는 창 없이 `packs_update`를 바로 부르고 진행은 같은 창의 "받는 중"에 보인다. 부르기 전에 `packTaskStore.markPackUpdate(id)`로 표시해서 글자가 "설치" 대신 "업데이트"가 되고, 누른 뒤 진행이 올 때까지 버튼을 잠근다) · **⋯ 더 보기**(`components/MoreMenu`: 새로고침·문제 보고. 로그는 인스턴스의 로그 칸이고, 예전 로그 화면은 빠른 찾기로만 연다. "로그 보기"는 `playFlow.openLogs`) · 전체 설정 · 계정 얼굴(`AccountCard`) · 창 버튼(`layout/WindowControls`). 홈에서는 사진 위에 얹힌다(`.on-photo`). 펼치는 작은 창은 `lib/useDrop.ts`.
   - 화면 이름(`app/pages.ts`): home · instances · find · news · log · settings. 왼쪽 줄은 없다.
   - **홈 = 사진 무대** `pages/HomePage.tsx`: 고른 인스턴스의 사진(RPG는 `HeroSlides`, 나머지는 최근 스크린샷 → 기본 사진: `lib/instances/photos.ts`), 이름(한 줄)·상태 줄(`StatusLine`)·[관리](인스턴스 화면)·플레이(`components/PlayButton` big), 아래 선반(맨 앞은 card-duel 칸, 인스턴스는 RPG 서버까지 모두 최근 순, ←→로 고르기), 오른쪽 위 접는 소식 판.

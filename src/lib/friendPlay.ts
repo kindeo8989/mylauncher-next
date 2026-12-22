@@ -1,6 +1,7 @@
 // 싱글 월드 친구에게 열기 (AE, Rust mods/e4mc.rs): e4mc 모드를 넣고/끄고, 게임에서 "LAN에 열기"를 하면 생기는 주소를 알린다.
 // 친구 쪽은 e4mc가 없어도 된다 (같은 마인크래프트 버전·모드만 있으면 그 주소로 접속).
 import { listen } from '@tauri-apps/api/event';
+import { serversShown } from './play/serverStore';
 import { saveSettings } from './settings/settingsStore';
 import { inTauri, invoke } from './tauri';
 import { showToast } from './toast';
@@ -37,7 +38,7 @@ export async function enableFriendPlay(id: string, ask: Ask): Promise<boolean> {
     r = await invoke<E4mcResult>('inst_e4mc_enable', { id }).catch(() => ({ ok: false, error: '넣지 못했어요.' }) as E4mcResult);
   }
   if (r.unsupported) {
-    showToast(`${r.error ?? '이 버전에선 안 돼요.'} 대신 ⋯ › '서버 만들기'로 내 PC에 서버를 열어 친구를 부를 수 있어요.`, true);
+    showToast(`${r.error ?? '이 버전에선 안 돼요.'}${serversShown() ? " 대신 ⋯ › '서버 만들기'로 내 PC에 서버를 열어 친구를 부를 수 있어요." : ''}`, true);
     return false;
   }
   if (!r.ok) {

@@ -7,7 +7,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { ChangelogIco, G, Ico, ServerIco } from '../../components/Ico';
 import { packStarted } from '../../lib/play/playFlow';
 import { openServers } from '../../lib/play/serverFlow';
-import { reloadServers } from '../../lib/play/serverStore';
+import { reloadServers, useServersShown } from '../../lib/play/serverStore';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
 import TranslatableText from '../../components/TranslatableText';
@@ -235,6 +235,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
     }
   };
 
+  const canServe = useServersShown(); // 만든 서버가 있는 사람에게만 [서버 파일 받기]를 보인다
   // 이 모드팩으로 내 PC에 서버 만들기 (가장 새 정식 버전). 서버 화면에서 진행을 본다.
   const makeServer = async (v: PackVersion | undefined) => {
     if (!v) return;
@@ -314,7 +315,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
                 <Ico g={G.down} />
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
-              {!content && !find ? (
+              {canServe && !content && !find ? (
                 <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 받기: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 받기" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
                   <ServerIco />
                 </button>

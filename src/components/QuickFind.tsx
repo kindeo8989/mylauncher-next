@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageName } from '../app/pages';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/play/playFlow';
+import { serversShown } from '../lib/play/serverStore';
 import { setStartFilter } from '../lib/searchJump';
 import { searchSettings, showSettingsTab } from '../lib/settings/settingsStore';
 import type { ListResult } from '../pages/instances/types';
@@ -171,7 +172,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       { id: 'do:update', group: '할 일', label: '업데이트 확인', sub: '서버 모드 · 모드팩 · 런처', keys: '새 버전 확인 새로고침', run: () => void window.dispatchEvent(new Event('mylauncher:check-update')) },
       { id: 'do:tasks', group: '할 일', label: '받기와 업데이트 보기', keys: '다운로드 진행 작업', run: () => document.querySelector<HTMLButtonElement>('.top-tasks')?.click() },
       { id: 'page:home', group: '화면', label: '홈', keys: '처음 메인 시작', run: () => showPage('home') },
-      { id: 'page:servers', group: '화면', label: '서버', sub: '내 서버 · 켜기', keys: '서버 호스트 접속 친구', run: () => showPage('servers') },
+      ...(serversShown() ? [{ id: 'page:servers', group: '화면', label: '서버', sub: '내 서버 · 켜기', keys: '서버 호스트 접속 친구', run: () => showPage('servers') }] : []),
       { id: 'page:find', group: '화면', label: '찾기', sub: '모드팩 · 모드 · 셰이더 팩 · 리소스 팩', keys: '마켓 모드팩 모드 셰이더 리소스 스토어', run: () => showPage('find') },
       { id: 'page:instances', group: '화면', label: '인스턴스', sub: '모든 인스턴스 · 관리', keys: '내 자료 목록 관리', run: () => showPage('instances') },
       { id: 'page:news', group: '화면', label: '소식', sub: '공지 · 패치노트', keys: '바뀐 점 업데이트 이벤트', run: () => showPage('news') },

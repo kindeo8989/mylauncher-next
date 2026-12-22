@@ -96,6 +96,10 @@ export function useServers() {
   );
 }
 
+// "내 서버"는 숨겨 둔 기능이다(2026-12-23): 만들어 둔 서버가 있는 사람에게만 메뉴·만들기 버튼을 보인다 (서버를 끄거나 월드를 꺼낼 길은 남긴다).
+export const serversShown = () => state.list.length > 0;
+export const useServersShown = () => useServers().list.length > 0;
+
 export const runningCount = (list: Server[]) => list.filter((s) => s.state !== 'stopped').length;
 
 // 받기에 실패한 이유를 지운다 (다시 시도·지우기 전)

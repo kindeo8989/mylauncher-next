@@ -32,7 +32,7 @@ const sortServers = (list: Server[]) =>
   );
 
 export default function ServersPage({ active }: { active: boolean }) {
-  const { registerRefresh } = useApp();
+  const { registerRefresh, showPage } = useApp();
   const { list, loaded, installs } = useServers();
   const [viewId, setViewId] = useState("");
   const [tab, setTab] = useState<ServerTab>("console");
@@ -49,6 +49,11 @@ export default function ServersPage({ active }: { active: boolean }) {
   useEffect(() => {
     if (active) reloadServers();
   }, [active]);
+  // 숨겨 둔 기능이라 만든 서버가 없으면 이 화면도 없다: 마지막 서버를 지우면 홈으로 (serverStore serversShown)
+  const gone = active && loaded && list.length === 0;
+  useEffect(() => {
+    if (gone) showPage("home");
+  }, [gone, showPage]);
 
   // 다른 곳에서 서버 화면을 열어 달라고 보낸다 (playFlow 같은 흐름: openServers)
   useEffect(() => {

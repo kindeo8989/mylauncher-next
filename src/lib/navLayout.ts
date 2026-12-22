@@ -37,13 +37,14 @@ export function cleanNav(raw: unknown): NavLayout {
 
 export const isDefaultNav = (n: NavLayout) => n.hidden.length === 0 && n.order.every((p, i) => p === NAV_MOVABLE[i]);
 
-// 메뉴 줄에 그릴 순서: 홈 + 보이는 것
-export const visibleNav = (n: NavLayout): NavPage[] => [NAV_HOME, ...n.order.filter((p) => !n.hidden.includes(p))];
+// 메뉴 줄에 그릴 순서: 홈 + 보이는 것. off: 지금 쓰지 않아서 아예 없는 화면 (만든 서버가 없을 때의 'servers')
+export const visibleNav = (n: NavLayout, off: readonly NavPage[] = []): NavPage[] => [NAV_HOME, ...n.order.filter((p) => !n.hidden.includes(p) && !off.includes(p))];
 
-// 한 칸 위(-1)·아래(+1)로. 끝이면 그대로
-export function moveNav(n: NavLayout, page: Movable, dir: -1 | 1): NavLayout {
+// 한 칸 위(-1)·아래(+1)로. 끝이면 그대로. off에 있는 화면은 목록에 안 보이므로 건너뛴다
+export function moveNav(n: NavLayout, page: Movable, dir: -1 | 1, off: readonly NavPage[] = []): NavLayout {
   const i = n.order.indexOf(page);
-  const j = i + dir;
+  let j = i + dir;
+  while (off.includes(n.order[j])) j += dir;
   if (i < 0 || j < 0 || j >= n.order.length) return n;
   const order = n.order.slice();
   [order[i], order[j]] = [order[j], order[i]];

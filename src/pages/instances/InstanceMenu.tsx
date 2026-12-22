@@ -11,6 +11,7 @@ import { markPackUpdate } from '../../lib/instances/packTaskStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
 import { disableFriendPlay, enableFriendPlay, type E4mcStatus } from '../../lib/friendPlay';
 import { instanceBusy, useGameRuns } from '../../lib/play/gameRuns';
+import { useServersShown } from '../../lib/play/serverStore';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import ExportDialog from './dialogs/ExportDialog';
@@ -94,6 +95,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     showToast('초대 링크를 복사했어요. 친구가 누르면 MyLauncher가 열려요 (MyLauncher가 설치돼 있어야 해요).');
   };
 
+  const canServe = useServersShown();
   const gameOn = instanceBusy(inst.id, runs);
   const shareRows: ShareRow[] = [
     ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider)
@@ -109,8 +111,10 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
             : { key: 'e4mc', title: '친구와 같이 하기', sub: "내 싱글 월드를 'LAN에 열기'로 친구에게 열어요 (e4mc)", label: '켜기', run: () => void enableFriendPlay(inst.id, askUser), off: gameOn },
         ]
       : []),
-    { key: 'server', title: '내 PC에 서버 만들기', sub: '같은 버전·모드로 서버를 만들어요. 월드는 복사하지 않아요', label: '만들기', run: () => setServing(true) },
+    ...(canServe ? [{ key: 'server', title: '내 PC에 서버 만들기', sub: '같은 버전·모드로 서버를 만들어요. 월드는 복사하지 않아요', label: '만들기', run: () => setServing(true) }] : []),
   ];
+
+  const shareSub = [pack && '초대', e4mc?.supported && '같이 하기', canServe && '서버 만들기'].filter(Boolean).join(' · ');
 
   const items: Item[] = [
     { label: '이름 바꾸기', icon: '', run: onRename },
@@ -119,7 +123,8 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
     pack
       ? { label: '다시 설치', sub: '모드팩 파일을 다시 받아요', icon: G.down, run: reinstall, off: working }
       : { label: '게임 파일 고치기', sub: '깨진 파일만 다시 받아요', icon: '\uE90F', run: reinstall, off: working || !selected },
-    { label: '공유·멀티플레이', sub: shareRows.length > 1 ? '초대 · 같이 하기 · 서버 만들기' : '내 PC에 서버를 만들어요', grp: 2, icon: '', run: () => setSharing(true) },
+    // 공유할 것도 같이 할 방법도 없으면 줄을 뺀다
+    ...(shareRows.length ? [{ label: '공유·멀티플레이', sub: shareSub, grp: 2, icon: '', run: () => setSharing(true) }] : []),
     { label: '되돌리기', sub: '모드·설정을 바꾸기 전 상태로', grp: 3, icon: '', run: () => setTimeTravel(true) },
     // 모드 칸이 있는 인스턴스는 비교가 모드 칸 도구 줄에 있다 (ModsAddMenu)
     ...(modsTab ? [] : [{ label: '다른 인스턴스와 비교', sub: '버전·팩 차이를 봐요', grp: 3, icon: '', run: () => setComparing(true) }]),

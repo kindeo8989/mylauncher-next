@@ -39,3 +39,13 @@ test('숨기기: 숨긴 것은 줄에서 빠지고 순서는 기억한다, 마�
   assert.deepEqual(visibleNav(n), ['home', 'servers', 'news']);
   assert.equal(setNavHidden(DEFAULT_NAV, 'find', false), DEFAULT_NAV);
 });
+
+test('쓰지 않는 화면(만든 서버가 없을 때의 서버)은 줄에서 빠지고, 옮길 때 건너뛴다', () => {
+  const off = ['servers'] as const;
+  assert.deepEqual(visibleNav(DEFAULT_NAV, off), ['home', 'instances', 'find', 'news']);
+  const down = moveNav(DEFAULT_NAV, 'instances', 1, off);
+  assert.deepEqual(visibleNav(down, off), ['home', 'find', 'instances', 'news']);
+  assert.deepEqual([...down.order].sort(), [...NAV_MOVABLE].sort()); // 서버 자리도 잃지 않는다
+  const last = moveNav(moveNav(DEFAULT_NAV, 'servers', 1), 'servers', 1); // 서버가 맨 뒤
+  assert.equal(moveNav(last, 'news', 1, off), last);
+});

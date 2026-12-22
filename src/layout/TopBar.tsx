@@ -46,9 +46,10 @@ export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onN
   const { items } = useNewsFeed();
   const { list } = useInstances();
   const unread = relevant(items, list.some((i) => i.managed)).filter((i) => !i.read).length;
-  const running = runningCount(useServers().list); // 켜진 서버 수 (초록 점, 2개 이상이면 숫자)
+  const servers = useServers().list;
+  const running = runningCount(servers); // 켜진 서버 수 (초록 점, 2개 이상이면 숫자)
   const games = useGameRuns().games.length; // 켜진 게임 수 (게임을 같이 켰을 때, 2개 이상이면 숫자)
-  const NAV = visibleNav(useNav()).map((page) => ({ page: page as PageName, label: LABEL[page] }));
+  const NAV = visibleNav(useNav(), servers.length ? [] : ['servers']).map((page) => ({ page: page as PageName, label: LABEL[page] }));
   return (
     <header className={`top${page === 'home' ? ' on-photo' : ''}`} id="titlebar" data-tauri-drag-region>
       <span className="top-name" data-tauri-drag-region>
