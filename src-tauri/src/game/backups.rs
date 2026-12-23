@@ -10,11 +10,14 @@ pub fn backups_open_folder(app: AppHandle) -> String {
 
 // id를 주면 그 인스턴스(월드 칸), 안 주면 고른 인스턴스(설정 화면)
 #[tauri::command]
-pub fn backups_list(id: Option<String>) -> Vec<Value> {
-    match id {
+pub async fn backups_list(id: Option<String>) -> Vec<Value> {
+    // 월드마다 level.dat에서 이름을 읽으므로 화면이 멈추지 않게 뒤에서 한다
+    tauri::async_runtime::spawn_blocking(move || match id {
         Some(id) => instance::read(&id).map(|i| backup::list_backups(&instance::dir_of(&i.id))).unwrap_or_default(),
         None => backup::list_backups(&library::game_dir()),
-    }
+    })
+    .await
+    .unwrap_or_default()
 }
 
 // 월드 하나를 백업에서 복원한다. 게임 중·폴더 옮기는 중·이미 복원 중이면 하지 않는다.

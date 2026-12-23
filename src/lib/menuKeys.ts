@@ -40,7 +40,10 @@ export function useMenuDismiss(open: boolean, setOpen: Dispatch<SetStateAction<b
       setOpen(false);
       toggle.current?.focus();
     };
-    const onScroll = () => setOpen(false);
+    // 메뉴 안을 넘기는 것은 닫지 않는다 (낮은 창에서는 메뉴가 안에서 넘어간다)
+    const onScroll = (e: Event) => {
+      if (!menu.current?.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     document.addEventListener('scroll', onScroll, true);

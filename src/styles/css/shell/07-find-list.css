@@ -733,9 +733,47 @@
     width: 132px;
   }
 }
+/* 좁은 창: [파일 불러오기]는 아이콘 버튼으로 남긴다 */
+.outline-button.fm-new > .icon {
+  display: none;
+}
 @media (max-width: 1040px) {
   .outline-button.fm-new {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .outline-button.fm-new > .icon {
+    display: inline;
+    width: auto;
+    font-size: 16px;
+  }
+  .outline-button.fm-new > span:not(.icon) {
     display: none;
+  }
+}
+/* 960 창에서 글자를 키운 경우: 찾기 칸에 글 칠 자리를 남긴다(모자라면 두 줄) */
+@media (max-width: 860px) {
+  .fm-bar {
+    flex-wrap: wrap;
+  }
+  .fm-bar > .search-box,
+  .fm-bar > .fm-find {
+    flex: 1 1 260px;
+  }
+  .fm-bar .dd {
+    width: 136px;
+  }
+  .fm-find .dd.fm-kind {
+    width: auto;
+  }
+  .fm-find .dd-button {
+    padding: 0 16px 0 12px;
+    gap: 8px;
+  }
+  .fm-find .search-box {
+    padding: 0 8px;
+    gap: 8px;
   }
 }
 

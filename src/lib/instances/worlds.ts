@@ -27,6 +27,11 @@ export function useWorlds(inst: Instance | null, on: boolean) {
   return owner === inst?.id ? worlds : [];
 }
 
+// 어느 월드인지 한 줄로: 게임 속 이름, 폴더 이름이 다르면 뒤에 붙인다 (같은 이름의 월드가 둘일 수 있어서. 긴 이름은 줄여 폴더 이름이 가려지지 않게)
+export const worldLabel = (title: string, folder: string) => (title === folder ? title : `${title.length > 32 ? `${title.slice(0, 32)}…` : title} (폴더: ${folder})`);
+// 목록의 작은 줄에 붙일 폴더 이름 (같으면 빈 글자)
+export const worldFolder = (w: { name: string; title: string }) => (w.title === w.name ? '' : `폴더: ${w.name}`);
+
 export async function enterWorld(inst: Instance, world: string) {
   const err = await playInstance(inst.id, world);
   if (err) showToast(err, true);
@@ -36,4 +41,4 @@ export async function enterWorld(inst: Instance, world: string) {
 export const worldMenu = (inst: Instance, worlds: InstWorld[]): PlayMenuItem[] =>
   inst.managed || !canEnterWorld(inst.mcVersion)
     ? []
-    : worlds.slice(0, 3).map((w, n) => ({ label: w.name, sub: ago(w.playedMs), img: w.icon ?? undefined, icon: '', head: n === 0 ? '최근 월드로 바로 들어가기' : undefined, onClick: () => enterWorld(inst, w.name) }));
+    : worlds.slice(0, 3).map((w, n) => ({ label: w.title, sub: [ago(w.playedMs), worldFolder(w)].filter(Boolean).join(' · '), img: w.icon ?? undefined, icon: '', head: n === 0 ? '최근 월드로 바로 들어가기' : undefined, onClick: () => enterWorld(inst, w.name) }));

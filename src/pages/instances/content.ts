@@ -37,6 +37,26 @@ export const nameKey = (name: string) =>
     .filter((w) => w && !/^(api|mod|mods|fabric|forge|neoforge|quilt|v?\d[\w.]*)$/.test(w))
     .join('') || name.toLowerCase();
 
+// 찾은 것이 이미 들어 있는가. 사이트의 프로젝트 번호를 알면 번호로만 비교하고, 그 사이트의 번호를 모르는 것만 이름으로 본다
+export interface HaveItem {
+  names: string[];
+  ids: Partial<Record<string, string>>; // 사이트 → 프로젝트 번호
+}
+export function alreadyHave(title: string, sites: { provider: string; id: string }[], items: HaveItem[]): boolean {
+  const key = nameKey(title);
+  return items.some((it) => {
+    const known = sites.filter((s) => it.ids[s.provider]);
+    return known.length ? known.some((s) => it.ids[s.provider] === s.id) : it.names.some((n) => nameKey(n) === key);
+  });
+}
+
+// 켜기·끄기는 파일 이름 끝의 .disabled만 바꾼다. 같은 파일로 보고 인터넷 정보를 다시 묻지 않는다
+// (스위치를 여러 번 눌러도 모드 정보 찾기가 매번 다시 돌지 않게)
+export const sameFile = (key: string) => key.replace(/\.disabled$/i, '');
+export function onlineOf<T>(online: Record<string, T>, key: string): T | undefined {
+  return online[key] ?? online[sameFile(key)] ?? online[sameFile(key) + '.disabled'];
+}
+
 export const modName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');
 
 // 모드 로더 이름들 (Quilt는 Fabric 모드도 쓴다). Rust modrinth_find::loaders_of와 같은 규칙. 로더가 없는 바닐라는 빈 목록.

@@ -181,7 +181,7 @@ async fn from_modrinth(jars: &[Jar]) -> Option<HashMap<String, Value>> {
             let links = links_of(&p["wiki_url"], &p["issues_url"], &p["source_url"]);
             info.insert(
                 id.into(),
-                json!({ "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/{kind}/{slug}"), "links": links }),
+                json!({ "ids": { "modrinth": id }, "name": p["title"], "text": p["description"], "icon": image(&p["icon_url"]), "author": Value::Null, "url": format!("https://modrinth.com/{kind}/{slug}"), "links": links }),
             );
         }
     }
@@ -210,7 +210,7 @@ async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
             let Some(id) = p["id"].as_u64() else { continue };
             let url = p["links"]["websiteUrl"].as_str().filter(|u| https_host_in(u, &["www.curseforge.com"]));
             let links = links_of(&p["links"]["wikiUrl"], &p["links"]["issuesUrl"], &p["links"]["sourceUrl"]);
-            info.insert(id, json!({ "name": p["name"], "text": p["summary"], "icon": image(&curseforge::logo_url(&p["logo"])), "author": p["authors"][0]["name"], "url": url, "links": links }));
+            info.insert(id, json!({ "ids": { "curseforge": id.to_string() }, "name": p["name"], "text": p["summary"], "icon": image(&curseforge::logo_url(&p["logo"])), "author": p["authors"][0]["name"], "url": url, "links": links }));
         }
     }
     Some(mod_of.into_iter().filter_map(|(f, m)| Some((f, info.get(&m)?.clone()))).collect())
@@ -222,15 +222,22 @@ async fn lookup(dir: PathBuf, cache_file: PathBuf, accept: fn(&str) -> bool) -> 
     let d = dir.clone();
     let Ok(files) = tauri::async_runtime::spawn_blocking(move || scan(&d, accept)).await else { return Map::new() };
     let now = now_ms();
+    // 사이트 프로젝트 번호(ids)를 적기 전에 기억한 것은 한 번 다시 묻는다. 대답을 못 받으면 옛것을 그대로 쓴다
     let mut entries = Map::new();
+    let mut keep = Map::new();
     let mut missing = vec![];
     for (name, size, mtime) in files {
         let old = cached.get(&name).filter(|o| o["size"] == size && o["mtimeMs"] == mtime);
         match old {
-            Some(o) if !o["info"].is_null() || now.saturating_sub(o["at"].as_u64().unwrap_or(0)) < RETRY_MS => {
+            Some(o) if o["info"]["ids"].is_object() || o["info"].is_null() && now.saturating_sub(o["at"].as_u64().unwrap_or(0)) < RETRY_MS => {
                 entries.insert(name, o.clone());
             }
-            _ => missing.push((name, size, mtime)),
+            _ => {
+                if let Some(o) = old.filter(|o| !o["info"].is_null()) {
+                    keep.insert(name.clone(), o.clone());
+                }
+                missing.push((name, size, mtime));
+            }
         }
     }
     if !missing.is_empty() {
@@ -257,6 +264,7 @@ async fn lookup(dir: PathBuf, cache_file: PathBuf, accept: fn(&str) -> bool) -> 
                     (None, Some(c)) => c.clone(),
                     (None, None) => Value::Null,
                 };
+                let info = with_both_ids(info, found.get(&j.sha1), curse.get(&j.print));
                 // 둘 다 대답했을 때만 "없음"을 기억한다 (인터넷이 끊겼던 것을 없음으로 적지 않게)
                 if !info.is_null() || answered {
                     entries.insert(j.file.clone(), json!({ "size": j.size, "mtimeMs": j.mtime, "at": now, "info": info }));
@@ -264,10 +272,73 @@ async fn lookup(dir: PathBuf, cache_file: PathBuf, accept: fn(&str) -> bool) -> 
             }
         }
     }
+    for (name, o) in keep {
+        entries.entry(name).or_insert(o);
+    }
     if entries != cached {
         let _ = jsonfile::write_json(&cache_file, &json!({ "version": CACHE_VERSION, "entries": entries }), false);
     }
     entries.into_iter().filter(|(_, e)| !e["info"].is_null()).map(|(k, e)| (k, e["info"].clone())).collect()
+}
+
+// 두 사이트가 모두 대답했으면 번호도 둘 다 적는다 (그림은 한쪽 것만 골라 쓴다)
+fn with_both_ids(mut info: Value, modrinth: Option<&Value>, curse: Option<&Value>) -> Value {
+    if info.is_object() {
+        for (site, from) in [("modrinth", modrinth), ("curseforge", curse)] {
+            if let Some(id) = from.map(|v| &v["ids"][site]).filter(|v| v.is_string()) {
+                info["ids"][site] = id.clone();
+            }
+        }
+    }
+    info
+}
+
+// ---- 받기 기록: 이 런처가 어느 사이트의 무엇을 받아 넣었는지 (mod-online/<id>-<폴더>-got.json) ----
+// 지문으로는 Modrinth만 알아낸 파일도 CurseForge에서 받았으면 그 번호를 안다. 찾기 화면의 "이미 있어요"가 쓴다.
+
+static GOT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn got_file(id: &str, kind: &str) -> PathBuf {
+    paths::user_data().join("mod-online").join(format!("{id}-{kind}-got.json"))
+}
+
+// 폴더에 있는 파일의 크기 (꺼 둔 모드 포함)
+fn size_of(dir: &Path, base: &str) -> Option<u64> {
+    [dir.join(base), dir.join(format!("{base}.disabled"))].iter().find_map(|p| std::fs::metadata(p).ok()).map(|m| m.len())
+}
+
+fn remember_at(file: &Path, dir: &Path, site: &str, got: &[(String, String)]) {
+    let _g = GOT.lock().unwrap_or_else(|p| p.into_inner());
+    let mut all = jsonfile::read_json_value(file).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    all.retain(|name, v| size_of(dir, name).is_some_and(|s| v["size"] == s)); // 지웠거나 바뀐 파일은 잊는다
+    for (name, project) in got {
+        if let Some(size) = size_of(dir, name) {
+            all.insert(name.clone(), json!({ "size": size, "site": site, "id": project }));
+        }
+    }
+    let _ = jsonfile::write_json(file, &Value::Object(all), false);
+}
+
+// 받아 넣은 파일들의 (파일 이름, 프로젝트 번호)를 적는다. 못 적어도 받기는 그대로 성공이다.
+pub(in crate::mods) fn remember(id: &str, kind: &str, dir: &Path, site: &str, got: &[(String, String)]) {
+    if !got.is_empty() {
+        remember_at(&got_file(id, kind), dir, site, got);
+    }
+}
+
+// 인터넷에서 찾은 정보에 받기 기록의 번호를 더한다. 지문으로 못 찾은 파일도 번호만 담아 넣는다.
+fn add_got(mut found: Map<String, Value>, got: &Value, dir: &Path) -> Map<String, Value> {
+    for (base, g) in got.as_object().into_iter().flatten() {
+        let (Some(site), Some(project)) = (g["site"].as_str(), g["id"].as_str()) else { continue };
+        if size_of(dir, base).is_none_or(|s| g["size"] != s) {
+            continue; // 이름만 같은 다른 파일
+        }
+        let off = format!("{base}.disabled");
+        let key = if found.contains_key(&off) || !dir.join(base).exists() { off } else { base.clone() };
+        let info = found.entry(key).or_insert_with(|| json!({ "name": null, "text": null, "icon": null, "author": null, "url": null, "ids": {} }));
+        info["ids"][site] = project.into();
+    }
+    found
 }
 
 #[tauri::command]
@@ -276,7 +347,8 @@ pub async fn inst_mods_online(id: String) -> Value {
     let _guard = RUNNING.lock().await; // 같은 파일을 두 번 읽지 않게 하나씩
     let dir = crate::game::server::content::mods_dir(&inst.id);
     let cache = paths::user_data().join("mod-online").join(format!("{}.json", inst.id));
-    json!({ "ok": true, "mods": lookup(dir, cache, |n| local_mod_name(n).is_some()).await })
+    let got = jsonfile::read_json_value(&got_file(&inst.id, "mods")).unwrap_or(Value::Null);
+    json!({ "ok": true, "mods": add_got(lookup(dir.clone(), cache, |n| local_mod_name(n).is_some()).await, &got, &dir) })
 }
 
 // 리소스 팩·셰이더 팩(zip)의 그림·이름·페이지. 팩 안에 pack.png가 없는 것(셰이더는 대부분)을 채운다. 폴더 팩은 지문을 낼 수 없어 건너뛴다.
@@ -285,7 +357,8 @@ pub async fn inst_packs_online(id: String, kind: String) -> Value {
     let Some(dir) = crate::mods::instance_packs::dir_for_online(&id, &kind) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
     let _guard = RUNNING.lock().await;
     let cache = paths::user_data().join("mod-online").join(format!("{id}-{kind}.json"));
-    json!({ "ok": true, "mods": lookup(dir, cache, crate::mods::instance_packs::is_zip).await })
+    let got = jsonfile::read_json_value(&got_file(&id, &kind)).unwrap_or(Value::Null);
+    json!({ "ok": true, "mods": add_got(lookup(dir.clone(), cache, crate::mods::instance_packs::is_zip).await, &got, &dir) })
 }
 
 #[cfg(test)]
@@ -307,6 +380,37 @@ mod tests {
         assert_eq!(host_of("https://wiki.example.org/jei"), "wiki.example.org");
         // 끈 모드(.disabled)도 같은 정보로 찾는다
         assert!(find_link(&cache, "jei.jar.disabled", "wiki").is_some());
+    }
+
+    #[test]
+    fn project_ids() {
+        let m = json!({ "name": "Iris", "ids": { "modrinth": "YL57xq9U" } });
+        let c = json!({ "name": "Iris Shaders", "ids": { "curseforge": "455508" } });
+        assert_eq!(with_both_ids(c.clone(), Some(&m), Some(&c))["ids"], json!({ "modrinth": "YL57xq9U", "curseforge": "455508" }));
+        assert_eq!(with_both_ids(m.clone(), Some(&m), None), m);
+        assert!(with_both_ids(Value::Null, None, None).is_null());
+
+        let d = std::env::temp_dir().join(format!("mlw-got-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        let (dir, file) = (d.join("mods"), d.join("got.json"));
+        for (n, b) in [("iris.jar", "1"), ("off.jar.disabled", "22"), ("other.jar", "333")] {
+            std::fs::write(dir.join(n), b).unwrap();
+        }
+        remember_at(&file, &dir, "curseforge", &[("iris.jar".into(), "455508".into()), ("off.jar".into(), "7".into()), ("gone.jar".into(), "8".into())]);
+        let read = || jsonfile::read_json_value(&file).unwrap();
+        assert_eq!(read().as_object().unwrap().len(), 2); // 없는 파일은 적지 않는다
+        let found = add_got(Map::from_iter([("iris.jar".to_string(), m.clone())]), &read(), &dir);
+        assert_eq!(found["iris.jar"]["ids"], json!({ "modrinth": "YL57xq9U", "curseforge": "455508" }));
+        assert_eq!(found["iris.jar"]["name"], "Iris");
+        assert_eq!(found["off.jar.disabled"]["ids"], json!({ "curseforge": "7" })); // 꺼 둔 모드도 안다
+        assert!(!found.contains_key("other.jar") && !found.contains_key("gone.jar"));
+        // 이름만 같은 다른 파일로 바뀌었으면 옛 번호를 쓰지 않는다
+        std::fs::write(dir.join("iris.jar"), "another").unwrap();
+        assert_eq!(add_got(Map::from_iter([("iris.jar".to_string(), m.clone())]), &read(), &dir)["iris.jar"], m);
+        remember_at(&file, &dir, "modrinth", &[("other.jar".into(), "abc".into())]);
+        assert_eq!(read().as_object().unwrap().keys().collect::<Vec<_>>(), ["off.jar", "other.jar"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

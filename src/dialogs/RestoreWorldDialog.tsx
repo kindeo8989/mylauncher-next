@@ -2,13 +2,15 @@
 // 화면은 이름 두 개만 보내고, 경로 검사와 지금 월드 옮겨 두기는 Rust(game/safety/backup.rs)가 한다.
 import { useEffect, useId, useRef, useState } from 'react';
 import { Dropdown } from '../components/Dropdown';
+import { worldLabel } from '../lib/instances/worlds';
 import { closeDialog } from '../lib/ui';
 import type { Backup, RestoreResult } from '../bridge/types';
 
 const restoreDate = (ms: number) => new Date(ms).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' });
+const labelIn = (b: Backup | undefined, world: string) => worldLabel(b?.titles?.[world] ?? world, world);
 function restoreLabel(b: Backup) {
   if (b.kind === 'restore') return `${restoreDate(b.at)} · 복원 전에 옮겨 둔 월드`;
-  if (b.kind === 'world') return `${restoreDate(b.at)} · '${b.worlds[0]}' 직접 백업`;
+  if (b.kind === 'world') return `${restoreDate(b.at)} · '${labelIn(b, b.worlds[0])}' 직접 백업`;
   return `${restoreDate(b.at)} · ${b.from} → ${b.to} 업데이트 전`;
 }
 
@@ -62,7 +64,8 @@ export default function RestoreWorldDialog({ instId, open, onClose, onRestored }
     }
     if (!result.ok) return setError(result.error); // "지금 월드는 그대로예요"는 Rust가 사실일 때만 오류 글에 붙인다
     await closeDialog(d);
-    onRestored(result.safety ? `"${world}" 월드를 복원했어요. 이전 월드는 백업 폴더의 ${result.safety}에 옮겨 뒀어요.` : `"${world}" 월드를 복원했어요.`);
+    const name = labelIn(backup, world);
+    onRestored(result.safety ? `"${name}" 월드를 복원했어요. 이전 월드는 백업 폴더의 ${result.safety}에 옮겨 뒀어요.` : `"${name}" 월드를 복원했어요.`);
   };
 
   return (
@@ -90,7 +93,7 @@ export default function RestoreWorldDialog({ instId, open, onClose, onRestored }
           </div>
           <div className="restore-field">
             <span>월드</span>
-            <Dropdown value={world} options={worlds.map((w) => ({ value: w, label: w }))} ariaLabel="월드" field={false} fit liveKeys onChange={setWorld} />
+            <Dropdown value={world} options={worlds.map((w) => ({ value: w, label: labelIn(backups[Number(index)], w) }))} ariaLabel="월드" field={false} fit liveKeys onChange={setWorld} />
           </div>
           <p className="versions">고른 월드 하나만 백업 내용으로 바뀌어요. 지금 월드는 지워지지 않고 백업 폴더의 restore-before 폴더로 옮겨 두니, 마음이 바뀌면 다시 복원할 수 있어요. 게임이 꺼져 있을 때만 할 수 있어요.</p>
         </div>

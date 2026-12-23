@@ -58,7 +58,7 @@ export function InstanceHookField({ field, value, own, ownDot, onCommit, onReset
         {own && (
           <>
             {' '}
-            <button type="button" className="link-button" onClick={onReset}>전체 설정을 따르기</button>
+            <button type="button" className="link-button" onClick={onReset}>전체 설정 따르기</button>
           </>
         )}
       </span>

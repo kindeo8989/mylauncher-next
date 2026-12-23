@@ -585,6 +585,7 @@ async fn install_pack(id: String, kind: Kind, project_id: String, version_id: St
     if kind == Kind::Data {
         return json!({ "ok": true, "added": [name] });
     }
+    crate::mods::online::remember(&id, kind.dir_name(), &dir, "modrinth", &[(name.clone(), project_id)]);
     let mut r = crate::mods::instance_packs::view(&dir);
     r["added"] = json!([name]);
     r
@@ -680,10 +681,12 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
     let mut files = vec![];
     let mut names = vec![];
     let mut skipped = vec![];
-    for (_, name, f) in plan {
+    let mut from: Vec<(String, String)> = vec![]; // 파일 이름 → 프로젝트 번호 (받기 기록)
+    for (pid, name, f) in plan {
         if f.path.exists() || dir.join(format!("{name}.disabled")).exists() {
             skipped.push(format!("{name}: 같은 이름의 파일이 이미 있어요"));
         } else {
+            from.push((name.clone(), pid));
             names.push(name);
             files.push(f);
         }
@@ -699,6 +702,8 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
     crate::mods::malware::notify(&id, &found);
     names.retain(|n| !found.iter().any(|f| &f.0 == n));
     skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 휴지통으로 옮겼어요", f.0)));
+    from.retain(|(n, _)| names.contains(n));
+    crate::mods::online::remember(&id, Kind::Mod.dir_name(), &dir, "modrinth", &from);
     let mut r = view_async(id, dir).await;
     r["added"] = json!(names);
     missing.extend(skipped);

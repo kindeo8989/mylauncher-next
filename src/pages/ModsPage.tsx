@@ -7,6 +7,7 @@ import { G, Ico } from '../components/Ico';
 import { EmptyState } from '../components/EmptyState';
 import { formatSize } from '../lib/format';
 import { josa } from '../lib/josa';
+import { byName } from '../lib/order';
 import { commitModResult, getMods, loadModList, subscribeMods } from '../lib/mods/modsStore';
 import { openRestoreServer } from '../lib/play/playFlow';
 import { getSettingsData } from '../lib/settings/settingsStore';
@@ -278,7 +279,7 @@ export default function ModsPage({ inst, active }: { inst: Instance; active: boo
         }),
     },
   ];
-  const by = (a: Row, b: Row) => (sort.key === 'size' ? a.size - b.size : a[sort.key].localeCompare(b[sort.key], 'ko')) || a.name.localeCompare(b.name, 'ko');
+  const by = (a: Row, b: Row) => (sort.key === 'size' ? a.size - b.size : byName(a[sort.key], b[sort.key])) || byName(a.name, b.name);
   const shown = groups.filter((g) => g.rows.length && (filter === 'all' || g.id === filter || (filter === 'optional' && g.id === 'packs')));
   const total = shown.reduce((n, g) => n + g.rows.length, 0);
   const head = (id: SortKey, label: string, className?: string) => (

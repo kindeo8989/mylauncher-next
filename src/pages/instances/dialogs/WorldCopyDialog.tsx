@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../../components/Dropdown';
 import { useInstances } from '../../../lib/instances/instancesStore';
+import { worldLabel } from '../../../lib/instances/worlds';
 import { invoke } from '../../../lib/tauri';
 import { showToast } from '../../../lib/toast';
 import { useDialog } from '../parts';
@@ -14,7 +15,7 @@ function names(list: string[]) {
   return list.length > SHOW ? `${list.slice(0, SHOW).join(', ')} 외 ${list.length - SHOW}개` : list.join(', ');
 }
 
-export default function WorldCopyDialog({ inst, world, onClose }: { inst: Instance; world: string | null; onClose: () => void }) {
+export default function WorldCopyDialog({ inst, world, title, onClose }: { inst: Instance; world: string | null; title: string; onClose: () => void }) {
   const open = world !== null;
   const ref = useDialog(open);
   const { list } = useInstances();
@@ -53,7 +54,7 @@ export default function WorldCopyDialog({ inst, world, onClose }: { inst: Instan
     try {
       const r = await invoke<WorldCopyResult>('inst_world_copy', { id: inst.id, name: world, to });
       if (!r.ok) return showToast(r.error ?? '복사하지 못했어요.', true);
-      showToast(`'${r.to}'에 '${r.world}' 월드를 복사했어요.`);
+      showToast(`'${r.to}'에 '${worldLabel(title, r.world ?? world)}' 월드를 복사했어요.`);
       onClose();
     } catch {
       showToast('복사하지 못했어요.', true);
@@ -71,7 +72,7 @@ export default function WorldCopyDialog({ inst, world, onClose }: { inst: Instan
         ) : (
           <div className="cmp-pick">
             <span className="ex-label" id="wcopy-to-l">
-              '{world}' →
+              '{world === null ? '' : worldLabel(title, world)}' →
             </span>
             <Dropdown value={to} onChange={setTo} labelledBy="wcopy-to-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
           </div>

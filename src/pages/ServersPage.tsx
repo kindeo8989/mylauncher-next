@@ -5,6 +5,7 @@ import { useApp } from "../app/AppContext";
 import { G, Ico } from "../components/Ico";
 import { reloadServers, useServers } from "../lib/play/serverStore";
 import { requestStart } from "../lib/play/serverFlow";
+import { byName } from "../lib/order";
 import { invoke } from "../lib/tauri";
 import { showToast } from "../lib/toast";
 import { nameLines, useMultiPick } from "../lib/useMultiPick";
@@ -28,7 +29,7 @@ const sortServers = (list: Server[]) =>
     (a, b) =>
       Number(b.state !== "stopped") - Number(a.state !== "stopped") ||
       (b.lastStarted ?? "").localeCompare(a.lastStarted ?? "") ||
-      a.name.localeCompare(b.name, "ko"),
+      byName(a.name, b.name),
   );
 
 export default function ServersPage({ active }: { active: boolean }) {

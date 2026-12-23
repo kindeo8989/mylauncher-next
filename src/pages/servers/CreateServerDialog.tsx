@@ -25,10 +25,12 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
 
   // 다시 여는 순간에 새 창으로 만든다 (닫히는 동안에는 보이던 것을 그대로 둔다)
   const [wasOpen, setWasOpen] = useState(open);
+  const [portOpen, setPortOpen] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setName('');
+      setPortOpen(false);
       p.reset();
     }
   }
@@ -57,7 +59,6 @@ export default function CreateServerDialog({ open, onClose, onCreated }: { open:
   const autoName = p.mc ? `${p.loader === 'vanilla' ? '바닐라' : loaderLabel(p.loader)} ${p.mc} 서버` : '';
   const ready = p.complete && !portBad && !portUsed && !busy;
   // 포트가 잘못되면 칸을 펼쳐 둔다. 고치는 동안 접히지 않게 다시 접는 것은 사용자만 한다
-  const [portOpen, setPortOpen] = useState(false);
   useEffect(() => {
     if (portBad || portUsed) setPortOpen(true);
   }, [portBad, portUsed]);

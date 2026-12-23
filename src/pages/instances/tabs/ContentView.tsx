@@ -9,7 +9,9 @@ import { ShaderTable, useShaders } from '../../mods/shaders';
 import { inTauri, invoke } from '../../../lib/tauri';
 import { formatSize } from '../../../lib/format';
 import { ago } from '../../../lib/instances/instancesStore';
+import { worldFolder, worldLabel } from '../../../lib/instances/worlds';
 import { josa } from '../../../lib/josa';
+import { byName } from '../../../lib/order';
 import { takeStartFilter } from '../../../lib/searchJump';
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
@@ -17,12 +19,13 @@ import { EmptyState } from '../../../components/EmptyState';
 import { GLYPH, Icon, RowSwitch } from '../../mods/helpers';
 import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from '../types';
 import { showToast } from '../../../lib/toast';
-import { wordOf, marketOk as canMarket, modName, type ContentKind } from '../content';
+import { wordOf, marketOk as canMarket, modName, onlineOf, sameFile, type ContentKind } from '../content';
 import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from '../ItemIcon';
 import { useFileDrop } from '../useFileDrop';
 import WorldCopyDialog from '../dialogs/WorldCopyDialog';
 import ModsAddMenu from '../ModsAddMenu';
+import ShaderModNote, { useShaderMod } from '../ShaderModNote';
 import RestoreWorldDialog from '../../../dialogs/RestoreWorldDialog';
 import { neededText, offerUndo, type DeleteInfo } from '../../../lib/instances/undoDelete';
 
@@ -49,15 +52,8 @@ function toItems(kind: ContentKind, r: { mods?: InstMod[]; packs?: InstPack[]; w
   if (kind === 'mods')
     return (r.mods ?? []).map((m) => ({ key: m.file, name: modName(m), sub: m.file, author: (m.authors ?? '').replace(/\s*<[^>]*@[^>]*>/g, ''), version: m.version ?? '', when: 0, size: m.size, icon: m.icon ?? null, enabled: m.enabled, locked: '', raw: m }));
   if (kind === 'worlds')
-    return (r.worlds ?? []).map((w) => ({ key: w.name, name: w.name, sub: '', author: '', version: '', when: w.playedMs ?? 0, size: w.size, icon: w.icon, enabled: null, locked: '', raw: w }));
+    return (r.worlds ?? []).map((w) => ({ key: w.name, name: w.title, sub: worldFolder(w), author: '', version: '', when: w.playedMs ?? 0, size: w.size, icon: w.icon, enabled: null, locked: '', raw: w }));
   return (r.packs ?? []).map((p) => ({ key: p.name, name: p.name.replace(/\.zip$/i, ''), sub: p.server ? '서버가 받은 팩' : p.folder ? '폴더' : '.zip 파일', author: '', version: '', when: 0, size: p.folder ? 0 : p.size, icon: p.icon ?? null, enabled: null, locked: p.server ? '서버가 받은 팩이라 여기서 지울 수 없어요' : '', raw: p }));
-}
-
-// 켜기·끄기는 파일 이름 끝의 .disabled만 바꾼다. 같은 파일로 보고 인터넷 정보를 다시 묻지 않는다
-// (스위치를 여러 번 눌러도 모드 정보 찾기가 매번 다시 돌지 않게)
-const sameFile = (key: string) => key.replace(/\.disabled$/i, '');
-function onlineOf<T>(online: Record<string, T>, key: string): T | undefined {
-  return online[key] ?? online[sameFile(key)] ?? online[sameFile(key) + '.disabled'];
 }
 
 export default function ContentView({ inst, kind, busy, askUser, onMarket }: { inst: Instance; kind: ContentKind; busy: boolean; askUser: AskUser; onMarket: (query: string) => void }) {
@@ -185,7 +181,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         : (local?.map((it) => {
             const o = onlineOf(online, it.key);
             if (!o) return it;
-            if (kind !== 'mods') return { ...it, icon: it.icon ?? o.icon };
+            // 사이트에서 받은 팩은 사이트의 제목을 크게, 파일 이름은 작게. 사이트에 없는 파일은 파일 이름 그대로
+            if (kind !== 'mods') return { ...it, icon: it.icon ?? o.icon, ...(o.name ? { name: o.name, sub: it.sub === '.zip 파일' ? it.key : `${it.key} · ${it.sub}` } : {}) };
             const m = it.raw as InstMod;
             return { ...it, icon: it.icon ?? o.icon, name: m.name ? it.name : o.name || it.name, author: it.author || o.author || '' };
           }) ?? null),
@@ -274,8 +271,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const toggle = (it: Item, on: boolean) => run('inst_mod_set_enabled', { fileName: it.key, enabled: on });
   const remove = async (it: Item) => {
     if (kind === 'worlds') {
-      const ok = await askUser({ title: `'${it.name}' 월드를 지울까요?`, text: '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요. 지우기 전에 백업해 두면 더 안전해요.', okLabel: '휴지통으로 보내기', danger: true });
-      if (ok !== null && (await run('inst_world_delete', { name: it.key }, `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`))) setSelKey(null);
+      const ok = await askUser({ title: `'${it.name}' 월드를 지울까요?`, text: (it.sub && `${it.sub}\n`) + '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요. 지우기 전에 백업해 두면 더 안전해요.', okLabel: '휴지통으로 보내기', danger: true });
+      if (ok !== null && (await run('inst_world_delete', { name: it.key }, `'${worldLabel(it.name, it.key)}' 월드를 휴지통으로 보냈어요.`))) setSelKey(null);
       return;
     }
     if (kind !== 'mods') {
@@ -291,7 +288,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
   const backup = (it: Item) => {
     setNote('백업하는 중… 큰 월드는 시간이 걸려요.');
-    run('inst_world_backup', { name: it.key }, `${josa(`'${it.name}'`, '을/를')} 백업했어요. 백업 폴더에 있어요.`);
+    run('inst_world_backup', { name: it.key }, `'${worldLabel(it.name, it.key)}' 월드를 백업했어요. 백업 폴더에 있어요.`);
   };
   const openFolder = () =>
     invoke(kind === 'mods' ? 'inst_mods_open_folder' : kind === 'worlds' ? 'inst_worlds_open_folder' : 'inst_packs_open_folder', { id, kind });
@@ -301,7 +298,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const shown = useMemo(() => {
     const list = (items ?? []).filter((it) => !q || it.name.toLowerCase().includes(q) || it.key.toLowerCase().includes(q) || it.author.toLowerCase().includes(q));
     const viewed = list.filter((it) => view === 'all' || (view === 'on' ? it.enabled !== false : view === 'off' ? it.enabled === false : Boolean(updates[it.key])));
-    const by = (a: Item, b: Item) => (sort.key === 'size' ? a.size - b.size : sort.key === 'when' ? a.when - b.when : a[sort.key].localeCompare(b[sort.key], 'ko')) || a.name.localeCompare(b.name, 'ko');
+    const by = (a: Item, b: Item) => (sort.key === 'size' ? a.size - b.size : sort.key === 'when' ? a.when - b.when : byName(a[sort.key], b[sort.key])) || byName(a.name, b.name);
     return [...viewed].sort((a, b) => (sort.desc ? by(b, a) : by(a, b)));
   }, [items, q, view, sort, updates]);
 
@@ -330,7 +327,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
   const manyDelete = async () => {
     const files = chosen.map((it) => it.key);
-    const ok = await askUser({ title: `모드 ${files.length}개를 지울까요?`, text: '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.', okLabel: '휴지통으로 보내기', danger: true });
+    const which = chosen.slice(0, 3).map((it) => `'${it.name}'`).join(', ') + (chosen.length > 3 ? ` 외 ${chosen.length - 3}개` : ''); // 잘못 고른 것이 없는지 보이게
+    const ok = await askUser({ title: `모드 ${files.length}개를 지울까요?`, text: `${which} · 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.`, okLabel: '휴지통으로 보내기', danger: true });
     if (ok === null) return;
     await run('inst_mods_delete_many', { files }, undefined, (r) => {
       if (!r.ok) return void offerUndo(id, r, '일부만 휴지통으로 보냈어요.'); // 되돌릴 것이 없으면 아무 일도 안 한다
@@ -349,6 +347,15 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   useEffect(() => {
     if (serverShaders && inTauri) loadShaders();
   }, [serverShaders, loadShaders, filesTick]);
+
+  // 셰이더를 켜 줄 모드(Iris·Oculus 등)가 있는지. 알게 된 뒤에 목록을 그린다 (안내가 늦게 끼어들어 줄이 밀리지 않게)
+  const needShader = kind === 'shaderpacks' && !inst.managed;
+  const shader = useShaderMod(inst, needShader, filesTick);
+  const enableShader = async (file: string) => {
+    const r = await invoke<InstModsResult>('inst_mod_set_enabled', { id, fileName: file, enabled: true }).catch((e): InstModsResult => ({ ok: false, error: String(e) }));
+    if (r.ok) setFilesTick((n) => n + 1);
+    return r.ok ? '' : (r.error ?? '켜지 못했어요.');
+  };
 
   // ---- 그리기 ----
   const isMods = kind === 'mods';
@@ -379,8 +386,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           )}
           <td className="ct-name">
             <div>
-              <ItemIcon icon={it.icon} />
-              <button type="button" className="cv-text" aria-expanded={open} title={it.key}>
+              <ItemIcon icon={it.icon} glyph={isWorlds ? G.world : undefined} />
+              <button type="button" className="cv-text" aria-expanded={open} title={it.name === it.key ? it.key : `${it.name}\n${it.key}`}>
                 <strong>{it.name}</strong>
                 <span>{isMods ? it.key : it.sub}</span>
               </button>
@@ -426,16 +433,16 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
             <div>
               {it.enabled !== null && <RowSwitch checked={it.enabled} label={`${it.name} 켜기`} disabled={locked} onChange={(on) => toggle(it, on)} />}
               {isWorlds && (
-                <button type="button" className="fm-sq" title="다른 인스턴스로 복사" aria-label={`${it.name} 다른 인스턴스로 복사`} disabled={locked} onClick={() => setCopyWorld(it.key)}>
+                <button type="button" className="fm-sq" title="다른 인스턴스로 복사" aria-label={`${worldLabel(it.name, it.key)} 다른 인스턴스로 복사`} disabled={locked} onClick={() => setCopyWorld(it.key)}>
                   <Ico g={'\uE8C8'} />
                 </button>
               )}
               {isWorlds && (
-                <button type="button" className="fm-sq" title="백업" aria-label={`${it.name} 백업`} disabled={locked} onClick={() => backup(it)}>
+                <button type="button" className="fm-sq" title="백업" aria-label={`${worldLabel(it.name, it.key)} 백업`} disabled={locked} onClick={() => backup(it)}>
                   <Ico g={'\uE74E'} />
                 </button>
               )}
-              <button type="button" className="fm-sq ct-del" title={it.locked || '휴지통으로 보내기'} aria-label={`${it.name} 지우기`} disabled={locked || Boolean(it.locked)} onClick={() => remove(it)}>
+              <button type="button" className="fm-sq ct-del" title={it.locked || '휴지통으로 보내기'} aria-label={`${isWorlds ? worldLabel(it.name, it.key) : it.name} 지우기`} disabled={locked || Boolean(it.locked)} onClick={() => remove(it)}>
                 <Icon glyph={GLYPH.trash} />
               </button>
             </div>
@@ -495,7 +502,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
 
   let list: React.ReactNode;
-  if (items === null) list = <p className="versions cv-pad">목록을 읽는 중…</p>;
+  if (items === null || (needShader && shader.found === undefined)) list = <p className="versions cv-pad">목록을 읽는 중…</p>;
   else if (!items.length)
     list = (
       <EmptyState icon={isWorlds ? '\uE909' : '\uE7B8'} title={w.empty}>
@@ -511,7 +518,6 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         ) : isMods && inst.loader === 'vanilla' ? (
           <p className="versions">바닐라에는 모드를 넣을 수 없어요. 버전에서 Forge·Fabric 같은 모드 로더를 고르면 돼요.</p>
         ) : null}
-        {kind === 'shaderpacks' && <p className="versions">셰이더 팩은 Iris·Oculus 같은 셰이더 모드가 있어야 쓸 수 있어요.</p>}
       </EmptyState>
     );
   else if (!shown.length)
@@ -571,7 +577,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           <span className="icon" aria-hidden="true">
             {'\uE721'}
           </span>
-          <input type="search" value={query} placeholder={`${w.noun} 이름으로 찾기`} aria-label={`${w.noun} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder="이름으로 찾기" aria-label={`${w.noun} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
         </label>
         {isMods && (
           <>
@@ -633,28 +639,6 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           </button>
         )}
       </div>
-      {chosen.length > 0 && (
-        <div className="ct-bulk m-rise" role="group" aria-label="고른 모드">
-          <strong>{chosen.length}개 고름</strong>
-          <button type="button" className="outline-button" disabled={locked} onClick={() => manyEnabled(true)}>
-            켜기
-          </button>
-          <button type="button" className="outline-button" disabled={locked} onClick={() => manyEnabled(false)}>
-            끄기
-          </button>
-          <button type="button" className="outline-button" disabled={locked} onClick={manyDelete}>
-            휴지통으로 보내기
-          </button>
-          <button type="button" className="link-button" onClick={() => setPicked(new Set())}>
-            고르기 풀기
-          </button>
-        </div>
-      )}
-      {(note || reading) && (
-        <p className="versions cv-note" role="status">
-          {note || '처음 여는 모드들의 이름과 그림을 읽고 있어요…'}
-        </p>
-      )}
       {tasks.length > 0 && (
         <ul className="ct-tasks" aria-label="받는 중">
           {tasks.map((t) => (
@@ -688,12 +672,36 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           ))}
         </ul>
       )}
+      {needShader && shader.found !== undefined && !shader.failed && <ShaderModNote inst={inst} found={shader.found} locked={locked} onEnable={enableShader} />}
       {serverShaders ? (
         <ShaderTable shaders={shaders} result={modsResult} query={query} />
       ) : (
         <div className="ct-scroll">{list}</div>
       )}
-      {isWorlds && <WorldCopyDialog inst={inst} world={copyWorld} onClose={() => setCopyWorld(null)} />}
+      {/* 고른 것 줄과 안내는 목록 아래에: 위에 끼우면 누르려던 줄이 밀려나 다른 것을 누르게 된다 */}
+      {chosen.length > 0 && (
+        <div className="ct-bulk m-rise" role="group" aria-label="고른 모드">
+          <strong>{chosen.length}개 고름</strong>
+          <button type="button" className="outline-button" disabled={locked} onClick={() => manyEnabled(true)}>
+            켜기
+          </button>
+          <button type="button" className="outline-button" disabled={locked} onClick={() => manyEnabled(false)}>
+            끄기
+          </button>
+          <button type="button" className="outline-button" disabled={locked} onClick={manyDelete}>
+            휴지통으로 보내기
+          </button>
+          <button type="button" className="link-button" onClick={() => setPicked(new Set())}>
+            고르기 풀기
+          </button>
+        </div>
+      )}
+      {(note || reading) && (
+        <p className="versions cv-note cv-foot" role="status">
+          {note || '처음 여는 모드들의 이름과 그림을 읽고 있어요…'}
+        </p>
+      )}
+      {isWorlds && <WorldCopyDialog inst={inst} world={copyWorld} title={items?.find((it) => it.key === copyWorld)?.name ?? copyWorld ?? ''} onClose={() => setCopyWorld(null)} />}
       {isWorlds && (
         <RestoreWorldDialog
           instId={id}

@@ -26,7 +26,7 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const [open, setOpen] = useState(false);
   // 큰 버튼(홈 첫 화면, 창 아래쪽)은 메뉴를 위로, 머리의 작은 버튼은 아래로 연다
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; width?: number }>({ top: 0, right: 0 });
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; right: number; width?: number; maxHeight?: number }>({ top: 0, right: 0 });
   const toggle = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const pres = usePresence(open, menu); // 닫을 때 사라지는 움직임이 끝난 뒤 숨긴다
@@ -127,7 +127,8 @@ export default function PlayButton({ big = false, items = [] }: { big?: boolean;
             // 메뉴는 플레이 버튼 묶음(플레이 + ⌃)의 오른쪽 끝에 맞춘다. 홈에서는 소식 판과 같은 폭(320)
             const group = e.currentTarget.parentElement?.getBoundingClientRect() ?? r;
             const width = Math.max(group.width, big ? 320 : 264);
-            setPos(big ? { bottom: window.innerHeight - r.top + 4, right, width } : { top: r.bottom + 4, right, width });
+            // 낮은 창에서는 메뉴가 창 밖으로 나가지 않게 높이를 줄이고 안에서 넘긴다 (위로 열 때는 위쪽 줄 44 + 틈 8까지)
+            setPos(big ? { bottom: window.innerHeight - r.top + 4, right, width, maxHeight: r.top - 56 } : { top: r.bottom + 4, right, width, maxHeight: window.innerHeight - r.bottom - 12 });
             setOpen(!open);
           }}
         >

@@ -1,6 +1,6 @@
 // 인스턴스 설정: 한 장으로 이어서 보인다 (정보 → 서버(RPG만) → 메모리·Java → 게임 창 → 서버 자동 접속 → 관리). 오른쪽 목차로 건너뛴다.
 // 저장 버튼이 없다: 바꾸면 바로 저장한다. 값은 처음엔 전체 설정 값이고, 바꾸면 이 인스턴스만의 값이 된다
-// (그 줄에 주황 점과 [되돌리기]가 붙고, 누르면 다시 전체 설정을 따른다). 검사는 Rust가 전체 설정과 같은 규칙으로 한다.
+// (그 줄에 주황 점과 [전체 설정 따르기]가 붙고, 누르면 저장된 값을 지워 다시 전체 설정을 따른다). 검사는 Rust가 전체 설정과 같은 규칙으로 한다.
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { invoke } from '../../lib/tauri';
 import { gbNumber } from '../../lib/format';
@@ -8,7 +8,7 @@ import { josa } from '../../lib/josa';
 import { reloadInstances, useInstances } from '../../lib/instances/instancesStore';
 import { useBackgrounds } from '../../lib/settings/backgroundStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
-import { getSettings, getSettingsData } from '../../lib/settings/settingsStore';
+import { getSettings, getSettingsData, getSettingsNow, subscribeSettings } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 import RamSlider from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
@@ -17,10 +17,10 @@ import { Switch } from '../settings/parts';
 import ServerPanel from './ServerPanel';
 import InstanceLookRows from './InstanceLook';
 import { IconPainterDialog } from './dialogs/IconPainterDialog';
-import { InstIcon } from './parts';
+import InstArt from '../../components/InstArt';
 import { recall, remember } from '../../lib/lastSeen';
 import { SaveQueue } from '../../lib/saveQueue';
-import { OwnDot, Row, Sec } from './settingsParts';
+import { FollowButton, OwnDot, Row, Sec } from './settingsParts';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
 import { VersionTab, fixedVersion, versionLine, type AskUser } from './tabs/InstanceTabs';
 
@@ -120,6 +120,17 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
       .catch((e) => showToast(String(e), true));
   }, [inst.id]);
 
+  // 전체 설정이 바뀌면 따르는 값도 새로 읽는다 (이 화면은 숨겨져도 남아 있어서)
+  const globalNow = useSyncExternalStore(subscribeSettings, getSettingsNow);
+  const seenGlobal = useRef(globalNow);
+  useEffect(() => {
+    if (seenGlobal.current === globalNow) return;
+    seenGlobal.current = globalNow;
+    invoke<SettingsInfo>('instance_settings_get', { id: inst.id })
+      .then((r) => r.ok && setInfo(r))
+      .catch(() => {});
+  }, [globalNow, inst.id]);
+
   // 바꾸면 바로 저장한다 (Rust가 이상한 값은 고치거나 버린다)
   const save = async (next: Overrides, done = '저장했어요. 다음에 게임을 켤 때부터 적용돼요.') => {
     setOv(next);
@@ -149,6 +160,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     for (const k of keys) delete next[k];
     return next;
   };
+  const follow = (...keys: (keyof Overrides)[]) => save(without(...keys), '전체 설정을 따라요. 다음에 게임을 켤 때부터 적용돼요.');
 
   // 처음 열 때 가려던 묶음으로 내려간다
   useEffect(() => {
@@ -265,7 +277,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
 
   // ---- 이 인스턴스만 다르게 ----
   const own: Record<OwnKey, boolean> = {
-    ram: ov.maxRam !== undefined,
+    ram: ov.maxRam !== undefined || ov.minRam !== undefined,
     java: ov.javaPath !== undefined,
     jvm: ov.jvmArgs !== undefined,
     full: ov.fullScreen !== undefined,
@@ -354,7 +366,9 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
 
             <span className="is-k">아이콘</span>
             <span className="is-v">
-              <InstIcon icon={inst.icon} name={inst.name} />
+              <span className="is-art">
+                <InstArt inst={inst} />
+              </span>
               <span className="versions">{inst.icon ? '' : '16×16 그림판으로 직접 그려요'}</span>
             </span>
             <span className="is-a">
@@ -400,6 +414,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               <Row
                 title="메모리 설정"
                 own={own.ram}
+                onFollow={() => follow('maxRam', 'minRam')}
                 below={<RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />}
               >
                 <span className="is-value">{gbNumber(ramLive ?? ramValue)}GB</span>
@@ -434,7 +449,10 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 {ov.javaPath && <span className="versions is-wrap-any">{ov.javaPath}</span>}
               </div>
               <div className="is-field">
-                <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
+                <div className="is-field-top">
+                  <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
+                  <FollowButton own={own.jvm} what="추가 인자" onClick={() => follow('jvmArgs')} />
+                </div>
                 <textarea
                   className="text-input mono is-jvm"
                   rows={3}
@@ -469,13 +487,17 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
             <p className="versions">불러오는 중…</p>
           ) : (
             <>
-              <Row title="전체 화면으로 실행" own={own.full}>
+              <Row title="전체 화면으로 실행" own={own.full} onFollow={() => follow('fullScreen')}>
                 <Switch id={`iset-full-${inst.id}`} label="전체 화면으로 실행" checked={full} onChange={(v) => save({ ...ov, fullScreen: v })} />
               </Row>
               <Row
                 title="창 크기"
                 desc={full ? '전체 화면이라 쓰지 않아요' : '전체 화면이 꺼져 있을 때 써요'}
                 own={own.size}
+                onFollow={() => {
+                  setCustomOpen(false);
+                  void follow('width', 'height');
+                }}
                 below={
                   <div className={`is-size${full ? ' off' : ''}`}>
                     <div className="is-seg" role="group" aria-label="게임 창 크기">

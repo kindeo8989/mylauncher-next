@@ -335,7 +335,8 @@ export interface ModVersion {
 
 // 관리 화면 "세계" 탭 (Rust game/instances/instance_files.rs가 보낸다)
 export interface InstWorld {
-  name: string;
+  name: string; // 폴더 이름 (명령에 보낸다)
+  title: string; // 게임 속 이름 (보여 주기만 한다. 못 읽으면 폴더 이름)
   size: number;
   playedMs: number;
   icon: string | null;
@@ -378,6 +379,7 @@ export interface InstMod {
   enabled: boolean;
   pinned?: boolean; // 버전 고정 (Rust mods/local/pins.rs)
   name?: string | null;
+  modId?: string | null; // 모드 파일에 적힌 id
   version?: string | null;
   description?: string | null;
   authors?: string | null;
@@ -386,6 +388,7 @@ export interface InstMod {
 
 // 인터넷에서 찾은 모드 정보 (Rust mods/finder/online.rs가 보낸다): 파일 이름 → 이름·그림·페이지
 export interface ModOnline {
+  ids?: { modrinth?: string; curseforge?: string }; // 사이트의 프로젝트 번호 (아는 것만)
   name: string | null;
   text: string | null;
   icon: string | null;

@@ -231,6 +231,7 @@ textarea.ex-notes {
 }
 
 .ram-ticks {
+  container-type: inline-size;
   position: relative;
   height: 24px;
   margin-top: 8px;
@@ -243,6 +244,13 @@ textarea.ex-notes {
   top: 0;
   transform: translateX(-50%);
   white-space: nowrap;
+}
+
+/* 좁은 칸: 앞 눈금과 붙는 글자는 뺀다 */
+@container (max-width: 600px) {
+  .ram-ticks span.tight {
+    display: none;
+  }
 }
 
 .ram-ticks span.edge-first {

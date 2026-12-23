@@ -14,9 +14,9 @@ import { ProviderIcon } from '../../../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../../find/list';
 import { sortFrom, sortOk } from '../../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../../find/useFindSearch';
-import { wordOf, fitLine, marketOk, modName, nameKey, type FindKind, type MarketKind } from '../content';
+import { wordOf, fitLine, marketOk, modName, alreadyHave, onlineOf, type FindKind, type MarketKind } from '../content';
 import { installContent } from '../contentInstall';
-import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModVersion } from '../types';
+import { isPluginLoader, type InstModsResult, type InstPacksResult, type Instance, type ModOnline, type ModVersion } from '../types';
 import { useFileDrop } from '../useFileDrop';
 import { takeStartFilter } from '../../../lib/searchJump';
 
@@ -39,7 +39,8 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const [chosen, setChosen] = useState<Found | null>(null);
   const [picker, setPicker] = useState<Found | null>(null); // 두 사이트에 같이 있는 것의 버전 고르기 창
   const [startTab, setStartTab] = useState<DetailTab>('intro');
-  const [names, setNames] = useState<Set<string>>(new Set()); // 이미 들어 있는 것의 이름
+  const [files, setFiles] = useState<{ file: string; name: string }[]>([]); // 이미 들어 있는 것 (파일 이름과 보이는 이름)
+  const [online, setOnline] = useState<Record<string, ModOnline>>({}); // 그 파일들이 사이트의 무엇인지 (프로젝트 번호)
   const [got, setGot] = useState<Set<string>>(new Set()); // 이 화면에서 받은 것
   const [waiting, setWaiting] = useState<string[]>([]); // 받는 중·차례를 기다리는 것 (맨 앞이 받는 중)
   const [failed, setFailed] = useState<{ title: string; text: string; openUrl?: string } | null>(null);
@@ -84,15 +85,22 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
 
   // 이미 들어 있는 것
   const readNames = useCallback((r: InstModsResult & InstPacksResult) => {
-    if (r.ok) setNames(new Set([...(r.mods ?? []).map(modName), ...(r.packs ?? []).map((p) => p.name.replace(/\.zip$/i, ''))].map(nameKey)));
+    if (r.ok) setFiles([...(r.mods ?? []).map((m) => ({ file: m.file, name: modName(m) })), ...(r.packs ?? []).map((p) => ({ file: p.name, name: p.name.replace(/\.zip$/i, '') }))]);
   }, []);
   useEffect(() => {
-    if (!inTauri || !listed) return setNames(new Set());
+    setFiles([]);
+    setOnline({});
+    if (!inTauri || !listed) return;
     let stale = false;
-    const load = () =>
+    const load = () => {
       invoke<InstModsResult & InstPacksResult>(kind === 'mods' ? 'inst_mods_list' : 'inst_packs_list', { id, kind })
         .then((r) => !stale && readNames(r))
         .catch(() => {});
+      // 이름은 사이트와 파일이 다를 수 있어서("Iris Shaders"와 "Iris") 번호를 알아 온다. 기억해 둔 것을 쓰고 새 파일만 묻는다
+      invoke<{ ok: boolean; mods?: Record<string, ModOnline> }>(kind === 'mods' ? 'inst_mods_online' : 'inst_packs_online', { id, kind })
+        .then((r) => !stale && r.ok && r.mods && setOnline(r.mods))
+        .catch(() => {});
+    };
     const onFiles = (e: Event) => (e as CustomEvent<string>).detail === id && load();
     load();
     window.addEventListener('mylauncher:inst-files', onFiles);
@@ -101,7 +109,15 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       window.removeEventListener('mylauncher:inst-files', onFiles);
     };
   }, [id, kind, listed, readNames]);
-  const has = (h: Found) => got.has(keyOf(h)) || names.has(nameKey(h.title));
+  const have = useMemo(
+    () =>
+      files.map((f) => {
+        const o = onlineOf(online, f.file);
+        return { names: [f.name, ...(o?.name ? [o.name] : [])], ids: o?.ids ?? {} };
+      }),
+    [files, online],
+  );
+  const has = (h: Found) => got.has(keyOf(h)) || alreadyHave(h.title, [h, ...(h.alt ? [h.alt] : [])], have);
   // 버전 고르기 창: 두 곳에서 이 인스턴스에 맞는 버전만
   const pickLoad = (s: PickSite, q: PickQuery) => invoke<{ ok: boolean; error?: string; versions?: ModVersion[]; total?: number }>('inst_find_versions', { provider: s.provider, id, kind, projectId: s.id, page: q.page });
 
@@ -169,7 +185,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const queue = waiting.length > 0 && (
     <div className="fm-queue" role="status">
       <span>
-        {batch.done}/{batch.total} 완료{batch.failed ? `, 실패 ${batch.failed}` : ''}
+        {titles.current.get(waiting[0]) ?? waiting[0]} 받는 중 · {batch.done}/{batch.total} 완료{batch.failed ? `, 실패 ${batch.failed}` : ''}
       </span>
       {waiting.slice(1).map((key) => (
         <span key={key} className="fm-queue-row">
@@ -272,12 +288,6 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
           <FindResults
             find={find}
             grid={grid}
-            top={
-              <>
-                {queue}
-                {problem}
-              </>
-            }
             onOpen={(h) => choose(h)}
             onVersions={(h) => choose(h, 'versions')}
             onGet={(h) => (h.alt ? setPicker(h) : install(h))}
@@ -289,6 +299,13 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
             noneTitle={`맞는 ${josa(w.noun, '이/가')} 없어요`}
             onClear={query || filterCount ? () => (setQuery(''), setCats(NO_CATS)) : undefined}
           />
+          {/* 받기 줄과 실패 안내는 목록 아래에 둔다: 위에 끼우면 누르려던 [받기]가 밀려난다 */}
+          {(queue || problem) && (
+            <div className="fm-dock">
+              {queue}
+              {problem}
+            </div>
+          )}
         </div>
       </section>
     </>

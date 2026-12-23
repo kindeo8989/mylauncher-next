@@ -198,6 +198,11 @@ fn parse_stamp_ms(t: &str) -> i64 {
     chrono::NaiveDateTime::parse_from_str(t, "%Y%m%d-%H%M%S").ok().and_then(|d| d.and_local_timezone(chrono::Local).single()).map(|d| d.timestamp_millis()).unwrap_or(0)
 }
 
+// 월드 폴더 이름 → 게임 속 이름 (다른 것만. 화면에 보여 주기만 하고, 복원은 폴더 이름으로 한다)
+fn titles_of(worlds: impl IntoIterator<Item = (String, PathBuf)>) -> serde_json::Map<String, Value> {
+    worlds.into_iter().filter(|(_, dir)| is_real_dir(dir)).filter_map(|(w, dir)| crate::game::world_check::level_name(&dir).filter(|t| *t != w).map(|t| (w, t.into()))).collect()
+}
+
 // 복원할 수 있는 백업 목록 (최근 것이 앞)
 pub fn list_backups(game: &Path) -> Vec<Value> {
     let root = game.join(BACKUP_DIR);
@@ -213,7 +218,8 @@ pub fn list_backups(game: &Path) -> Vec<Value> {
         if let Some(c) = world_re().captures(&name) {
             if is_safe_world_name(&c[1]) && is_real_dir(&e.path()) {
                 let at = parse_stamp_ms(&c[2]);
-                out.push((at, json!({ "name": name, "kind": "world", "from": null, "to": null, "at": at, "worlds": [&c[1]] })));
+                let titles = titles_of([(c[1].to_string(), e.path())]);
+                out.push((at, json!({ "name": name, "kind": "world", "from": null, "to": null, "at": at, "worlds": [&c[1]], "titles": titles })));
             }
             continue;
         }
@@ -232,7 +238,8 @@ pub fn list_backups(game: &Path) -> Vec<Value> {
         worlds.sort();
         let v = ver.captures(&name);
         let at = parse_stamp_ms(&st);
-        out.push((at, json!({ "name": name, "kind": kind, "from": v.as_ref().map(|c| c[1].to_string()), "to": v.as_ref().map(|c| c[2].to_string()), "at": at, "worlds": worlds })));
+        let titles = titles_of(worlds.iter().map(|w| (w.clone(), e.path().join(w))));
+        out.push((at, json!({ "name": name, "kind": kind, "from": v.as_ref().map(|c| c[1].to_string()), "to": v.as_ref().map(|c| c[2].to_string()), "at": at, "worlds": worlds, "titles": titles })));
     }
     out.sort_by_key(|a| std::cmp::Reverse(a.0));
     out.into_iter().map(|(_, v)| v).collect()

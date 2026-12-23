@@ -18,6 +18,7 @@ import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/dialogs/CreateDialog';
 import InstallPane from './instances/InstallPane';
 import InstancePane from './instances/InstancePane';
+import SortButtons, { type Sort } from './instances/SortButtons';
 import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
@@ -26,13 +27,7 @@ import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
 import { useFeaturedPack } from '../lib/news/featuredPackStore';
 import { packResultLine } from '../lib/instances/packResult';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
-
-type Sort = 'recent' | 'time' | 'name';
-const SORT: [Sort, string][] = [
-  ['recent', '최근 순'],
-  ['time', '많이 한 순'],
-  ['name', '이름순'],
-];
+import { byName, byRecent } from '../lib/order';
 
 export default function InstancesPage({ active }: { active: boolean }) {
   const { registerRefresh } = useApp();
@@ -351,7 +346,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
 
   // ---- 왼쪽 목록 ----
   const shown = [...list]
-    .sort((a, b) => (sort === 'name' ? a.name.localeCompare(b.name, 'ko') : sort === 'time' ? b.playSeconds - a.playSeconds : (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? '')));
+    .sort((a, b) => (sort === 'name' ? byName(a.name, b.name) : sort === 'time' ? b.playSeconds - a.playSeconds || byName(a.name, b.name) : byRecent(a, b)));
   // 주인이 공지에 올린 모드팩: 있으면 그 인스턴스를 맨 위에 고정하고, 없으면 맨 위에 [받기] 줄을 보인다 (홈 카드를 닫아도 그대로)
   const featured = useFeaturedPack(active);
   const packTask = useSyncExternalStore(subscribePackTask, getPackTask);
@@ -412,13 +407,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           )}
         </div>
         {!multi.picking && (
-          <div className="ip-sort" role="group" aria-label="정렬">
-            {SORT.map(([id, label]) => (
-              <button key={id} type="button" className={sort === id ? 'on' : ''} aria-pressed={sort === id} onClick={() => setSort(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <SortButtons sort={sort} onSort={setSort} />
         )}
         <div className="ip-scroll">
           {toGet && !multi.picking && (
@@ -442,7 +431,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
               <button type="button" className="ip-name" onClick={() => setFollow(true)}>
                 <img src={packIcon ?? 'images/home/3.webp'} alt="" draggable={false} />
                 <span>
-                  <strong>{installing.name}</strong>
+                  <strong title={installing.name}>{installing.name}</strong>
                   <small>설치하는 중{installing.percent !== null ? ` · ${installing.percent}%` : ''}</small>
                 </span>
               </button>

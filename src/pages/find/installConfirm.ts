@@ -20,6 +20,11 @@ export function samePackLine(have: string[]): string {
   return `이미 같은 모드팩 인스턴스가 있어요: '${have[0]}'${more}. 설치하면 하나 더 생겨요.`;
 }
 
+// [서버 파일 받기]: 누르면 바로 만들지 않고 먼저 보여 줄 글
+export function serverConfirmLines(i: Pick<InstallConfirmInput, 'title' | 'number' | 'mc' | 'loader'>): string[] {
+  return [...installConfirmLines(i).slice(0, 2), '내 PC에 새 서버를 만들고 서버 파일과 모드를 받아요. 크기는 받으면서 확인해요. 손님 전용 모드는 빼요.', '필요 없으면 나중에 서버 화면에서 지울 수 있어요.'];
+}
+
 export function installConfirmLines(i: InstallConfirmInput): string[] {
   const where = [i.mc, i.loader].filter(Boolean).join(' · ');
   return [

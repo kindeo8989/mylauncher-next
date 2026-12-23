@@ -13,7 +13,7 @@ import { josa } from '../../lib/josa';
 import TranslatableText from '../../components/TranslatableText';
 import SocialRow from './SocialRow';
 import { showToast } from '../../lib/toast';
-import { confirmPackInstall } from './confirmInstall';
+import { confirmPackInstall, confirmPackServer } from './confirmInstall';
 import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
@@ -236,9 +236,8 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   };
 
   const canServe = useServersShown(); // 만든 서버가 있는 사람에게만 [서버 파일 받기]를 보인다
-  // 이 모드팩으로 내 PC에 서버 만들기 (가장 새 정식 버전). 서버 화면에서 진행을 본다.
-  const makeServer = async (v: PackVersion | undefined) => {
-    if (!v) return;
+  // 이 모드팩으로 내 PC에 서버 만들기 (가장 새 정식 버전, 먼저 확인 창). 서버 화면에서 진행을 본다.
+  const makeServer = async (v: PackVersion) => {
     setStarting(v.id);
     try {
       const r = await invoke<{ ok: boolean; error?: string; created?: string }>('server_from_pack', { provider: hit.provider, projectId: hit.id, versionId: v.id, title: hit.title });
@@ -316,7 +315,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
                 {content?.state || (starting ? '시작하는 중…' : word)}
               </button>
               {canServe && !content && !find ? (
-                <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 받기: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 받기" disabled={!latest || starting !== ''} onClick={() => makeServer(latest)}>
+                <button type="button" className="pd-more pd-server" title={latest ? `서버 파일 받기: ${josa(versionName(latest), '을/를')} 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요.` : undefined} aria-label="서버 파일 받기" disabled={!latest || starting !== ''} onClick={() => latest && confirmPackServer(hit, latest, () => void makeServer(latest))}>
                   <ServerIco />
                 </button>
               ) : (

@@ -111,7 +111,8 @@ export interface Backup {
   at: number;
   from: string | null;
   to: string | null;
-  worlds: string[];
+  worlds: string[]; // 폴더 이름
+  titles?: Record<string, string>; // 폴더 이름 → 게임 속 이름 (다른 것만)
 }
 export type RestoreResult = { ok: true; safety: string | null } | { ok: false; error: string };
 

@@ -151,7 +151,7 @@ export function LogsTab({ inst, active: shown, start }: { inst: Instance; active
         <Dropdown value={value} onChange={setPicked} labelledBy="lg-file" options={[...(files ?? []).map((f) => ({ value: keyOf(f), label: label(f) })), { value: LAUNCHER, label: '런처 기록' }]} />
         <label className="search-box">
           <Ico g={G.search} />
-          <input type="search" value={query} placeholder="로그에서 찾기" aria-label="로그에서 찾기" onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder="찾기" aria-label="로그에서 찾기" onChange={(e) => setQuery(e.target.value)} />
         </label>
         <div className="lg-show" role="group" aria-label="보기">
           {(

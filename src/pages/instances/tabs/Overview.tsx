@@ -7,7 +7,7 @@ import { getPlayView, subscribePlay } from '../../../lib/play/playStore';
 import { getMods, loadModList, subscribeMods } from '../../../lib/mods/modsStore';
 import { ago, canEnterWorld } from '../../../lib/instances/instancesStore';
 import { kindLabel, newsDate, openNews, useNewsFeed } from '../../../lib/news/newsFeed';
-import { enterWorld, useWorldsKeep } from '../../../lib/instances/worlds';
+import { enterWorld, useWorldsKeep, worldFolder } from '../../../lib/instances/worlds';
 import { josa } from '../../../lib/josa';
 import { InstIcon } from '../parts';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
@@ -228,8 +228,8 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
               <div key={w.name} className="ov-line m-stagger" style={{ '--i': 5 + n } as CSSProperties}>
                 {w.icon ? <img src={w.icon} alt="" /> : <Ico g={G.world} />}
                 <span className="ov-text">
-                  <strong>{w.name}</strong>
-                  <small>{ago(w.playedMs)}</small>
+                  <strong>{w.title}</strong>
+                  <small>{[ago(w.playedMs), worldFolder(w)].filter(Boolean).join(' · ')}</small>
                 </span>
                 {canEnterWorld(inst.mcVersion) && (
                   <button type="button" className="outline-button" disabled={!canEnter} onClick={() => enterWorld(inst, w.name)}>

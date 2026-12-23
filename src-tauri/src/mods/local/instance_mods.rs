@@ -87,7 +87,7 @@ fn view(id: &str, mods: &Path, quick: bool) -> Value {
         .into_iter()
         .map(|mut item| {
             if let Some(m) = item["file"].as_str().and_then(|f| meta.get(f)) {
-                for k in ["name", "version", "description", "authors", "icon"] {
+                for k in ["name", "version", "description", "authors", "icon", "modId"] {
                     item[k] = m[k].clone();
                 }
             }

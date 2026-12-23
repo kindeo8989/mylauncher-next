@@ -44,7 +44,11 @@ export function useDialog(open: boolean) {
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      d.showModal();
+      // 지난번에 아래로 넘겨 둔 자리가 남으므로 늘 맨 위(제목)부터 보인다
+      for (const el of [d, d.firstElementChild]) if (el) el.scrollTop = 0;
+    }
     if (!open && d.open) d.close();
   }, [open]);
   return ref;

@@ -66,6 +66,27 @@ impl Tag {
     }
 }
 
+// NBT의 글자는 Java의 변형 UTF-8이다: 이모지 같은 글자가 반쪽 둘(3바이트씩)로 적혀 있다. 보통 UTF-8로 읽히면 그대로 쓴다.
+fn mutf8(b: &[u8]) -> String {
+    if let Ok(s) = std::str::from_utf8(b) {
+        return s.to_string();
+    }
+    let mut units: Vec<u16> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let next = |n: usize| b.get(i + n).filter(|x| **x & 0xC0 == 0x80).map(|x| (*x & 0x3F) as u16);
+        let (unit, len) = match (b[i], next(1), next(2)) {
+            (a, _, _) if a < 0x80 => (a as u16, 1),
+            (a, Some(x), _) if a & 0xE0 == 0xC0 => ((a as u16 & 0x1F) << 6 | x, 2),
+            (a, Some(x), Some(y)) if a & 0xF0 == 0xE0 => ((a as u16 & 0x0F) << 12 | x << 6 | y, 3),
+            _ => (0xFFFD, 1),
+        };
+        units.push(unit);
+        i += len;
+    }
+    String::from_utf16_lossy(&units)
+}
+
 struct Reader<'a> {
     b: &'a [u8],
     o: usize,
@@ -90,7 +111,7 @@ impl Reader<'_> {
     }
     fn string(&mut self) -> Result<String, String> {
         let n = u16::from_be_bytes(self.take(2)?.try_into().unwrap()) as usize;
-        Ok(String::from_utf8_lossy(self.take(n)?).into_owned()) // NBT는 변형 UTF-8이지만 이름 비교에는 충분하다
+        Ok(mutf8(self.take(n)?))
     }
     fn rest(&self) -> usize {
         self.b.len() - self.o
@@ -239,15 +260,69 @@ pub fn world_info(root: &Tag) -> WorldInfo {
     w
 }
 
-pub fn read_level(path: &Path) -> Result<WorldInfo, String> {
+// level.dat을 풀어서 읽는다. max: 풀었을 때 크기의 상한
+fn read_nbt(path: &Path, max: u64) -> Result<Tag, String> {
     let f = std::fs::File::open(path).map_err(|_| "level.dat을 열지 못했어요.".to_string())?;
     let mut raw = vec![];
     // 한도보다 1바이트 더 읽어 보고, 넘으면 잘라서 읽지 않고 거부한다 (잘린 채로 읽으면 엉뚱한 결과가 나온다)
-    flate2::read::GzDecoder::new(f).take(MAX_LEVEL_BYTES + 1).read_to_end(&mut raw).map_err(|_| "level.dat을 읽지 못했어요.".to_string())?;
-    if raw.len() as u64 > MAX_LEVEL_BYTES {
+    flate2::read::GzDecoder::new(f).take(max + 1).read_to_end(&mut raw).map_err(|_| "level.dat을 읽지 못했어요.".to_string())?;
+    if raw.len() as u64 > max {
         return Err("level.dat이 너무 커서 읽지 않았어요.".into());
     }
-    Ok(world_info(&parse_nbt(&raw)?))
+    parse_nbt(&raw)
+}
+
+pub fn read_level(path: &Path) -> Result<WorldInfo, String> {
+    Ok(world_info(&read_nbt(path, MAX_LEVEL_BYTES)?))
+}
+
+// ---- 게임 속 월드 이름 (목록·백업에 보여 주기만 한다. 명령은 늘 폴더 이름으로) ----
+
+const MAX_NAME_BYTES: u64 = 32 * 1024 * 1024; // 이름만 볼 때의 상한 (풀었을 때). 넘으면 폴더 이름을 쓴다
+const MAX_NAME_CHARS: usize = 100;
+
+// 색 코드(§x)·제어 글자·글자 방향을 바꾸는 안 보이는 글자를 뺀다. 남는 것이 없으면 None.
+fn clean_level_name(raw: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut it = raw.chars();
+    while let Some(c) = it.next() {
+        if c == '§' {
+            it.next();
+        } else if !(c.is_control() || matches!(c, '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}')) {
+            out.push(c);
+        }
+    }
+    let out: String = out.trim().chars().take(MAX_NAME_CHARS).collect();
+    let out = out.trim_end();
+    (!out.is_empty()).then(|| out.to_string())
+}
+
+fn read_level_name(path: &Path, max: u64) -> Option<String> {
+    let root = read_nbt(path, max).ok()?;
+    root.get("Data")?.get("LevelName").and_then(Tag::str).and_then(clean_level_name)
+}
+
+// 월드 폴더의 게임 속 이름. level.dat이 없거나 깨졌거나 너무 크면 None (부르는 쪽이 폴더 이름을 쓴다).
+// 목록을 자주 읽으므로 크기·고친 시각이 그대로면 기억해 둔 이름을 쓴다.
+pub fn level_name(world_dir: &Path) -> Option<String> {
+    type Known = std::collections::HashMap<std::path::PathBuf, (u64, Option<std::time::SystemTime>, Option<String>)>;
+    static KNOWN: std::sync::Mutex<Option<Known>> = std::sync::Mutex::new(None);
+    let path = world_dir.join("level.dat");
+    let m = std::fs::symlink_metadata(&path).ok().filter(|m| m.is_file() && m.len() <= MAX_NAME_BYTES)?;
+    let (size, time) = (m.len(), m.modified().ok());
+    if let Some((s, t, name)) = KNOWN.lock().unwrap_or_else(|p| p.into_inner()).as_ref().and_then(|k| k.get(&path)) {
+        if (*s, *t) == (size, time) {
+            return name.clone();
+        }
+    }
+    let name = read_level_name(&path, MAX_NAME_BYTES);
+    let mut known = KNOWN.lock().unwrap_or_else(|p| p.into_inner());
+    let known = known.get_or_insert_default();
+    if known.len() >= 2000 {
+        known.clear();
+    }
+    known.insert(path, (size, time, name.clone()));
+    name
 }
 
 // 마인크래프트 정식 버전끼리 비교 ("1.20.1" < "1.21" < "26.3"). 스냅숏 등 숫자가 아닌 것은 None.
@@ -457,6 +532,53 @@ mod tests {
         b.extend(0i32.to_be_bytes());
         b.extend([0, 0]); // Data, 맨 위 끝
         b
+    }
+
+    // 이름만 든 level.dat (gzip)
+    fn named_level(name: &[u8], pad: usize) -> Vec<u8> {
+        let mut b = vec![];
+        named(&mut b, 10, "");
+        named(&mut b, 10, "Data");
+        named(&mut b, 7, "Pad");
+        b.extend((pad as i32).to_be_bytes());
+        b.extend(vec![0u8; pad]);
+        named(&mut b, 8, "LevelName");
+        b.extend((name.len() as u16).to_be_bytes());
+        b.extend(name);
+        b.extend([0, 0]);
+        let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+        z.write_all(&b).unwrap();
+        z.finish().unwrap()
+    }
+
+    #[test]
+    fn level_names() {
+        let d = std::env::temp_dir().join(format!("mlw-levelname-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("level.dat");
+        assert_eq!(level_name(&d), None); // 없음
+        std::fs::write(&f, named_level("우리 마을".as_bytes(), 0)).unwrap();
+        assert_eq!(level_name(&d).as_deref(), Some("우리 마을"));
+        std::fs::write(&f, named_level("§a초록§r 집\n\u{202E}x ".as_bytes(), 0)).unwrap(); // 바뀐 파일은 다시 읽는다
+        assert_eq!(level_name(&d).as_deref(), Some("초록 집x"));
+        // 자바의 변형 UTF-8로 적힌 이모지 (반쪽 둘)
+        std::fs::write(&f, named_level(&[b'A', 0xED, 0xA0, 0xBC, 0xED, 0xBC, 0xB3], 1)).unwrap();
+        assert_eq!(level_name(&d).as_deref(), Some("A🌳"));
+        std::fs::write(&f, named_level("§a§l ".as_bytes(), 2)).unwrap(); // 남는 글자가 없음
+        assert_eq!(level_name(&d), None);
+        // 풀면 상한보다 큰 파일
+        std::fs::write(&f, named_level(b"big", 5000)).unwrap();
+        assert_eq!(read_level_name(&f, 4000), None);
+        assert_eq!(read_level_name(&f, 6000).as_deref(), Some("big"));
+        // 깨진 파일: gzip이 아님 / 중간에 끊김
+        std::fs::write(&f, b"not gzip").unwrap();
+        assert_eq!(level_name(&d), None);
+        let whole = named_level("끊긴 월드".as_bytes(), 100);
+        std::fs::write(&f, &whole[..whole.len() / 2]).unwrap();
+        assert_eq!(level_name(&d), None);
+        assert_eq!(clean_level_name(&"가".repeat(500)).unwrap().chars().count(), MAX_NAME_CHARS);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn ids(v: &[&str]) -> BTreeSet<String> {

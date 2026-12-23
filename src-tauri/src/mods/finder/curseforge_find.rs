@@ -423,6 +423,7 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     }
     let mut plan: Vec<(String, DlFile)> = vec![];
     let mut extra: Vec<(String, String, DlFile)> = vec![]; // 막힌 파일: (모드 번호, 이름, 받기 정보)
+    let mut from: Vec<(String, String)> = vec![]; // 파일 이름 → 모드 번호 (받기 기록)
     let mut notes: Vec<String> = vec![];
     let mut seen: HashSet<String> = HashSet::new();
     let mut queue: Vec<(String, Option<String>)> = vec![(project_id.to_string(), Some(file_id.to_string()))];
@@ -462,9 +463,15 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
             r => r,
         };
         match picked {
-            Ok((name, f)) => plan.push((name, f)),
+            Ok((name, f)) => {
+                from.push((name.clone(), pid.clone()));
+                plan.push((name, f));
+            }
             Err(Pick::Blocked) => match blocked_file(&file, &dir, kind) {
-                Some((name, f)) => extra.push((pid.clone(), name, f)),
+                Some((name, f)) => {
+                    from.push((name.clone(), pid.clone()));
+                    extra.push((pid.clone(), name, f));
+                }
                 None if main => return blocked_fail(&pid).await,
                 None => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
             },
@@ -526,6 +533,8 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     if kind == Kind::Data {
         return json!({ "ok": true, "added": names, "skipped": notes });
     }
+    from.retain(|(n, _)| names.contains(n));
+    crate::mods::online::remember(id, kind.dir_name(), &dir, "curseforge", &from);
     let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { crate::mods::instance_packs::view(&dir) };
     r["added"] = json!(names);
     r["skipped"] = json!(notes);

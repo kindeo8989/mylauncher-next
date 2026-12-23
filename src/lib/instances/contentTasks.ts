@@ -10,7 +10,7 @@ export interface ContentTask {
   kind: FindKind;
   title: string;
   icon: string | null;
-  world?: string; // 데이터 팩을 넣는 월드
+  world?: string; // 데이터 팩을 넣는 월드 (보여 줄 이름)
   state: 'waiting' | 'running' | 'done' | 'failed';
   error?: string;
   openUrl?: string;
@@ -28,9 +28,9 @@ export const dismissContentTask = (key: string) => set(tasks.filter((t) => t.key
 let chain: Promise<unknown> = Promise.resolve();
 let serial = 0;
 
-export function startContentTask(p: { provider: string; instId: string; kind: FindKind; projectId: string; title: string; icon: string | null; versionId?: string; world?: string }) {
+export function startContentTask(p: { provider: string; instId: string; kind: FindKind; projectId: string; title: string; icon: string | null; versionId?: string; world?: string; worldTitle?: string }) {
   const key = `${p.instId}:${p.kind}:${p.provider}:${p.projectId}:${++serial}`;
-  set([...tasks, { key, instId: p.instId, kind: p.kind, title: p.title, icon: p.icon, world: p.world, state: 'waiting' }]);
+  set([...tasks, { key, instId: p.instId, kind: p.kind, title: p.title, icon: p.icon, world: p.worldTitle ?? p.world, state: 'waiting' }]);
   chain = chain.then(async () => {
     patch(key, { state: 'running' });
     const r = await installContent({ provider: p.provider, id: p.instId, kind: p.kind, projectId: p.projectId, title: p.title, versionId: p.versionId, world: p.world });

@@ -7,13 +7,15 @@ import { useInstances } from '../../lib/instances/instancesStore';
 import { openServers } from '../../lib/play/serverFlow';
 import { useServers } from '../../lib/play/serverStore';
 import { serverAsInstance } from '../servers/asInstance';
+import { worldFolder, worldLabel } from '../../lib/instances/worlds';
 import { josa } from '../../lib/josa';
+import { byRecent } from '../../lib/order';
 import { invoke } from '../../lib/tauri';
 import { afterFade, closeDialog } from '../../lib/ui';
 import { findNoun, marketOk, versionFits, worldFit, worldMcOf, type FindKind } from '../instances/content';
 import { startContentTask } from '../../lib/instances/contentTasks';
 import { InstIcon } from '../instances/parts';
-import { isPluginLoader, loaderLabel, type Instance, type ModVersion, type PackVersion } from '../instances/types';
+import { isPluginLoader, loaderLabel, type InstWorld, type InstWorldsResult, type Instance, type ModVersion, type PackVersion } from '../instances/types';
 import { keep, saved } from './list';
 import type { Found } from './useFindSearch';
 
@@ -37,7 +39,7 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
   const data = kind === 'datapacks'; // 데이터 팩은 인스턴스 안의 월드까지 고른다
   const world = kind === 'worlds'; // 월드는 saves에 풀어 넣는다 (CurseForge만)
   const [open, setOpen] = useState(''); // 월드를 펼친 인스턴스
-  const [worlds, setWorlds] = useState<Record<string, string[] | 'error'>>({});
+  const [worlds, setWorlds] = useState<Record<string, InstWorld[] | 'error'>>({});
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -120,14 +122,14 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
     const rank = (i: Instance) => (reasonOf(i) ? 4 : world ? order[worldFit(wmc, i.mcVersion)] : 0);
     return [...list]
       .map((i) => ({ i, reason: reasonOf(i) }))
-      .sort((a, b) => rank(a.i) - rank(b.i) || Number(b.i.id === last) - Number(a.i.id === last) || (b.i.lastPlayed ?? '').localeCompare(a.i.lastPlayed ?? ''));
+      .sort((a, b) => rank(a.i) - rank(b.i) || Number(b.i.id === last) - Number(a.i.id === last) || byRecent(a.i, b.i));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list, versions, byKey, kind, version, wmc]);
 
   // 고르면 받기를 시작하고, 그 인스턴스의 해당 칸(모드·셰이더 팩·리소스 팩, 데이터 팩·월드는 월드 칸)으로 가서 "받는 중" 줄로 보여 준다 (lib/instances/contentTasks)
-  const put = async (i: Instance, worldName?: string) => {
+  const put = async (i: Instance, into?: InstWorld) => {
     keep(lastKey, i.id);
-    startContentTask({ provider: hit.provider, instId: i.id, kind, projectId: hit.id, title: hit.title, icon: hit.icon, versionId: world ? cand?.id : version?.id, world: worldName });
+    startContentTask({ provider: hit.provider, instId: i.id, kind, projectId: hit.id, title: hit.title, icon: hit.icon, versionId: world ? cand?.id : version?.id, world: into?.name, worldTitle: into?.title });
     await closeDialog(dialog.current!);
     if (i.id.startsWith('srv.')) openServers(i.id.slice(4), 'mods');
     else openInstanceManage(i.id, data || world ? 'worlds' : kind);
@@ -139,8 +141,8 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
     if (!data) return void put(i);
     setOpen(open === i.id ? '' : i.id);
     if (worlds[i.id]) return;
-    invoke<{ ok: boolean; worlds?: { name: string }[] }>('inst_worlds_list', { id: i.id })
-      .then((r) => setWorlds((w) => ({ ...w, [i.id]: r.ok ? (r.worlds ?? []).map((x) => x.name) : 'error' })))
+    invoke<InstWorldsResult>('inst_worlds_list', { id: i.id })
+      .then((r) => setWorlds((w) => ({ ...w, [i.id]: r.ok ? (r.worlds ?? []) : 'error' })))
       .catch(() => setWorlds((w) => ({ ...w, [i.id]: 'error' })));
   };
 
@@ -201,12 +203,13 @@ export default function TargetDialog({ hit, kind, version, plugin, onClose }: { 
                   <ul className="td-worlds" aria-label={`${i.name}의 월드`}>
                     {!worlds[i.id] && <li className="versions">월드를 읽는 중…</li>}
                     {worlds[i.id] === 'error' && <li className="versions bad">월드 목록을 읽지 못했어요.</li>}
-                    {Array.isArray(worlds[i.id]) && !(worlds[i.id] as string[]).length && <li className="versions">월드가 없어요. 게임에서 월드를 한 번 만들고 오세요.</li>}
+                    {Array.isArray(worlds[i.id]) && !(worlds[i.id] as InstWorld[]).length && <li className="versions">월드가 없어요. 게임에서 월드를 한 번 만들고 오세요.</li>}
                     {Array.isArray(worlds[i.id]) &&
-                      (worlds[i.id] as string[]).map((name) => (
-                        <li key={name}>
-                          <button type="button" className="td-world" title={`'${name}' 월드에 넣어요`} onClick={() => put(i, name)}>
-                            {name}
+                      (worlds[i.id] as InstWorld[]).map((w) => (
+                        <li key={w.name}>
+                          <button type="button" className="td-world" title={`'${worldLabel(w.title, w.name)}' 월드에 넣어요`} onClick={() => put(i, w)}>
+                            {w.title}
+                            {w.title !== w.name && <small>{worldFolder(w)}</small>}
                           </button>
                         </li>
                       ))}

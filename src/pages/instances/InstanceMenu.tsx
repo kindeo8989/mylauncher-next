@@ -97,13 +97,9 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
 
   const canServe = useServersShown();
   const gameOn = instanceBusy(inst.id, runs);
-  const shareRows: ShareRow[] = [
-    ...(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider)
-      ? [
-          { key: 'code', title: '공유 코드', sub: '친구가 이 코드로 같은 모드팩을 설치해요', label: '복사', run: () => void copyCode() },
-          { key: 'link', title: '초대 링크', sub: '디스코드에 붙이면 친구가 눌러서 바로 설치해요', label: '복사', run: () => void copyLink() },
-        ]
-      : []),
+  // 공유 코드·초대 링크는 모드팩 사이트에서 받은 인스턴스만 만들 수 있다
+  const canInvite = Boolean(pack && ['modrinth', 'curseforge', 'ftb'].includes(pack.provider));
+  const playRows: ShareRow[] = [
     ...(e4mc?.supported
       ? [
           e4mc.enabled
@@ -113,8 +109,17 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
       : []),
     ...(canServe ? [{ key: 'server', title: '내 PC에 서버 만들기', sub: '같은 버전·모드로 서버를 만들어요. 월드는 복사하지 않아요', label: '만들기', run: () => setServing(true) }] : []),
   ];
+  const shareRows: ShareRow[] = canInvite
+    ? [
+        { key: 'code', title: '공유 코드', sub: '친구가 이 코드로 같은 모드팩을 설치해요', label: '복사', run: () => void copyCode() },
+        { key: 'link', title: '초대 링크', sub: '디스코드에 붙이면 친구가 눌러서 바로 설치해요', label: '복사', run: () => void copyLink() },
+        ...playRows,
+      ]
+    : playRows.length
+      ? [{ key: 'file', title: '파일로 보내기', sub: '모드팩 사이트에서 받은 인스턴스가 아니라서 공유 코드와 초대 링크가 없어요. 파일로 내보내 친구에게 보내 주세요', label: '내보내기', run: () => setExporting(true) }, ...playRows]
+      : [];
 
-  const shareSub = [pack && '초대', e4mc?.supported && '같이 하기', canServe && '서버 만들기'].filter(Boolean).join(' · ');
+  const shareSub = [canInvite ? '초대' : '파일로 보내기', e4mc?.supported && '같이 하기', canServe && '서버 만들기'].filter(Boolean).join(' · ');
 
   const items: Item[] = [
     { label: '이름 바꾸기', icon: '', run: onRename },

@@ -14,6 +14,7 @@ import PlayButton, { type PlayMenuItem } from '../components/PlayButton';
 import { NetPill } from '../components/HomePills';
 import { CardsIco, G, Ico } from '../components/Ico';
 import { CARD_DUEL_NAME, openCardDuel } from '../lib/cardDuel';
+import { reducedMotion } from '../lib/spring';
 import { invoke } from '../lib/tauri';
 import { getPlayView, subscribePlay } from '../lib/play/playStore';
 import { getPackTask, subscribePackTask } from '../lib/instances/packTaskStore';
@@ -31,6 +32,7 @@ import InstArt from '../components/InstArt';
 import EmptyHome from './EmptyHome';
 import { kindLabel, openNews, relevant, useNewsFeed, type NewsItem } from '../lib/news/newsFeed';
 import { useWorlds, worldMenu } from '../lib/instances/worlds';
+import { byRecent } from '../lib/order';
 import { showToast } from '../lib/toast';
 import { topDialog } from '../lib/ui';
 import { loaderLabel, type Instance } from './instances/types';
@@ -131,8 +133,8 @@ export default function HomePage({ active }: { active: boolean }) {
   const shelf = useRef<HTMLDivElement>(null);
   const [arrows, setArrows] = useState({ l: false, r: false });
 
-  // RPG 서버도 고정하지 않고 모두 최근에 한 순서. 선반 맨 앞은 늘 card-duel 칸
-  const order = [...list].sort((a, b) => (b.lastPlayed ?? '').localeCompare(a.lastPlayed ?? ''));
+  // RPG 서버도 고정하지 않고 모두 최근 순서 (하거나 만든 때. 인스턴스 화면의 "최근 순"과 같다). 선반 맨 앞은 늘 card-duel 칸
+  const order = [...list].sort(byRecent);
   // card-duel 칸을 고른 동안 (인스턴스가 아니라서 Rust의 "고른 인스턴스"는 바꾸지 않고 홈 화면에서만 기억한다)
   const [duel, setDuel] = useState(false);
   const inst = order.find((i) => i.id === (preview ?? activeId)) ?? order.find((i) => i.id === activeId) ?? order[0] ?? null;
@@ -176,6 +178,8 @@ export default function HomePage({ active }: { active: boolean }) {
     if (err) showToast(err, true);
   };
 
+  // 화살표: 한 화면쯤 넘긴다. 끝에 닿아도 마우스가 올라가 있는 동안은 자리를 지킨다(.off) — 바로 사라지면 연달아 누를 때 밑의 카드가 눌린다
+  const page = (dir: 1 | -1) => shelf.current?.scrollBy({ left: dir * shelf.current.clientWidth * 0.8, behavior: reducedMotion() ? 'auto' : 'smooth' });
   // 선반: 앞뒤로 더 있으면 화살표
   const measure = useCallback(() => {
     const c = shelf.current;
@@ -340,13 +344,12 @@ export default function HomePage({ active }: { active: boolean }) {
 
       <div className="hm-shelf">
         <div className="hm-rail">
-          {arrows.l && (
-            <button type="button" className="hm-arr l" tabIndex={-1} aria-label="앞쪽 인스턴스" onClick={() => shelf.current?.scrollBy({ left: -shelf.current.clientWidth * 0.8, behavior: 'smooth' })}>
-              <Ico g={G.left} />
-            </button>
-          )}
+          <button type="button" className={`hm-arr l${arrows.l ? '' : ' off'}`} tabIndex={-1} aria-hidden={!arrows.l} aria-label="앞쪽 인스턴스" onClick={() => page(-1)}>
+            <Ico g={G.left} />
+          </button>
           <div
-            className="hm-scr"
+            className={`hm-scr${arrows.l ? ' fade-l' : ''}${arrows.r ? ' fade-r' : ''}`}
+            onTransitionEnd={measure}
             ref={shelf}
             role="listbox"
             aria-label="인스턴스 (화살표 ←→로 고르기)"
@@ -391,11 +394,9 @@ export default function HomePage({ active }: { active: boolean }) {
               );
             })}
           </div>
-          {arrows.r && (
-            <button type="button" className="hm-arr r" tabIndex={-1} aria-label="뒤쪽 인스턴스" onClick={() => shelf.current?.scrollBy({ left: shelf.current.clientWidth * 0.8, behavior: 'smooth' })}>
-              <Ico g={G.right} />
-            </button>
-          )}
+          <button type="button" className={`hm-arr r${arrows.r ? '' : ' off'}`} tabIndex={-1} aria-hidden={!arrows.r} aria-label="뒤쪽 인스턴스" onClick={() => page(1)}>
+            <Ico g={G.right} />
+          </button>
         </div>
         <div className="it">
           <button type="button" onClick={() => showPage('instances')}>

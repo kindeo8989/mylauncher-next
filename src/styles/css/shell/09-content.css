@@ -240,8 +240,13 @@
   font-family: var(--font-ui);
 }
 @media (max-width: 1160px) {
+  .lg-tool {
+    gap: 4px;
+  }
   .lg-tool .dd {
-    width: 192px;
+    flex: 1 1 112px; /* 줄바꿈은 flex-basis로 정해지므로 작게 두고 남는 만큼 늘린다 */
+    width: auto;
+    max-width: 192px;
   }
   .ip-body .lg-tool .search-box {
     flex-basis: 104px;
@@ -347,6 +352,10 @@
 }
 .ip-body.fill .cv-tool {
   gap: 8px;
+  flex-wrap: wrap; /* 좁으면 버튼이 다음 줄로. 찾기 칸은 글 칠 자리를 남긴다 */
+}
+.ip-body.fill .cv-tool .search-box {
+  flex: 1 1 160px;
 }
 .ip-body.fill .cv-tool .search-box,
 .ip-body.fill .cv-tool .dd-button,
@@ -1389,6 +1398,11 @@
   text-align: left;
   cursor: pointer;
 }
+.td-world small {
+  margin-left: 8px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
 .td-world:hover {
   background: var(--hover-strong);
 }
@@ -1741,6 +1755,13 @@
 .cmp-list small,
 .mc-files {
   font-variant-numeric: tabular-nums;
+}
+/* 받기 화면 목록 아래: 받기 줄과 실패 안내. 많으면 이 안에서 넘긴다 */
+.fm-dock {
+  flex: none;
+  max-height: 40%;
+  padding: 12px 24px 0;
+  overflow-y: auto;
 }
 /* 받기 줄: "N/M 완료"와 기다리는 것의 [취소] */
 .fm-queue {

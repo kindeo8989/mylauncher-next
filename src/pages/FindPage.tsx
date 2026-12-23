@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { inTauri, invoke } from '../lib/tauri';
 import { backToInstances, openNewInstance, packStarted } from '../lib/play/playFlow';
 import { showToast } from '../lib/toast';
-import { confirmPackInstall } from './find/confirmInstall';
+import { confirmPackInstall, confirmPackServer } from './find/confirmInstall';
 import { samePackLine, samePackNames } from './find/installConfirm';
 import { getInstances } from '../lib/instances/instancesStore';
 import { openServers } from '../lib/play/serverFlow';
@@ -16,6 +16,7 @@ import { Dropdown } from '../components/Dropdown';
 import { LOADERS, PLUGIN_LOADERS, loaderLabel, type McVersion, type ModVersion, type PackVersion } from './instances/types';
 import { hitVersionLine, sortFrom, sortOk } from './find/labels';
 import { ProviderIcon } from '../components/ProviderIcon';
+import { G, Ico } from '../components/Ico';
 import { josa } from '../lib/josa';
 import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus, type RowGet } from './find/list';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
@@ -286,7 +287,7 @@ export default function FindPage({ active }: { active: boolean }) {
     }
   };
 
-  // 줄의 [서버 파일 받기]: 필터에 맞는 가장 새 정식 버전을 내 PC의 서버로 만든다
+  // 줄의 [서버 파일 받기]: 필터에 맞는 가장 새 정식 버전을 (확인 창을 거쳐) 내 PC의 서버로 만든다
   const quickServer = async (h: Found) => {
     setStarting(keyOf(h));
     try {
@@ -294,6 +295,18 @@ export default function FindPage({ active }: { active: boolean }) {
       const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!modLoader || !x.loaders?.length || x.loaders.includes(modLoader)));
       const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
+      confirmPackServer(h, pickVersion, () => void startServer(h, pickVersion));
+    } catch (e) {
+      showToast(String(e), true);
+    } finally {
+      setStarting('');
+    }
+  };
+
+  // 확인을 받은 뒤 실제로 서버를 만든다
+  const startServer = async (h: Found, pickVersion: PackVersion) => {
+    setStarting(keyOf(h));
+    try {
       const r = await invoke<{ ok: boolean; error?: string; created?: string }>('server_from_pack', { provider: h.provider, projectId: h.id, versionId: pickVersion.id, title: h.title });
       if (!r.ok) return showToast(r.error ?? '서버를 만들지 못했어요.', true);
       reloadServers();
@@ -436,8 +449,9 @@ export default function FindPage({ active }: { active: boolean }) {
             source={source === 'all' && !cfReady ? 'modrinth' : source}
           >
             {packs && (
-              <button type="button" className="outline-button fm-new" onClick={() => openNewInstance('import')}>
-                파일 불러오기
+              <button type="button" className="outline-button fm-new" title="파일 불러오기" aria-label="파일 불러오기" onClick={() => openNewInstance('import')}>
+                <Ico g={G.file} />
+                <span>파일 불러오기</span>
               </button>
             )}
           </FindBar>

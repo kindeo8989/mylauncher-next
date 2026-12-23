@@ -137,7 +137,9 @@ pub fn list_worlds(saves: &Path) -> Vec<Value> {
         }
         let played = mtime_ms(&p.join("level.dat")).max(0);
         let played = if played > 0 { played } else { mtime_ms(&p) };
-        out.push((played, json!({ "name": name, "size": dir_size(&p), "playedMs": played, "icon": world_icon(&p) })));
+        // name은 폴더 이름(명령에 쓴다), title은 게임 속 이름(보여 주기만 한다. 못 읽으면 폴더 이름)
+        let title = crate::game::world_check::level_name(&p).unwrap_or_else(|| name.clone());
+        out.push((played, json!({ "name": name, "title": title, "size": dir_size(&p), "playedMs": played, "icon": world_icon(&p) })));
     }
     out.sort_by_key(|x| std::cmp::Reverse(x.0));
     out.into_iter().take(MAX_WORLDS).map(|x| x.1).collect()
@@ -291,6 +293,7 @@ mod tests {
         let l = list_worlds(&saves);
         assert_eq!(l.len(), 1);
         assert_eq!((l[0]["name"].as_str(), l[0]["size"].as_u64()), (Some("내 세계"), Some(10)));
+        assert_eq!(l[0]["title"], "내 세계"); // level.dat이 깨졌으면 폴더 이름
         assert!(world_path(&saves, "내 세계").is_ok());
         for bad in ["..", "../x", "a/b", "없는 세계", "not-a-world.txt"] {
             assert!(world_path(&saves, bad).is_err(), "{bad}");

@@ -273,6 +273,20 @@
   gap: 12px;
   overflow-x: auto;
   scrollbar-width: none;
+  scroll-padding-inline: 48px; /* 고른 카드가 흐려지는 끝에 걸리지 않게 */
+}
+/* 넘겨 볼 것이 더 있는 쪽은 끝을 흐리게 (카드가 글자 중간에서 잘려 보이지 않게). 마스크는 진하기만 쓴다 */
+.hm-scr.fade-l {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 48px);
+  mask-image: linear-gradient(90deg, transparent, black 48px);
+}
+.hm-scr.fade-r {
+  -webkit-mask-image: linear-gradient(270deg, transparent, black 48px);
+  mask-image: linear-gradient(270deg, transparent, black 48px);
+}
+.hm-scr.fade-l.fade-r {
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 48px, black calc(100% - 48px), transparent);
+  mask-image: linear-gradient(90deg, transparent, black 48px, black calc(100% - 48px), transparent);
 }
 .it {
   position: relative;
@@ -403,6 +417,14 @@
 .hm-arr:hover {
   background: var(--accent);
   color: var(--on-accent);
+}
+.hm-arr.off {
+  background: var(--photo-fade-strong);
+  color: var(--photo-text-muted);
+  cursor: default;
+}
+.hm-arr.off:not(:hover) {
+  visibility: hidden;
 }
 .hm-arr.l {
   left: -12px;
