@@ -86,6 +86,34 @@ pub fn ensure_free_space(dir: &Path, need: u64) -> Result<(), String> {
     Err(format!("디스크 공간이 부족해요: {drive}\\ 남은 공간 {:.1}GB, 필요 약 {:.1}GB. 공간을 비운 뒤 다시 시도해 주세요.", free as f64 / GB as f64, need as f64 / GB as f64))
 }
 
+// Windows 시스템 폴더의 프로그램 전체 경로. 이름만 쓰면 런처 실행 파일 폴더(사용자가 쓸 수 있는 곳)의
+// 같은 이름 파일이 먼저 실행될 수 있어서, cmd·reg·taskkill 등은 항상 이걸로 부른다.
+// 폴더는 OS에 묻고, 안 되면 SystemRoot 환경 변수, 그것도 없으면 C:\Windows.
+fn os_dir(f: unsafe extern "system" fn(*mut u16, u32) -> u32) -> Option<PathBuf> {
+    let mut buf = [0u16; 260];
+    let n = unsafe { f(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return None;
+    }
+    Some(PathBuf::from(String::from_utf16_lossy(&buf[..n])))
+}
+
+fn windows_dir() -> PathBuf {
+    use windows_sys::Win32::System::SystemInformation::GetWindowsDirectoryW;
+    os_dir(GetWindowsDirectoryW).unwrap_or_else(|| PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())))
+}
+
+// System32 폴더의 프로그램 (cmd.exe, reg.exe, taskkill.exe …)
+pub fn system32_exe(name: &str) -> PathBuf {
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+    os_dir(GetSystemDirectoryW).unwrap_or_else(|| windows_dir().join("System32")).join(name)
+}
+
+// Windows 폴더의 프로그램 (explorer.exe는 System32가 아니라 여기에 있다)
+pub fn windows_exe(name: &str) -> PathBuf {
+    windows_dir().join(name)
+}
+
 // 파일·폴더를 기본 프로그램(탐색기·메모장)으로 연다. 성공하면 빈 글자, 못 열면 이유 (기존 shell.openPath와 같은 약속).
 pub fn open_path(app: &AppHandle, path: &Path) -> String {
     use tauri_plugin_opener::OpenerExt;
@@ -93,7 +121,7 @@ pub fn open_path(app: &AppHandle, path: &Path) -> String {
     #[cfg(windows)]
     if path.is_dir() {
         let p = path.to_string_lossy().replace('/', "\\");
-        if std::process::Command::new("explorer.exe").arg(p).spawn().is_ok() {
+        if std::process::Command::new(windows_exe("explorer.exe")).arg(p).spawn().is_ok() {
             return String::new();
         }
     }
@@ -129,7 +157,7 @@ pub fn os_text() -> String {
 fn windows_version() -> String {
     // cmd의 `ver` 출력(예: "Microsoft Windows [Version 10.0.26300.1]")에서 버전 번호만 꺼낸다. 실패하면 "10.0".
     // 문제 보고서용이라 정확한 제품 이름(Windows 11 등)까지는 필요 없다.
-    std::process::Command::new("cmd")
+    std::process::Command::new(system32_exe("cmd.exe"))
         .args(["/C", "ver"])
         .creation_flags_hidden()
         .output()
@@ -206,6 +234,14 @@ fn trash_list(paths: &[PathBuf], extra: u32) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_exe_paths_are_absolute_and_exist() {
+        let cmd = system32_exe("cmd.exe");
+        assert!(cmd.is_absolute() && cmd.ends_with("cmd.exe") && cmd.exists(), "{cmd:?}");
+        let ex = windows_exe("explorer.exe");
+        assert!(ex.is_absolute() && ex.ends_with("explorer.exe") && ex.exists(), "{ex:?}");
+    }
 
     #[test]
     fn par_map_keeps_order() {

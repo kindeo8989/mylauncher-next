@@ -144,7 +144,7 @@ fn record_for_uninstaller(root: &Path) {
         return;
     }
     use crate::core::system::HiddenWindow;
-    let reg = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32").join("reg.exe");
+    let reg = crate::core::system::system32_exe("reg.exe");
     let _ = std::process::Command::new(reg).args(["add", REGISTRY_KEY, "/v", REGISTRY_VALUE, "/t", "REG_SZ", "/d"]).arg(root).arg("/f").creation_flags_hidden().spawn();
 }
 

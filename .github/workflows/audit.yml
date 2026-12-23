@@ -1,0 +1,41 @@
+# 부품 검사: Rust 부품에 새로 알려진 보안 문제가 있는지 cargo audit으로 본다 (매주, 그리고 부품 목록이 바뀔 때).
+# 빼는 공지는 각 폴더의 .cargo/audit.toml에 이유와 함께 적는다. 관리 중단·회수(yanked) 알림으로는 실패하지 않는다.
+name: Audit
+
+on:
+  schedule:
+    - cron: '0 0 * * 1' # 월요일 09:00 (한국 시각)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '**/Cargo.lock'
+      - '**/.cargo/audit.toml'
+      - '.github/workflows/audit.yml'
+  pull_request:
+    paths:
+      - '**/Cargo.lock'
+      - '**/.cargo/audit.toml'
+      - '.github/workflows/audit.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: cargo-audit 설치
+        run: cargo install cargo-audit --version 0.23.0 --locked
+
+      - name: 런처 부품 검사
+        working-directory: src-tauri
+        run: cargo audit
+
+      - name: 설치 프로그램 부품 검사
+        if: success() || failure() # 앞에서 실패해도 이것은 본다
+        working-directory: installer/src-tauri
+        run: cargo audit

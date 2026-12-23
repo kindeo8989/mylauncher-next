@@ -1,0 +1,5 @@
+# 늘 정식판(stable)으로 빌드한다. 시험판(nightly)이 섞이면 curve25519 같은 부품 판정이 달라진다.
+# 번호로 고정하지 않는다: 표준 라이브러리의 보안 고침을 계속 받기 위해서다.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

@@ -111,6 +111,27 @@ fn classify_modrinth(hashed: &[(String, String)], known: &Value, latest: &Value,
         .collect()
 }
 
+// 새로 받은 파일에서 악성코드 흔적을 찾은 모드: "옮김"이 아니라 "없음"으로 바꾸고, 옛 파일을 꺼 둔 채로 넣는다 (못 찾은 모드와 같게)
+fn mark_infected(rows: &mut [Row], found: &[(String, String, bool)], from: &Path, to: &Path) {
+    for r in rows.iter_mut() {
+        let Some((name, _)) = &r.new_file else { continue };
+        let Some(f) = found.iter().find(|f| &f.0 == name) else { continue };
+        r.note = if f.2 {
+            "새 버전에 악성코드 흔적이 있어서 휴지통으로 옮겼어요".into()
+        } else {
+            format!("새 버전({name})에 악성코드 흔적이 있어요. 휴지통으로 옮기지 못했으니 직접 지워 주세요")
+        };
+        r.status = Status::Missing;
+        r.new_file = None;
+        if let Some((base, _)) = local_mod_name(&r.file) {
+            let dst = to.join(format!("{base}.disabled"));
+            if !dst.exists() && std::fs::copy(from.join(&r.file), &dst).is_err() {
+                r.note.push_str(" · 옛 파일도 복사하지 못했어요");
+            }
+        }
+    }
+}
+
 // 같은 새 파일 이름이 두 번 나오면 뒤의 것은 받지 않는다 (덮어쓰지 않게)
 fn dedupe_names(rows: &mut [Row]) {
     let mut seen: HashSet<String> = HashSet::new();
@@ -326,6 +347,11 @@ async fn run(
         if !from_cf.is_empty() {
             download::download_curseforge(from_cf, STAGE, token.clone(), &log).await?;
         }
+        // 새로 받은 모드 악성코드 흔적 검사 (T)
+        let paths: Vec<PathBuf> = rows.iter().filter_map(|r| r.new_file.as_ref().map(|n| n.1.path.clone())).collect();
+        let found = crate::mods::malware::check_downloaded(&made.id, paths).await;
+        let mut rows = rows;
+        mark_infected(&mut rows, &found, &instance::dir_of(&inst.id).join("mods"), &new_dir.join("mods"));
         Ok(rows)
     }
     .await;
@@ -444,6 +470,21 @@ mod tests {
         for f in ["instance.json", "mods/new.jar", "mods/gone.jar", "mods/off.jar.disabled", "logs/latest.log"] {
             assert!(from.join(f).exists(), "{f}");
         }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn infected_new_file_is_not_reported_as_moved() {
+        let root = temp("infected");
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        std::fs::write(from.join("a-1.jar"), "old").unwrap();
+        let file = DlFile { url: String::new(), path: to.join("a-2.jar"), sha1: None, size: None };
+        let mut rows = vec![Row { file: "a-1.jar".into(), disabled: false, status: Status::Ok, source: "modrinth", new_file: Some(("a-2.jar".into(), file)), note: "2.0".into() }];
+        mark_infected(&mut rows, &[("a-2.jar".into(), "x".into(), true)], &from, &to);
+        assert_eq!((rows[0].status, rows[0].new_file.is_some(), summary(&rows)["ok"].as_u64()), (Status::Missing, false, Some(0)));
+        assert!(rows[0].note.contains("악성코드") && to.join("a-1.jar.disabled").exists() && from.join("a-1.jar").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -112,24 +112,47 @@ pub(super) fn override_mods(zip_path: &Path, prefixes: &[String]) -> Result<Vec<
     Ok(out.into_values().collect())
 }
 
-// 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
-pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
-    extract_overrides_except(zip_path, prefixes, dest, &HashSet::new())
+// root 아래 target까지 이미 있는 것 중에 링크(정션·심볼릭)가 있으면 거절한다 (따라가면 바깥에 쓰게 된다).
+// root 자체와 그 위는 보지 않는다 (게임 폴더를 링크로 옮겨 쓰는 사람이 있다). OneDrive의 자리표시 폴더는 링크가 아니라서 지나간다.
+fn refuse_links(root: &Path, target: &Path, checked: &mut HashSet<PathBuf>) -> Result<(), String> {
+    let rel = target.strip_prefix(root).map_err(|e| e.to_string())?;
+    let mut cur = root.to_path_buf();
+    for part in rel.components() {
+        cur.push(part);
+        if checked.contains(&cur) {
+            continue;
+        }
+        match std::fs::symlink_metadata(&cur) {
+            Ok(m) if m.file_type().is_symlink() => {
+                let name = cur.strip_prefix(root).unwrap_or(&cur).display();
+                return Err(format!("모드팩을 풀 곳에 다른 곳으로 이어진 링크(바로 가기 폴더)가 있어서 멈췄어요: {name}. 그 링크를 치우고 다시 해 주세요."));
+            }
+            Ok(_) => {
+                checked.insert(cur.clone());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break, // 아직 없으면 그 아래도 없다
+            Err(e) => return Err(format!("{}: {e}", cur.display())),
+        }
+    }
+    Ok(())
 }
 
-// skip(rel_key 모양)에 든 파일은 풀지 않는다 (버전을 고정한 모드).
-// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
-pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<usize, String> {
-    let open = || -> Result<zip::ZipArchive<std::fs::File>, String> {
-        let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
-        zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
-    };
-    let mut zip = open()?;
+fn open_zip(zip_path: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
+}
+
+// 풀 파일 하나: (압축 안 번호, 압축 안 이름, 놓을 곳)
+type Job = (usize, String, PathBuf);
+
+// 풀 목록을 만들고 검사한다. 디스크에는 아무것도 쓰지 않는다. (목록, 푼 파일 수)
+fn override_jobs(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<(Vec<Job>, usize), String> {
+    let mut zip = open_zip(zip_path)?;
     if zip.len() > MAX_OVERRIDE_ENTRIES {
         return Err("모드팩 파일 안에 파일이 너무 많아요.".into());
     }
     // 풀 목록: 같은 곳에 놓이는 파일은 뒤의 것만 남긴다 (윈도우는 대소문자를 가리지 않는다)
-    let mut jobs: std::collections::HashMap<String, (usize, String, PathBuf)> = Default::default();
+    let mut jobs: std::collections::HashMap<String, Job> = Default::default();
     let mut count = 0usize; // 푼 파일 수 (덮어쓴 것도 센다)
     let mut total = 0u64;
     for prefix in prefixes {
@@ -152,6 +175,28 @@ pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], des
     }
     let mut jobs: Vec<_> = jobs.into_values().collect();
     jobs.sort_by_key(|j| j.0);
+    // 아무것도 쓰기 전에 링크를 먼저 모두 살핀다
+    let mut checked = HashSet::new();
+    for job in &jobs {
+        refuse_links(dest, &job.2, &mut checked)?;
+    }
+    Ok((jobs, count))
+}
+
+// 풀 수 있는지만 미리 본다. 업데이트가 파일을 받고 지운 뒤에야 링크를 발견해 중간에 멈추지 않게, 시작하기 전에 부른다.
+pub(super) fn check_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<(), String> {
+    override_jobs(zip_path, prefixes, dest, &HashSet::new()).map(|_| ())
+}
+
+// 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
+pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
+    extract_overrides_except(zip_path, prefixes, dest, &HashSet::new())
+}
+
+// skip(rel_key 모양)에 든 파일은 풀지 않는다 (버전을 고정한 모드).
+// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
+pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<usize, String> {
+    let (jobs, count) = override_jobs(zip_path, prefixes, dest, skip)?;
     let dirs: HashSet<&Path> = jobs.iter().filter_map(|j| j.2.parent()).collect();
     for dir in dirs {
         std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -159,7 +204,7 @@ pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], des
     // 압축 파일은 일꾼마다 따로 연다
     let parts: Vec<_> = jobs.chunks(jobs.len().div_ceil(8).max(1)).collect();
     let results = crate::core::system::par_map(&parts, |part| -> Result<(), String> {
-        let mut zip = open()?;
+        let mut zip = open_zip(zip_path)?;
         for (i, rest, target) in part.iter() {
             let mut entry = zip.by_index(*i).map_err(|e| e.to_string())?;
             let declared = entry.size();
@@ -363,6 +408,49 @@ mod tests {
         for ok in ["config/a.toml", "mods/a.jar", "saves/World/level.dat", "resourcepacks/mylauncher-pack.zip", "mylauncher.txt"] {
             assert!(safe_rel(ok).is_some(), "{ok}");
         }
+    }
+
+    fn make_zip(path: &Path, names: &[&str]) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for n in names {
+            z.start_file(*n, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"new").unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    fn junction(link: &Path, to: &Path) {
+        let out = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(to).output().unwrap();
+        assert!(out.status.success(), "정션을 만들지 못함");
+    }
+
+    // D-6: 인스턴스 안의 정션은 따라가지 않고(아무것도 쓰지 않음), 인스턴스 폴더에 이르는 정션은 괜찮다
+    #[test]
+    fn overrides_refuse_junction_inside_root_only() {
+        let base = std::env::temp_dir().join(format!("mln-ovj-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (dest, outside) = (base.join("inst"), base.join("outside"));
+        std::fs::create_dir_all(dest.join("config")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let zip = base.join("p.zip");
+        // 링크 밖의 파일이 앞에 있어도 그것조차 쓰지 않는다. 링크 아래의 새 폴더(sub)도 만들지 않는다.
+        make_zip(&zip, &["overrides/a.txt", "overrides/fresh/b.txt", "overrides/config/linked/sub/c.txt"]);
+        junction(&dest.join("config").join("linked"), &outside);
+        let run = |d: &Path| extract_overrides(&zip, &["overrides/".into()], d);
+        let e = run(&dest).unwrap_err();
+        assert_eq!(check_overrides(&zip, &["overrides/".into()], &dest), Err(e.clone())); // 업데이트 전 검사도 같은 이유로 멈춘다
+        assert!(e.contains("linked"), "{e}");
+        assert!(std::fs::read_dir(&outside).unwrap().next().is_none(), "바깥에 씀");
+        assert!(!dest.join("a.txt").exists() && !dest.join("fresh").exists(), "멈추기 전에 씀");
+        // 정션을 거쳐 인스턴스 폴더에 이르는 것은 된다
+        std::fs::remove_dir(dest.join("config").join("linked")).unwrap();
+        let via = base.join("via");
+        junction(&via, &dest);
+        assert_eq!(run(&via), Ok(3));
+        assert_eq!(std::fs::read(dest.join("config/linked/sub/c.txt")).unwrap(), b"new");
+        std::fs::remove_dir(&via).unwrap();
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     // C6: 크기 합이 넘치거나 한도를 넘으면 거부한다

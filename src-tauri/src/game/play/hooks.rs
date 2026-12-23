@@ -99,10 +99,7 @@ pub fn from_settings(s: &Value) -> Hooks {
 // 이름만 적힌 프로그램을 현재 폴더에서 먼저 찾지 않게 하는 Windows 환경 변수
 const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
 
-// 시스템 폴더의 프로그램 전체 경로 (이름만 쓰면 다른 폴더의 같은 이름 파일이 걸릴 수 있다)
-fn system32_exe(name: &str) -> std::path::PathBuf {
-    std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32").join(name)
-}
+use crate::core::system::system32_exe;
 
 // 명령 한 줄을 cmd로 실행하고 끝날 때까지 기다린다 (창은 띄우지 않는다). 제한 시간이 지나면 멈춘다.
 // 실패하면 화면에 보일 이유를 돌려준다. 블로킹이라 spawn_blocking 안에서 부른다.

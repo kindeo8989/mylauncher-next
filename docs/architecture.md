@@ -96,6 +96,7 @@
     시작 전·끝난 뒤 명령은 `System32\cmd.exe`를 전체 경로로 띄우고(taskkill도), 환경 변수 `NoDefaultCurrentDirectoryInExePath=1`을 사용자 환경 변수 **뒤에** 넣는다(덮어쓸 수 없다). 명령은 인스턴스 폴더에서 실행되는데 모드팩이 그 폴더에 `powershell.exe` 같은 파일을 넣을 수 있어서, cmd가 이름만 적힌 프로그램을 현재 폴더에서 먼저 찾지 못하게 한 것이다.
     그래서 **이름만 적은 파일은 인스턴스 폴더에서 찾지 않는다**(`backup.bat` ✕, `.\backup.bat`·`scripts\x.bat`·전체 경로 ○). 이름만 적고도 안전하게 지원할 방법은 없어(폴더에 심은 파일과 구분할 수 없다) 설정 화면(`HooksCard`) 설명에 `.\`를 붙이라고 적었다. 이 명령이 띄우는 프로그램도 이 변수를 물려받아 같은 방식으로 현재 폴더를 먼저 찾지 않는다(보통 문제 없음).
     "Java 앞에 붙일 명령"(`launch::spawn`)은 `Command::new(이름)`인데 Rust 표준 라이브러리가 Windows에서 현재 폴더를 찾지 않는다(찾는 순서: 자식 PATH → 런처 exe 폴더 → 시스템 폴더들 → 부모 PATH). 런처가 `set_current_dir`을 쓰지 않아 런처의 현재 폴더도 인스턴스 폴더가 될 수 없다 → 고치지 않았다.
+    Windows 프로그램(cmd·explorer·reg 등)은 `core::system`의 전체 경로 도우미(`system32_exe`·`windows_exe`)로 실행한다. 이름만 쓰면 런처 설치 폴더의 같은 이름 파일이 먼저 실행될 수 있다.
     시작 전 명령은 30초 제한이고 실패해도 게임은 켠다("알림: …" 토스트), 끝난 뒤 명령은 5분 제한(런처를 닫는 모드에서는 안 돌림). 환경 변수는 JAVA_TOOL_OPTIONS 등 JVM 인자 차단 목록을 우회하는 이름을 막는다.
   - 게임을 켠 뒤 런처 동작은 `closeOnLaunch` > `hideToTray` > `minimizeOnLaunch` 중 하나만(normalize가 우선순위로 정리, 화면은 드롭다운 하나). 월드 백업 보관 개수 `backupKeep`(2·3·5·10·0=모두).
   - 캐시·임시 파일 `game/perf/usage.rs`의 `cache_info`·`cache_clear_all`(mod-meta·mod-online·받다 만 `.part`만, 휴지통으로)
@@ -192,7 +193,7 @@
   - 결과는 `Verdict`: `Found`(흔적) / `Clean`(끝까지 확인) / `Incomplete`(class·안쪽 jar가 한도 초과, 항목 수 초과, 3겹 이상, 풀지 못하는 항목, 열거나 지문을 못 구한 jar, 읽지 못한 class). 건너뛰어도 계속 보고, 어디서든 흔적이 나오면 그쪽이 이긴다(L-18).
   - sha1은 `<데이터>/malware-scan.json`에 `clean`(끝까지 확인한 것)과 `incomplete`(sha1 → 이유)로 따로 기억(`SIG_VERSION`이 바뀌면 버림, 3만 개 넘으면 비움). 다 확인하지 못한 것은 깨끗함으로 기억하지 않는다(큰 jar를 매번 다시 열지 않으려고 따로 기억하되 결과에는 늘 나옴). 흔적 있는 것은 기억하지 않는다. `SIG_VERSION` 2로 올려 예전에 잘못 기억한 "깨끗함"을 버렸다.
   - 다 확인하지 못한 파일은 경고가 아니라 안내다: 휴지통으로 보내지도, 넣기를 막지도, `malware:found` 창을 띄우지도 않는다. `malware_scan` 결과에만 `incomplete:[{file,reason}]`(20개까지)·`incompleteCount`로 실리고 `MalwareDialog`가 "너무 크거나 열리지 않아 다 확인하지 못한 파일"로 차분하게 보인다.
-  - 검사하는 곳: 파일·끌어다 놓기로 넣기 전(`instance_mods::add_and_view`, 흔적 있으면 복사 안 함), Modrinth·CurseForge 받은 뒤(`modrinth_find::install_mod`, 휴지통), GitHub 받은 뒤(`github_mods::put_into`, 휴지통·오류), 모드팩 설치·업데이트 뒤 뒤에서(`packs::start` → `check_instance_later`, 휴지통). 찾으면 `notify` → 로그 + `malware:found {id, instance, files:[{file,reason,trashed}], signs}`.
+  - 검사하는 곳: 파일·끌어다 놓기로 넣기 전(`instance_mods::add_and_view`, 흔적 있으면 복사 안 함), Modrinth·CurseForge 받은 뒤(`modrinth_find::install_mod`·`curseforge_find::install` → `check_downloaded`, 일부만 받고 실패해도 받은 것은 검사, 휴지통), 모드 업데이트(`inst_mod_update`: `<인스턴스>/.tmp-mod-*`에 받아 `check_and_swap`이 검사한 뒤에만 옛 파일과 바꿈), 버전 올리기로 받은 뒤(`upgrade::run`, 휴지통·옛 파일은 꺼 둔 채로), GitHub 받은 뒤(`github_mods::put_into`, 휴지통·오류), 모드팩 설치·업데이트·빠진 파일 받기 뒤 뒤에서, 실패·취소해도(`packs::start`·`packs_checker_fetch` → `check_instance_later`, 휴지통), 인스턴스 합치기 뒤. 서버 만들기(`from_pack`)와 mods 하위 폴더는 검사하지 않는다. 찾으면 `notify` → 로그 + `malware:found {id, instance, files:[{file,reason,trashed}], signs}`.
   - PC 흔적 `system_signs()`(읽기만): `%LOCALAPPDATA%`·`%APPDATA%\Microsoft Edge`(띄어쓰기), 시작 프로그램 폴더의 .ref·client.jar·lib.dll·libWebGL64.jar·run.bat, LocalLow `…\DOMStore\microsoft-vm-core`.
   - 명령 `malware_scan(id)`(게임 켜짐·받는 중이면 거부, 흔적 있는 jar는 휴지통). 화면: 모드 칸 [+] › 악성코드 검사(`ModsAddMenu`) → `lib/mods/malware.ts`(타입 ↔ Rust) → `dialogs/MalwareDialog`(검사 중·결과·찾음·다 확인하지 못한 파일, 백신 검사·비밀번호 바꾸기 안내). 직접 받을 파일을 가져올 때도(`packs/manual.rs`) .part 상태의 .jar를 `check_jar`로 검사한다.
   - 아직: 게임 켜기 전 검사(폴더에 직접 넣은 jar)는 안 함.
@@ -285,6 +286,7 @@
 - 모드 정보(`mods/local/meta.rs`)는 Forge·NeoForge·Fabric·Quilt·옛 Forge(mcmod.info) jar를 읽고, 여러 개를 같이 읽으며, 목록은 기억해 둔 것으로 먼저 보인다(`inst_mods_list`의 quick). 기억 파일은 인스턴스마다 따로 둔다(`mod-meta/<id>.json`).
 - CurseForge 열쇠: 빌드할 때 환경 변수 `CURSEFORGE_API_KEY`, 또는 데이터 폴더의 `curseforge-api-key.txt`. 코드·Git·로그에 넣지 않는다. 열쇠가 막혔을 때 바꾸는 순서는 `docs/curseforge-key.md`.
 - 받는 주소는 https의 정해진 서버만, 파일 경로는 인스턴스 폴더 밖으로 못 나간다, 지문(sha1) 확인. 예외 하나: 서명된 원격 설정이 가리키는 집 서버(https + 인증서 지문 고정, 서버 모드 목록만, 위 `mods/serverlist/home.rs`).
+- 압축의 설정 파일 풀기(`types.rs extract_overrides`)는 쓰기 전에 인스턴스 폴더 **안**의 경로에 정션·심볼릭 링크가 있으면 멈춘다(`refuse_links`, 인스턴스 폴더 자체·위쪽은 링크여도 됨). 업데이트는 파일을 받거나 지우기 전에 `check_overrides`로 같은 검사를 먼저 한다(중간에 멈추지 않게).
 - CurseForge에서 만든 사람이 외부 받기를 막은 파일(API에 받는 주소가 없음): Modrinth(지문) → GitHub → 내 PC의 같은 파일 → CDN 주소를 만들어 받기(`packs/blocked.rs`) → "직접 받을 파일" 순서.
   지문(sha1)을 아는 파일만, 파일마다 한 번만 받아 보고, 못 받아도 나머지 설치는 계속한다. 막힌 파일에는 API 열쇠를 보내지 않고(열쇠는 API가 주소를 준 파일을 edge.forgecdn.net에서 받을 때만), 런처 이름(User-Agent)은 숨기거나 바꾸지 않는다.
   끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).
@@ -333,13 +335,14 @@
 - 되돌리기: 새 버전이 두 번 연속 화면을 띄우지 못하면 다음에 켤 때 이전 버전으로 되돌릴지 묻는다 (`update-pending.json`). 되돌린 버전은 자동 업데이트에서 건너뛴다 (`update-blocked.json`).
   실패 횟수는 `main.rs` setup 맨 앞(panic 훅 다음)에서 `pending::startup_check`로 올린다. "켤 때 자동 확인"이 꺼져 있어도 묻는다(시작 창 없이 묻고, 아니면 평소처럼 켠다).
 - 재시작해서 설치(`install`)와 켤 때 설치(`install_ready_at_startup`)는 설치 파일을 실행하기 직전에 sha512와 서명을 다시 확인한다(받을 때 적어 둔 `update-ready.json` 기록, 없으면 서명 목록·릴리스에서 구함). 맞지 않으면 실행하지 않고 지운다.
-- 실행 직전 잡기(L-7, `update/lock.rs` ↔ 설치 프로그램의 `installer/.../lock.rs`): `run_installer_and_quit`(재시작 설치·켤 때 설치·되돌리기·버전 골라 설치가 모두 거침)는 `verify_installer_proof`가 준 지문·서명(`Proof`)을 받아 `lock_for_launch`에서 파일을 읽기 전용(공유 읽기만)으로 잡고, 손잡이의 진짜 경로가 `<임시>\mylauncher-web-installer\<버전 이름>` 그대로인지(폴더 연결이면 거절)·크기·SHA-512가 맞는지·서명을 다시 본 뒤 `cmd /C start /wait`(1.x와 같은 줄, `installer_chain`)로 실행한다. 손잡이는 설치 프로그램이 뜬 것을 알아본 뒤(`wait_running`, 최대 5초) 0.5초 있다가 런처가 끝나며 놓인다. 설치 프로그램(NSIS)은 뜨자마자 자기 파일을 스스로 쥐고 실행 중인 파일은 덮어쓸 수 없어서, **남는 틈은 "손잡이를 놓는 순간 ~ NSIS가 자기 파일을 여는 순간"뿐**(뜬 것을 본 뒤 0.5초라 사실상 없음)이다. 런처가 설치 도중에는 없어서 끝까지 쥘 수는 없다. 못 알아보면 5초 뒤 예전처럼 끈다.
+- 실행 직전 잡기(L-7, `update/lock.rs` ↔ 설치 프로그램의 `installer/.../lock.rs`): `run_installer_and_quit`(재시작 설치·켤 때 설치·되돌리기·버전 골라 설치가 모두 거침)는 `verify_installer_proof`가 준 지문·서명(`Proof`)을 받아 `lock_for_launch`에서 파일을 읽기 전용(공유 읽기만)으로 잡고, 손잡이의 진짜 경로가 `<임시>\mylauncher-web-installer\<버전 이름>` 그대로인지(폴더 연결이면 거절)·크기·SHA-512가 맞는지·서명을 다시 본 뒤 `cmd /C start /wait`(1.x와 같은 흐름, `installer_command`: 경로는 줄에 넣지 않고 환경 변수 `MLW_SETUP`·`MLW_RELAUNCH`로 넘긴다. 폴더 이름의 `%`가 바뀌지 않게)로 실행한다. 손잡이는 설치 프로그램이 뜬 것을 알아본 뒤(`wait_running`, 최대 5초) 0.5초 있다가 런처가 끝나며 놓인다. 설치 프로그램(NSIS)은 뜨자마자 자기 파일을 스스로 쥐고 실행 중인 파일은 덮어쓸 수 없어서, **남는 틈은 "손잡이를 놓는 순간 ~ NSIS가 자기 파일을 여는 순간"뿐**(뜬 것을 본 뒤 0.5초라 사실상 없음)이다. 런처가 설치 도중에는 없어서 끝까지 쥘 수는 없다. 못 알아보면 5초 뒤 예전처럼 끈다.
 - 받아 둔 업데이트 기록(`update-ready.json`)의 `file` 칸은 믿지 않는다(L-9): `pending.rs`가 읽을 때마다 `update::installer_path`(`<임시>\mylauncher-web-installer\MyLauncher-Web-Tauri-Setup-<버전>.exe`, 버전 모양이 맞을 때만)로 경로를 다시 만들고, 지우기(`clear_ready`)도 그 경로만 지운다.
 - 모드팩 업데이트는 런처 업데이트와 별개로 인스턴스 화면에서 인스턴스마다 확인한다.
 
 ## 실행·시험·배포
 - 개발: `npm run tauri dev` (또는 `npx vite --port 1420` + `src-tauri\target\debug\mylauncher-next.exe`. 개발용 실행 파일 이름만 Cargo 이름을 따르고, 설치판은 `mylauncher-tauri.exe`)
 - 시험: `npm test` (화면 시험 → Rust 시험), 타입 검사 `npm run typecheck`
+- Rust는 `rust-toolchain.toml`로 늘 정식판(stable, 번호 고정 안 함). 부품 검사 `.github/workflows/audit.yml`(매주 + `Cargo.lock` 바뀔 때 `cargo audit`), 해당 없는 공지는 `src-tauri`·`installer/src-tauri`의 `.cargo/audit.toml`에 이유와 함께 적는다.
 - 실제 서버 확인 시험(평소엔 건너뜀): `cd src-tauri && cargo test live_ -- --ignored --nocapture` (버전 목록·Modrinth·CurseForge·업데이트 목록)
 - 개발용 빌드에서만: `MYLAUNCHER_TEST_OFFLINE=이름`이면 로그인한 것처럼 보이고 시험용 계정으로 게임 실행을 확인한다. `MYLAUNCHER_TEST_TEMP=1`이면 게임 폴더가 Temp에 있을 때의 안내(`TempFolderDialog`)를 본다.
 - 시험용 화면 조작: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`로 켜고 CDP로 붙는다.

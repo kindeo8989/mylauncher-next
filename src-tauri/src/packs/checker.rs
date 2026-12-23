@@ -186,11 +186,10 @@ pub async fn packs_checker_fetch(app: AppHandle, id: String) -> Value {
     })
     .await;
     crate::game::end_task(&app);
+    // 실패·취소해도 그때까지 받은 파일이 있을 수 있어 검사한다
+    crate::mods::malware::check_instance_later(id);
     match r {
-        Ok(Ok(v)) => {
-            crate::mods::malware::check_instance_later(id);
-            v
-        }
+        Ok(Ok(v)) => v,
         Ok(Err(e)) => fail(if control.cancelled() { "받기를 취소했어요." } else { &e }),
         Err(_) => fail("받기가 예상치 못하게 멈췄어요."),
     }

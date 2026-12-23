@@ -147,6 +147,14 @@ pub(super) async fn run_with(
         log(&format!("버전을 고정한 모드 {}개는 그대로 둬요: {}", g.names.len(), g.names.join(", ")));
     }
     let pinned_rel = |rel: &str| guard.as_ref().is_some_and(|g| g.covers(rel));
+    // 업데이트: 모드팩 설정 파일을 풀 수 없으면(폴더가 링크인 경우 등) 파일을 하나도 건드리기 전에 멈춘다
+    if let (false, Some((zip_path, _))) = (created, &zip) {
+        let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
+        if let Err(e) = crate::core::system::blocking(move || check_overrides(&zp, &pre, &d)) {
+            cleanup();
+            return Err(e);
+        }
+    }
     // 업데이트 전 상태를 파일을 바꾸기 전에 기다려서 기록한다 (실패·취소하면 이 기록으로 되돌린다). 기록을 못 하면 파일을 건드리지 않고 멈춘다.
     // 설정에서 타임머신을 꺼 둔 경우만 되돌릴 방법 없이 계속한다 (사용자가 끈 것).
     let mut snapshot: Option<i64> = None;
@@ -525,12 +533,12 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
             _ => None,
         };
         crate::game::end_task(&app);
+        // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T, 뒤에서). 실패·취소해도 남은 모드가 있을 수 있다.
+        if let Some(id) = who.lock().unwrap().0.clone() {
+            crate::mods::malware::check_instance_later(id);
+        }
         match r {
             Ok(v) => {
-                // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T, 뒤에서)
-                if let Some(id) = who.lock().unwrap().0.clone() {
-                    crate::mods::malware::check_instance_later(id);
-                }
                 let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
             }
             Err(e) => {

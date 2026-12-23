@@ -21,7 +21,10 @@ export async function installContent(p: { provider: string; id: string; kind: Fi
     if (!r.ok) return { ok: false, error: r.error ?? '받지 못했어요.', openUrl: r.openUrl };
     const more = (r.added?.length ?? 1) - 1;
     const skipped = (r.skipped?.length ? ` (건너뜀: ${r.skipped.join(' / ')})` : '') + (r.warnings?.length ? ` ${r.warnings.join(' ')}` : '');
-    showToast(more > 0 ? `${josa(`'${title}'`, '과/와')} 꼭 필요한 모드 ${more}개를 넣었어요.${skipped}` : `${josa(`'${title}'`, '을/를')} 넣었어요.${skipped}`);
+    // 받은 것이 모두 검사에 걸려 빠졌으면 "넣었어요"라고 하지 않는다
+    if (r.added?.length === 0) return { ok: false, error: `넣은 파일이 없어요.${skipped}` };
+    if (r.depsOnly && r.added?.length) showToast(`빠져 있던 필수 모드 ${r.added.length}개를 넣었어요.${skipped}`);
+    else showToast(more > 0 ? `${josa(`'${title}'`, '과/와')} 꼭 필요한 모드 ${more}개를 넣었어요.${skipped}` : `${josa(`'${title}'`, '을/를')} 넣었어요.${skipped}`);
     window.dispatchEvent(new CustomEvent<string>('mylauncher:inst-files', { detail: id }));
     return { ok: true };
   } catch (e) {

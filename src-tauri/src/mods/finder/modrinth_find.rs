@@ -8,7 +8,7 @@ use crate::mods::instance_mods::view_async;
 use crate::mods::list::local_mod_name;
 use crate::packs::{https_host_in, is_sha1, MAX_API_BYTES};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -467,7 +467,46 @@ pub async fn inst_mods_check_updates(id: String) -> Value {
     json!({ "ok": true, "updates": updates })
 }
 
-// 모드 하나를 새 버전으로 바꾼다: 새 파일을 받아 지문을 확인한 뒤 옛 파일을 휴지통으로 보낸다. 꺼 둔 모드면 새 파일도 꺼 둔 채로 둔다.
+type Trash = dyn Fn(&std::path::Path) -> Result<(), String>;
+
+#[derive(Debug, PartialEq)]
+enum SwapError {
+    Malware(String, bool), // 새 파일에 흔적 (이유, 휴지통으로 보냈는지). 옛 파일은 손대지 않았다
+    Failed(String),        // 바꾸지 못함. 옛 파일은 그대로
+}
+
+// mods 밖 임시 자리에 받은 새 파일(fresh)을 검사하고, 깨끗할 때만 옛 파일(old_file)을 대신하게 한다.
+// 꺼 둔 모드면 새 파일도 꺼 둔 이름으로 넣는다. 돌려주는 값: 알릴 말 (옛 파일을 휴지통으로 못 보냈을 때)
+fn check_and_swap(dir: &std::path::Path, fresh: &std::path::Path, old_file: &str, new_base: &str, disabled: bool, trash: &Trash) -> Result<Option<String>, SwapError> {
+    if let Some((_, why)) = crate::mods::malware::check_many(&[fresh.to_path_buf()]).0.into_iter().next() {
+        return Err(SwapError::Malware(why, trash(fresh).is_ok()));
+    }
+    let failed = |e: &str| SwapError::Failed(e.to_string());
+    let old = dir.join(old_file);
+    let target = if disabled { format!("{new_base}.disabled") } else { new_base.to_string() };
+    let dest = dir.join(&target);
+    if target != old_file {
+        // 새 파일을 먼저 넣고 옛 파일을 보낸다. 윈도우의 rename은 있는 파일을 덮으므로 한 번 더 본다.
+        if dest.exists() {
+            return Err(SwapError::Failed(format!("{target} 파일이 이미 있어서 바꿀 수 없어요.")));
+        }
+        std::fs::rename(fresh, &dest).map_err(|_| failed("새 파일을 옮기지 못했어요. 옛 파일은 그대로예요."))?;
+        return Ok(trash(&old).is_err().then(|| format!("새 버전은 받았지만 옛 파일({old_file})을 휴지통으로 보내지 못했어요. 직접 지워 주세요.")));
+    }
+    // 이름이 같으면 옛 파일을 먼저 비켜야 한다. 새 파일을 못 옮기면 사본으로 되돌린다.
+    let backup = fresh.with_extension("old");
+    std::fs::copy(&old, &backup).map_err(|_| failed("옛 파일을 따로 복사하지 못해 바꾸지 않았어요."))?;
+    trash(&old).map_err(|_| failed("옛 파일을 휴지통으로 보내지 못해 바꾸지 않았어요. 다른 프로그램이 쓰고 있는지 확인해 주세요."))?;
+    if std::fs::rename(fresh, &dest).is_err() {
+        return Err(match std::fs::rename(&backup, &old) {
+            Ok(()) => failed("새 파일을 옮기지 못했어요. 옛 파일은 그대로예요."),
+            Err(_) => failed("새 파일을 옮기지 못했어요. 옛 파일은 휴지통에서 되돌릴 수 있어요."),
+        });
+    }
+    Ok(None)
+}
+
+// 모드 하나를 새 버전으로 바꾼다: 새 파일을 임시 자리에 받아 지문·악성코드 흔적을 확인한 뒤 옛 파일을 휴지통으로 보낸다. 꺼 둔 모드면 새 파일도 꺼 둔 채로 둔다.
 // 같은 프로젝트의 버전만 받는다 (지금 파일의 지문으로 프로젝트를 확인). 새 버전이 따로 필요로 하는 의존 모드는 받지 않는다.
 #[tauri::command]
 pub async fn inst_mod_update(id: String, file_name: String, version_id: String) -> Value {
@@ -515,34 +554,89 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
     if renamed && (dir.join(&new_name).exists() || dir.join(format!("{new_name}.disabled")).exists()) {
         return fail(format!("{new_name} 파일이 이미 있어서 바꿀 수 없어요."));
     }
-    if let Err(e) = download::download_all(vec![file], "모드 받는 중", true, CancellationToken::new(), &|_| {}).await {
-        return fail(e);
+    // 검사 전에는 mods에 넣지 않는다: 같은 드라이브의 런처 전용 임시 폴더에 받는다 (이름이 같아도 옛 파일이 덮이지 않게)
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let tmp = crate::game::server::content::dir_of(&id).join(format!(".tmp-mod-{stamp}"));
+    if let Err(e) = std::fs::create_dir_all(&tmp) {
+        return fail(format!("임시 폴더를 만들지 못했어요. ({e})"));
     }
-    let mut note = String::new();
-    if renamed && crate::core::system::move_to_trash(&old_path).is_err() {
-        note = format!("새 버전은 받았지만 옛 파일({file_name})을 휴지통으로 보내지 못했어요. 직접 지워 주세요.");
-    }
-    if was_disabled {
-        if let Err(e) = crate::mods::list::rename_local_mod(dir.parent().unwrap_or(&dir), &new_name, false) {
-            note = format!("{note} 꺼 둔 상태로 두지 못했어요: {e}");
+    let fresh = tmp.join(&new_name);
+    let file = DlFile { path: fresh.clone(), ..file };
+    let swapped = match download::download_all(vec![file], "모드 받는 중", true, CancellationToken::new(), &|_| {}).await {
+        Err(e) => Err(SwapError::Failed(e)),
+        Ok(()) => {
+            let (d, f, n) = (dir.clone(), file_name.clone(), new_name.clone());
+            tauri::async_runtime::spawn_blocking(move || check_and_swap(&d, &fresh, &f, &n, was_disabled, &crate::core::system::move_to_trash))
+                .await
+                .unwrap_or_else(|_| Err(SwapError::Failed("모드를 바꾸는 중 멈췄어요.".into())))
         }
-    }
+    };
+    let _ = std::fs::remove_dir_all(&tmp);
+    let note = match swapped {
+        Ok(note) => note,
+        Err(SwapError::Failed(e)) => return fail(e),
+        Err(SwapError::Malware(why, trashed)) => {
+            crate::mods::malware::notify(&id, &[(new_name, why, trashed)]);
+            return fail("새 버전에서 악성코드 흔적을 찾아서 바꾸지 않았어요. 옛 파일은 그대로예요.");
+        }
+    };
     let mut r = view_async(id, dir).await;
     r["updated"] = json!(new_name);
-    if !note.is_empty() {
-        r["skipped"] = json!([note.trim()]);
+    if let Some(note) = note {
+        r["skipped"] = json!([note]);
     }
     r
 }
 
-// 이미 들어 있는 모드(켜 둔 것·꺼 둔 것)의 Modrinth 프로젝트 id들. 파일 지문으로 묻고, 못 알아내면 빈 목록 (그러면 같은 파일 이름만 건너뛴다).
-async fn installed_projects(dir: PathBuf) -> HashSet<String> {
+// 들어 있는 모드: Modrinth 프로젝트 id → 그 프로젝트의 버전 id들
+type Installed = HashMap<String, Vec<String>>;
+
+// version_files 응답(지문 → 버전)에서 뽑는다
+fn installed_of(res: &Value) -> Installed {
+    let mut out = Installed::new();
+    for x in res.as_object().into_iter().flat_map(|o| o.values()) {
+        if let (Some(p), Some(v)) = (x["project_id"].as_str(), x["id"].as_str().filter(|v| safe_mid(v))) {
+            out.entry(p.to_string()).or_default().push(v.to_string());
+        }
+    }
+    out
+}
+
+// 이미 들어 있는 모드(켜 둔 것·꺼 둔 것). 파일 지문으로 묻고, 못 알아내면 빈 목록 (그러면 같은 파일 이름만 건너뛴다).
+async fn installed_projects(dir: PathBuf) -> Installed {
     let hashes: Vec<String> = hash_jars(dir).await.into_iter().map(|h| h.1).collect();
     if hashes.is_empty() {
-        return HashSet::new();
+        return Installed::new();
     }
     let res = post_json("version_files", &json!({ "hashes": hashes, "algorithm": "sha1" })).await;
-    res.ok().and_then(|v| v.as_object().map(|o| o.values().filter_map(|x| x["project_id"].as_str().map(String::from)).collect())).unwrap_or_default()
+    res.map(|v| installed_of(&v)).unwrap_or_default()
+}
+
+const ALREADY: &str = "이 모드는 이미 들어 있어요. (다른 버전일 수 있어요) 바꾸려면 먼저 모드 목록에서 지워 주세요.";
+
+// 고른 모드의 상태: Ok(false) 없음(새로 받기), Ok(true) 같은 버전이 있음(빠진 필수 모드만 받기), Err 다른 버전이 있음
+fn repair_only(installed: &Installed, project_id: &str, version_id: &str) -> Result<bool, &'static str> {
+    match installed.get(project_id) {
+        None => Ok(false),
+        Some(v) if v.iter().any(|x| x == version_id) => Ok(true),
+        Some(_) => Err(ALREADY),
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum Step {
+    Download,
+    Follow(String), // 받지 않고 들어 있는 버전의 필수 의존 모드만 살핀다
+    Skip,
+}
+
+// repair: 빠진 필수 모드를 채우는 중이면, 들어 있는 모드 뒤에 빠진 것이 더 있는지도 따라간다
+fn step_for(installed: &Installed, project_id: &str, repair: bool) -> Step {
+    match installed.get(project_id).and_then(|v| v.first()) {
+        None => Step::Download,
+        Some(v) if repair => Step::Follow(v.clone()),
+        Some(_) => Step::Skip,
+    }
 }
 
 // 리소스 팩·셰이더 팩 받기: 고른 버전의 zip 하나 (의존 팩은 없다). 같은 이름의 파일이 있으면 받지 않는다.
@@ -623,19 +717,27 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
         return fail("모드 정보가 올바르지 않아요.");
     }
     let installed = installed_projects(dir.clone()).await;
-    if installed.contains(&project_id) {
-        return fail("이 모드는 이미 들어 있어요. (다른 버전일 수 있어요) 바꾸려면 먼저 모드 목록에서 지워 주세요.");
-    }
+    let repair = match repair_only(&installed, &project_id, &version_id) {
+        Ok(r) => r,
+        Err(e) => return fail(e),
+    };
     // 받을 목록 만들기: 고른 버전 + 꼭 필요한 의존 모드 (이 인스턴스에 맞는 최신 버전)
     let mut plan: Vec<(String, String, DlFile)> = vec![]; // (프로젝트 id, 파일 이름, 받기 정보)
     let mut seen: HashSet<String> = HashSet::new();
     let mut missing: Vec<String> = vec![];
-    let mut queue: Vec<(String, Option<String>)> = vec![(project_id.clone(), Some(version_id))];
+    let mut queue: Vec<(String, Option<String>)> = vec![(project_id.clone(), Some(version_id.clone()))];
     while let Some((pid, vid)) = queue.pop() {
-        if !seen.insert(pid.clone()) || installed.contains(&pid) {
+        if !seen.insert(pid.clone()) {
             continue;
         }
-        if plan.len() >= MAX_MODS_PER_INSTALL {
+        // have: 이미 들어 있어 받지 않는 것의 버전
+        let have = match step_for(&installed, &pid, repair) {
+            Step::Download => None,
+            Step::Follow(v) => Some(if pid == project_id { version_id.clone() } else { v }),
+            Step::Skip => continue,
+        };
+        let vid = have.clone().or(vid);
+        if plan.len() >= MAX_MODS_PER_INSTALL || seen.len() > MAX_MODS_PER_INSTALL * 4 {
             missing.push("의존 모드가 너무 많아 일부는 받지 않았어요".into());
             break;
         }
@@ -650,22 +752,23 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
             missing.push(format!("의존 모드 {pid}: 이 인스턴스에 맞는 버전을 찾지 못했어요"));
             continue;
         };
-        let compatible = compatible(&v, &inst, &loaders);
-        if !compatible {
+        if have.is_none() && !compatible(&v, &inst, &loaders) {
             if pid == project_id {
                 return fail("이 인스턴스의 마인크래프트 버전·모드 로더와 맞지 않는 버전이에요.");
             }
             missing.push(format!("의존 모드 {pid}: 이 인스턴스와 맞지 않아요"));
             continue;
         }
-        match pick_file(&v, &dir, Kind::Mod) {
-            Ok((name, file)) => plan.push((pid.clone(), name, file)),
-            Err(e) => {
-                if pid == project_id {
-                    return fail(e);
+        if have.is_none() {
+            match pick_file(&v, &dir, Kind::Mod) {
+                Ok((name, file)) => plan.push((pid.clone(), name, file)),
+                Err(e) => {
+                    if pid == project_id {
+                        return fail(e);
+                    }
+                    missing.push(format!("의존 모드 {pid}: {e}"));
+                    continue;
                 }
-                missing.push(format!("의존 모드 {pid}: {e}"));
-                continue;
             }
         }
         for d in v["dependencies"].as_array().into_iter().flatten() {
@@ -691,21 +794,22 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
             files.push(f);
         }
     }
-    if !files.is_empty() {
-        if let Err(e) = download::download_all(files, "모드 받는 중", true, CancellationToken::new(), &|_| {}).await {
-            return fail(e);
-        }
+    // 채울 것이 없으면(받을 파일이 없으면) 이미 들어 있다고, 못 찾은 것이 있으면 그 까닭을 알린다
+    if repair && files.is_empty() {
+        return fail(if missing.is_empty() { ALREADY.to_string() } else { missing.join(" / ") });
     }
-    // 받은 jar 악성코드 흔적 검사 (T): 있으면 휴지통으로
-    let paths: Vec<std::path::PathBuf> = names.iter().map(|n| dir.join(n)).collect();
-    let found = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::quarantine(crate::mods::malware::check_many(&paths).0)).await.unwrap_or_default();
-    crate::mods::malware::notify(&id, &found);
-    names.retain(|n| !found.iter().any(|f| &f.0 == n));
-    skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 휴지통으로 옮겼어요", f.0)));
+    let got = if files.is_empty() { Ok(()) } else { download::download_all(files, "모드 받는 중", true, CancellationToken::new(), &|_| {}).await };
+    // 받은 jar 악성코드 흔적 검사 (T): 있으면 휴지통으로. 일부만 받고 실패해도 받은 것은 검사한다.
+    let found = crate::mods::malware::check_downloaded(&id, names.iter().map(|n| dir.join(n)).collect()).await;
+    skipped.extend(crate::mods::malware::drop_found(&mut names, &found));
+    if let Err(e) = got {
+        return fail(e);
+    }
     from.retain(|(n, _)| names.contains(n));
     crate::mods::online::remember(&id, Kind::Mod.dir_name(), &dir, "modrinth", &from);
     let mut r = view_async(id, dir).await;
     r["added"] = json!(names);
+    r["depsOnly"] = json!(repair);
     missing.extend(skipped);
     r["skipped"] = json!(missing);
     r
@@ -759,6 +863,78 @@ mod tests {
     }
 
     #[test]
+    fn dependency_retry_decisions() {
+        let res = json!({ "h1": { "project_id": "main", "id": "v1" }, "h2": { "project_id": "lib", "id": "l1" } });
+        let installed = installed_of(&res);
+        // 없음 → 새로 받기, 같은 버전 → 빠진 것만, 다른 버전 → 거절
+        assert_eq!(repair_only(&installed, "other", "v1"), Ok(false));
+        assert_eq!(repair_only(&installed, "main", "v1"), Ok(true));
+        assert_eq!(repair_only(&installed, "main", "v2"), Err(ALREADY));
+        // 새로 받을 때는 들어 있는 것을 건너뛰고, 채울 때는 그 뒤의 의존 모드까지 살핀다
+        assert_eq!(step_for(&installed, "lib", false), Step::Skip);
+        assert_eq!(step_for(&installed, "lib", true), Step::Follow("l1".into()));
+        assert_eq!(step_for(&installed, "gone", true), Step::Download);
+    }
+
+    // 업데이트 시험용 폴더: mods에 옛 파일, 임시 자리에 새 파일. trash는 진짜 휴지통 대신 지우기만 한다.
+    fn swap_dirs(tag: &str, old: &str, new: &str, bytes: &[u8]) -> (PathBuf, PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("mlw-swap-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (mods, tmp) = (root.join("mods"), root.join(".tmp-mod-1"));
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::fs::write(mods.join(old), b"old").unwrap();
+        std::fs::write(tmp.join(new), bytes).unwrap();
+        (root, mods, tmp.join(new))
+    }
+
+    fn fake_trash(p: &std::path::Path) -> Result<(), String> {
+        std::fs::remove_file(p).map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn update_swaps_same_other_and_disabled_names() {
+        for (tag, old, new, disabled, want) in [
+            ("same", "a.jar", "a.jar", false, "a.jar"),
+            ("other", "a-1.jar", "a-2.jar", false, "a-2.jar"),
+            ("off-same", "a.jar.disabled", "a.jar", true, "a.jar.disabled"),
+            ("off-other", "a-1.jar.disabled", "a-2.jar", true, "a-2.jar.disabled"),
+        ] {
+            let (root, mods, fresh) = swap_dirs(tag, old, new, b"new");
+            assert_eq!(check_and_swap(&mods, &fresh, old, new, disabled, &fake_trash), Ok(None), "{tag}");
+            let names: Vec<String> = std::fs::read_dir(&mods).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            assert_eq!(names, [want], "{tag}");
+            assert_eq!(std::fs::read(mods.join(want)).unwrap(), b"new", "{tag}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn update_keeps_old_file_when_new_one_is_bad_or_cannot_replace() {
+        let bad = crate::mods::malware::tests::infected_jar();
+        for (tag, new) in [("bad-same", "a.jar"), ("bad-other", "b.jar")] {
+            let (root, mods, fresh) = swap_dirs(tag, "a.jar", new, &bad);
+            assert!(matches!(check_and_swap(&mods, &fresh, "a.jar", new, false, &fake_trash), Err(SwapError::Malware(_, true))), "{tag}");
+            assert_eq!(std::fs::read(mods.join("a.jar")).unwrap(), b"old");
+            assert!(!fresh.exists() && (new == "a.jar" || !mods.join(new).exists()), "{tag}");
+            let _ = std::fs::remove_dir_all(&root);
+        }
+        // 옛 파일을 휴지통으로 못 보내면 덮지 않는다
+        let (root, mods, fresh) = swap_dirs("locked", "a.jar", "a.jar", b"new");
+        assert!(matches!(check_and_swap(&mods, &fresh, "a.jar", "a.jar", false, &|_| Err("x".into())), Err(SwapError::Failed(_))));
+        assert_eq!(std::fs::read(mods.join("a.jar")).unwrap(), b"old");
+        // 새 이름의 파일이 이미 있으면 덮지 않는다
+        std::fs::write(mods.join("b.jar"), b"mine").unwrap();
+        assert!(matches!(check_and_swap(&mods, &fresh, "a.jar", "b.jar", false, &fake_trash), Err(SwapError::Failed(_))));
+        assert_eq!((std::fs::read(mods.join("a.jar")).unwrap(), std::fs::read(mods.join("b.jar")).unwrap()), (b"old".to_vec(), b"mine".to_vec()));
+        // 새 파일을 옮기지 못하면 옛 파일을 되돌린다
+        std::fs::remove_file(&fresh).unwrap();
+        assert!(matches!(check_and_swap(&mods, &fresh, "a.jar", "a.jar", false, &fake_trash), Err(SwapError::Failed(_))));
+        assert_eq!(std::fs::read(mods.join("a.jar")).unwrap(), b"old");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn loader_names_and_ids() {
         assert_eq!(loaders_of("quilt"), Some(vec!["quilt", "fabric"]));
         assert_eq!(loaders_of("forge"), Some(vec!["forge"]));
@@ -798,6 +974,47 @@ mod tests {
         println!("sodium versions {}, newest {}", vs.len(), vs[0]["version_number"]);
         let (name, f) = pick_file(&vs[0], std::path::Path::new("mods"), Kind::Mod).unwrap();
         println!("{name} {} {:?}", f.url, f.size);
+    }
+
+    // 실제 서버 확인: 받기 → 빠진 의존 모드만 다시 받기 → 업데이트(켠 것·꺼 둔 것). 옛 파일은 진짜 휴지통으로 간다.
+    // MYLAUNCHER_USER_DATA=임시폴더 cargo test live_repair_and_update -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_repair_and_update() {
+        assert!(std::env::var_os("MYLAUNCHER_USER_DATA").is_some(), "MYLAUNCHER_USER_DATA를 임시 폴더로 정해 주세요");
+        let inst = crate::game::instance::create("live repair", "1.20.1", "fabric", "0.16.14", None, None).unwrap();
+        let dir = crate::game::instance::dir_of(&inst.id).join("mods");
+        let jars = || {
+            let mut n: Vec<String> = std::fs::read_dir(&dir).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect()).unwrap_or_default();
+            n.sort();
+            n
+        };
+        let main = "PtjYWJkn"; // Sodium Extra (Sodium이 꼭 필요하다)
+        let vs = compatible_versions(main, &inst, &loaders_of("fabric").unwrap()).await.unwrap();
+        let (new, old) = (vs[0]["id"].as_str().unwrap().to_string(), vs[1]["id"].as_str().unwrap().to_string());
+        let get_it = |v: String| inst_find_install("modrinth".into(), inst.id.clone(), "mods".into(), main.into(), v, None);
+        let r = get_it(old.clone()).await;
+        assert_eq!(r["ok"], true, "{r}");
+        let first = jars();
+        println!("처음: {first:?}");
+        let main_file = first.iter().find(|n| n.contains("extra")).unwrap().clone();
+        let dep = first.iter().find(|n| n.starts_with("sodium-") && !n.contains("extra")).unwrap().clone();
+        // 의존 모드만 못 받은 상태를 흉내 낸다
+        std::fs::remove_file(dir.join(&dep)).unwrap();
+        let r = get_it(old.clone()).await;
+        assert_eq!((r["ok"].as_bool(), r["depsOnly"].as_bool(), &r["added"]), (Some(true), Some(true), &json!([dep])), "{r}");
+        assert_eq!(jars(), first);
+        assert_eq!(get_it(old).await["error"], ALREADY);
+        assert_eq!(get_it(new.clone()).await["error"], ALREADY);
+        // 꺼 둔 모드를 업데이트하면 새 파일도 꺼져 있다
+        let off = format!("{main_file}.disabled");
+        std::fs::rename(dir.join(&main_file), dir.join(&off)).unwrap();
+        let r = inst_mod_update(inst.id.clone(), off.clone(), new).await;
+        assert_eq!(r["ok"], true, "{r}");
+        println!("업데이트 뒤: {:?}", jars());
+        assert!(!dir.join(&off).exists() && dir.join(format!("{}.disabled", r["updated"].as_str().unwrap())).is_file());
+        let left = std::fs::read_dir(dir.parent().unwrap()).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with(".tmp-mod-"));
+        assert!(!left, "임시 폴더가 남았어요");
     }
 
     // 실제 서버 확인: 찾기 화면의 종류별 검색·버전 목록 (Modrinth). CurseForge는 열쇠가 있을 때만 결과가 나오므로 값만 찍는다.

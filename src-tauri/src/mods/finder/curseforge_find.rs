@@ -422,6 +422,7 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
         return fail("정보가 올바르지 않아요.");
     }
     let mut plan: Vec<(String, DlFile)> = vec![];
+    let mut main_url = String::new(); // 고른 파일의 받는 주소
     let mut extra: Vec<(String, String, DlFile)> = vec![]; // 막힌 파일: (모드 번호, 이름, 받기 정보)
     let mut from: Vec<(String, String)> = vec![]; // 파일 이름 → 모드 번호 (받기 기록)
     let mut notes: Vec<String> = vec![];
@@ -464,6 +465,9 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
         };
         match picked {
             Ok((name, f)) => {
+                if main {
+                    main_url = f.url.clone();
+                }
                 from.push((name.clone(), pid.clone()));
                 plan.push((name, f));
             }
@@ -492,8 +496,10 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     // 같은 이름의 파일이 이미 있으면 받지 않는다 (모드는 꺼 둔 파일 포함)
     let mut files = vec![];
     let mut names = vec![];
+    let mut main_had = false; // 고른 파일은 이미 있고 빠진 것만 받는 중
     for (name, f) in plan {
         if f.path.exists() || dir.join(format!("{name}.disabled")).exists() {
+            main_had |= f.url == main_url;
             notes.push(format!("{name}: 같은 이름의 파일이 이미 있어요"));
         } else {
             names.push(name);
@@ -501,6 +507,7 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
         }
     }
     // 막힌 파일을 먼저 받아 본다: 고른 파일(맨 앞)을 못 받으면 의존 모드도 받지 않고 멈춘다
+    let mut blocked_main = false;
     let sub = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let index = if extra.is_empty() {
         Default::default()
@@ -515,9 +522,16 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
         }
         match crate::packs::blocked::get(&f, &sub, &CancellationToken::new(), &index).await {
             Ok(()) => names.push(name),
-            Err(_) if pid == project_id => return blocked_fail(&pid).await,
+            Err(_) if pid == project_id => {
+                blocked_main = true;
+                break;
+            }
             Err(_) => notes.push(format!("의존 모드 {pid}: {BLOCKED_MSG}")),
         }
+    }
+    if blocked_main {
+        check_mods(id, kind, &dir, &mut names).await;
+        return blocked_fail(project_id).await;
     }
     if names.is_empty() && !notes.is_empty() {
         return fail(notes.join(" / "));
@@ -527,7 +541,10 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
             return fail(format!("데이터 팩 폴더를 만들지 못했어요. ({e})"));
         }
     }
-    if let Err(e) = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await {
+    let got = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await;
+    // 일부만 받고 실패해도 받은 모드는 검사한다
+    notes.extend(check_mods(id, kind, &dir, &mut names).await);
+    if let Err(e) = got {
         return fail(e);
     }
     if kind == Kind::Data {
@@ -537,8 +554,18 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     crate::mods::online::remember(id, kind.dir_name(), &dir, "curseforge", &from);
     let mut r = if kind == Kind::Mod { view_async(id.to_string(), dir).await } else { crate::mods::instance_packs::view(&dir) };
     r["added"] = json!(names);
+    r["depsOnly"] = json!(main_had);
     r["skipped"] = json!(notes);
     r
+}
+
+// 받은 모드의 악성코드 흔적 검사 (모드일 때만). 찾은 것은 names에서 빼고, 건너뜀에 적을 글을 돌려준다.
+async fn check_mods(id: &str, kind: Kind, dir: &Path, names: &mut Vec<String>) -> Vec<String> {
+    if kind != Kind::Mod {
+        return vec![];
+    }
+    let found = crate::mods::malware::check_downloaded(id, names.iter().map(|n| dir.join(n)).collect()).await;
+    crate::mods::malware::drop_found(names, &found)
 }
 
 #[cfg(test)]

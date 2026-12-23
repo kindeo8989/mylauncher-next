@@ -414,7 +414,7 @@ export interface OpenLinkResult {
 
 // 찾아서 받기 창의 종류와, 받은 뒤 돌아오는 결과 (모드면 mods, 팩이면 packs가 들어 있다)
 export type FindKind = 'mods' | PackFolder;
-export type FindResult = InstModsResult & InstPacksResult & { openUrl?: string }; // openUrl: 만든 사람이 받기를 막은 파일의 CurseForge 페이지
+export type FindResult = InstModsResult & InstPacksResult & { openUrl?: string; depsOnly?: boolean }; // openUrl: 만든 사람이 받기를 막은 파일의 CurseForge 페이지, depsOnly: 고른 것은 이미 있어 빠진 필수 모드만 받음
 
 // 관리 화면 "리소스 팩"·"셰이더 팩" 탭 (Rust mods/local/instance_packs.rs가 보낸다). folder는 zip이 아니라 폴더로 둔 팩.
 export type PackFolder = 'resourcepacks' | 'shaderpacks';

@@ -1,0 +1,6 @@
+# cargo audit에서 우리에게 해당 없다고 확인한 공지만 뺀다 (docs/audit-security-2026-12-22.md).
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0620", # curve25519-dalek: AVX-512는 시험판 Rust에서만 켜지고 우리는 정식판이다
+    "RUSTSEC-2026-0594", # cookie: Windows에는 fork가 없고 private cookie도 안 쓴다
+]

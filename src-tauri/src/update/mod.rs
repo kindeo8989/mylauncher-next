@@ -394,10 +394,16 @@ async fn run_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, 
     r
 }
 
-// cmd에 넘기는 줄: 설치 프로그램을 띄워 끝날 때까지 기다린 뒤 런처를 다시 켠다. 맨 바깥 따옴표는 cmd /C가 벗겨 내는 용도다.
-// (시험이 같은 줄로 실제 흐름을 확인한다)
-fn installer_chain(file: &Path, args: &str, relaunch: &Path) -> String {
-    format!("/C \"start \"\" /wait \"{}\" {args} & start \"\" \"{}\"\"", file.display(), relaunch.display())
+// 설치 프로그램을 띄워 끝날 때까지 기다린 뒤 런처를 다시 켜는 cmd. 맨 바깥 따옴표는 cmd /C가 벗겨 내는 용도다.
+// 경로는 줄에 직접 넣지 않고 환경 변수로 넘긴다 (직접 넣으면 따옴표 안이라도 cmd가 경로 속 %이름%을 바꿔 버린다. 변수 값 속 %는 그대로다).
+// (시험이 같은 함수로 실제 흐름을 확인한다)
+fn installer_command(file: &Path, args: &str, relaunch: &Path) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    // 따옴표는 Rust가 \" 로 바꾸지 못하게 raw_arg로 그대로 넘긴다 (바꾸면 start "" 의 빈 제목이 깨져 '\\'을 찾을 수 없다는 오류가 난다).
+    let script = format!("/C \"start \"\" /wait \"%MLW_SETUP%\" {args} & start \"\" \"%MLW_RELAUNCH%\"\"");
+    let mut cmd = std::process::Command::new(crate::core::system::system32_exe("cmd.exe"));
+    cmd.raw_arg(script).env("MLW_SETUP", file).env("MLW_RELAUNCH", relaunch).creation_flags(0x0800_0000 | 0x0000_0008); // 창 없이, 런처와 떨어진 프로세스로
+    cmd
 }
 
 async fn launch_locked(app: &AppHandle, file: &Path, to_version: &str, proof: &Proof) -> Result<(), String> {
@@ -410,16 +416,9 @@ async fn launch_locked(app: &AppHandle, file: &Path, to_version: &str, proof: &P
 }
 
 fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, held: std::fs::File, exact: PathBuf) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
     pending::mark_installing(paths::app_version(), to_version);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    // 따옴표는 Rust가 \" 로 바꾸지 못하게 raw_arg로 그대로 넘긴다 (바꾸면 start "" 의 빈 제목이 깨져 '\\'을 찾을 수 없다는 오류가 난다).
-    let script = installer_chain(file, "/P", &exe);
-    std::process::Command::new("cmd")
-        .raw_arg(&script)
-        .creation_flags(0x0800_0000 | 0x0000_0008) // 창 없이, 런처와 떨어진 프로세스로
-        .spawn()
-        .map_err(|e| format!("설치 프로그램을 실행하지 못했어요. ({e})"))?;
+    installer_command(file, "/P", &exe).spawn().map_err(|e| format!("설치 프로그램을 실행하지 못했어요. ({e})"))?;
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
         // 잡은 파일은 설치 프로그램이 뜬 것을 본 뒤에야 놓는다 (설치 프로그램은 뜨자마자 자기 파일을 스스로 쥔다). 런처가 끝나면 저절로 놓인다.
@@ -910,7 +909,6 @@ mod tests {
     // 파일을 잡은 채 cmd의 start /wait로 띄워지고, 뜬 것이 알아봐지고, 끝난 뒤 다시 켜기(&)가 이어지고, 그동안 바꿔치기는 막힌다.
     #[test]
     fn locked_file_runs_through_the_cmd_chain_and_relaunch_follows() {
-        use std::os::windows::process::CommandExt;
         let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
         let dir = base.join(format!("mln-chain-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -922,8 +920,7 @@ mod tests {
         std::fs::write(&relaunch, "@echo off\r\necho ok> \"%~dp0relaunched.txt\"\r\n").unwrap();
         let sha = sha512_file(&setup).unwrap();
         let held = lock::open_and_check(&setup, &sha, MAX_INSTALLER_BYTES).unwrap();
-        let script = installer_chain(&setup, "-n 4 127.0.0.1", &relaunch);
-        let mut cmd = std::process::Command::new("cmd").raw_arg(&script).creation_flags(0x0800_0000).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("cmd");
+        let mut cmd = installer_command(&setup, "-n 4 127.0.0.1", &relaunch).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("cmd");
         assert!(lock::wait_running(&setup, Duration::from_secs(5)), "설치 프로그램이 뜬 것을 알아보지 못함");
         // 떠 있는 동안 바꿔치기·지우기는 안 된다
         assert!(std::fs::write(&setup, b"evil").is_err() && std::fs::remove_file(&setup).is_err());
@@ -942,12 +939,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    // 폴더 이름에 %·&·빈칸이 있어도 경로가 바뀌지 않는다. 다시 켜는 파일은 진짜처럼 .exe여야 해서 작은 것을 만들어 쓴다 (.cmd는 새 cmd가 경로를 또 해석한다).
+    #[test]
+    fn percent_in_folder_name_survives_the_cmd_chain() {
+        let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let top = base.join(format!("mln-percent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&top);
+        std::fs::create_dir_all(&top).unwrap();
+        let src = top.join("relaunch.rs");
+        std::fs::write(&src, r#"fn main() { std::fs::write(std::env::current_exe().unwrap().with_file_name("relaunched.txt"), "ok").unwrap(); }"#).unwrap();
+        let built = top.join("relaunch.exe");
+        assert!(std::process::Command::new("rustc").arg(&src).arg("-o").arg(&built).status().expect("rustc").success());
+        let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        // \\?\ 가 붙은 긴 모양과 평소 모양 (실제 업데이트는 평소 모양을 쓴다)
+        let plain = PathBuf::from(top.to_str().unwrap().trim_start_matches(r"\\?\"));
+        for (i, parent) in [plain, top.clone()].into_iter().enumerate() {
+            let dir = parent.join(format!("{i} a%TEMP%b & c"));
+            std::fs::create_dir_all(&dir).unwrap();
+            let setup = dir.join("MyLauncher-Web-Tauri-Setup-9.9.9.exe");
+            std::fs::copy(root.join("System32").join("ping.exe"), &setup).unwrap();
+            let relaunch = dir.join("MyLauncher %OS%.exe");
+            std::fs::copy(&built, &relaunch).unwrap();
+            let mut cmd = installer_command(&setup, "-n 3 127.0.0.1", &relaunch).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().expect("cmd");
+            assert!(lock::wait_running(&setup, Duration::from_secs(5)), "설치 프로그램이 뜨지 않음: {}", dir.display());
+            cmd.wait().unwrap();
+            let ok = (0..50).any(|_| {
+                std::thread::sleep(Duration::from_millis(100));
+                dir.join("relaunched.txt").exists()
+            });
+            assert!(ok, "다시 켜지 않음: {}", dir.display());
+        }
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = std::fs::remove_dir_all(&top);
+    }
+
     // 진짜 NSIS 설치 파일(아무것도 설치하지 않는 시험용)이 파일을 잡힌 채로 cmd 흐름으로 실행되는지 본다 (NSIS는 시작할 때 자기 파일을 스스로 열어 확인한다).
     // ML_NSIS_TEST_EXE에 시험용 NSIS 파일 경로를 주고 이름을 하나만 정해서 실행: cargo test live_nsis_held_through_cmd_chain -- --ignored --nocapture
     #[test]
     #[ignore]
     fn live_nsis_held_through_cmd_chain() {
-        use std::os::windows::process::CommandExt;
         let src = std::env::var_os("ML_NSIS_TEST_EXE").expect("ML_NSIS_TEST_EXE가 필요해요");
         let base = std::fs::canonicalize(std::env::temp_dir()).unwrap();
         let dir = base.join(format!("mln-nsis-{}", std::process::id()));
@@ -959,9 +989,8 @@ mod tests {
         std::fs::write(&relaunch, "@echo off\r\necho ok> \"%~dp0relaunched.txt\"\r\n").unwrap();
         let sha = sha512_file(&setup).unwrap();
         let held = lock::open_and_check(&setup, &sha, MAX_INSTALLER_BYTES).unwrap();
-        let script = installer_chain(&setup, "/S", &relaunch);
         let t = std::time::Instant::now();
-        let mut cmd = std::process::Command::new("cmd").raw_arg(&script).creation_flags(0x0800_0000).spawn().expect("cmd");
+        let mut cmd = installer_command(&setup, "/S", &relaunch).spawn().expect("cmd");
         let seen = lock::wait_running(&setup, Duration::from_secs(5));
         println!("NSIS가 뜬 것을 알아봄: {seen} ({:?})", t.elapsed());
         cmd.wait().unwrap();

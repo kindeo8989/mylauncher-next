@@ -1,0 +1,13 @@
+# cargo audit에서 우리에게 해당 없다고 확인한 공지만 뺀다 (docs/audit-security-2026-12-22.md).
+# 주의: zip 6개는 누가 extract()나 ZipStreamReader를 쓰기 시작하거나 zip의 AES 기능을 켜면 더는 맞지 않는다. 그때는 지운다.
+[advisories]
+ignore = [
+    "RUSTSEC-2026-0367", # zip: extract()를 쓰지 않는다
+    "RUSTSEC-2026-0368", # zip: extract()를 쓰지 않는다
+    "RUSTSEC-2026-0369", # zip: extract()를 쓰지 않는다
+    "RUSTSEC-2026-0429", # zip: extract()를 쓰지 않는다
+    "RUSTSEC-2026-0545", # zip: AES 기능이 꺼져 있다
+    "RUSTSEC-2026-0548", # zip: ZipStreamReader를 쓰지 않는다
+    "RUSTSEC-2026-0620", # curve25519-dalek: AVX-512는 시험판 Rust에서만 켜지고 우리는 정식판이다
+    "RUSTSEC-2026-0594", # cookie: Windows에는 fork가 없고 private cookie도 안 쓴다
+]
