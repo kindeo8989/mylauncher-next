@@ -649,6 +649,11 @@
   right: auto;
   left: var(--edge);
 }
+/* 소식 판이 왼쪽으로 오면 왼쪽 위에 있던 "지금 같이 하는 모드팩" 카드는 비는 오른쪽으로 간다 (그대로 두면 소식 판이 카드를 덮는다) */
+.home-news-left .hm-pack {
+  left: auto;
+  right: var(--edge);
+}
 .home-news-off .np,
 .home-news-off .np-pill {
   display: none;
@@ -691,6 +696,11 @@
   left: 8px;
   pointer-events: none;
   opacity: 0.85;
+}
+/* 왼쪽 위에 카드가 있으면 뒤에서 삐져나오지 않게 장식을 숨긴다 */
+.page.hm:has(> .hm-pack) > .hm-deco,
+.home-news-left .page.hm:has(> :is(.np, .np-pill)) > .hm-deco {
+  display: none;
 }
 .hm-deco.petal {
   fill: var(--season-petal);

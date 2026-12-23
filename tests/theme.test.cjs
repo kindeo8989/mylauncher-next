@@ -455,6 +455,11 @@ test('계절 색 변수·CSS 규칙이 있고, 계절 포인트 색은 모두 #r
   assert.strictEqual(hexes.length, 7);
 });
 
+test('소식 판을 왼쪽으로 옮기면 모드팩 카드는 오른쪽으로 비켜난다', () => {
+  const home = fsx.readFileSync(pathx.join(__dirname, '../src/styles/css/shell/02-home.css'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(home, /\.home-news-left \.hm-pack \{\n  left: auto;\n  right: var\(--edge\);/);
+});
+
 test('시작 화면 CSS 이름이 코드와 맞는다', () => {
   const splash = fsx.readFileSync(pathx.join(__dirname, '../src/styles/css/splash.css'), 'utf8');
   assert.ok(splash.includes('.splash-bg') && splash.includes('.splash.has-image'));
