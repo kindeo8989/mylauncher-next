@@ -252,11 +252,13 @@ pub(super) fn mark_pending(dir: &Path, new_rels: &[String]) -> Result<Vec<String
 
 // 업데이트가 실패·취소됐을 때 오류 글에 들어가는 말 (취소 글로 바꿔 치기 전에 화면에 남기려고 start가 찾는다)
 pub const ROLLBACK_FAILED: &str = "업데이트 전 상태로 되돌리지 못했어요";
+pub const KEPT_NOTE: &str = "미리 기록하지 못해서 되돌리지 못한 파일이 있어요";
 
 // 실패한 업데이트를 업데이트 직전(타임머신 기록 time) 상태로 되돌린다: 모드·설정은 기록으로, 모드팩 파일 목록은 미리 읽어 둔 것(track)으로.
 // 되돌리기에 실패하면 아무것도 더 건드리지 않는다(`pending` 기록이 남아 다음 업데이트가 받다 만 파일을 치운다). 오류 글은 되돌리기 화면을 안내한다.
-pub(super) fn rollback_update(root: &Path, dir: &Path, time: i64, track: Option<&[u8]>) -> Result<(), String> {
-    crate::game::timemachine::rollback_to(root, dir, time).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '되돌리기'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?;
+// 돌려주는 것: 기록할 때 담지 못해서 되돌리지 않고 그대로 둔 파일
+pub(super) fn rollback_update(root: &Path, dir: &Path, time: i64, track: Option<&[u8]>) -> Result<Vec<String>, String> {
+    let done = crate::game::timemachine::rollback_to(root, dir, time).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '되돌리기'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?;
     let file = dir.join(TRACK_FILE);
     match track {
         Some(b) => std::fs::write(&file, b).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '되돌리기'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?,
@@ -264,7 +266,16 @@ pub(super) fn rollback_update(root: &Path, dir: &Path, time: i64, track: Option<
             let _ = std::fs::remove_file(&file); // 원래 목록이 없던 인스턴스
         }
     }
-    Ok(())
+    Ok(done.kept)
+}
+
+// 되돌렸지만 그대로 둔 파일이 있을 때 덧붙이는 글 (없으면 빈 글자). 이름은 3개까지만 적는다
+pub(super) fn kept_note(kept: &[String]) -> String {
+    if kept.is_empty() {
+        return String::new();
+    }
+    let more = if kept.len() > 3 { format!(" 외 {}개", kept.len() - 3) } else { String::new() };
+    format!("{KEPT_NOTE}: {}{more}. 이 파일은 바뀌었을 수 있으니 확인해 주세요.", kept[..kept.len().min(3)].join(", "))
 }
 
 // 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것

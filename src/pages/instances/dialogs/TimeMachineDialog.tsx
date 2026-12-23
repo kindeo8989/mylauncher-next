@@ -31,7 +31,7 @@ interface Preview {
   toggled?: { key: string; name: string; before: CompareMod; after: CompareMod }[]; // 켜짐·꺼짐만 다른 모드 (after = 되돌린 뒤)
   files?: { changed: number; added: number; removed: number };
 }
-type Done = { ok: boolean; error?: string; skipped?: string; restored?: number; removed?: number };
+type Done = { ok: boolean; error?: string; skipped?: string; restored?: number; removed?: number; kept?: string[] };
 
 const when = (t: number) => new Date(t).toLocaleString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const label = (m: CompareMod) => `${m.name}${m.version ? ` ${m.version}` : ''}`;
@@ -89,7 +89,9 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
     try {
       const r = await invoke<Done>('tm_restore', { id: inst.id, time: item.time });
       if (!r.ok) return showToast(r.error ?? '되돌리지 못했어요.', true);
-      showToast(`되돌렸어요. 파일 ${r.restored ?? 0}개를 되살리고 ${r.removed ?? 0}개를 휴지통으로 보냈어요.`);
+      const kept = r.kept ?? []; // 기록할 때 잠겨 있던 파일 등: 되돌리지 못했다고 알린다
+      const note = kept.length ? ` 그때 기록하지 못해서 지금 그대로 둔 파일: ${kept[0]}${kept.length > 1 ? ` 외 ${kept.length - 1}개` : ''}` : '';
+      showToast(`되돌렸어요. 파일 ${r.restored ?? 0}개를 되살리고 ${r.removed ?? 0}개를 휴지통으로 보냈어요.${note}`);
       setPick(null);
       load();
       void reloadInstances(); // 버전을 되돌렸으면 instance.json이 바뀐다

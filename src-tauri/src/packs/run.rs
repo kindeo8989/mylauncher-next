@@ -177,9 +177,13 @@ pub(super) async fn run_with(
         log("업데이트가 끝나지 못해서 업데이트 전 상태로 되돌리는 중...");
         let (root, d, tb) = (crate::game::library::root(), dir.clone(), track_before.clone());
         match crate::core::system::blocking(move || rollback_update(&root, &d, t, tb.as_deref())) {
-            Ok(()) => {
+            Ok(kept) => {
                 log("업데이트 전 상태로 되돌렸어요.");
-                format!("{e} (업데이트 전 상태로 되돌려 놓았어요.)")
+                let note = kept_note(&kept);
+                if !note.is_empty() {
+                    log(&format!("경고: 되돌리지 못한 파일: {}", kept.join(", ")));
+                }
+                format!("{e} (업데이트 전 상태로 되돌려 놓았어요.) {note}").trim_end().to_string()
             }
             Err(re) => {
                 log(&format!("경고: {re}"));
@@ -542,8 +546,13 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
                 let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
             }
             Err(e) => {
-                // 취소해도 "되돌리지 못했어요"는 화면에 남긴다 (사용자가 '되돌리기'로 직접 고쳐야 한다)
-                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) { "받기를 취소했어요.".to_string() } else { e.replace(download::RESUME_HINT, "") };
+                // 취소해도 "되돌리지 못했어요"는 화면에 남긴다 (사용자가 '되돌리기'로 직접 고쳐야 한다). 되돌리지 못한 파일 이름도 남긴다
+                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) {
+                    let note = e.find(KEPT_NOTE).map(|at| format!(" {}", &e[at..])).unwrap_or_default();
+                    format!("받기를 취소했어요.{note}")
+                } else {
+                    e.replace(download::RESUME_HINT, "")
+                };
                 log(&format!("모드팩 오류: {msg}"));
                 let _ = app.emit("packs:state", json!({ "state": "error", "error": msg, "update": update, "retry": after.is_some(), "after": after }));
             }

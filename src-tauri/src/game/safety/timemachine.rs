@@ -142,8 +142,15 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf, u64, u64)>) {
 // store에 한 벌을 둔다. link면 먼저 하드 링크를 해 보고(linker), 안 되면 복사한다. 지문이 다르면 실패.
 fn put_with(store: &Path, sha1: &str, size: u64, src: &Path, link: bool, linker: impl Fn(&Path, &Path) -> std::io::Result<()>) -> Result<(), String> {
     let sp = store_path(store, sha1);
-    if std::fs::metadata(&sp).is_ok_and(|m| m.is_file() && m.len() == size) {
+    let have = || std::fs::metadata(&sp).is_ok_and(|m| m.is_file() && m.len() == size);
+    if have() {
         return Ok(());
+    }
+    // 같은 내용의 파일은 임시 파일 자리도 같다. 두 작업이 동시에 담으면 서로 지워 "못 담음"이 되므로 한 번에 하나씩 넣는다
+    static PUTTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = PUTTING.lock().unwrap_or_else(|e| e.into_inner());
+    if have() {
+        return Ok(()); // 기다리는 사이에 다른 작업이 담았다
     }
     std::fs::create_dir_all(sp.parent().unwrap()).map_err(|e| e.to_string())?;
     let tmp = sp.with_extension("mltmp");
@@ -423,6 +430,7 @@ pub struct Restored {
     pub restored: usize,
     pub removed: usize,
     pub missing: Vec<String>,
+    pub kept: Vec<String>, // 기록할 때 담지 못해서(잠김 등) 되돌리지 않고 지금 그대로 둔 파일
 }
 
 // rec 상태로 dir을 맞춘다. 기록에 없는 파일은 한 폴더에 모아 휴지통으로, 다른 파일은 store에서 꺼내 놓는다.
@@ -434,7 +442,7 @@ pub fn restore_files(root: &Path, dir: &Path, rec: &Record) -> Result<Restored, 
     // 먼저 모든 파일이 store에 온전히 있는지 본다 (빠진 것이 있으면 아무것도 바꾸지 않는다)
     let cur: HashMap<String, FileRec> =
         current_files(dir, list_records(root, &dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()).first()).into_iter().map(|(f, _)| (f.path.to_lowercase(), f)).collect();
-    let mut out = Restored::default();
+    let mut out = Restored { kept: rec.skipped.clone(), ..Default::default() };
     for f in &rec.files {
         let same = cur.get(&f.path.to_lowercase()).is_some_and(|c| c.sha1 == f.sha1);
         let sp = store_path(&store, &f.sha1);
@@ -687,7 +695,7 @@ pub async fn tm_restore(app: tauri::AppHandle, id: String, time: i64, deleted: O
     .await;
     crate::game::end_task(&app);
     match r {
-        Ok(Ok(r)) => json!({ "ok": true, "restored": r.restored, "removed": r.removed }),
+        Ok(Ok(r)) => json!({ "ok": true, "restored": r.restored, "removed": r.removed, "kept": r.kept }),
         Ok(Err(e)) => fail(e),
         Err(_) => fail("되돌리지 못했어요."),
     }
@@ -841,6 +849,7 @@ mod tests {
         // 아무것도 안 바꾸고 되돌린다: 풀린 b.jar는 기록에 없다고 지우면 안 된다
         let r = restore_files(&root, &dir, &r1).unwrap();
         assert_eq!(r.removed, 0);
+        assert_eq!(r.kept, vec!["mods/b.jar".to_string()]); // 되돌리지 못했다고 알릴 파일
         assert!(dir.join("mods/b.jar").exists());
         // skipped 칸이 없는 옛 기록 모양도 읽힌다
         let old: Record = serde_json::from_str(r#"{"v":1,"time":5,"reason":"x","auto":false,"files":[]}"#).unwrap();
@@ -921,6 +930,35 @@ mod tests {
         assert_eq!(read("mods/a.jar"), "mine");
         assert!(restore_deleted(&root, "a", &dir, 1).is_err());
         assert!(keep_deleted(&root, "a", &dir, &["../options.txt".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 같은 내용의 파일을 여러 작업이 동시에 담아도 모두 담긴다 (임시 파일이 같은 자리라 서로 지우고 "못 담음"이 되던 것)
+    #[test]
+    fn same_content_can_be_stored_at_the_same_time() {
+        let root = tmp("together");
+        let store = root.join("store");
+        for round in 0..40 {
+            let text = format!("x={round}");
+            let files: Vec<PathBuf> = (0..8).map(|n| root.join(format!("{n}/a.toml"))).collect();
+            files.iter().for_each(|f| write(f, &text));
+            let sha = crate::game::download::sha1_file(&files[0]).unwrap();
+            let gate = std::sync::Barrier::new(files.len());
+            let results: Vec<_> = std::thread::scope(|s| {
+                let all: Vec<_> = files
+                    .iter()
+                    .map(|f| {
+                        s.spawn(|| {
+                            gate.wait();
+                            put_with(&store, &sha, text.len() as u64, f, false, |_, _| unreachable!())
+                        })
+                    })
+                    .collect();
+                all.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            assert!(results.iter().all(Result::is_ok), "{round}번째: {results:?}");
+            assert_eq!(std::fs::read_to_string(store_path(&store, &sha)).unwrap(), text);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

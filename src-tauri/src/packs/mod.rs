@@ -98,7 +98,7 @@ mod tests {
         std::fs::remove_file(dir.join("mods/a-1.jar")).unwrap();
         w("config/a.toml", "x=22");
         jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": ["mods/a-2.jar"] }), false).unwrap();
-        rollback_update(&root, &dir, time, Some(&track)).unwrap();
+        assert!(rollback_update(&root, &dir, time, Some(&track)).unwrap().is_empty());
         assert_eq!(std::fs::read_to_string(dir.join("mods/a-1.jar")).unwrap(), "old-a");
         assert_eq!(std::fs::read_to_string(dir.join("mods/mine.jar")).unwrap(), "mine");
         assert_eq!(std::fs::read_to_string(dir.join("config/a.toml")).unwrap(), "x=1");

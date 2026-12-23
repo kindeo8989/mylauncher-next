@@ -131,6 +131,34 @@ async fn mods_failure_after_game_is_done() {
     p.assert_untouched(&before);
 }
 
+// 기록할 때 잠겨 있어 담지 못한 설정 파일은 되돌릴 수 없다: 되돌렸다고만 하지 않고 그 파일을 알린다
+#[cfg(windows)]
+#[tokio::test]
+async fn rollback_names_files_it_could_not_restore() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (p, control) = (Pack::new("locked", "47.4.0"), Arc::new(RunControl::default()));
+    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(p.dir().join("config/a.toml")).unwrap();
+    let held = Mutex::new(Some(held)); // 기록이 끝나면(announce) 놓는다
+    let req = Request { source: Source::File(p.zip.clone()), title: None, icon: None, target: Some(p.id.clone()) };
+    let announce = |_: &str, _: &str| {
+        held.lock().unwrap().take();
+        std::fs::create_dir_all(p.dir().join("config/z.toml")).unwrap(); // 설정 파일 풀기가 실패하게
+    };
+    let e = run_with(req, &control, &|_| {}, &announce, &|_, _, _| Box::pin(async { Ok(NEW_ID.to_string()) }), fake_trash).await.unwrap_err();
+    assert!(e.contains("(업데이트 전 상태로 되돌려 놓았어요.)"), "{e}");
+    assert!(e.contains(KEPT_NOTE) && e.contains("config/a.toml"), "{e}");
+    assert_eq!(p.text("mods/a-1.jar").as_deref(), Some("old-a")); // 담아 둔 것은 돌아온다
+}
+
+#[test]
+fn kept_note_lists_three_names() {
+    let v = |n: usize| (1..=n).map(|i| format!("config/{i}.toml")).collect::<Vec<_>>();
+    assert_eq!(kept_note(&[]), "");
+    assert!(kept_note(&v(1)).contains(": config/1.toml. "));
+    let many = kept_note(&v(5));
+    assert!(many.contains("config/3.toml 외 2개") && !many.contains("config/4.toml"), "{many}");
+}
+
 // 받는 중에 취소: 둘 다 멈추고 업데이트 전으로
 #[tokio::test]
 async fn cancel_rolls_back() {
