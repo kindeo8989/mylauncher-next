@@ -10,6 +10,14 @@ use std::time::{Duration, Instant};
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
+// 지금 하는 일이 인터넷에서 받은 바이트 수 (packs/received.rs가 지켜볼 때만 있다)
+tokio::task_local! {
+    pub static RECEIVED: Arc<AtomicU64>;
+}
+
+// 못 받은 파일이 있을 때의 오류 글 끝. 받은 파일이 그대로 남아 이어받는 곳에서만 맞는 말이라, 받던 것을 지우거나 되돌리는 모드팩 설치·업데이트(packs/run.rs)는 뺀다.
+pub const RESUME_HINT: &str = ". 다시 누르면 못 받은 파일만 이어서 받아요";
+
 #[derive(Clone, Debug)]
 pub struct DlFile {
     pub url: String,
@@ -491,6 +499,7 @@ where
                     hasher.update(&chunk);
                     out.write_all(&chunk).await.map_err(|e| e.to_string())?;
                     got += chunk.len() as u64;
+                    let _ = RECEIVED.try_with(|c| c.fetch_add(chunk.len() as u64, Ordering::Relaxed));
                     prog.done.fetch_add(chunk.len() as u64, Ordering::Relaxed); // 실패하면 바깥에서 base+got만큼 빼므로 먼저 더한다
                     if base + got > cap {
                         return Err(TOO_BIG.into());
@@ -728,7 +737,7 @@ where
     let names: Vec<String> = failed.iter().take(3).map(|(f, _)| file_name(f)).collect();
     let more = failed.len() - names.len();
     let list = if more > 0 { format!("{} 외 {more}개", names.join(", ")) } else { names.join(", ") };
-    Err(format!("파일 {}개를 받지 못했어요 ({list}). 마지막 오류: {}. 다시 누르면 못 받은 파일만 이어서 받아요", failed.len(), failed[0].1))
+    Err(format!("파일 {}개를 받지 못했어요 ({list}). 마지막 오류: {}{RESUME_HINT}", failed.len(), failed[0].1))
 }
 
 #[cfg(test)]
@@ -798,6 +807,8 @@ mod tests {
         assert!(e.contains("파일 4개를 받지 못했어요"), "{e}");
         assert!(e.contains("외 1개"), "{e}"); // 이름은 세 개까지만
         assert!(e.contains("HTTP 404") && e.contains("다시 누르면"), "{e}");
+        // 모드팩 설치처럼 이어받지 않는 곳에서 그 말만 뺄 수 있다
+        assert!(e.replace(RESUME_HINT, "").ends_with("마지막 오류: HTTP 404"), "{e}");
     }
 
     // 미리 받기: 실패가 쌓이면 남은 파일은 시도하지 않고, 한두 개 실패로는 나머지를 멈추지 않는다

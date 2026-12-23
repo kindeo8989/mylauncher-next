@@ -23,10 +23,11 @@ import SortButtons, { type Sort } from './instances/SortButtons';
 import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
 import { useFileDrop } from './instances/useFileDrop';
-import { getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
+import { clearPackFailed, getPackFailed, getPackTask, getPackTrack, markPackUpdate, packJustEnded, preparePackRetry, subscribePackTask } from '../lib/instances/packTaskStore';
 import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
 import { useFeaturedPack } from '../lib/news/featuredPackStore';
-import { packResultLine } from '../lib/instances/packResult';
+import { onlyGameFailed, packResultLine } from '../lib/instances/packResult';
+import { shortError } from '../lib/instances/installTrack';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
 import { byName, byRecent } from '../lib/order';
 
@@ -39,8 +40,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
   const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
   const [sort, setSort] = useState<Sort>('recent');
-  const [noteState, setNoteState] = useState<{ text: string; bad: boolean; until?: string }>({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로. until: 이 인스턴스의 게임 파일을 다 받으면 지울 안내
-  const setNote = useCallback((text: string, bad = false, until?: string) => setNoteState({ text, bad, until }), []);
+  const [noteState, setNoteState] = useState<{ text: string; bad: boolean; until?: string; again?: 'pack' | 'game' }>({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로. until: 이 인스턴스의 게임 파일을 다 받으면 지울 안내. again: [다시 시도]가 할 일 (멈춘 설치 전체 / until 인스턴스의 게임 파일만)
+  const setNote = useCallback((text: string, bad = false, until?: string, again?: 'pack' | 'game') => setNoteState({ text, bad, until, again }), []);
   const note = noteState.until && (runs.prep || list.some((i) => i.id === noteState.until && i.installed)) ? '' : noteState.text;
   const [creating, setCreating] = useState(false);
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (목록 줄에 진행 막대를 그린다)
@@ -51,6 +52,9 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const followRef = useRef(follow);
   followRef.current = follow;
   const [packIcon, setPackIcon] = useState<string | null>(null);
+  const failed = useSyncExternalStore(subscribePackTask, getPackFailed); // 다시 시도할 수 있게 멈춘 설치·업데이트
+  const track = useSyncExternalStore(subscribePackTask, getPackTrack);
+  const [retrying, setRetrying] = useState(false);
   const [busy, setBusy] = useState(false);
   // 직접 받을 파일 안내 칸: 어느 인스턴스의 것인지와 아직 못 받은 파일들
   const [manual, setManual] = useState<{ id: string; name: string; items: Manual[]; candidates: ManualCandidate[]; blocked: ManualBlocked[]; busy: boolean; note: string } | null>(null);
@@ -97,7 +101,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
 
   // 파일로 설치를 시작했다: 찾기에서 설치한 것처럼 설치하는 모습을 보인다 (이름은 Rust가 알려 주면 바뀐다)
   const showImport = useCallback(() => {
-    setInstalling((cur) => cur ?? { id: null, name: '모드팩', text: '준비하는 중', percent: null, detail: '' });
+    if (!packJustEnded()) setInstalling((cur) => cur ?? { id: null, name: '모드팩', text: '준비하는 중', percent: null, detail: '' });
     setPackIcon(null);
     setFollow(true);
     setTab('overview');
@@ -122,7 +126,11 @@ export default function InstancesPage({ active }: { active: boolean }) {
     // 찾기 화면에서 모드팩 설치를 시작했다: 인스턴스가 만들어지기 전까지 임시 줄에 진행 막대를 그린다
     const packStarted = (e: Event) => {
       const d = (e as CustomEvent<PackStarted>).detail;
-      setInstalling((cur) => cur ?? { id: null, name: d.title, text: '준비하는 중', percent: null, detail: '' });
+      // 시작하자마자 실패했으면(인터넷 끊김) 새 줄을 만들지 않고 멈춘 모습을 보인다
+      if (packJustEnded()) {
+        if (!getPackFailed()) return;
+        setNoteState({ text: '', bad: false });
+      } else setInstalling((cur) => cur ?? { id: null, name: d.title, text: '준비하는 중', percent: null, detail: '' });
       setPackIcon(d.icon);
       setFollow(true);
       setTab('overview');
@@ -154,11 +162,13 @@ export default function InstancesPage({ active }: { active: boolean }) {
       setInstalling(null);
       const line = packResultLine(s, installingWhat.current.name, installingWhat.current.update);
       installingWhat.current = { name: '모드팩', update: false };
-      if (s.state === 'error') {
-        setNote(line.text, line.bad);
-        instanceChanged(); // 만들다 만 인스턴스가 목록에 남지 않게
-      }
       const following = followRef.current;
+      if (s.state === 'error') {
+        instanceChanged(); // 만들다 만 인스턴스가 목록에 남지 않게
+        // 보고 있었으면 그 자리에 이유와 [다시 시도]가 나온다 (InstallPane). 다른 것을 보고 있었으면 위에 한 줄로 알린다
+        if (s.retry && following) return setPackIcon(null);
+        setNote(shortError(line.text), line.bad, undefined, s.retry ? 'pack' : undefined);
+      }
       setFollow(false);
       setPackIcon(null);
       if (s.state === 'done') {
@@ -166,7 +176,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
         if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, candidates: [], blocked: [], busy: false, note: '' });
         checkUpdates();
         // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았을 때만 이유를 알린다
-        setNote(s.result?.gameNote ? line.text : '', line.bad, s.result?.instanceId);
+        setNote(s.result?.gameNote ? shortError(line.text) : '', line.bad, s.result?.instanceId, onlyGameFailed(s.result?.gameNote) ? 'game' : undefined);
         instanceChanged(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
         // 설치하는 모습을 보고 있었으면 다 된 인스턴스를 이어서 보여 준다
         if (following && s.result) {
@@ -260,6 +270,38 @@ export default function InstancesPage({ active }: { active: boolean }) {
       markPackUpdate(null);
       setNote(r.error ?? '시작하지 못했어요.', true); // 진행 상황은 왼쪽 목록에 보인다
     }
+  };
+  // 멈춘 설치·업데이트를 같은 것으로 다시 한다 (Rust가 요청을 기억한다. packs/retry.rs)
+  const retryPack = async () => {
+    if (!failed || retrying) return;
+    const update = Boolean(failed.task.update);
+    setRetrying(true);
+    setNote('');
+    setPackIcon(failed.icon);
+    // 새로 설치하는 것은 그 모습을 보인다. 업데이트는 보던 화면 그대로 둔다
+    if (!update) {
+      setFollow(true);
+      setTab('overview');
+    }
+    const undo = preparePackRetry();
+    const r = await invoke<{ ok: boolean; error?: string }>('packs_retry').catch((e) => ({ ok: false, error: String(e) }));
+    setRetrying(false);
+    if (r.ok) return;
+    undo();
+    setPackIcon(null);
+    setNote(r.error ?? '시작하지 못했어요.', true, undefined, 'pack');
+  };
+  // 모드팩은 들어갔고 게임 파일만 못 받았다: 그 인스턴스를 고르고 게임 파일만 이어서 받는다 (게임은 켜지 않는다)
+  const retryGame = async (id: string) => {
+    const err = await selectInstance(id);
+    if (err) return setNote(err, true, id, 'game');
+    setNote('');
+    window.dispatchEvent(new Event('mylauncher:start-update'));
+  };
+  const closeFailed = () => {
+    clearPackFailed();
+    setFollow(false);
+    setPackIcon(null);
   };
   const pickTimer = useRef<number | undefined>(undefined);
   const pick = async (id: string) => {
@@ -362,7 +404,9 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const wanted = marketKind(tab);
   const market = inst && wanted && marketOk(inst, wanted) ? wanted : null;
   const inMarket = market !== null;
-  const showInstall = follow && installing !== null;
+  const showInstall = follow && (installing !== null || failed !== null);
+  const paneTask = installing ? { ...installing, update: packTask?.update } : failed?.task;
+  const failedRow = !installing && failed && !failed.task.update ? failed : null; // 새로 설치하다 멈춘 것: 인스턴스가 없으니 목록에 임시 줄로 남긴다
   // 받기 화면을 닫으면 그 칸의 이름으로 초점을 돌린다
   useEffect(() => {
     knownIds.current = new Set(list.map((i) => i.id));
@@ -440,6 +484,24 @@ export default function InstancesPage({ active }: { active: boolean }) {
               {!showInstall && <InstallProgress p={installing} />}
             </div>
           )}
+          {failedRow && !multi.picking && (
+            <div className={`ip-row${follow ? ' on' : ''}`}>
+              <button
+                type="button"
+                className="ip-name"
+                onClick={() => {
+                  setNote('');
+                  setFollow(true);
+                }}
+              >
+                <NetImg src={failedRow.icon ?? 'images/home/3.webp'} fallback={<img src="images/home/3.webp" alt="" draggable={false} />} alt="" draggable={false} />
+                <span>
+                  <strong title={failedRow.task.name}>{failedRow.task.name}</strong>
+                  <small className="bad">설치하지 못했어요</small>
+                </span>
+              </button>
+            </div>
+          )}
           {groups.map((g) => (
             <div key={g.label}>
               <h3>{g.label}</h3>
@@ -447,7 +509,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 const busyHere = installing?.id === i.id;
                 const can = canPick(i);
                 const checked = multi.has(i.id) && can;
-                const on = !multi.picking && (showInstall ? busyHere : inst?.id === i.id);
+                const on = !multi.picking && (showInstall ? busyHere || (!installing && failed?.id === i.id) : inst?.id === i.id);
                 return (
                   <div key={i.id} className={`ip-row${on ? ' on' : ''}${checked ? ' picked' : ''}${knownIds.current.size > 0 && !knownIds.current.has(i.id) ? ' m-rise' : ''}`}>
                     <button
@@ -471,7 +533,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                         <small>
                           {gameOn(i.id, runs) && <em>실행 중</em>}
                           {updates[i.id]?.hasUpdate && i.installed && <em>새 버전</em>}
-                          {busyHere && showInstall ? `설치하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
+                          {busyHere && showInstall ? `${packTask?.update ? '업데이트' : '설치'}하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
                         </small>
                       </span>
                     </button>
@@ -499,7 +561,19 @@ export default function InstancesPage({ active }: { active: boolean }) {
             {note && (
               <p className={`versions ip-note m-rise${noteState.bad ? ' bad' : ''}`} role="status">
                 <span>{note}</span>
-                <button type="button" className="link-button" onClick={() => setNote('')}>
+                {(noteState.again === 'pack' ? failed : noteState.again === 'game' && noteState.until) && (
+                  <button type="button" className="link-button" disabled={retrying || busy || Boolean(runs.prep)} onClick={() => (noteState.again === 'pack' ? retryPack() : retryGame(noteState.until!))}>
+                    다시 시도
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => {
+                    setNote('');
+                    if (noteState.again === 'pack' && !follow) closeFailed();
+                  }}
+                >
                   닫기
                 </button>
               </p>
@@ -563,8 +637,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
             )}
           </div>
         )}
-        {showInstall && installing ? (
-          <InstallPane p={installing} icon={packIcon ?? list.find((i) => i.id === installing.id)?.icon ?? null} />
+        {showInstall && paneTask ? (
+          <InstallPane p={paneTask} track={failed && !installing ? failed.track : track} failed={installing ? null : failed} icon={(installing ? packIcon : failed?.icon) ?? list.find((i) => i.id === (paneTask.id ?? failed?.id))?.icon ?? null} retrying={retrying} onRetry={retryPack} onClose={closeFailed} />
         ) : inst && inMarket ? null : paneInst ? (
           <InstancePane
             inst={paneInst}

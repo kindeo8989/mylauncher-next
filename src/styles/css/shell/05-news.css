@@ -21,9 +21,94 @@
   font-size: 32px;
   line-height: 1.25;
 }
+/* 배너 + 오른쪽 글 소식. 좁거나 낮은 창의 조건은 NewsPage.tsx의 TIGHT와 같다 (글 소식 4개 → 3개) */
+.nw-top {
+  height: 400px; /* 사진이 덜 잘리게 아래로 길게 */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  gap: 24px;
+}
+.nw-top.alone {
+  grid-template-columns: minmax(0, 1fr);
+}
+.nw-top aside {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.nw-side-head {
+  min-height: 32px;
+  padding-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.nw-side-head h2 {
+  margin: 0;
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+}
+.nw-side-head .link-button {
+  flex: none;
+  font-size: 13px;
+}
+.nw-txt {
+  flex: 0 0 90px;
+  min-width: 0;
+  padding: 12px 0;
+  display: block;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 400;
+  text-align: left;
+}
+.nw-txt:hover {
+  background: none;
+}
+.nw-txt strong,
+.nw-txt .d {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nw-txt strong {
+  margin-top: 4px;
+  color: var(--text-title);
+  font-size: 14px;
+  font-weight: 600;
+}
+.nw-txt:hover strong {
+  color: var(--accent-ink);
+}
+.nw-txt .d {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+@media (max-width: 1160px) {
+  .nw-top {
+    grid-template-columns: minmax(0, 1fr) 288px;
+  }
+}
+@media (max-width: 1160px), (max-height: 700px) {
+  .nw-top {
+    height: 320px;
+  }
+}
+@media (max-width: 800px) {
+  .nw-top {
+    grid-template-columns: minmax(0, 1fr) 240px; /* 화면 확대로 아주 좁아졌을 때 */
+    gap: 16px;
+  }
+}
 .nw-hero {
   position: relative;
-  height: 400px; /* 사진이 덜 잘리게 아래로 길게 */
+  height: 100%;
   overflow: hidden;
   border-radius: var(--radius-panel);
   background: var(--card-bg);
@@ -57,17 +142,17 @@
 .nw-slide > span {
   position: absolute;
   z-index: 1;
-  left: 72px; /* 왼쪽 화살표와 겹치지 않게 */
-  right: 32px;
-  bottom: 24px;
+  left: 24px;
+  right: 24px;
+  bottom: 56px; /* 아래 줄은 점과 화살표 */
   display: grid;
   gap: 8px;
 }
 .nw-slide strong {
   color: var(--photo-text);
-  font-size: 32px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.3;
   text-shadow: var(--hero-text-shadow);
 }
 .nw-slide strong .un {
@@ -81,11 +166,10 @@
 }
 .nw-arrow {
   position: absolute;
-  top: 50%;
+  bottom: 12px;
   z-index: 2;
-  width: 36px;
-  height: 36px;
-  margin-top: -18px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -97,15 +181,15 @@
   background: var(--photo-fade-strong);
 }
 .nw-arrow.prev {
-  left: 12px;
+  right: 52px;
 }
 .nw-arrow.next {
   right: 12px;
 }
 .nw-dots {
   position: absolute;
-  right: 32px;
-  bottom: 24px;
+  left: 16px;
+  bottom: 16px;
   z-index: 2;
   display: flex;
   gap: 4px;
@@ -275,6 +359,11 @@
   align-items: baseline;
   gap: 12px;
   font-size: 16px;
+}
+/* [더 보기]가 초점을 옮겨 두는 제목: 누를 수 있는 것이 아니라 테두리를 그리지 않는다 */
+.nw-sec:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 .nw-sec:first-child {
   margin-top: 0;

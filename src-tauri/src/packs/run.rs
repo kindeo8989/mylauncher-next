@@ -351,6 +351,9 @@ pub(super) async fn run_with(
             }
         })?;
         manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
+        if together {
+            log(&mux.mods(100)); // 작은 파일은 마지막 퍼센트 줄(1초마다)이 오기 전에 끝나서, 게임을 받는 동안 모드팩 막대가 중간에 멈춰 보인다
+        }
         Ok(extracted)
     };
     let game_fut = async {
@@ -476,14 +479,18 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
     let Some(control) = crate::game::begin_task(&app) else {
         return json!({ "ok": false, "error": "게임이 켜져 있거나, 다른 것을 받는 중이거나, 게임 폴더를 옮기는 중이에요. 끝난 뒤 다시 해 주세요." });
     };
+    retry::forget();
+    let (again, update) = (req.clone(), req.target.is_some());
     // 화면에 보낼 진행 상태: 어느 인스턴스인지(아직 없으면 null), 이름, 지금 하는 일, 퍼센트(모르면 null)
-    let title = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| "모드팩".into());
+    let title = req.title.clone().filter(|t| !t.trim().is_empty()).or_else(|| Some(instance::read(req.target.as_deref()?)?.name)).unwrap_or_else(|| "모드팩".into());
+    let target = req.target.clone(); // 업데이트는 어느 인스턴스인지 처음부터 안다 (who의 id는 파일을 바꾸기 시작할 때 채워지고, 실패했을 때 어디까지 갔는지 아는 데 쓴다)
     let who: Arc<std::sync::Mutex<(Option<String>, String)>> = Arc::new(std::sync::Mutex::new((None, title)));
     let progress = {
         let (app, who) = (app.clone(), who.clone());
         move |text: &str, percent: Option<u8>, detail: &str| {
             let (id, name) = who.lock().unwrap().clone();
-            let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": text, "percent": percent, "detail": detail }));
+            let id = id.or_else(|| target.clone());
+            let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": text, "percent": percent, "detail": detail, "update": update }));
         }
     };
     progress("준비하는 중", None, "");
@@ -511,7 +518,12 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
                 progress("받는 중", None, "");
             }
         };
-        let r = run(req, &control, &log, &announce).await;
+        let r = received::watched(&app, run(req, &control, &log, &announce)).await;
+        // 실패(취소 아님)면 같은 것을 다시 시도할 수 있게 기억한다. 일이 끝났다고 알리기 전에 해야 그 사이 시작된 새 일의 기억을 덮지 않는다.
+        let after = match &r {
+            Err(e) if !control.cancelled() => retry::remember(again, who.lock().unwrap().0.clone(), e),
+            _ => None,
+        };
         crate::game::end_task(&app);
         match r {
             Ok(v) => {
@@ -523,9 +535,9 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
             }
             Err(e) => {
                 // 취소해도 "되돌리지 못했어요"는 화면에 남긴다 (사용자가 '되돌리기'로 직접 고쳐야 한다)
-                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) { "받기를 취소했어요.".to_string() } else { e };
+                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) { "받기를 취소했어요.".to_string() } else { e.replace(download::RESUME_HINT, "") };
                 log(&format!("모드팩 오류: {msg}"));
-                let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
+                let _ = app.emit("packs:state", json!({ "state": "error", "error": msg, "update": update, "retry": after.is_some(), "after": after }));
             }
         }
     });

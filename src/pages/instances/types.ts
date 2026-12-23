@@ -292,6 +292,10 @@ export interface PackState {
   text?: string;
   percent?: number | null;
   detail?: string;
+  update?: boolean; // 이미 있는 인스턴스를 바꾸는 모드팩 업데이트 (다른 런처에서 가져오기는 보내지 않는다)
+  // 실패: 같은 것을 다시 시도할 수 있는지와 파일이 어떻게 됐는지 (Rust packs/retry.rs. 취소면 없다)
+  retry?: boolean;
+  after?: 'none' | 'removed' | 'restored' | 'partial';
 }
 
 export interface Installing {

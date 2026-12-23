@@ -13,6 +13,9 @@ export function packResultLine(s: PackState, name: string, update: boolean): { t
   return { text: `'${name}' ${what} 실패: ${s.error ?? ''}`, bad: true };
 }
 
+// 모드팩은 들어갔고 게임 파일만 (취소가 아니라) 못 받은 것: [다시 시도]가 게임 파일만 이어서 받으면 된다. 글은 Rust packs/run.rs의 gameNote
+export const onlyGameFailed = (note: string | null | undefined) => /^모드팩은 (넣었|업데이트했)어요\. 게임 파일은 받지 못했어요/.test(note ?? '');
+
 // 게임 파일을 못 받고 끝난 뒤에 나머지를 마저 받았으면, 남아 있던 "취소했어요" 글을 다 됐다는 글로 바꾼다
 export function packDoneNow(s: PackState, line: { text: string; bad: boolean }, list: { id: string; installed: boolean }[]): { text: string; bad: boolean } {
   const r = s.state === 'done' ? s.result : undefined;

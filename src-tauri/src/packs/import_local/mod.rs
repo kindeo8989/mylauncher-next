@@ -392,7 +392,7 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
             if control.cancelled() {
                 break;
             }
-            match import_one(&app, c, with_saves, &control).await {
+            match super::received::watched(&app, import_one(&app, c, with_saves, &control)).await {
                 Ok((i, note)) => {
                     errors.extend(note.map(|n| format!("{}: {n}", i.name)));
                     made.push(i);

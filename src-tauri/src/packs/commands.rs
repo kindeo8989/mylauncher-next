@@ -119,6 +119,15 @@ pub fn packs_update(app: AppHandle, id: String, version_id: String) -> Value {
     }
 }
 
+// 실패한 설치·업데이트를 같은 것으로 다시 한다 (retry.rs). 받는 방법과 검사는 처음과 같다.
+#[tauri::command]
+pub async fn packs_retry(app: AppHandle) -> Value {
+    match retry::take_request() {
+        Ok(req) => start(app, req),
+        Err(e) => fail(e),
+    }
+}
+
 // 직접 받아야 하는 파일의 웹 페이지를 연다 (CurseForge·Modrinth 주소만).
 // 모드팩 업데이트 전 "이번 업데이트로 바뀌는 것" (M): 새 버전의 파일 목록을 읽어 지금 모드팩 파일 목록과 비교한다.
 // Modrinth·CurseForge는 모드팩 파일(수 MB)을 pack-cache에 받아 읽는다 (업데이트할 때 그대로 다시 쓴다). 막힌 파일은 비교하지 않는다.
