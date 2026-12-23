@@ -479,7 +479,7 @@ export interface ImportScan {
 
 export const IMPORT_SOURCE_LABEL: Record<ImportSource, string> = { curseforge: 'CurseForge', modrinth: 'Modrinth 앱', prism: '프리즘' };
 
-// 바뀐 점 정리 (M, Rust mods/tools/patchnotes.rs summary): packs_update_preview · tm_notes · inst_export_notes
+// 바뀐 점 정리 (M, Rust mods/tools/patchnotes.rs summary): tm_notes · inst_export_notes
 export interface PatchNotes {
   ok: boolean;
   error?: string;
@@ -488,8 +488,6 @@ export interface PatchNotes {
   removed?: number;
   same?: number;
   markdown?: string; // ## 추가 / ## 업데이트 / ## 삭제 초안
-  known?: boolean; // packs_update_preview: 지금 모드팩 파일 목록을 알고 있음
-  pinned?: string[]; // packs_update_preview: 버전을 고정해서 그대로 둘 모드 이름
   first?: boolean; // inst_export_notes: 처음 내보내기
   since?: string; // inst_export_notes: 지난번 내보낸 버전
 }

@@ -172,7 +172,7 @@
   - 명령 `tm_list`(바로 앞 기록과 모드 +−↑)·`tm_snapshot`·`tm_preview`(지금 → 기록: `mods/tools/diff.rs` + 켜짐·꺼짐만 다른 모드 `diff::toggled` + 파일 수. 화면은 켜고 끈 수만큼 파일 되살림·휴지통 수에서 뺀다)·`tm_restore`·`tm_usage`(기록만 쓰는 store 크기)·`tm_clear_all`. 화면 `pages/instances/dialogs/TimeMachineDialog`(모드 칸 도구 줄 `ModsAddMenu`, 모드 칸이 없으면 인스턴스 ⋯ 메뉴), 설정 › 백업·되돌리기에 자동 기록 스위치·쓰는 공간·[모두 지우기].
   - 시험: 같은 내용 한 벌·jar 링크/config 복사·되돌린 뒤 지문 같음·링크 실패 시 복사·정션 건너뜀·1분 묶음·남기기 규칙·나쁜 경로와 빠진 store 거부. 실제 인스턴스 읽기만 `cargo test live_timemachine_scan -- --ignored --nocapture`.
 - **바뀐 점 정리(M)**: `mods/tools/patchnotes.rs`. 비교는 `mods/tools/diff.rs`의 `diff` 하나(modId 기준, 못 읽으면 파일 이름). `markdown(changes)` → `## 추가`·`## 업데이트`(이름 · 옛 → 새)·`## 삭제`, `summary` → `{added, updated, removed, same, markdown, changes}`(타입 `pages/instances/types.ts` PatchNotes). 세 곳:
-  1. 모드팩 업데이트 묻기 전 `packs::packs_update_preview(id, versionId)`: 새 버전의 모드팩 파일을 pack-cache에 받아(업데이트 때 다시 씀) 파일 목록을 읽고 `.mylauncher-pack.json`의 `mods/`와 비교. 받기 전이라 jar 안은 못 읽어서 **파일 이름 앞부분(`stem`: 숫자로 시작하는 조각·로더 이름 앞까지)으로 짝짓고** `split_name`으로 "이름 · 버전"을 만든다. 예전 목록이 없으면 `known:false`(화면은 수를 안 보임). 막힌 CurseForge 모드팩은 비교 안 함. 화면: `InstancesPage` updatePack의 확인 글.
+  1. 모드팩 새 버전 비교 `packs::packs_update_preview(id, versionId)`(지금 화면은 부르지 않고 실제 서버 시험만 쓴다: 확인 창이 늦게 떠서 뺌): 새 버전의 모드팩 파일을 pack-cache에 받아(업데이트 때 다시 씀) 파일 목록을 읽고 `.mylauncher-pack.json`의 `mods/`와 비교. 받기 전이라 jar 안은 못 읽어서 **파일 이름 앞부분(`stem`: 숫자로 시작하는 조각·로더 이름 앞까지)으로 짝짓고** `split_name`으로 "이름 · 버전"을 만든다. 예전 목록이 없으면 `known:false`. 막힌 CurseForge 모드팩은 비교 안 함.
   2. 타임머신 `tm_notes(id, time)`: 그 기록과 바로 앞 기록 → [앞 기록과 바뀐 점 복사].
   3. 내보내기 `inst_export_notes(id)`: `<데이터 폴더>export-mods/<id>.json`(내보낼 때마다 `remember_export`)과 지금 모드 비교 → ExportDialog의 "바뀐 점" 칸 초안. 비어 있지 않으면 `Options.notes`로 보내 압축 파일 맨 위에 `CHANGELOG.md`.
   - Modrinth·CurseForge 바뀐 점 링크는 아직 안 붙인다(로컬 jar는 프로젝트 번호를 모름). RPG 서버 목록 바뀜 초안도 아직.
@@ -198,7 +198,7 @@
   - 아직: 게임 켜기 전 검사(폴더에 직접 넣은 jar)는 안 함.
   - 시험: 가짜 class로 SIG1(섞인 호출·하나 빠지면 아님)·SIG2·IP 바이트 모양·정상 class·잘린 파일, jar 안 jar. 실제 모드 읽기만 `cargo test live_malware_scan -- --ignored --nocapture`(이 PC: jar 4107개, 흔적 0개).
 - **모드 버전 고정(U)**: `mods/local/pins.rs`. 기록 `<인스턴스>/.mylauncher-pins.json {pins:[{key,name}]}`, 열쇠는 modId(`id:…`) 없으면 파일 이름 앞부분(`stem:…`, `patchnotes::stem`) → 껐다 켜거나 파일 이름이 바뀌어도 유지. 명령 `inst_mod_pin(id, fileName, pinned)`(모드 파일은 안 바꿔서 게임 중에도 됨, 모드 목록을 돌려줌). 모드 목록 `instance_mods::view`가 `pinned`를 붙이고(`mark_list`), 정보를 다 읽은 목록일 때 없어진 모드의 고정을 지운다(그래서 지우면 고정도 풀림).
-  - 막는 것: `inst_mods_check_updates`는 고정한 것에 `pinned:true`(화면은 흐린 "새 버전 · 고정됨", [모두 업데이트]·개수에서 뺌), `inst_mod_update`는 거부. 모드팩 업데이트 `packs::run`: `pack_guard`(고정한 모드의 stem·mods/ 경로)에 걸리는 새 파일·막힌 파일은 받지 않고 압축 파일의 `overrides/mods`에서 풀지도 않으며, 옛 파일은 지우지 않고 `.mylauncher-pack.json`에 계속 적는다. `packs_update_preview`도 비교에서 빼고 `pinned`(이름)를 돌려줘 묻는 글에 "그대로 둬요".
+  - 막는 것: `inst_mods_check_updates`는 고정한 것에 `pinned:true`(화면은 흐린 "새 버전 · 고정됨", [모두 업데이트]·개수에서 뺌), `inst_mod_update`는 거부. 모드팩 업데이트 `packs::run`: `pack_guard`(고정한 모드의 stem·mods/ 경로)에 걸리는 새 파일·막힌 파일은 받지 않고 압축 파일의 `overrides/mods`에서 풀지도 않으며, 옛 파일은 지우지 않고 `.mylauncher-pack.json`에 계속 적는다. 묻는 창(`InstancesPage` updatePack)은 바로 뜨고, 고정한 모드가 있으면 `inst_mods_list`로 읽어 "그대로 둬요"를 덧붙인다(`packButton.ts pinnedNote`).
   - 막지 않는 것: 끄기·지우기·되돌리기. 모드팩 overrides의 설정 파일은 고정과 상관없이 푼다(`mods/` 아래 모드 파일만 고정을 따른다).
   - 화면: 모드 표 이름 옆 자물쇠(`cv-pin`), 펼친 줄 [버전 고정]/[버전 고정 풀기].
   - 시험: 열쇠(껐다 켜기·이름 바뀜), stem·경로 짝짓기(mods 밖 제외), 목록 표시·없어진 고정 정리.

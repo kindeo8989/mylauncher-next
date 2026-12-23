@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { jvmLabel } from '../src/lib/settings/jvmLabel.ts';
-import { packButton } from '../src/pages/instances/packButton.ts';
+import { packButton, pinnedNote } from '../src/pages/instances/packButton.ts';
 import { rowAfter } from '../src/lib/focusKeeper.ts';
 import { pushToast, shownToast, type ToastItem } from '../src/lib/toast.ts';
 
@@ -24,6 +24,12 @@ test('모드팩 버전 버튼: 덜 안정된 새 버전에는 [업데이트]를 
   // 날짜는 새것이지만 번호가 더 낮은 정식은 업데이트가 아니다. 같은 번호의 정식은 업데이트
   const up = (number: string) => packButton([{ id: 'r', type: 'release', number }, { id: 'b', type: 'beta', number: '15.0.0-beta.6' }], 0, 'b');
   assert.deepEqual(['14.2.0', '15.0.0', '15.0', 'v15.1', 'final'].map(up), ['이 버전으로', '업데이트', '업데이트', '업데이트', '업데이트']);
+});
+
+test('모드팩 바꾸기 물음: 고정한 모드가 있을 때만 이름을 세 개까지 알린다', () => {
+  assert.equal(pinnedNote([]), '');
+  assert.equal(pinnedNote(['JEI']), '버전을 고정한 모드 1개(JEI)는 그대로 둬요.');
+  assert.equal(pinnedNote(['A', 'B', 'C', 'D']), '버전을 고정한 모드 4개(A, B, C 등)는 그대로 둬요.');
 });
 
 test('지운 뒤 초점: 다음 줄, 없으면 앞줄, 다 없으면 없음', () => {

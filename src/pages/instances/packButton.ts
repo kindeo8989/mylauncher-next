@@ -24,3 +24,9 @@ export function packButton(versions: Ver[], n: number, currentId: string | undef
   const up = cur < 0 ? versions[n].id === latest : n < cur && risk(versions[n].type) <= risk(versions[cur].type) && !(risk(versions[cur].type) > 0 && lower(versions[n], versions[cur]));
   return up ? '업데이트' : '이 버전으로';
 }
+
+// 모드팩을 바꿀지 묻는 창에 덧붙이는 글: 버전을 고정한 모드는 그대로 둔다 (Rust packs/run.rs pack_guard)
+export function pinnedNote(names: string[]): string {
+  if (!names.length) return '';
+  return `버전을 고정한 모드 ${names.length}개(${names.slice(0, 3).join(', ')}${names.length > 3 ? ' 등' : ''})는 그대로 둬요.`;
+}

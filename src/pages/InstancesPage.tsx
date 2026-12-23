@@ -13,7 +13,7 @@ import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/game
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { ago, reloadInstances, useInstances } from '../lib/instances/instancesStore';
-import { loaderLabel, type Instance, type Installing, type ListResult, type Manual, type ManualAccept, type ManualBlocked, type ManualCandidate, type ManualResult, type PackState, type PatchNotes } from './instances/types';
+import { loaderLabel, type InstModsResult, type Instance, type Installing, type ListResult, type Manual, type ManualAccept, type ManualBlocked, type ManualCandidate, type ManualResult, type PackState } from './instances/types';
 import { formatSize } from '../lib/format';
 import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/dialogs/CreateDialog';
@@ -22,6 +22,7 @@ import InstancePane from './instances/InstancePane';
 import SortButtons, { type Sort } from './instances/SortButtons';
 import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
+import { pinnedNote } from './instances/packButton';
 import { useFileDrop } from './instances/useFileDrop';
 import { clearPackFailed, getPackFailed, getPackTask, getPackTrack, markPackUpdate, packJustEnded, preparePackRetry, subscribePackTask } from '../lib/instances/packTaskStore';
 import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
@@ -256,14 +257,21 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (error) setNote(error, true);
   };
   const updatePack = async (i: Instance, versionId: string) => {
-    // 이번 업데이트로 바뀌는 모드 (M, Rust packs_update_preview). 못 읽으면 그냥 묻는다.
-    setNote('바뀌는 것을 확인하는 중…');
-    const p = await invoke<PatchNotes>('packs_update_preview', { id: i.id, versionId }).catch(() => null);
-    setNote('');
-    const pinned = p?.ok && p.pinned?.length ? ` 버전을 고정한 모드 ${p.pinned.length}개(${p.pinned.slice(0, 3).join(', ')}${p.pinned.length > 3 ? ' 등' : ''})는 그대로 둬요.` : '';
-    const changes = (p?.ok && p.known ? ` 이번 업데이트로 바뀌는 모드: 추가 ${p.added} · 업데이트 ${p.updated} · 삭제 ${p.removed}.` : '') + pinned;
-    const ok = await askUser({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: `모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.${changes}`, okLabel: '바꾸기' });
-    if (ok === null) return;
+    // 물음 창은 바로 띄우고, 버전을 고정한 모드(U)가 있으면 읽히는 대로 같은 창의 글에 덧붙인다. 새 버전을 미리 받아 보지는 않는다.
+    const base = '모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.';
+    let mine: (v: string | null) => void = () => {};
+    const answer = new Promise<string | null>((resolve) => {
+      mine = resolve;
+      setAsk({ title: `'${i.name}' 모드팩을 바꿀까요?`, text: base, okLabel: '바꾸기', resolve });
+    });
+    invoke<InstModsResult>('inst_mods_list', { id: i.id })
+      .then((r) => {
+        const note = pinnedNote((r.mods ?? []).filter((m) => m.pinned).map((m) => m.name || m.file));
+        // 아직 이 창이 열려 있을 때만 (닫혔거나 다른 창이 떴으면 건드리지 않는다)
+        if (note) setAsk((cur) => (cur && cur.resolve === mine ? { ...cur, text: `${base} ${note}` } : cur));
+      })
+      .catch(() => {});
+    if ((await answer) === null) return;
     markPackUpdate(i.id);
     const r = await invoke<{ ok: boolean; error?: string }>('packs_update', { id: i.id, versionId });
     if (!r.ok) {
