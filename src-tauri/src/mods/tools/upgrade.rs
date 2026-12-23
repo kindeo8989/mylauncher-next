@@ -314,7 +314,12 @@ async fn run(
                 }
             }
         }
-        let log = |t: &str| progress(t);
+        // 빈칸으로 시작하는 줄은 기록용이라 창에 보이지 않는다
+        let log = |t: &str| {
+            if !t.starts_with(' ') {
+                progress(t)
+            }
+        };
         if !from_mr.is_empty() {
             download::download_all(from_mr, STAGE, true, token.clone(), &log).await?;
         }

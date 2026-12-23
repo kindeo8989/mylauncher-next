@@ -1,7 +1,20 @@
 use super::*;
 
+// 게임(본체·Java·모드 로더)을 meta에 깔고 실행할 버전 이름을 돌려주는 일. instance.json은 건드리지 않는다. (시험은 인터넷이 필요 없는 가짜를 넣는다)
+pub(super) type InstallGame = dyn for<'a> Fn(&'a instance::Instance, &'a RunControl, &'a (dyn Fn(&str) + Sync)) -> BoxFuture<'a, Result<String, String>> + Sync;
+
 // announce(id, 이름): 어느 인스턴스에 설치하는 중인지 화면에 알린다 (인스턴스 카드에 진행 막대를 그리려고).
 pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync)) -> Result<Value, String> {
+    run_with(req, control, log, announce, &|inst, control, log| {
+        Box::pin(async move {
+            let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
+            crate::game::prepare_game(inst, false, &java, control, log).await.map(|(_, id)| id)
+        })
+    })
+    .await
+}
+
+pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync), install_game: &InstallGame) -> Result<Value, String> {
     let cache = paths::user_data().join("pack-cache");
     // 단계마다 걸린 시간을 "시간: …" 줄로 로그에 남긴다 (어디가 느린지 보려고)
     let run_started = std::time::Instant::now();
@@ -162,9 +175,9 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         r?;
     }
     // 게임(마인크래프트 본체·Java·모드 로더)도 같이 받는다. 못 받아도 모드팩은 그대로 두고, 처음 실행할 때 이어서 받는다.
-    let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
-    // 새로 만든 인스턴스는 모드 받기와 게임 받기를 같이 한다. 이미 있는 인스턴스를 고칠 때는 모드가 실패해도 설정이 바뀌지 않게 차례대로 한다.
-    let together = created;
+    // 새로 만든 인스턴스와 마인크래프트·모드 로더가 바뀌는 업데이트는 모드 받기와 게임 받기를 같이 한다. 게임 쪽은 인스턴스 사본만 보고 meta에만 쓰므로,
+    // 모드가 실패해 되돌릴 때 instance.json은 업데이트 전 그대로다. 로더가 그대로인 업데이트는 받을 게임이 없으니 모드 다음에 확인만 한다.
+    let together = created || loader_changed;
     let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
     // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
     let mods_log = |t: &str| log(&mux.mods_line(STAGE, t));
@@ -176,7 +189,11 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
         None => log(&format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
     };
     let mods_log: &(dyn Fn(&str) + Sync) = if together { &mods_log } else { log };
-    let mut game_inst = inst.clone();
+    let game_inst = inst.clone();
+    let game_control = control.child(); // 모드가 실패하면 게임 쪽만 멈추려고
+    if together {
+        log(&format!("단계: {}", together::COMBINED_STAGE)); // 퍼센트 줄보다 먼저 (뒤에 나오면 화면의 퍼센트가 지워진다)
+    }
     let result_started = std::time::Instant::now();
     let mods_fut = async {
         let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
@@ -190,7 +207,9 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             let d = dir.clone();
             tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())??
         };
-        log(&format!("단계: {}", if together { together::COMBINED_STAGE } else { STAGE }));
+        if !together {
+            log(&format!("단계: {STAGE}"));
+        }
         // 내 PC에 똑같은 파일이 있으면 받지 않고 복사한다
         let t = std::time::Instant::now();
         let (d, token) = (dir.clone(), control.token());
@@ -258,32 +277,42 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             }
             took("따로 받는 파일", t);
         }
+        // 모드를 다 바꿨으면 게임을 기다리지 않고 바로 적는다: 게임을 받는 중에 런처가 꺼져도 새 모드에 옛 로더가 남지 않고, 다음 실행 때 새 로더를 설치한다.
+        // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다.
+        let recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some()));
+        let (mc, loader, loader_version) = (inst.mc_version.clone(), inst.loader.clone(), inst.loader_version.clone());
+        instance::update(&mut inst, |c| {
+            if loader_changed {
+                c.mc_version = mc;
+                c.loader = loader;
+                c.loader_version = loader_version;
+                c.version_id = None; // 게임까지 다 받으면 아래에서 적는다
+            }
+            c.recommended_ram = recommended_ram;
+            c.source = Some(source);
+            if created {
+                c.first_options = true;
+            }
+        })?;
+        manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
         Ok(extracted)
     };
-    // 게임 받기는 따로 받은 인스턴스 사본으로 한다 (끝난 뒤 로더 정보만 가져온다)
     let game_fut = async {
         let t = std::time::Instant::now();
-        let r = crate::game::install_game(&mut game_inst, false, &java, control, &game_log).await.map(|_| ());
+        let r = install_game(&game_inst, &game_control, &game_log).await;
         if r.is_ok() {
             log(&mux.game_done());
             log(&format!("시간: 게임·모드 로더 받기 {:.1}초", t.elapsed().as_secs_f32()));
         }
         r
     };
-    // 같이 받다가 모드 받기가 실패·취소되면 여기서 게임 받기도 버려진다 (아래에서 지우기 전에 이미 멈춘 상태)
-    let (result, early_game): (Result<usize, String>, Option<Result<(), String>>) = if together {
-        match together::run_together(mods_fut, game_fut).await {
-            Ok((n, g)) => (Ok(n), Some(g)),
-            Err(e) => (Err(e), None),
-        }
-    } else {
-        drop(game_fut); // 차례대로 할 때는 쓰지 않는다 (인스턴스 사본을 빌린 채로 남기지 않으려고)
-        (mods_fut.await, None)
-    };
+    // 같이 받다가 모드 받기가 실패·취소되면 게임 받기가 완전히 멈춘 뒤에 돌아온다 (아래에서 되돌리거나 지우기 전에). 게임만 실패하면 모드는 계속 받는다.
+    let result: Result<(usize, Option<Result<String, String>>), String> =
+        if together { control::join_settled(mods_fut, async { Ok(Some(game_fut.await)) }, &game_control.token()).await } else { mods_fut.await.map(|n| (n, None)) };
     log(&format!("시간: 모드팩 받기 전체 {:.1}초", result_started.elapsed().as_secs_f32()));
     cleanup();
-    let extracted = match result {
-        Ok(n) => n,
+    let (extracted, early_game) = match result {
+        Ok(r) => r,
         Err(e) => {
             if created {
                 let _ = std::fs::remove_dir_all(&dir); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
@@ -292,36 +321,13 @@ pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&
             return Err(roll_back(e)); // 업데이트: 옛 모드와 새 모드가 섞인 채 남지 않게 직전 상태로
         }
     };
-    manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
-    let recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some() && plan.recommended_ram.is_none()));
-    let early_version_id = matches!(early_game, Some(Ok(()))).then(|| game_inst.version_id.clone()); // 같이 받은 모드 로더 정보
-                                                                                                     // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다
-    let (mc, loader, loader_version) = (inst.mc_version.clone(), inst.loader.clone(), inst.loader_version.clone());
-    let saved = instance::update(&mut inst, |c| {
-        if loader_changed {
-            c.mc_version = mc;
-            c.loader = loader;
-            c.loader_version = loader_version;
-            c.version_id = None; // 다음 실행 때 새 로더를 설치한다
-        }
-        c.recommended_ram = recommended_ram;
-        c.source = Some(source);
-        if created {
-            c.first_options = true;
-        }
-        if let Some(v) = early_version_id {
-            c.version_id = v;
-        }
-    });
-    if let Err(e) = saved {
-        return Err(if created { e } else { roll_back(e) });
-    }
     log(&format!("모드팩 설치 완료: {} (모드 파일 {}개, 설정 파일 {}개)", inst.name, plan.files.len(), extracted));
     let game_result = match early_game {
         Some(r) => r,
-        None => crate::game::install_game(&mut inst, false, &java, control, log).await.map(|_| ()),
+        None => install_game(&inst, control, log).await,
     };
-    let game_note = match game_result {
+    // 모드와 인스턴스 저장이 모두 성공한 여기서만 설치 끝 표시(version_id)를 적는다
+    let game_note = match game_result.and_then(|id| crate::game::save_installed(&mut inst, &id)) {
         Ok(()) => {
             log("게임도 받았어요. 바로 플레이할 수 있어요.");
             None

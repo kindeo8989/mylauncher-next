@@ -102,6 +102,7 @@ async fn live_curseforge_public_file() {
 
 // 모드팩 설치·업데이트를 앱과 같은 코드(run)로 끝까지 해 보고 단계별 시간을 본다. 게임·Java·모드 로더까지 받는다(수 GB일 수 있음).
 // 같은 폴더로 다시 돌리면 "두 번째 설치"가 되고, BENCH_TARGET에 인스턴스 id를 주면 "업데이트"가 된다. 폴더는 지우지 않는다.
+// 업데이트 시간: 옛 버전을 먼저 설치하고(인스턴스 id는 bench), 같은 폴더에서 새 버전 id와 BENCH_TARGET=bench로 한 번 더 돌린다.
 //   MYLAUNCHER_USER_DATA=임시폴더 BENCH_MODRINTH=버전id [BENCH_TARGET=인스턴스id] cargo test live_install_timing -- --ignored --nocapture
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
@@ -118,4 +119,23 @@ async fn live_install_timing() {
     };
     let r = super::run::run(req, &Default::default(), &log, &|_, _| {}).await.unwrap();
     println!("결과: {} / 직접 받을 파일 {}개 / 게임 {}", r["instanceId"], r["manual"].as_array().map_or(0, Vec::len), r["gameNote"]);
+    // 끝난 뒤 확인: 새 로더와 version_id, 열리지 않는 jar가 없는지
+    let inst = crate::game::instance::read(r["instanceId"].as_str().unwrap()).unwrap();
+    println!("인스턴스: {} · {} {} · version_id {:?}", inst.mc_version, inst.loader, inst.loader_version, inst.version_id);
+    let meta = crate::game::library::meta_dir();
+    let (mut jars, mut broken, mut stack) = (0, vec![], vec![crate::game::instance::dir_of(&inst.id).join("mods"), meta.join("libraries"), meta.join("versions")]);
+    while let Some(d) = stack.pop() {
+        for p in std::fs::read_dir(d).unwrap().flatten().map(|e| e.path()) {
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().is_some_and(|x| x == "jar") {
+                jars += 1;
+                if !std::fs::File::open(&p).is_ok_and(|f| zip::ZipArchive::new(f).is_ok()) {
+                    broken.push(p);
+                }
+            }
+        }
+    }
+    println!("jar {jars}개 중 깨진 것 {}개 {broken:?}", broken.len());
+    assert!(crate::game::install::is_installed(&meta, &inst) && broken.is_empty());
 }

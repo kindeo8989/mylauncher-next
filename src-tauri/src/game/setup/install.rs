@@ -229,7 +229,7 @@ impl LoaderLines {
 
 // 게임 본체와 모드 로더를 설치하고 실행할 버전 이름을 돌려준다.
 // 본체 jar·라이브러리를 먼저 받고, 그다음 에셋(가장 크고 많다) 받기와 모드 로더 설치를 같이 한다.
-// 한쪽이 실패하면 다른 쪽도 멈춘다: 설치 프로그램은 버려질 때 꺼지고(kill_on_drop), 임시 폴더에서 돌던 것이라 meta의 파일은 그대로다(loader_stage).
+// 한쪽이 실패하면 다른 쪽도 멈춘다: 에셋이 실패·취소되면 설치 프로그램이 꺼지고 임시 폴더를 치울 때까지 기다린다. 임시 폴더에서 돌던 것이라 meta의 파일은 그대로다(loader_stage).
 // 완료 표시(installed_mark)는 시작 전에 지워 둔 상태라 남지 않는다.
 pub async fn install_all(meta: &Path, inst: &Instance, version: &Value, java: &Path, verify: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<String, String> {
     let mc = inst.mc_version.as_str();
@@ -261,14 +261,15 @@ pub async fn install_all(meta: &Path, inst: &Instance, version: &Value, java: &P
         lines.open(loader_done.load(std::sync::atomic::Ordering::Relaxed)).iter().for_each(|l| log(l));
         Ok::<_, String>(())
     };
+    let stop_loader = cancel.child_token();
     let get_loader = async {
         let t = std::time::Instant::now();
-        let id = install_loader(meta, inst, java, verify, cancel.clone(), &loader_log).await?;
+        let id = install_loader(meta, inst, java, verify, stop_loader.clone(), &loader_log).await?;
         loader_done.store(true, std::sync::atomic::Ordering::Relaxed);
         took("모드 로더 설치", t);
         Ok(id)
     };
-    let ((), id) = tokio::try_join!(get_assets, get_loader)?;
+    let ((), id) = crate::game::control::join_settled(get_assets, get_loader, &stop_loader).await?;
     Ok(id)
 }
 

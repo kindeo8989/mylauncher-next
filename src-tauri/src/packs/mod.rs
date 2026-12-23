@@ -24,7 +24,7 @@ use crate::core::{jsonfile, logbus, paths, system};
 use crate::game::control::{self, RunControl};
 use crate::game::download::{self, DlFile};
 use crate::game::instance::{self, PackSource};
-use futures_util::{stream, StreamExt};
+use futures_util::{future::BoxFuture, stream, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -36,6 +36,8 @@ pub use types::*;
 mod run;
 use run::*;
 mod browse;
+#[cfg(test)]
+mod run_tests;
 pub use browse::*;
 mod commands;
 pub use commands::*;

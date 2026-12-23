@@ -130,14 +130,24 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>, instance_
 }
 
 // 인스턴스의 게임을 받는다: 마인크래프트 본체 → 필요한 Java → 모드 로더. 이미 깔려 있으면 건너뛴다 (verify면 파일을 다시 확인한다).
-// 게임을 켤 때(start)와 모드팩을 받을 때(packs) 같이 쓴다. 로그인은 필요 없다. 돌려주는 값: (쓸 Java, 실행할 버전 이름)
-pub async fn install_game(
-    inst: &mut instance::Instance,
-    verify: bool,
-    java: &settings::JavaPrefs,
-    control: &Arc<RunControl>,
-    log: &(dyn Fn(&str) + Sync),
-) -> Result<(java::JavaChoice, String), String> {
+// 게임을 켤 때(start)와 다른 런처에서 가져올 때 같이 쓴다. 로그인은 필요 없다. 돌려주는 값: (쓸 Java, 실행할 버전 이름)
+pub async fn install_game(inst: &mut instance::Instance, verify: bool, java: &settings::JavaPrefs, control: &RunControl, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
+    let (choice, id) = prepare_game(inst, verify, java, control, log).await?;
+    save_installed(inst, &id)?;
+    Ok((choice, id))
+}
+
+// 설치 끝 표시(version_id)를 적는다. 받는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 그 칸만 바꿔 쓴다.
+pub fn save_installed(inst: &mut instance::Instance, id: &str) -> Result<(), String> {
+    if inst.version_id.as_deref() == Some(id) {
+        return Ok(()); // 이미 깔려 있던 것
+    }
+    instance::update(inst, |c| c.version_id = Some(id.to_string()))
+}
+
+// install_game에서 설치 끝 표시를 적는 것만 뺀 것: 공용 meta에 깔기만 하고 instance.json은 건드리지 않는다.
+// 모드팩 업데이트는 새 로더를 적은 사본으로 이것을 부르고, 모드까지 다 바꾼 뒤에 표시를 적는다 (모드가 실패하면 옛 로더 정보에 새 표시가 섞이지 않게).
+pub async fn prepare_game(inst: &instance::Instance, verify: bool, java: &settings::JavaPrefs, control: &RunControl, log: &(dyn Fn(&str) + Sync)) -> Result<(java::JavaChoice, String), String> {
     let meta = library::meta_dir();
     std::fs::create_dir_all(&meta).map_err(|e| e.to_string())?;
     let installed = !verify && install::is_installed(&meta, inst);
@@ -164,8 +174,6 @@ pub async fn install_game(
         system::ensure_free_space(&meta, GAME_INSTALL_BYTES)?;
         let id = install::install_all(&meta, inst, &version, &choice.java, verify, control.token(), log).await?;
         control.check()?;
-        // 받는 동안 사용자가 바꾼 이름·설정이 사라지지 않게, 디스크에서 다시 읽어 설치 끝 표시만 바꿔 쓴다
-        instance::update(inst, |c| c.version_id = Some(id.clone()))?;
         id
     };
     Ok((choice, fid))

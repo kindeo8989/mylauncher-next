@@ -135,7 +135,7 @@
   - `is_running()` = 하나라도 켜짐·받는 중·인스턴스 잡힘(`lock_instance`) → **공용 파일**: 게임 폴더 옮기기(`move_library`), 캐시 모두 지우기, 월드 복원(`backups_restore`), 런처 업데이트 설치(`update/`), 런처 끄기(Flags.busy).
   - `is_busy(id)` = 그 인스턴스의 게임이 켜짐 / 그 인스턴스를 준비 중 / 어느 인스턴스인지 모를 긴 작업 중 → **인스턴스 하나**: 지우기·버전 바꾸기, 월드·백업(`instance_files`), 모드·팩·셰이더 칸(`server/content::blocked`, `mods/local/list.rs`, `shaders.rs`), 로그 정리(고른 인스턴스), 서버 모드 되돌리기(rpg-server), 월드 복사(보내는 쪽·받는 쪽 둘 다), 모드팩 업데이트(target).
   - `lock_instance(id)` → `InstanceLock`(버리면 풀림): 모드·팩 받기·업데이트·지우기·넣기, e4mc 켜기, 악성코드 검사처럼 **오래 걸리는 파일 바꾸기 명령**이 처음에(`server/content::lock_for_edit`) 그 인스턴스 하나만 잡는다. 잡힌 동안 그 인스턴스의 `game_start`, 다른 `begin()`, `is_busy(id)`(지우기·버전 바꾸기·되돌리기 등)가 거부한다. 모드 명령끼리는 `game_busy(id)`(= `is_busy`에서 잡힘 표시를 뺀 것, `blocked`가 씀)로 검사해 서로 막지 않는다. 화면 진행 표시(`game:runs`)는 건드리지 않는다(짧은 일이라 [플레이]를 누르면 안내 토스트만).
-  - `instance::update(&mut inst, |c| …)`: 오래 걸리는 설치(`install_game`·모드팩 설치·가져오기)가 끝에서 instance.json을 쓸 때 쓴다. 처음 읽어 둔 사본을 통째로 쓰지 않고 디스크에서 다시 읽어 바꿀 칸만 바꿔 저장한다(그 사이 사용자가 바꾼 이름·설정·꾸미기 보존).
+  - `instance::update(&mut inst, |c| …)`: 오래 걸리는 설치(`save_installed`·모드팩 설치·가져오기)가 끝에서 instance.json을 쓸 때 쓴다. 처음 읽어 둔 사본을 통째로 쓰지 않고 디스크에서 다시 읽어 바꿀 칸만 바꿔 저장한다(그 사이 사용자가 바꾼 이름·설정·꾸미기 보존).
   - `is_preparing()` → 인스턴스 고르기·RPG 서버 추가 (게임 중에는 된다).
   - `begin_task`(모드팩 설치·가져오기·서버 모드 되돌리기)는 다른 prep만 없으면 게임 중에도 된다. `begin_exclusive_task`(같은 파일 합치기)는 게임이 하나라도 켜져 있으면 거부.
   - 게임 폴더를 옮기는 중(`Flags.library_moving`, 거울 `state::set_library_moving`)에는 `begin()`·`is_busy()`가 모두 거부하고, `instance_create`·`instance_add_server`도 직접 거부한다(옛 위치에 만든 것이 옮기기 끝에서 지워지므로).
@@ -258,7 +258,7 @@
 - 복사: 로그 복사는 `clipboard_copy_log`(`copyLog`: 보고서와 같은 `clean_report_text`로 토큰·사용자 폴더를 가림, L-23), 주소·코드·링크는 `clipboard_copy`(`copyText`: 한 글자도 안 바꿈 — 가리기 규칙이 40자 넘는 덩어리를 가려서 공유 코드를 깨뜨린다). 로그를 복사하는 곳(`LogPage`·`LogsTab`·`ConsoleTab`)만 `copyLog`.
 - Forge·NeoForge: 공식 설치 프로그램을 `--installClient`로 **임시 폴더에** 실행하고, 성공하면 결과를 meta로 옮긴다(`setup/loader_stage.rs`). 퍼센트는 앞 20%가 라이브러리 미리 받기, 나머지는 설치 프로그램이 찍는 줄(Considering library·MainClass)을 세어서 낸다(`InstallSteps`). 지문(sha1)은 maven의 `.sha1` 파일 (서버용 버전은 코드에 고정).
   아주 옛 방식의 Forge 설치 프로그램(1.12.2 초기 이하)은 아직 지원하지 않는다.
-  **설치 순서**(`install::install_all`): Java → 본체 jar·라이브러리 → 에셋 받기와 모드 로더 설치를 **같이**(설치 프로그램은 에셋을 쓰지 않는다). 한쪽이 실패하면 다른 쪽도 멈춘다. 에셋을 받는 동안 로더의 진행 줄은 `LoaderLines`가 맡아 두었다가 에셋이 끝나면 보인다(진행 글자가 왔다 갔다 하지 않게).
+  **설치 순서**(`install::install_all`): Java → 본체 jar·라이브러리 → 에셋 받기와 모드 로더 설치를 **같이**(설치 프로그램은 에셋을 쓰지 않는다). 한쪽이 실패하면 다른 쪽도 멈춘다(에셋이 실패·취소되면 설치 프로그램이 꺼지고 임시 폴더·`stage.lock`이 풀릴 때까지 기다린다, `control::join_settled`). 에셋을 받는 동안 로더의 진행 줄은 `LoaderLines`가 맡아 두었다가 에셋이 끝나면 보인다(진행 글자가 왔다 갔다 하지 않게).
   **라이브러리 미리 받기**(`loader_stage::fetch_ahead`): 설치 프로그램은 라이브러리를 하나씩 받아 느려서, 설치 jar 안의 `install_profile.json`·`version.json` 목록을 동시에 8개씩 meta/libraries에 먼저 받는다. 지문(sha1)이 있고 경로가 안전하고 `core/trusted.rs`의 서버인 것만. 나머지와 실패한 것은 설치 프로그램에 맡긴다(로그만, `download_ahead`는 3개 실패하면 그만둔다). 취소만 멈춘다.
   **임시 폴더에 설치**: `meta/.mylauncher/stage/<번호>`에 본체 json·jar, 지문이 맞는 라이브러리, 빈 `launcher_profiles.json`만 복사(링크 금지)해서 돌린다. 끝나면 `libraries`와 `versions/<로더>`만 meta로 옮긴다: 내용이 같으면 건드리지 않고, 없거나 다르면 이름 바꾸기로, 버전 json은 맨 마지막. 바꿀 파일을 게임이 쓰는 중이면 하나도 바꾸지 않고 오류, 도중에 실패하면 바꾼 파일을 되돌린다. 그래서 실패·취소해도 같은 마인크래프트의 다른 Forge가 같이 쓰는 `…-srg.jar`가 반쪽이 되지 않는다. 링크(정션) 때문에 meta 밖에 쓰게 되면 설치하지 않는다.
   한 번에 하나만: `meta/.mylauncher/stage.lock`을 잡은 쪽만 임시 폴더를 만들고, 도중에 꺼진 설치가 남긴 폴더도 잡은 뒤에만 치운다(앱에서는 `prep` 상태가 이미 하나로 막는다). 실제 설치 시험: `setup/install_live.rs`.
@@ -274,6 +274,9 @@
   인스턴스 화면에 .mrpack/.zip을 끌어다 놓아도 같은 방식으로 설치한다 (`packs_import_path`, 창이 열려 있을 때는 그쪽이 받는다).
 - ATLauncher·Technic·FTB Legacy·FTB 앱 가져오기는 아직 없다.
 - 속도: 모드팩을 설치할 때 아직 없는 모드·리소스 팩·셰이더 팩 중 PC에 똑같은 파일(크기·sha1)이 있으면 받지 않고 복사한다(`blocked::reuse_local`, 이 런처·CurseForge·Modrinth 앱·프리즘). 설정 파일은 여러 개를 동시에 푼다.
+  **모드와 게임을 같이 받기**(`packs/run.rs`): 새로 설치와, 마인크래프트·모드 로더가 바뀌는 업데이트는 모드 받기와 게임·모드 로더 설치를 같이 한다(업데이트의 타임머신·월드 백업은 그 앞에서 끝낸다). 로더가 그대로인 업데이트는 모드 다음에 게임을 확인만 한다.
+  게임 쪽은 새 로더를 적은 **메모리 사본**으로 `game::prepare_game`을 불러 meta에만 쓰고 instance.json은 건드리지 않는다. 디스크에는 ① 모드를 다 바꾸면 바로 새 로더 + 빈 `version_id`(이때 런처가 꺼져도 다음 실행이 새 로더를 설치한다) ② 게임까지 되면 `game::save_installed`로 `version_id`. 이 순서를 바꾸지 않는다. `install_game`(플레이·가져오기)은 이 둘을 이어 부르는 것.
+  모드가 실패·취소되면 게임 쪽만 멈추는 표시(`RunControl::child`)로 멈추고, 설치 프로그램이 꺼지고 정리가 끝난 뒤에 되돌린다(`join_settled`). 게임만 실패하면 모드팩은 새 버전으로 남고 안내한다. 진행률은 `packs/together.rs`의 `Mux`가 한 줄로 합친다. 시험은 가짜 게임 설치를 넣는 `packs/run_tests.rs`.
   다른 런처에서 가져올 때는 복사하면서 게임·Java·모드 로더도 같이 받는다(게임만 실패하면 인스턴스는 남긴다). 파일 여러 개 동시 처리는 `core::system::par_map`.
 - 직접 받을 파일(`packs/manual.rs`): 목록을 `.mylauncher-manual.json`에 적고, 다운로드 폴더에서 **지문이 맞는 파일만 저절로** 복사한다. 지문을 모르는 항목은 저절로 넣지 않고 이름이 같은 파일을 후보(`candidates:[{name,folder,size,modified,sha1}]`)로만 알리며, 화면(`InstancesPage`의 직접 받을 파일 칸, 3초마다 `packs_manual_import`)이 줄마다 [넣기]를 보인다. [넣기] → `packs_manual_accept(id,name,folder,sha1)`: 목록에서 항목을 다시 찾고 파일 지문이 후보와 같을 때만. 복사는 .part로 → .part 지문 확인 → .jar는 `malware::check_jar` → 이름 바꾸기. 흔적이 있으면 넣지 않고 .part를 지우고 `malware::notify`(창)하며 이번 실행 동안 기억해 3초마다 다시 시도·알림하지 않는다(`blocked`로 줄에 표시). 원본은 지우지 않는다. 게임이 켜져 있거나 받는 중이면(`lock_instance`) 넣지 않고 후보만 보인다(`busy`). (L-14)
 - 모드팩이 따로 받으라고 적은 파일(`packs/checker.rs`): `config/missing_mods_checker.json`(Better MC 등 Modrinth 모드팩)에서 CurseForge 파일 번호만 꺼내 API로 받는다. 설치·업데이트 때 자동, 이미 설치한 인스턴스는 개요와 실행 전 모드 확인 창의 [자동으로 받기](`packs_checker_fetch`·`packs_checker_count`, 화면 `lib/mods/checker.ts`). 넣은 것은 `.mylauncher-pack.json`의 `checker`에 적는다. 못 받은 것은 직접 받을 파일로. CurseForge 열쇠가 필요하다.
@@ -294,6 +297,8 @@
 - 이미 있는 파일 확인(`download.rs` `download_with`, 무결성 검사의 sha1 포함)은 `par_map`으로 나눠 한다.
 - 받기는 파일 하나가 실패해도 나머지를 끝까지 받고(`download.rs` `run_batch`), 못 받은 파일만 2초 뒤 둘째 바퀴(파일마다 2번·동시 4개 이하)로 다시 받는다(`run_rounds`). 그래도 남으면 "파일 N개를 받지 못했어요 (…)" 오류. 취소는 언제든 바로 멈춘다.
 - 이어받기(`download.rs` `fetch_core`·`prepare_part`): 지문(sha1)과 크기를 둘 다 아는 파일만. 받다 만 `<파일>.part`가 있으면(0 < 길이 < 예상 크기) 그 바이트를 지문 계산기에 다시 읽어 넣고 `Range: bytes=N-`(+ `Accept-Encoding: identity`)로 받는다. 206이고 `Content-Range` 시작이 N·전체 크기가 같을 때만 이어 붙이고, 200이면 처음부터, 그 밖에는 `.part`를 지우고 처음부터. 끝에서는 늘 sha1 확인. `.part`는 취소·끊김·멈춤·모자라게 끝남에서는 남기고, 지문 불일치(크기는 다 참)·잘못된 `Content-Range`·416·상한 초과에서는 지운다. 7일 넘은 `.part`는 그 파일을 받으려 할 때 지운다(폴더를 훑는 정리는 없음, 남은 것은 설정 › 캐시 정리). 진행률은 이어받은 바이트를 시도마다 한 번만 더하고(`Progress.resumed`), 속도·남은 시간에서는 뺀다. 로그는 이미 받은 양이 1MB 이상일 때만 파일 이름·시작 위치·전체 크기 한 줄(주소 없음, `worth_logging_resume`). 시험은 가짜 응답(`Source`), 실제 CDN의 206은 `live_range_request_returns_206`(`#[ignore]`, Mojang에서 확인).
+- 응답 머리말 대기(`download.rs` `within_head`·`head_limit`): 요청마다(넘어간 주소도 새로) 멈춤 제한만큼만 기다리고(기본 30초, 연결 제한+10초보다 짧아지지 않음) 넘으면 보통 실패처럼 다시 시도한다. 기다리는 중에도 취소는 바로 먹는다.
+- 느린 받기 기록(`download.rs` `Trace`): 실패했거나(취소 제외) 10초를 넘은 시도를 " 받기 기록: …" 한 줄로 남긴다(파일·서버 이름, 바퀴·시도, 전체·머리말·본문·가장 긴 무응답 초, 받은 양). 5초 넘게 답이 없던 것은 "응답이 늦음", 아니면 "크거나 느린 파일". 한 묶음에 문제 15줄·정상 5줄까지, 나머지는 끝의 " 받기 요약(…)"에 개수만. 둘째 바퀴 시작도 남긴다. 모두 빈칸으로 시작해 화면 진행률은 그대로다.
 - `.part`가 링크(하드·심볼릭)면 잇지 않고 이름만 지운 뒤 새 파일(`create_new`)로 받는다. 이어받을 때는 검사한 열린 파일에 그대로 덧붙인다. 같은 경로의 받기는 `lock_part`로 차례대로 한다.
 - 모드 칸의 인터넷 정보(`inst_mods_online`)는 켜기·끄기(`.disabled`)만 바뀌면 다시 묻지 않는다(`ContentView`의 `sameFile`·`onlineOf`).
 
@@ -390,7 +395,7 @@
 
 **모드**
 - 모드팩 업데이트: 받기 전에 새로 생길 파일을 `.mylauncher-pack.json`의 `pending`에 적는다(이미 있던 파일은 빼고). 실패·취소 뒤 다른 버전으로 가도 그 파일을 치운다. 끝까지 되면 지워진다.
-- 모드팩 업데이트 자동 되돌리기(`packs/run.rs`): 기존 인스턴스를 고치기 **전에** `timemachine::take_before`로 "모드팩 업데이트 전" 기록을 기다려서 남긴다(뒤에서 만드는 `auto_blocking`과 달리 1분 합치기·건너뛰기 없음, 기록 하나 없던 큰 모드팩은 처음에 오래 걸림). 기록을 못 남기면 파일을 건드리지 않고 업데이트를 거부한다(설정에서 타임머신을 끈 경우만 경고하고 계속). 모드 받기·압축 풀기가 실패·취소되거나 마지막 인스턴스 저장이 실패하면 `rollback_update`가 `timemachine::rollback_to`(= `restore_files`: 안전 경로 검사, 기록에 없는 새 파일은 휴지통)로 기록 상태로 되돌리고, 미리 읽어 둔 `.mylauncher-pack.json`(타임머신이 안 담음)도 되돌린다(원래 없었으면 지움). 게임·서버는 `begin_task`의 준비 중 표시가 막아 되돌리는 동안 켜지지 않는다. 되돌리기도 실패하면 오류 글에 "업데이트 전 상태로 되돌리지 못했어요 … '되돌리기'에서 \"모드팩 업데이트 전\" 기록"이 들어가고(취소해도 이 글은 `start`가 남김) `pending` 기록은 그대로라 다시 업데이트하면 받다 만 파일을 치운다. 기록 범위 밖(타임머신 `DIRS`·`FILES` 밖, 예: 모드팩 overrides가 푼 `scripts` 등)은 되돌리지 않는다. 새로 설치는 해당 없음(만든 인스턴스를 통째로 지움).
+- 모드팩 업데이트 자동 되돌리기(`packs/run.rs`): 기존 인스턴스를 고치기 **전에** `timemachine::take_before`로 "모드팩 업데이트 전" 기록을 기다려서 남긴다(뒤에서 만드는 `auto_blocking`과 달리 1분 합치기·건너뛰기 없음, 기록 하나 없던 큰 모드팩은 처음에 오래 걸림). 기록을 못 남기면 파일을 건드리지 않고 업데이트를 거부한다(설정에서 타임머신을 끈 경우만 경고하고 계속). 모드 받기·압축 풀기가 실패·취소되거나 인스턴스 저장이 실패하면 (같이 받던 게임 설치를 완전히 멈춘 뒤) `rollback_update`가 `timemachine::rollback_to`(= `restore_files`: 안전 경로 검사, 기록에 없는 새 파일은 휴지통)로 기록 상태로 되돌리고, 미리 읽어 둔 `.mylauncher-pack.json`(타임머신이 안 담음)도 되돌린다(원래 없었으면 지움). 게임·서버는 `begin_task`의 준비 중 표시가 막아 되돌리는 동안 켜지지 않는다. 되돌리기도 실패하면 오류 글에 "업데이트 전 상태로 되돌리지 못했어요 … '되돌리기'에서 \"모드팩 업데이트 전\" 기록"이 들어가고(취소해도 이 글은 `start`가 남김) `pending` 기록은 그대로라 다시 업데이트하면 받다 만 파일을 치운다. 기록 범위 밖(타임머신 `DIRS`·`FILES` 밖, 예: 모드팩 overrides가 푼 `scripts` 등)은 되돌리지 않는다. 새로 설치는 해당 없음(만든 인스턴스를 통째로 지움).
 - 튕기는 모드 찾기: 파일을 먼저 맞추고 성공했을 때만 다음 판을 저장한다. [다시 해 보기]와 게임 켜기 직전(`bisect::prepare_start`)에 파일을 기록대로 다시 맞춘다.
 - GitHub 모드 시험이 실패하면 방금 만든 `[시험]` 복제본만 휴지통으로 보낸다.
 
