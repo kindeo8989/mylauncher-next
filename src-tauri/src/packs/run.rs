@@ -3,18 +3,35 @@ use super::*;
 // 게임(본체·Java·모드 로더)을 meta에 깔고 실행할 버전 이름을 돌려주는 일. instance.json은 건드리지 않는다. (시험은 인터넷이 필요 없는 가짜를 넣는다)
 pub(super) type InstallGame = dyn for<'a> Fn(&'a instance::Instance, &'a RunControl, &'a (dyn Fn(&str) + Sync)) -> BoxFuture<'a, Result<String, String>> + Sync;
 
+// 파일 하나를 휴지통으로 보내는 일 (시험은 진짜 휴지통을 쓰지 않게 다른 것을 넣는다)
+pub(super) type Trash = fn(&Path) -> Result<(), String>;
+
 // announce(id, 이름): 어느 인스턴스에 설치하는 중인지 화면에 알린다 (인스턴스 카드에 진행 막대를 그리려고).
 pub(super) async fn run(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync)) -> Result<Value, String> {
-    run_with(req, control, log, announce, &|inst, control, log| {
-        Box::pin(async move {
-            let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
-            crate::game::prepare_game(inst, false, &java, control, log).await.map(|(_, id)| id)
-        })
-    })
+    run_with(
+        req,
+        control,
+        log,
+        announce,
+        &|inst, control, log| {
+            Box::pin(async move {
+                let java = crate::game::settings::JavaPrefs::new(&crate::game::settings::load(), inst.settings.java_path.clone());
+                crate::game::prepare_game(inst, false, &java, control, log).await.map(|(_, id)| id)
+            })
+        },
+        system::move_to_trash,
+    )
     .await
 }
 
-pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync), announce: &(dyn Fn(&str, &str) + Sync), install_game: &InstallGame) -> Result<Value, String> {
+pub(super) async fn run_with(
+    req: Request,
+    control: &Arc<RunControl>,
+    log: &(dyn Fn(&str) + Sync),
+    announce: &(dyn Fn(&str, &str) + Sync),
+    install_game: &InstallGame,
+    trash: Trash,
+) -> Result<Value, String> {
     let cache = paths::user_data().join("pack-cache");
     // 단계마다 걸린 시간을 "시간: …" 줄로 로그에 남긴다 (어디가 느린지 보려고)
     let run_started = std::time::Instant::now();
@@ -200,9 +217,19 @@ pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn
         system::ensure_free_space(&dir, need)?;
         let old = read_tracked(&dir);
         let old_checker = read_tracked_checker(&dir);
+        let old_over = read_tracked_overrides(&dir);
+        // 압축 파일의 overrides에서 풀 모드. 버전을 고정한 모드의 것(over_pinned)은 풀지 않는다
+        let over = match &zip {
+            Some((zip_path, _)) => {
+                let (zp, pre) = (zip_path.clone(), plan.overrides.clone());
+                tauri::async_runtime::spawn_blocking(move || override_mods(&zp, &pre)).await.map_err(|e| e.to_string())??
+            }
+            None => vec![],
+        };
+        let (over_pinned, over_mods): (Vec<String>, Vec<String>) = over.into_iter().partition(|r| pinned_rel(r));
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         // 받기 전에 "이번에 새로 받을 파일"을 적어 둔다: 받다가 실패·취소돼도 다음 업데이트(다른 버전이어도)가 그 파일을 모드팩 파일로 알고 치운다. 이미 있던 파일은 적지 않는다.
-        let new_rels: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).collect();
+        let new_rels: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).chain(over_mods.iter().cloned()).collect();
         let pending = {
             let d = dir.clone();
             tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())??
@@ -237,7 +264,8 @@ pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn
             Some((zip_path, _)) => {
                 mods_log("모드팩 설정 파일을 푸는 중...");
                 let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
-                tauri::async_runtime::spawn_blocking(move || extract_overrides(&zp, &pre, &d)).await.map_err(|e| e.to_string())??
+                let skip: HashSet<String> = over_pinned.iter().map(|r| rel_key(r)).collect();
+                tauri::async_runtime::spawn_blocking(move || extract_overrides_except(&zp, &pre, &d, &skip)).await.map_err(|e| e.to_string())??
             }
             None => 0,
         };
@@ -250,21 +278,49 @@ pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn
         wants.retain(|w| !pinned_rel(&w.rel()));
         let checker_rel: Vec<String> = wants.iter().map(checker::Want::rel).collect();
         // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
-        let now: HashSet<&str> = plan.files.iter().map(|f| f.rel.as_str()).chain(checker_rel.iter().map(String::as_str)).collect();
-        for gone in old_checker.iter().filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
+        // 이름은 대소문자를 가리지 않고 비교한다 (윈도우에서는 같은 파일이라, 대소문자만 바뀐 새 파일을 지우게 된다)
+        let now: HashSet<String> = plan.files.iter().map(|f| &f.rel).chain(&checker_rel).chain(&over_mods).map(|r| rel_key(r)).collect();
+        let mut removed = vec![];
+        for gone in old_checker.iter().chain(&old).chain(&pending).chain(old_over.iter().flatten()).filter(|o| !now.contains(&rel_key(o)) && !pinned_rel(o)) {
             if let Some(rel) = safe_rel(gone) {
-                let _ = std::fs::remove_file(dir.join(rel));
+                if std::fs::remove_file(dir.join(rel)).is_ok() {
+                    removed.push(gone.rsplit(['/', '\\']).next().unwrap_or(gone).to_string());
+                }
             }
         }
-        for gone in old.iter().chain(pending.iter()).filter(|o| !now.contains(o.as_str()) && !pinned_rel(o)) {
-            if let Some(rel) = safe_rel(gone) {
-                let _ = std::fs::remove_file(dir.join(rel));
+        if !removed.is_empty() {
+            log(&format!("새 버전에 없는 모드팩 파일 {}개를 지웠어요: {}", removed.len(), short_list(&removed)));
+        }
+        // 옛 기록에는 overrides에서 푼 모드가 없어서 위에서 지우지 못한다: 이번에 푼 것과 같은 모드의 옛 파일을 modId로 찾아 휴지통으로 보낸다.
+        // 짐작이라서, 기록이 생긴 다음 업데이트부터는 하지 않는다.
+        if !created && old_over.is_none() && !over_mods.is_empty() {
+            let by_hand: HashSet<String> = plan.manual.iter().map(|m| rel_key(&format!("{}/{}", m["folder"].as_str().unwrap_or("mods"), m["name"].as_str().unwrap_or("")))).collect();
+            let keep = |rel: &str| now.contains(&rel_key(rel)) || by_hand.contains(&rel_key(rel)) || pinned_rel(rel);
+            let (moved, failed): (Vec<String>, Vec<String>) =
+                system::blocking(|| old_same_mods(&dir, &over_mods, &keep, &inst.mc_version, &inst.loader).into_iter().partition(|f| trash(&dir.join("mods").join(f)).is_ok()));
+            if !moved.is_empty() {
+                log(&format!("새 버전과 같은 모드의 옛 파일 {}개를 휴지통으로 옮겼어요: {}", moved.len(), short_list(&moved)));
+            }
+            if !failed.is_empty() {
+                log(&format!("경고: 같은 모드의 옛 파일 {}개를 치우지 못했어요. 모드 칸에서 지워 주세요: {}", failed.len(), short_list(&failed)));
             }
         }
         // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
-        let kept = old.iter().filter(|o| !now.contains(o.as_str()) && pinned_rel(o));
-        let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(kept).collect();
-        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel }), false)?;
+        let is_kept = |o: &String| !now.contains(&rel_key(o)) && pinned_rel(o);
+        let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(old.iter().filter(|o| is_kept(o))).collect();
+        let kept_over: Vec<String> = match (&old_over, &guard) {
+            (Some(o), _) => o.iter().filter(|o| is_kept(o)).cloned().collect(),
+            // 옛 기록: 고정해서 풀지 않은 모드의 지금 파일을 모드팩이 푼 것으로 본다
+            (None, Some(g)) => {
+                let stem = crate::mods::patchnotes::stem;
+                let mut v: Vec<String> = g.rels.iter().filter(|r| over_pinned.iter().any(|p| stem(p) == stem(r)) && is_kept(r) && !old.contains(r)).cloned().collect();
+                v.sort();
+                v
+            }
+            (None, None) => vec![],
+        };
+        let overrides: Vec<&String> = over_mods.iter().chain(&kept_over).collect();
+        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel, "overrides": overrides }), false)?;
         if !wants.is_empty() {
             let t = std::time::Instant::now();
             match checker::fetch(&wants, &dir, control, mods_log).await {
@@ -351,6 +407,17 @@ pub(super) async fn run_with(req: Request, control: &Arc<RunControl>, log: &(dyn
         }
     }
     Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note }))
+}
+
+// 로그에 적을 파일 이름들 (많으면 앞의 20개만)
+fn short_list(names: &[String]) -> String {
+    let more = names.len().saturating_sub(20);
+    let head = names[..names.len() - more].join(", ");
+    if more > 0 {
+        format!("{head} 외 {more}개")
+    } else {
+        head
+    }
 }
 
 // 막힌 파일을 하나씩 받아 본다. 받은 것은 files로, 못 받은 것은 직접 받을 파일(manual)로 옮긴다. 취소할 때만 오류.

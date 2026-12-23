@@ -89,9 +89,37 @@ pub(super) fn add_size(total: u64, size: u64) -> Option<u64> {
     total.checked_add(size).filter(|t| *t <= MAX_OVERRIDE_BYTES)
 }
 
+// 모드팩 파일 경로끼리 비교할 때 쓰는 이름: 윈도우는 대소문자와 구분자('/'·'\')를 가리지 않는다
+pub(super) fn rel_key(rel: &str) -> String {
+    rel.replace('\\', "/").to_lowercase()
+}
+
+// extract_overrides가 mods 폴더에 풀 모드 파일들 (인스턴스 폴더 기준 경로 "mods/…", 이름순). 푸는 것과 같은 검사를 한다.
+pub(super) fn override_mods(zip_path: &Path, prefixes: &[String]) -> Result<Vec<String>, String> {
+    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
+    let zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+    let mut out: std::collections::BTreeMap<String, String> = Default::default();
+    for prefix in prefixes {
+        for name in zip.file_names() {
+            let name = name.replace('\\', "/");
+            let Some((folder, file)) = name.strip_prefix(prefix.as_str()).filter(|r| safe_rel(r).is_some()).and_then(|r| r.split_once('/')) else { continue };
+            let low = file.to_lowercase();
+            if folder.eq_ignore_ascii_case("mods") && (low.ends_with(".jar") || low.ends_with(".jar.disabled")) {
+                out.insert(low, format!("mods/{file}"));
+            }
+        }
+    }
+    Ok(out.into_values().collect())
+}
+
 // 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
-// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
 pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<usize, String> {
+    extract_overrides_except(zip_path, prefixes, dest, &HashSet::new())
+}
+
+// skip(rel_key 모양)에 든 파일은 풀지 않는다 (버전을 고정한 모드).
+// 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
+pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<usize, String> {
     let open = || -> Result<zip::ZipArchive<std::fs::File>, String> {
         let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
         zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
@@ -109,7 +137,7 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
             let entry = zip.by_index_raw(i).map_err(|e| e.to_string())?;
             let name = entry.name().replace('\\', "/");
             let Some(rest) = name.strip_prefix(prefix.as_str()) else { continue };
-            if entry.is_dir() || rest.is_empty() {
+            if entry.is_dir() || rest.is_empty() || skip.contains(&rel_key(rest)) {
                 continue;
             }
             let Some(rel) = safe_rel(rest) else { continue }; // 이상한 경로는 풀지 않는다
@@ -197,6 +225,33 @@ pub(super) fn rollback_update(root: &Path, dir: &Path, time: i64, track: Option<
 // 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것
 pub(super) fn read_tracked_checker(dir: &Path) -> Vec<String> {
     jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["checker"].clone()).ok()).unwrap_or_default()
+}
+
+// 압축 파일의 overrides/mods에서 푼 모드. None: 이 칸이 생기기 전의 기록이거나 기록이 없음 (옛 모드팩이 무엇을 풀었는지 모른다)
+pub(super) fn read_tracked_overrides(dir: &Path) -> Option<Vec<String>> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE))?.get("overrides").map(|v| serde_json::from_value(v.clone()).unwrap_or_default())
+}
+
+// overrides 칸이 없던 기록에서만: 새로 푼 모드(new_mods)와 같은 모드의 옛 파일을 mods 폴더에서 찾는다 (파일 이름, 이름순).
+// 켜 둔 jar만 보고, jar 자신의 첫 modId가 같을 때만 고른다. modId를 못 읽거나, 새 파일에는 없는 모드가 더 들어 있으면 고르지 않는다.
+// keep(경로): 이번 모드팩의 파일이거나 버전을 고정한 모드
+pub(super) fn old_same_mods(dir: &Path, new_mods: &[String], keep: &dyn Fn(&str) -> bool, mc: &str, loader: &str) -> Vec<String> {
+    let on = |f: &str| f.to_lowercase().ends_with(".jar");
+    let ids = |rels: &[String]| system::par_map(rels, |r| crate::mods::conflicts::own_ids(&dir.join(r), mc, loader));
+    let new: Vec<String> = new_mods.iter().filter(|r| on(r)).cloned().collect();
+    let new: Vec<(String, Vec<String>)> = ids(&new).into_iter().flatten().collect();
+    let mut have: Vec<String> = std::fs::read_dir(dir.join("mods"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .map(|e| format!("mods/{}", e.file_name().to_string_lossy()))
+        .filter(|r| on(r) && !keep(r))
+        .collect();
+    have.sort();
+    let same = |(main, all): (String, Vec<String>)| new.iter().any(|(m, n)| *m == main && all.iter().all(|i| n.contains(i)));
+    let found = ids(&have);
+    have.into_iter().zip(found).filter(|(_, i)| i.clone().is_some_and(same)).map(|(r, _)| r["mods/".len()..].to_string()).collect()
 }
 
 // 모드팩 변경 내역 한 줄: 버전 이름, 날짜(YYYY-MM-DD, 모르면 빈 글자), 적힌 글(마크다운·HTML일 수 있다)

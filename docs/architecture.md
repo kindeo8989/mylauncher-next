@@ -198,8 +198,8 @@
   - 아직: 게임 켜기 전 검사(폴더에 직접 넣은 jar)는 안 함.
   - 시험: 가짜 class로 SIG1(섞인 호출·하나 빠지면 아님)·SIG2·IP 바이트 모양·정상 class·잘린 파일, jar 안 jar. 실제 모드 읽기만 `cargo test live_malware_scan -- --ignored --nocapture`(이 PC: jar 4107개, 흔적 0개).
 - **모드 버전 고정(U)**: `mods/local/pins.rs`. 기록 `<인스턴스>/.mylauncher-pins.json {pins:[{key,name}]}`, 열쇠는 modId(`id:…`) 없으면 파일 이름 앞부분(`stem:…`, `patchnotes::stem`) → 껐다 켜거나 파일 이름이 바뀌어도 유지. 명령 `inst_mod_pin(id, fileName, pinned)`(모드 파일은 안 바꿔서 게임 중에도 됨, 모드 목록을 돌려줌). 모드 목록 `instance_mods::view`가 `pinned`를 붙이고(`mark_list`), 정보를 다 읽은 목록일 때 없어진 모드의 고정을 지운다(그래서 지우면 고정도 풀림).
-  - 막는 것: `inst_mods_check_updates`는 고정한 것에 `pinned:true`(화면은 흐린 "새 버전 · 고정됨", [모두 업데이트]·개수에서 뺌), `inst_mod_update`는 거부. 모드팩 업데이트 `packs::run`: `pack_guard`(고정한 모드의 stem·mods/ 경로)에 걸리는 새 파일·막힌 파일은 받지 않고, 옛 파일은 지우지 않고 `.mylauncher-pack.json`에 계속 적는다. `packs_update_preview`도 비교에서 빼고 `pinned`(이름)를 돌려줘 묻는 글에 "그대로 둬요".
-  - 막지 않는 것: 끄기·지우기·되돌리기. 모드팩 overrides(압축 안 설정 파일)는 건드리지 않음.
+  - 막는 것: `inst_mods_check_updates`는 고정한 것에 `pinned:true`(화면은 흐린 "새 버전 · 고정됨", [모두 업데이트]·개수에서 뺌), `inst_mod_update`는 거부. 모드팩 업데이트 `packs::run`: `pack_guard`(고정한 모드의 stem·mods/ 경로)에 걸리는 새 파일·막힌 파일은 받지 않고 압축 파일의 `overrides/mods`에서 풀지도 않으며, 옛 파일은 지우지 않고 `.mylauncher-pack.json`에 계속 적는다. `packs_update_preview`도 비교에서 빼고 `pinned`(이름)를 돌려줘 묻는 글에 "그대로 둬요".
+  - 막지 않는 것: 끄기·지우기·되돌리기. 모드팩 overrides의 설정 파일은 고정과 상관없이 푼다(`mods/` 아래 모드 파일만 고정을 따른다).
   - 화면: 모드 표 이름 옆 자물쇠(`cv-pin`), 펼친 줄 [버전 고정]/[버전 고정 풀기].
   - 시험: 열쇠(껐다 켜기·이름 바뀜), stem·경로 짝짓기(mods 밖 제외), 목록 표시·없어진 고정 정리.
 - **모드팩 섞기(V)**: `mods/tools/merge.rs`. A(기준) + B → 새 인스턴스, 원본은 읽기만(게임 중에도 됨). 같은 마인크래프트 버전·로더, 서버 인스턴스 아님(`read_pair`). 로더 버전·실행 설정·아이콘은 A, 권장 메모리는 큰 쪽, 모드팩 정보(source)는 넣지 않음(모드팩 업데이트가 덮어쓰지 않게).
@@ -288,7 +288,7 @@
 - CurseForge에서 만든 사람이 외부 받기를 막은 파일(API에 받는 주소가 없음): Modrinth(지문) → GitHub → 내 PC의 같은 파일 → CDN 주소를 만들어 받기(`packs/blocked.rs`) → "직접 받을 파일" 순서.
   지문(sha1)을 아는 파일만, 파일마다 한 번만 받아 보고, 못 받아도 나머지 설치는 계속한다. 막힌 파일에는 API 열쇠를 보내지 않고(열쇠는 API가 주소를 준 파일을 edge.forgecdn.net에서 받을 때만), 런처 이름(User-Agent)은 숨기거나 바꾸지 않는다.
   끄기: `remote-config/config.source.json`의 `curseforgeCdn`을 false로 바꿔 서명해 올린다 (런처는 켤 때와 3시간마다 확인).
-- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고). 받는 중인 파일은 `pending` 칸(아래 "버그 점검에서 바뀐 구조").
+- 모드팩이 넣은 파일 목록은 인스턴스의 `.mylauncher-pack.json`에 적는다 (모드팩 업데이트 때 없어진 파일만 지우려고). 받는 중인 파일은 `pending` 칸(아래 "버그 점검에서 바뀐 구조"). 압축 파일의 `overrides/mods`(client-overrides 포함)에서 푼 모드는 `overrides` 칸에 따로 적는다: `files`는 "바뀌는 것" 미리 보기가 받을 목록과 비교하는 칸이라 섞지 않는다. 이 칸이 없는 옛 기록(또는 기록 없음)에서 업데이트할 때 한 번만, 새로 푼 모드와 jar 자신의 첫 modId가 같은 옛 파일(켜 둔 것만, `old_same_mods`)을 찾아 휴지통으로 보낸다. modId를 못 읽거나 새 파일에 없는 모드가 더 든 jar는 그대로 둔다. 파일 이름 비교는 대소문자를 가리지 않는다(`rel_key`). 꺼 둔 모드(`.jar.disabled`)는 `files`와 같이 옛 버전이 남는다.
 
 ## 성능 (2026-12 측정·개선, 측정 도구는 시험용 복사본 + CDP)
 - Tauri의 `async`가 아닌 명령은 창을 맡은 메인 스레드에서 돈다. 그동안 창 끌기·다른 명령이 모두 멈추므로, 파일을 많이 다루는 명령은 `async` + `spawn_blocking`으로 만든다(예: `server_from_instance`의 모드 복사).
@@ -395,7 +395,7 @@
 - 진짜 Java로 보는 시험: `cargo build` 뒤 `MYLAUNCHER_TEST_JAVA`·`MYLAUNCHER_TEST_HELPER`·`MYLAUNCHER_TEST_DIR`을 정하고 `cargo test live_graceful -- --ignored --nocapture`.
 
 **모드**
-- 모드팩 업데이트: 받기 전에 새로 생길 파일을 `.mylauncher-pack.json`의 `pending`에 적는다(이미 있던 파일은 빼고). 실패·취소 뒤 다른 버전으로 가도 그 파일을 치운다. 끝까지 되면 지워진다.
+- 모드팩 업데이트: 받기 전에 새로 생길 파일(압축 파일에서 풀 `overrides/mods` 모드도)을 `.mylauncher-pack.json`의 `pending`에 적는다(이미 있던 파일은 빼고). 실패·취소 뒤 다른 버전으로 가도 그 파일을 치운다. 끝까지 되면 지워진다.
 - 모드팩 업데이트 자동 되돌리기(`packs/run.rs`): 기존 인스턴스를 고치기 **전에** `timemachine::take_before`로 "모드팩 업데이트 전" 기록을 기다려서 남긴다(뒤에서 만드는 `auto_blocking`과 달리 1분 합치기·건너뛰기 없음, 기록 하나 없던 큰 모드팩은 처음에 오래 걸림). 기록을 못 남기면 파일을 건드리지 않고 업데이트를 거부한다(설정에서 타임머신을 끈 경우만 경고하고 계속). 모드 받기·압축 풀기가 실패·취소되거나 인스턴스 저장이 실패하면 (같이 받던 게임 설치를 완전히 멈춘 뒤) `rollback_update`가 `timemachine::rollback_to`(= `restore_files`: 안전 경로 검사, 기록에 없는 새 파일은 휴지통)로 기록 상태로 되돌리고, 미리 읽어 둔 `.mylauncher-pack.json`(타임머신이 안 담음)도 되돌린다(원래 없었으면 지움). 게임·서버는 `begin_task`의 준비 중 표시가 막아 되돌리는 동안 켜지지 않는다. 되돌리기도 실패하면 오류 글에 "업데이트 전 상태로 되돌리지 못했어요 … '되돌리기'에서 \"모드팩 업데이트 전\" 기록"이 들어가고(취소해도 이 글은 `start`가 남김) `pending` 기록은 그대로라 다시 업데이트하면 받다 만 파일을 치운다. 기록 범위 밖(타임머신 `DIRS`·`FILES` 밖, 예: 모드팩 overrides가 푼 `scripts` 등)은 되돌리지 않는다. 새로 설치는 해당 없음(만든 인스턴스를 통째로 지움).
 - 튕기는 모드 찾기: 파일을 먼저 맞추고 성공했을 때만 다음 판을 저장한다. [다시 해 보기]와 게임 켜기 직전(`bisect::prepare_start`)에 파일을 기록대로 다시 맞춘다.
 - GitHub 모드 시험이 실패하면 방금 만든 `[시험]` 복제본만 휴지통으로 보낸다.

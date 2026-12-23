@@ -348,14 +348,27 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
     }
 }
 
-pub fn read_jar(jar: &Path, mc: &str, loader: &str) -> JarInfo {
-    let mut info = JarInfo::default();
-    let reader = match loader {
+fn reader_for(mc: &str, loader: &str) -> Reader {
+    match loader {
         "neoforge" => Reader::NeoForge,
         "fabric" | "quilt" => Reader::Fabric,
         _ if compat::is_legacy_forge(loader, mc) => Reader::LegacyForge,
         _ => Reader::Forge,
-    };
+    }
+}
+
+// jar 자신의 (첫 modId, modId 전부). 첫 modId는 "같은 모드 두 개"를 찾는 main과 같고, jar 안 jar의 것은 넣지 않는다. 못 읽으면 None.
+pub fn own_ids(jar: &Path, mc: &str, loader: &str) -> Option<(String, Vec<String>)> {
+    let mut zip = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok())?;
+    let mut info = JarInfo::default();
+    // 깊이 2: jar 안 jar는 열지 않는다
+    read_zip(&mut zip, reader_for(mc, loader), 2, true, &mut info, &mut Budget { count: 0, bytes: 0 });
+    info.main.map(|m| (m, info.provides))
+}
+
+pub fn read_jar(jar: &Path, mc: &str, loader: &str) -> JarInfo {
+    let mut info = JarInfo::default();
+    let reader = reader_for(mc, loader);
     if let Some(mut zip) = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok()) {
         read_zip(&mut zip, reader, 0, true, &mut info, &mut Budget { count: MAX_NESTED_TOTAL, bytes: MAX_NESTED_BYTES });
     }
