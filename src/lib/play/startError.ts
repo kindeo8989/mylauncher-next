@@ -8,6 +8,10 @@ export interface StartError {
 
 export function explainStartError(text: string): StartError {
   const t = String(text || '').toLowerCase();
+  // 로그인 서버 문제(글자는 account/auth.rs outage_text): 받기 문제도 로그인 만료도 아니라서 먼저 본다
+  const login = /(xbox|로그인) 서버가 불안정/.exec(t);
+  if (login) return { reason: `${login[1] === 'xbox' ? 'Xbox 로그인' : '로그인'} 서버가 불안정해요. 잠시 뒤 다시 시도해 주세요`, retry: false };
+  if (/로그인 서버에 연결하지 못했/.test(t)) return { reason: '로그인 서버에 연결하지 못했어요. 인터넷을 확인하고 잠시 뒤 다시 시도해 주세요', retry: false };
   if (/디스크|공간|no space|os error (39|112)\)/.test(t)) return { reason: '디스크 공간이 모자라요', retry: false };
   if (/os error (5|13|32|33)\)|액세스가 거부|권한/.test(t)) return { reason: '파일을 쓸 수 없어요. 다른 프로그램이 쓰고 있거나 백신이 막았을 수 있어요', retry: false };
   if (/os error (3|123|206)\)/.test(t)) return { reason: '게임 폴더 위치에 문제가 있어요', retry: false };

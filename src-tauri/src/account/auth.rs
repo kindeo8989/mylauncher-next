@@ -190,6 +190,34 @@ impl AuthError {
         let code = self.code.as_deref().unwrap_or("").to_lowercase();
         code == "invalid_client" || code == "unauthorized_client" || self.message.to_lowercase().contains("invalid app registration")
     }
+    // 로그인이 만료된 게 아니라 서버 고장·연결 문제일 때의 안내 (다시 로그인해도 소용없으니 기다리라고 알린다). 아니면 None
+    fn outage_text(&self) -> Option<String> {
+        if self.code.as_deref() == Some(CODE_NETWORK) {
+            return Some("로그인 서버에 연결하지 못했어요. 인터넷을 확인하고 잠시 뒤에 다시 시도해 주세요.".into());
+        }
+        let server = if self.message.starts_with("Xbox") { "Xbox" } else { "로그인" };
+        match self.status {
+            Some(s) if s >= 500 || s == 429 => Some(format!("{server} 서버가 불안정해요. 잠시 뒤에 다시 시도해 주세요.")),
+            _ => None,
+        }
+    }
+}
+
+// 서버의 답을 받지 못한 오류에 붙이는 이름 (AuthError.code)
+const CODE_NETWORK: &str = "network";
+
+fn network_error(message: impl Into<String>) -> AuthError {
+    AuthError { message: message.into(), status: None, code: Some(CODE_NETWORK.into()) }
+}
+
+// 게임을 켤 때 조용한 재로그인이 실패하면 보여 줄 글자
+fn session_error_text(e: &AuthError) -> String {
+    if e.is_app_blocked() {
+        return APP_BLOCKED_MESSAGE.into();
+    }
+    let detail: String = mask_secrets(&e.message).chars().take(200).collect();
+    let notice = e.outage_text().unwrap_or_else(|| "로그인이 만료됐거나 확인하지 못했어요. 다시 로그인해 주세요.".into());
+    format!("{notice} ({detail})")
 }
 
 impl std::fmt::Display for AuthError {
@@ -204,16 +232,21 @@ pub fn login_error_text(e: &AuthError) -> String {
         return APP_BLOCKED_MESSAGE.into();
     }
     let m: String = mask_secrets(&e.message).chars().take(200).collect();
+    if let Some(notice) = e.outage_text() {
+        return format!("로그인 오류: {notice} ({m})");
+    }
     format!("로그인 오류: {}", if m.is_empty() { "알 수 없는 오류".into() } else { m })
 }
 
 async fn send_json(req: reqwest::RequestBuilder) -> Result<(u16, Value, String), AuthError> {
-    let res = tokio::time::timeout(LOGIN_TIMEOUT, req.send())
-        .await
-        .map_err(|_| AuthError::new("로그인 서버가 응답하지 않아요. 잠시 뒤에 다시 시도해 주세요."))?
-        .map_err(|e| AuthError::new(crate::core::http::short_error(&e)))?;
+    let res = tokio::time::timeout(LOGIN_TIMEOUT, req.send()).await.map_err(|_| network_error("시간 초과"))?.map_err(|e| network_error(crate::core::http::short_error(&e)))?;
     let status = res.status().as_u16();
-    let text = tokio::time::timeout(LOGIN_TIMEOUT, res.text()).await.map_err(|_| AuthError::new("로그인 서버가 응답하지 않아요. 잠시 뒤에 다시 시도해 주세요."))?.unwrap_or_default();
+    let text = match tokio::time::timeout(LOGIN_TIMEOUT, res.text()).await.map_err(|_| network_error("시간 초과"))? {
+        Ok(t) => t,
+        // 성공 답이 도중에 끊기면 빈 토큰으로 이어 가지 않고 연결 문제로 알린다
+        Err(e) if (200..300).contains(&status) => return Err(network_error(crate::core::http::short_error(&e))),
+        Err(_) => String::new(),
+    };
     let body = serde_json::from_str(&text).unwrap_or(Value::Null);
     Ok((status, body, text))
 }
@@ -627,8 +660,7 @@ pub async fn get_session() -> Result<Option<McSession>, String> {
             *SESSION_CACHE.lock().unwrap() = Some((std::time::Instant::now(), who, s.clone()));
             Ok(Some(s))
         }
-        Err(e) if e.is_app_blocked() => Err(APP_BLOCKED_MESSAGE.into()),
-        Err(e) => Err(format!("로그인이 만료됐거나 확인하지 못했어요. 다시 로그인해 주세요. ({})", mask_secrets(&e.message).chars().take(200).collect::<String>())),
+        Err(e) => Err(session_error_text(&e)),
     }
 }
 
@@ -793,6 +825,26 @@ mod tests {
         let e2 = AuthError { message: "expired".into(), status: Some(400), code: Some("invalid_grant".into()) };
         assert!(!e2.is_app_blocked());
         assert_eq!(mask_secrets(&format!("t={}", "a".repeat(50))), "***");
+    }
+
+    #[test]
+    fn outage_is_not_expired_login() {
+        let err = |m: &str, status, code: Option<&str>| AuthError { message: m.into(), status, code: code.map(String::from) };
+        // 서버 고장: 다시 로그인하라고 하지 않는다
+        for s in [429, 500, 503] {
+            let t = session_error_text(&err("Xbox 로그인 실패", Some(s), None));
+            assert!(t.starts_with("Xbox 서버가 불안정해요.") && !t.contains("다시 로그인"), "{t}");
+        }
+        assert!(session_error_text(&err("마인크래프트 로그인 실패 (503)", Some(503), None)).starts_with("로그인 서버가 불안정해요."));
+        assert!(login_error_text(&err("Xbox 로그인 실패 (503)", Some(503), None)).contains("Xbox 서버가 불안정해요."));
+        // 답을 못 받음
+        let t = session_error_text(&network_error("연결 실패"));
+        assert!(t.starts_with("로그인 서버에 연결하지 못했어요.") && t.ends_with("(연결 실패)"), "{t}");
+        // 진짜 만료·계정 문제는 그대로
+        for e in [err("expired", Some(400), Some("invalid_grant")), err("Xbox 로그인 실패 (401)", Some(401), None), AuthError::new("x")] {
+            assert!(session_error_text(&e).contains("다시 로그인해 주세요."));
+        }
+        assert_eq!(session_error_text(&err("x", Some(400), Some("invalid_client"))), APP_BLOCKED_MESSAGE);
     }
 
     #[test]
