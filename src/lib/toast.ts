@@ -10,7 +10,7 @@ export function showToast(text: string, bad = false, action?: ToastAction) {
 }
 
 // ---- 쌓기 규칙 (순수 함수, 시험이 본다) ----
-export const TOAST_MAX = 3;
+export const TOAST_MAX = 3; // 보이는 하나 + 뒤에서 기다리는 것
 
 export interface ToastItem {
   key: number;
@@ -30,14 +30,16 @@ export function toastLife(t: Pick<ToastItem, 'bad' | 'action'>): number {
   return t.bad ? 8000 : t.action ? 6000 : 3000;
 }
 
-// 새 안내를 맨 아래에 더하고, 3개를 넘으면 오래된 일반 안내부터(없으면 가장 오래된 것) 뺀다
+// 새 안내를 더한다. 화면에는 하나만 보이므로(shownToast) 가려진 일반 안내는 버리고,
+// 오류와 버튼 있는 안내는 뒤에서 기다리게 둔다 (새 안내가 사라지면 다시 나온다). 모두 3개까지, 넘으면 가장 오래된 것을 뺀다
 export function pushToast(list: ToastItem[], item: ToastItem): ToastItem[] {
-  const next = [...list, item];
-  while (next.length > TOAST_MAX) {
-    const plain = next.findIndex((t, i) => i < next.length - 1 && !t.bad && !t.action);
-    next.splice(plain >= 0 ? plain : 0, 1);
-  }
-  return next;
+  const kept = list.filter((t) => t.bad || t.action).map((t) => (t.leaving ? { ...t, leaving: false } : t));
+  return [...kept, item].slice(-TOAST_MAX);
+}
+
+// 화면에 보일 하나: 가장 최근 것. 마우스나 초점이 올라가 있는 안내는 누르려던 버튼이 바뀌지 않게 그대로 둔다
+export function shownToast(list: ToastItem[], held: number | null): ToastItem | undefined {
+  return list.find((t) => t.key === held) ?? list.at(-1);
 }
 
 // 버튼을 누른 안내에서는 버튼을 뺀다 (한 번만 누를 수 있다)

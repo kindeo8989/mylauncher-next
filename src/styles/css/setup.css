@@ -13,7 +13,8 @@
 }
 
 .setup.closing {
-  animation: setup-out 200ms var(--ease-exit) both;
+  animation: setup-out var(--motion-exit) var(--ease-exit) both;
+  pointer-events: none; /* 사라지는 동안 눌리지 않게 */
 }
 
 @keyframes setup-in {
@@ -141,6 +142,14 @@
   margin: var(--space-3) 0 0;
   font-size: var(--font-body);
   font-weight: 600;
+}
+
+/* 가져오기 단계: 창이 낮아도 [가져오기]가 늘 보이게 아래에 붙인다 */
+.setup-body .imp-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-5)); /* .setup-body의 아래 여백만큼 더 내려 틈으로 목록이 비치지 않게 */
+  padding: 12px 0;
+  background: var(--bg);
 }
 
 .setup-foot {

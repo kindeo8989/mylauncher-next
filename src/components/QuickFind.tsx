@@ -4,6 +4,7 @@
 // "설정에서 찾기"·"모드팩 찾기"도 보인다. 고르면 그 칸을 그 이름으로 걸러서 연다.
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { PageName } from '../app/pages';
+import { isComposingKey, noteDialogClosed } from '../lib/escGuard';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/play/playFlow';
 import { serversShown } from '../lib/play/serverStore';
@@ -240,6 +241,15 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (isComposingKey(e.nativeEvent)) return; // 한글을 조합하는 중: Esc는 조합만 취소한다
+    if (e.key === 'Escape') {
+      // 글이 있어도 한 번에 닫는다. 브라우저의 "글 지우기"와 화면의 "홈으로"(playFlow)까지 가지 않게 여기서 끝낸다
+      e.preventDefault();
+      e.stopPropagation();
+      noteDialogClosed();
+      setOpen(false);
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setIndex((at + 1) % Math.max(shown.length, 1));

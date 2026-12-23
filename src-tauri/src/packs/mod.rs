@@ -227,6 +227,23 @@ mod tests {
     }
 
     #[test]
+    fn update_is_as_stable_as_current() {
+        let v = |id: &str, t: &str| json!({ "id": id, "type": t, "mc": ["1.20.1"], "loaders": ["fabric"] });
+        let list = [v("a2", "alpha"), v("b2", "beta"), v("r2", "release"), v("a1", "alpha"), v("b1", "beta"), v("r1", "release")];
+        let pick = |cur: &str| pick_update(&list, "1.20.1", "fabric", cur).map(|x| x["id"].as_str().unwrap().to_string());
+        assert_eq!(pick("r1").as_deref(), Some("r2")); // 정식 → 정식만
+        assert_eq!(pick("r2"), None); // 더 새 알파·베타는 알리지 않는다
+        assert_eq!(pick("b1").as_deref(), Some("b2")); // 베타 → 정식·베타
+        assert_eq!(pick("b2"), None);
+        assert_eq!(pick("a1").as_deref(), Some("a2"));
+        assert_eq!(pick("gone").as_deref(), Some("r2")); // 목록에서 사라진 버전은 정식으로 본다
+                                                         // 날짜는 새것이지만 번호가 더 낮은 정식은 베타를 쓰는 사람에게 권하지 않는다. 같은 번호의 정식은 권한다
+        let n = |id: &str, t: &str, num: &str| json!({ "id": id, "type": t, "number": num, "mc": ["1.20.1"], "loaders": ["fabric"] });
+        let up = |num: &str| pick_update(&[n("r", "release", num), n("b", "beta", "15.0.0-beta.6")], "1.20.1", "fabric", "b").is_some();
+        assert_eq!((up("14.2.0"), up("15.0.0"), up("15.0"), up("v15.1"), up("final")), (false, true, true, true, true));
+    }
+
+    #[test]
     fn update_stays_on_same_minecraft_version() {
         let list = vec![
             json!({ "id": "c", "number": "15.0", "mc": ["26.3"], "loaders": ["fabric"] }),

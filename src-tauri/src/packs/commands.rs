@@ -76,14 +76,35 @@ pub async fn packs_check_update(id: String) -> Value {
     }
 }
 
+// 번호의 첫 x.y.z (끝의 0은 뺀다: 1.0과 1.0.0은 같다). 화면 instances/packButton.ts의 core와 같은 규칙
+fn version_core(v: &Value) -> Option<Vec<u64>> {
+    static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"[0-9]+(?:\.[0-9]+)+").unwrap());
+    let mut n: Vec<u64> = RE.find(v["number"].as_str()?)?.as_str().split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
+    while n.last() == Some(&0) {
+        n.pop();
+    }
+    Some(n)
+}
+
 // 최신 순 버전 목록에서 "업데이트할 버전"을 고른다. 같은 마인크래프트 버전(과 모드 로더)용만 본다:
 // 모드팩이 새 마인크래프트 버전으로 넘어간 것은 월드가 깨질 수 있어서 자동으로 권하지 않는다.
+// 지금 쓰는 것보다 덜 안정된 버전도 권하지 않는다: 정식을 쓰면 정식만, 베타를 쓰면 정식·베타 (화면 instances/packButton.ts와 같은 규칙).
+// 알파·베타를 쓸 때는 날짜만 새것인 더 낮은 번호(15.0.0-beta를 쓰는데 14.2.0)도 뺀다.
 // 지금 버전이 그중 가장 새것이면(또는 맞는 버전이 없으면) None.
 pub fn pick_update(list: &[Value], mc: &str, loader: &str, current_id: &str) -> Option<Value> {
+    let risk = |v: &Value| match v["type"].as_str() {
+        Some("beta") => 1,
+        Some("alpha") => 2,
+        _ => 0,
+    };
+    let current = list.iter().find(|v| v["id"].as_str() == Some(current_id));
+    let mine = current.map_or(0, risk);
+    let core = current.filter(|_| mine > 0).and_then(version_core);
+    let lower = |v: &Value| core.as_ref().zip(version_core(v)).is_some_and(|(c, n)| n < *c);
     let fits = |v: &&Value| {
         let has = |key: &str, want: &str| v[key].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| s.eq_ignore_ascii_case(want))));
         let loaders_known = v["loaders"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str().is_some_and(|s| !s.is_empty())));
-        has("mc", mc) && (loader == "vanilla" || !loaders_known || has("loaders", loader))
+        risk(v) <= mine && !lower(v) && has("mc", mc) && (loader == "vanilla" || !loaders_known || has("loaders", loader))
     };
     let newest = list.iter().find(fits)?;
     (newest["id"].as_str() != Some(current_id)).then(|| newest.clone())

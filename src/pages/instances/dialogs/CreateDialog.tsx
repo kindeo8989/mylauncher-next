@@ -122,7 +122,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             type="button"
             onClick={() => {
               onClose();
-              openImportLocal();
+              openImportLocal(true);
             }}
           >
             <strong>
@@ -134,7 +134,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             type="button"
             onClick={() => {
               onClose();
-              openShareInstall();
+              openShareInstall(undefined, true);
             }}
           >
             <strong>

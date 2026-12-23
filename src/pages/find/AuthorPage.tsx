@@ -3,6 +3,7 @@
 // Modrinth는 제작자 이름, CurseForge는 숫자 id로 찾는다 (Rust packs_by_author, 모든 종류 최대 100개를 한 번에).
 // 가입일은 Modrinth만 준다. 사진은 둘 다 (CurseForge는 Rust가 받아 data: 주소로 넘긴다).
 import { useEffect, useMemo, useState } from 'react';
+import NetImg from '../../components/NetImg';
 import BackButton from '../../components/BackButton';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
@@ -83,7 +84,7 @@ export default function AuthorPage({ active, hidden, author, onOpen }: { active:
   return (
     <section className="page pd fa" data-page="find" hidden={!active || hidden} aria-label={`${author.name}의 프로젝트`}>
       <header className="pd-head">
-        {banner && <img className="pd-banner blur" src={banner} alt="" draggable={false} />}
+        {banner && <NetImg className="pd-banner blur" src={banner} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />
         <div className="pd-title">
           <InstIcon icon={icon} name={author.name} />

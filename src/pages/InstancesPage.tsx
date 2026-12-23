@@ -6,6 +6,7 @@ import { useApp } from '../app/AppContext';
 import { G, Ico } from '../components/Ico';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
+import NetImg from '../components/NetImg';
 import { holdPlay, openFind, openShareInstall, instanceChanged, playInstance, selectInstance, type NewInstanceKind, type PackStarted } from '../lib/play/playFlow';
 import { loadModList } from '../lib/mods/modsStore';
 import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/gameRuns';
@@ -284,11 +285,12 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const askRemove = async (i: Instance) => {
     const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.' + (i.managed ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''), okLabel: '휴지통으로 보내기', danger: true });
     if (ok === null) return;
-    const r = await invoke<ListResult>('instance_delete', { id: i.id });
+    const r = await invoke<ListResult>('instance_delete', { id: i.id }).catch((e): ListResult => ({ ok: false, error: String(e) }));
+    if (!r.ok) return showToast(`'${i.name}' 인스턴스를 지우지 못했어요. ${(r.error ?? '').replace(/^지우지 못했어요\.\s*/, '')}`.trim(), true);
     changed(r);
-    if (!r.ok) return;
     setViewId('');
     openTab('overview');
+    showToast(`'${i.name}' 인스턴스를 휴지통으로 보냈어요.`);
   };
 
   // 여러 개 골라 지우기: 게임이 켜져 있거나 받는 중인 인스턴스는 고를 수 없다 (Rust instance_delete도 거부한다)
@@ -429,7 +431,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           {installing && !list.some((i) => i.id === installing.id) && (
             <div className={`ip-row${follow ? ' on' : ''}`}>
               <button type="button" className="ip-name" onClick={() => setFollow(true)}>
-                <img src={packIcon ?? 'images/home/3.webp'} alt="" draggable={false} />
+                <NetImg src={packIcon ?? 'images/home/3.webp'} fallback={<img src="images/home/3.webp" alt="" draggable={false} />} alt="" draggable={false} />
                 <span>
                   <strong title={installing.name}>{installing.name}</strong>
                   <small>설치하는 중{installing.percent !== null ? ` · ${installing.percent}%` : ''}</small>

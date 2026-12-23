@@ -885,6 +885,15 @@ span.ichip.cv-upd {
   flex-direction: column;
   gap: 12px;
 }
+.imp-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.imp-pick > .versions {
+  flex: 1;
+  min-width: 0;
+}
 .imp-list {
   margin: 0;
   padding: 0;

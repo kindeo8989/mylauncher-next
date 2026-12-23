@@ -2,6 +2,7 @@
 // 전체 탭에는 전체 공지·RPG 패치노트·런처 소식과 마인크래프트 공식 소식이 날짜순으로 섞인다. 마인크래프트 탭은 공식 소식(누르면 minecraft.net)과
 // 자바판 패치노트(런처 안에서 읽기). 글자는 React가 글자로만 넣고, 패치노트 본문은 richText가 허용한 태그만 그린다.
 import { useEffect, useRef, useState } from 'react';
+import NetImg, { useNetImage } from '../components/NetImg';
 import { useApp } from '../app/AppContext';
 import BackButton from '../components/BackButton';
 import { G, Ico } from '../components/Ico';
@@ -63,13 +64,12 @@ interface CardData {
 
 // 사진이 있으면 사진 카드, 없으면 글자만 있는 카드
 function Card({ c }: { c: CardData }) {
-  const [bad, setBad] = useState(false);
-  const photo = Boolean(c.image) && !bad;
+  const { ok: photo, onError } = useNetImage(c.image);
   return (
     <button type="button" className={`nw-card${photo ? '' : ' plain'}`} onClick={c.onOpen} title={c.ext ? 'minecraft.net에서 열어요' : undefined}>
       {photo && (
         <span className="nw-pic">
-          <img src={c.image!} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={() => setBad(true)} />
+          <img src={c.image!} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={onError} />
         </span>
       )}
       <span className="nw-meta">
@@ -100,7 +100,7 @@ function Hero({ slides }: { slides: CardData[] }) {
   }, [shown.cur.key, shown.prev]);
   const inner = (s: CardData) => (
     <>
-      <img src={s.image ?? ""} alt="" draggable={false} referrerPolicy="no-referrer" />
+      <NetImg src={s.image} fallback={<img src="images/home/6.webp" alt="" draggable={false} />} alt="" draggable={false} referrerPolicy="no-referrer" />
       <span>
         <span className="nw-tag">
           {s.tag} · {newsDate(s.date)}
@@ -212,7 +212,7 @@ function McReader({ patch }: { patch: McPatch }) {
   return (
     <article key={patch.id}>
       <BackButton className="back-sq nw-back" />
-      {patch.image && <img className="nw-photo" src={patch.image} alt="" draggable={false} referrerPolicy="no-referrer" />}
+      {patch.image && <NetImg className="nw-photo" src={patch.image} alt="" draggable={false} referrerPolicy="no-referrer" />}
       <div className="nw-panel nw-head">
         <span className="nw-tag">{patch.type === 'release' ? '정식' : '시험판'}</span>
         <h1>{patch.title}</h1>
@@ -236,7 +236,7 @@ function McNewsReader({ news, onOpenLink }: { news: McNews; onOpenLink: () => vo
   return (
     <article key={news.id}>
       <BackButton className="back-sq nw-back" />
-      {news.image && <img className="nw-photo contain" src={news.image} alt="" draggable={false} referrerPolicy="no-referrer" />}
+      {news.image && <NetImg className="nw-photo contain" src={news.image} alt="" draggable={false} referrerPolicy="no-referrer" />}
       <div className="nw-panel nw-head">
         <span className="nw-tag">마인크래프트 소식</span>
         <h1>{news.title}</h1>
@@ -401,7 +401,7 @@ export default function NewsPage({ active }: { active: boolean }) {
         ) : cur ? (
           <article key={cur.id} className="m-rise">
             <BackButton className="back-sq nw-back" />
-            {cur.image && <img className="nw-photo" src={cur.image} alt="" draggable={false} />}
+            {cur.image && <NetImg className="nw-photo" src={cur.image} alt="" draggable={false} />}
             <div className="nw-panel nw-head">
               <span className="nw-tag">{kindLabel(cur.kind)}</span>
               <h1>{cur.title}</h1>

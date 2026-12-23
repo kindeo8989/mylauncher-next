@@ -1,5 +1,6 @@
 // 인스턴스 화면 오른쪽: 모드팩을 새로 설치하는 중일 때 보이는 칸. 지금 하는 일과 진행 막대, 설치 과정(런처 기록)을 보여 준다.
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import NetImg from '../../components/NetImg';
 import { getLogLines, subscribeLog } from '../../lib/logStore';
 import { G, Ico } from '../../components/Ico';
 import { InstIcon, InstallProgress } from './parts';
@@ -34,7 +35,7 @@ export default function InstallPane({ p, icon }: { p: Installing; icon: string |
   return (
     <div className="in-pane">
       <header className="in-head">
-        {icon && <img className="in-blur" src={icon} alt="" draggable={false} />}
+        {icon && <NetImg className="in-blur" src={icon} alt="" draggable={false} />}
         <div className="in-title">
           <InstIcon icon={icon} name={p.name} />
           <div>

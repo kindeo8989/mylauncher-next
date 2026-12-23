@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import NetImg from '../../components/NetImg';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { invoke } from '../../lib/tauri';
@@ -69,7 +70,7 @@ export function Contents({ hit, versions, version, setVersion }: { hit: Found; v
                 <tr key={`${i.file}:${n}`}>
                   <td>
                     <span className="pd-item">
-                      {i.icon ? <img src={i.icon} alt="" loading="lazy" draggable={false} /> : <span className="pd-noicon" aria-hidden="true">{(i.name ?? i.file).charAt(0).toUpperCase()}</span>}
+                      <NetImg src={i.icon} alt="" loading="lazy" draggable={false} fallback={<span className="pd-noicon" aria-hidden="true">{(i.name ?? i.file).charAt(0).toUpperCase()}</span>} />
                       <span>
                         {i.url ? (
                           <button type="button" className="pd-link" title="모드 페이지 열기" onClick={() => invoke('packs_open_link', { url: i.url })}>

@@ -1,5 +1,6 @@
 // 찾기 목록의 부품: 왼쪽 필터 묶음, 위쪽 찾기 줄, 결과 목록(줄/카드). 모드팩 찾기(FindPage)와 인스턴스의 받기(ContentMarket)가 같이 쓴다.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import NetImg from '../../components/NetImg';
 import { Dropdown } from '../../components/Dropdown';
 import { G, Ico, ServerIco } from '../../components/Ico';
 import { count } from '../instances/types';
@@ -256,7 +257,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
               <li key={keyOf(h)} className={`fd-card ${enter}`} style={at}>
                 <button type="button" className="fd-open" onClick={() => onOpen(h)} title={h.description}>
                   <span className="fd-art" aria-hidden="true">
-                    {h.icon && <img className="fd-blur" src={h.icon} alt="" loading="lazy" />}
+                    {h.icon && <NetImg className="fd-blur" src={h.icon} alt="" loading="lazy" />}
                     {art(h)}
                   </span>
                   <strong>{h.title}</strong>
@@ -289,7 +290,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
           const tags = hitTags(h);
           return (
             <li key={keyOf(h)} className={`fr ${enter}${g.busy ? ' busy' : ''}${g.done ? ' done' : ''}`} style={at}>
-              {h.icon && <img className="fr-blur" src={h.icon} alt="" loading="lazy" aria-hidden="true" draggable={false} />}
+              {h.icon && <NetImg className="fr-blur" src={h.icon} alt="" loading="lazy" aria-hidden="true" draggable={false} />}
               <button type="button" className="fr-open" onClick={() => onOpen(h)} title={h.description}>
                 {art(h)}
                 <span className="fr-text">

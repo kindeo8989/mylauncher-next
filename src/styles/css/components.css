@@ -167,7 +167,7 @@ button:focus-visible {
 .slider {
   position: absolute;
   inset: 0;
-  border-radius: var(--radius-lg); /* 높이(24px)의 절반: 양 끝이 둥근 알약 모양 */
+  border-radius: 999px; /* "각지게"를 골라도 스위치와 점은 둥글게 둔다 */
   background: var(--switch-off);
 }
 
@@ -177,7 +177,7 @@ button:focus-visible {
   left: 3px;
   width: 18px;
   height: 18px;
-  border-radius: var(--radius-panel);
+  border-radius: 999px;
   background: var(--switch-knob);
 }
 

@@ -1,5 +1,6 @@
 // 인스턴스 화면의 작은 부품: 아이콘, 설치 진행 막대, 창 열고 닫기, 확인·이름 묻기 창.
 import { useEffect, useRef, useState } from 'react';
+import { useNetImage } from '../../components/NetImg';
 import { invoke } from '../../lib/tauri';
 import type { Installing } from './types';
 
@@ -7,8 +8,9 @@ import type { Installing } from './types';
 // (글자 한 개를 넣은 빈 상자는 정보가 없다. 모드 로더는 제목 아래 줄에 이미 적혀 있다)
 export function InstIcon({ icon, server, name }: { icon: string | null; server?: boolean; name?: string }) {
   const src = icon ?? (server ? 'images/home/1.webp' : null);
-  if (src) return <img className="inst-icon" src={src} alt="" loading="lazy" />;
-  // 그림이 없는 인스턴스: 이름 첫 글자를 담은 조용한 칸 (제목이 홀로 떠 보이지 않게)
+  const { ok, onError } = useNetImage(src);
+  if (src && ok) return <img className="inst-icon" src={src} alt="" loading="lazy" onError={onError} />;
+  // 그림이 없거나 못 받은 인스턴스: 이름 첫 글자를 담은 조용한 칸 (제목이 홀로 떠 보이지 않게)
   const letter = name?.trim().charAt(0).toUpperCase();
   if (!letter) return null;
   return (

@@ -1,6 +1,7 @@
 // 인스턴스 화면의 "개요" 칸: 위에 버전·모드 로더·모드 수 카드와 모드팩 카드(+ 꺼진 친구 서버 켜기), 아래에 할 일 · 성능 한 줄 · RPG 소식(서버) 또는 최근 월드 · 최근 스크린샷.
 // 성능 카드(로딩 시간·메모리·spark)는 로그 칸 › 성능에 있다 (PerfPanel).
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import NetImg from '../../../components/NetImg';
 import { G, Ico } from '../../../components/Ico';
 import { inTauri, invoke } from '../../../lib/tauri';
 import { getPlayView, subscribePlay } from '../../../lib/play/playStore';
@@ -153,7 +154,7 @@ export default function Overview({ inst, active, selected, update, busy, onTab, 
         </div>
         {src && (
           <div className="ov-pack m-stagger" style={{ '--i': 4 } as CSSProperties}>
-            {inst.icon && <img className="ov-pack-blur" src={inst.icon} alt="" aria-hidden="true" draggable={false} />}
+            {inst.icon && <NetImg className="ov-pack-blur" src={inst.icon} alt="" aria-hidden="true" draggable={false} />}
             <InstIcon icon={inst.icon} name={packTitle} />
             <span className="ov-text">
               <strong title={packTitle}>{packTitle}</strong>

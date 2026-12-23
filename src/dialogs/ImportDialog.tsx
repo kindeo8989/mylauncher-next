@@ -2,6 +2,7 @@
 // 이미 2.x를 쓰던 사람에게는 켤 때 한 번만 저절로 뜬다 (찾은 게 있을 때만, 물어본 뒤에는 다시 뜨지 않는다).
 import { useEffect, useRef, useState } from 'react';
 import ImportLocal, { importable, scanLocal } from '../components/ImportLocal';
+import { openNewInstance } from '../lib/play/navigate';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';
@@ -12,16 +13,18 @@ export default function ImportDialog({ ready }: { ready: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [seq, setSeq] = useState(0); // 열 때마다 새로 찾게 한다
+  const [fromCreate, setFromCreate] = useState(false); // 새 인스턴스 창에서 열었다 → [뒤로]
   const [initial, setInitial] = useState<ImportCandidate[] | undefined>();
 
-  const show = (found?: ImportCandidate[]) => {
+  const show = (found?: ImportCandidate[], viaCreate = false) => {
     setInitial(found);
+    setFromCreate(viaCreate);
     setSeq((n) => n + 1);
     setOpen(true);
   };
 
   useEffect(() => {
-    const on = () => show();
+    const on = (e: Event) => show(undefined, (e as CustomEvent<{ back?: boolean } | null>).detail?.back);
     window.addEventListener('mylauncher:import-local', on);
     return () => window.removeEventListener('mylauncher:import-local', on);
   }, []);
@@ -61,6 +64,14 @@ export default function ImportDialog({ ready }: { ready: boolean }) {
             initial={initial}
             skipLabel="닫기"
             onSkip={() => setOpen(false)}
+            onBack={
+              fromCreate
+                ? () => {
+                    setOpen(false);
+                    openNewInstance('create');
+                  }
+                : undefined
+            }
             onStarted={(n) => {
               setOpen(false);
               showToast(`${n}개를 가져오는 중이에요. 위쪽 ↓ 버튼에서 볼 수 있어요.`);

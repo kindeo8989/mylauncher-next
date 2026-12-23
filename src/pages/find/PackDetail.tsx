@@ -2,6 +2,7 @@
 // content를 주면 인스턴스에 넣을 모드·리소스 팩·셰이더 팩의 상세가 된다 (들어 있는 것이 없고, 그 인스턴스에 맞는 버전만 보인다).
 // 칸마다 처음 열 때 받아 온다. 들어 있는 것은 모드팩을 통째로 받지 않고 목록만 읽는다 (Rust packs/detail.rs).
 import { useEffect, useMemo, useRef, useState } from 'react';
+import NetImg from '../../components/NetImg';
 import BackButton from '../../components/BackButton';
 import { Dropdown } from '../../components/Dropdown';
 import { ChangelogIco, G, Ico, ServerIco } from '../../components/Ico';
@@ -287,7 +288,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   return (
     <section className="page pd" data-page={pageName} hidden={!active} ref={scroller}>
       <header className="pd-head" ref={head}>
-        {banner ? <img className="pd-banner" src={banner} alt="" draggable={false} /> : hit.icon && <img className="pd-banner blur" src={hit.icon} alt="" draggable={false} />}
+        <NetImg className="pd-banner" src={banner} alt="" draggable={false} fallback={<NetImg className="pd-banner blur" src={hit.icon} alt="" draggable={false} />} />
         <BackButton className="back-sq pd-back" />
         {detail?.page && (
           <PackMenu page={detail.page} links={detail.links ?? []} word={word} canInstall={Boolean(latest) && starting === '' && !content?.state && !(content?.have && !content.state)} onInstall={() => (find ? find.pick() : install(latest))} />
@@ -357,7 +358,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
               {gallery.map((g, n) => (
                 <li key={g.url}>
                   <button type="button" aria-label={`${g.title || '스크린샷'} 크게 보기`} onClick={() => setBig(n)}>
-                    <img src={g.thumb} alt="" loading="lazy" draggable={false} />
+                    <NetImg src={g.thumb} alt="" loading="lazy" draggable={false} fallback={<span className="pd-noshot">사진을 받지 못했어요</span>} />
                   </button>
                   {g.title && <span>{g.title}</span>}
                 </li>
@@ -470,7 +471,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
       >
         {big !== null && gallery[big] && (
           <>
-            <img key={big} className="m-swap" src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} />
+            <NetImg key={big} className="m-swap" src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} fallback={<span className="pd-noshot">사진을 받지 못했어요</span>} />
             <div className="pd-vbar">
               <button type="button" aria-label="이전 사진" onClick={() => step(-1)}>
                 <Ico g={G.left} />

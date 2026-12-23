@@ -236,7 +236,7 @@
   flex: none;
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows 0.2s ease;
+  transition: grid-template-rows var(--motion-fast) var(--ease-enter);
 }
 .sp-subs-in {
   min-height: 0;
@@ -246,7 +246,8 @@
   gap: 2px;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 0.15s ease, visibility 0s 0.2s;
+  pointer-events: none; /* 접히는 동안 잘못 눌리지 않게 */
+  transition: opacity var(--motion-fast) var(--ease-enter), visibility 0s var(--motion-fast);
 }
 .sp-subs.open,
 .sp-side.searching .sp-subs {
@@ -256,7 +257,8 @@
 .sp-side.searching .sp-subs-in {
   visibility: visible;
   opacity: 1;
-  transition: opacity 0.15s ease 0.05s, visibility 0s;
+  pointer-events: auto;
+  transition: opacity var(--motion-fast) var(--ease-enter), visibility 0s;
 }
 :root.reduce-motion .sp-subs,
 :root.reduce-motion .sp-subs-in {
@@ -299,7 +301,7 @@
 .sp-side .sp-dot {
   width: 8px;
   height: 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--notice);
   flex: none;
   display: inline-block;
@@ -747,7 +749,7 @@ textarea.sp-field {
 .sp-swatch {
   width: 12px;
   height: 12px;
-  border-radius: var(--radius-control);
+  border-radius: 999px;
 }
 
 /* 막대 */
@@ -1136,11 +1138,6 @@ textarea.sp-field {
   border-radius: var(--radius-sm);
   padding: 2px 4px;
   text-decoration: none;
-}
-
-/* 메모리 막대(components/RamSlider)도 이 화면에서는 중립색 (주황은 플레이와 고른 것에만) */
-.sp-ram {
-  --accent: var(--switch-on);
 }
 
 /* 홈 배경 고르기 (pages/settings/BackgroundCard.tsx) */

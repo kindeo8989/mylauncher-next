@@ -11,6 +11,7 @@ import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playS
 import { getSettings, getSettingsData, getSettingsNow, subscribeSettings } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
 import RamSlider from '../../components/RamSlider';
+import { jvmLabel } from '../../lib/settings/jvmLabel';
 import { Dropdown } from '../../components/Dropdown';
 import { HOOK_FIELDS, HOOK_WARNING, InstanceHookField, type HookKey } from '../settings/HooksCard';
 import { Switch } from '../settings/parts';
@@ -464,7 +465,9 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                     if (jvm !== (ov.jvmArgs ?? g.jvmArgs)) save({ ...ov, jvmArgs: jvm });
                   }}
                 />
-                <span className="versions">칸을 벗어나면 저장돼요.</span>
+                <span className="versions">
+                  {all && `${own.jvm ? '이 인스턴스만의 값' : '전체 설정의 값'}: ${jvmLabel(ov.jvmArgs ?? g.jvmArgs, all.defaultJvmArgs)} · `}칸을 벗어나면 저장돼요.
+                </span>
               </div>
               <p className="versions">{HOOK_WARNING} 이 인스턴스만 다르게 적을 수 있고, 비워 두면 이 인스턴스는 쓰지 않아요.</p>
               {HOOK_FIELDS.map((f) => (

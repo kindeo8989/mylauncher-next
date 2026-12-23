@@ -3,7 +3,7 @@
 // 초대 링크(mylauncher://pack/…, Rust packs/invite.rs)를 누르면 코드를 채운 채로 열고 바로 확인한다. 설치는 사용자가 [설치]를 눌러야 한다.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { packStarted } from '../lib/play/playFlow';
+import { openNewInstance, packStarted } from '../lib/play/playFlow';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';
@@ -28,6 +28,7 @@ interface Invite {
   kind?: 'pack';
   code: string;
   server: string | null;
+  back?: boolean; // 새 인스턴스 창에서 열었다 → [뒤로]
   home?: boolean; // 홈의 모드팩 카드에서 열었다 (초대 링크 문구는 쓰지 않는다)
 }
 
@@ -39,6 +40,7 @@ export default function ShareCodeDialog() {
   const [busy, setBusy] = useState(false);
   const [checked, setChecked] = useState(''); // found가 확인된 코드
   const [invite, setInvite] = useState<Invite | null>(null);
+  const [back, setBack] = useState(false);
   const seq = useRef(0); // 확인 요청 번호표: 코드를 고치거나 창을 다시 열면 옛 결과를 버린다
 
   const check = useCallback(async (text: string) => {
@@ -67,11 +69,12 @@ export default function ShareCodeDialog() {
       seq.current++;
       setCode(inv?.code ?? '');
       setInvite(inv && !inv.home ? inv : null);
+      setBack(Boolean(inv?.back));
       setFound(null);
       setMessage('');
       setBusy(false);
       if (!dialog.current?.open) dialog.current?.showModal();
-      if (inv) void check(inv.code); // 링크·홈 카드로 왔으면 바로 이름·버전을 확인한다 (설치는 하지 않는다)
+      if (inv?.code) void check(inv.code); // 링크·홈 카드로 왔으면 바로 이름·버전을 확인한다 (설치는 하지 않는다)
     };
     window.addEventListener('mylauncher:share-install', open);
     return () => window.removeEventListener('mylauncher:share-install', open);
@@ -154,6 +157,19 @@ export default function ShareCodeDialog() {
           </p>
         )}
         <div className="logout-foot">
+          {back && (
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                void closeDialog(dialog.current!);
+                openNewInstance('create');
+              }}
+            >
+              뒤로
+            </button>
+          )}
           <button className="secondary-button" type="button" disabled={busy} onClick={() => closeDialog(dialog.current!)}>
             취소
           </button>

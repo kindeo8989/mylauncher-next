@@ -9,9 +9,9 @@ import { formatBytes } from '../lib/format';
 import { inTauri, invoke } from '../lib/tauri';
 import { PALETTES, THEMES } from './settings/LookPanel';
 import ImportLocal from '../components/ImportLocal';
+import type { SetupMode } from '../lib/setupGate';
+import { reducedMotion } from '../lib/spring';
 import type { LibraryInfo } from '../bridge/types';
-
-export type SetupMode = 'full' | 'look' | 'none';
 
 const STEP_NAMES = { look: '외관', folder: '게임 폴더', account: '계정', import: '가져오기' } as const;
 type Step = keyof typeof STEP_NAMES;
@@ -48,6 +48,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
   const [index, setIndex] = useState(0);
   const [busy, setBusy] = useState(false); // 폴더를 옮기거나 로그인하는 동안 이전·다음을 막는다
   const [closing, setClosing] = useState(false);
+  const [importPicked, setImportPicked] = useState(0); // 가져오기 단계에서 고른 개수
   // 이 화면이 떠 있는 동안만 <html>에 표시를 붙인다: 제목 줄 배경을 비워서 아래 설정 화면 배경이 맨 위까지 이어진다 (setup.css)
   useEffect(() => {
     document.documentElement.classList.add('setup-open');
@@ -76,7 +77,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
       // 기록을 못 해도 화면은 닫는다 (다음에 켤 때 다시 보일 뿐이다)
     }
     setClosing(true);
-    window.setTimeout(onDone, 200); // 사라지는 움직임이 끝난 뒤
+    window.setTimeout(onDone, reducedMotion() ? 0 : 700); // 사라지는 움직임(setup.css --motion-exit 0.7초)이 끝난 뒤
   };
 
   // 계정 단계는 건너뛸 수 있다: 로그인하지 않아도 둘러보기·모드팩 찾기는 된다 (로그인은 나중에 홈에서)
@@ -95,7 +96,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
         {step === 'look' && <LookStep upgraded={mode === 'look'} />}
         {step === 'folder' && <FolderStep setBusy={setBusy} />}
         {step === 'account' && <AccountStep setBusy={setBusy} />}
-        {step === 'import' && <ImportStep onStarted={finish} />}
+        {step === 'import' && <ImportStep onStarted={finish} onPicked={setImportPicked} />}
       </div>
 
       <div className="setup-foot">
@@ -105,7 +106,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
           </button>
         )}
         <span className="setup-foot-gap"></span>
-        <button className={step === 'import' || skipLogin ? 'setup-skip' : undefined} type="button" disabled={busy || needLogin === null} onClick={() => (last ? finish() : setIndex(index + 1))}>
+        <button className={(step === 'import' && importPicked > 0) || skipLogin ? 'setup-skip' : undefined} type="button" disabled={busy || needLogin === null} onClick={() => (last ? finish() : setIndex(index + 1))}>
           {nextLabel}
         </button>
       </div>
@@ -299,7 +300,7 @@ function AccountStep({ setBusy }: { setBusy: (b: boolean) => void }) {
 }
 
 // ---- 4. 가져오기: 다른 런처에서 쓰던 인스턴스를 복사해 온다. [가져오기]는 복사를 뒤에서 시작하고 설정 화면을 끝낸다 ----
-function ImportStep({ onStarted }: { onStarted: () => void }) {
+function ImportStep({ onStarted, onPicked }: { onStarted: () => void; onPicked: (count: number) => void }) {
   // 이 단계를 보여 줬으면 홈에서 다시 묻지 않는다
   useEffect(() => {
     invoke('import_mark_asked').catch(() => {});
@@ -307,8 +308,8 @@ function ImportStep({ onStarted }: { onStarted: () => void }) {
   return (
     <section className="card setup-card">
       <h2 id="setup-title">다른 런처에서 가져오기</h2>
-      <p className="versions">CurseForge 앱·Modrinth 앱·프리즘 런처에서 쓰던 모드팩을 찾아 가져와요. 없으면 "가져오지 않고 시작"을 누르세요. 가져오는 동안에도 런처를 쓸 수 있고, 진행은 위쪽 ↓ 버튼에 보여요.</p>
-      <ImportLocal onStarted={onStarted} />
+      <p className="versions">CurseForge 앱·Modrinth 앱·프리즘 런처에서 쓰던 모드팩을 찾아 가져와요. 가져올 것만 고르고, 없으면 아래의 [가져오지 않고 시작]을 누르세요. 가져오는 동안에도 런처를 쓸 수 있고, 진행은 위쪽 ↓ 버튼에 보여요.</p>
+      <ImportLocal onStarted={onStarted} onPicked={onPicked} />
     </section>
   );
 }

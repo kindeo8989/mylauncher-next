@@ -1,5 +1,6 @@
 // 전체 설정 › 게임 기본값: 메모리 · 게임 창 · 게임 옵션 · Java(+JVM 옵션). 모든 인스턴스가 이 값으로 켜진다 (인스턴스가 따로 정한 값은 그쪽이 이긴다).
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { jvmLabel } from '../../lib/settings/jvmLabel';
 import RamSlider, { ramHalf } from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
@@ -321,7 +322,7 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
           )}
           <p className="sp-m sp-foot">Java 폴더 안의 bin\javaw.exe를 골라요(64비트만 돼요). 고르면 맞는 버전인지 실행해서 확인해요</p>
         </Fold>
-        <Fold title="JVM 옵션" sum={`${s?.jvmArgs?.trim() ? '직접 넣음' : '기본'} · Java에 넘기는 값, 잘 모르면 그대로 두세요`} k="jvm 자바 옵션 인자 gc xms xmx" tags={<OwnTag inst={inst} keys={['jvmArgs']} what="JVM 옵션" tab="settings:java" />}>
+        <Fold title="JVM 옵션" sum={`${s && m ? jvmLabel(s.jvmArgs, jvmDefault) : '기본'} · Java에 넘기는 값, 잘 모르면 그대로 두세요`} k="jvm 자바 옵션 인자 gc xms xmx" tags={<OwnTag inst={inst} keys={['jvmArgs']} what="JVM 옵션" tab="settings:java" />}>
           <Row def={['jvmArgs']} col title="JVM 옵션" desc="메모리(-Xms, -Xmx)는 위의 메모리에서 정해요. 여기에 넣으면 무시돼요">
             <TextField key={jvmKey} label="JVM 옵션" multiline mono rows={3} maxLength={1000} value={s?.jvmArgs ?? ''} onSave={saveJvm} />
             <div>

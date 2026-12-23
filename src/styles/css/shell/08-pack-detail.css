@@ -621,6 +621,12 @@
   display: block;
   object-fit: cover;
 }
+/* 못 받은 스크린샷 자리 (작은 그림·크게 보기) */
+.pd-noshot {
+  padding: 24px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
 .pd-shots span {
   margin-top: 4px;
   display: block;

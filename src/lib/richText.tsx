@@ -2,6 +2,7 @@
 // HTML을 그대로 넣지 않는다: 실행되지 않는 문서(DOMParser)로 읽은 뒤, 허용한 태그만 React 요소로 다시 만든다.
 // 속성은 링크 주소·사진 주소·가운데 정렬만 쓰고, 스크립트·스타일·이벤트·프레임은 버린다. 사진은 정해진 서버(tauri.conf의 img-src)만.
 // 유튜브 영상 프레임은 미리보기 카드로 바꾼다 (누르면 브라우저에서 연다).
+import NetImg from '../components/NetImg';
 import { createElement, useMemo, useState, type ReactNode } from 'react';
 import { invoke } from './tauri';
 import { isDiscordHost, isDiscordWidget } from './discordWidget';
@@ -49,9 +50,7 @@ const isBr = (n: Node | null) => n instanceof Element && n.tagName === 'BR';
 
 // 못 불러온 사진은 자리를 남기지 않는다
 function Picture({ src, alt, width }: { src: string; alt: string; width?: number }) {
-  const [bad, setBad] = useState(false);
-  if (bad) return null;
-  return <img src={src} alt={alt} width={width} loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={() => setBad(true)} />;
+  return <NetImg src={src} alt={alt} width={width} loading="lazy" referrerPolicy="no-referrer" draggable={false} />;
 }
 
 interface WebLinkResult {

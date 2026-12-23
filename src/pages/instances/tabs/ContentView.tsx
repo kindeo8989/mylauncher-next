@@ -12,6 +12,7 @@ import { ago } from '../../../lib/instances/instancesStore';
 import { worldFolder, worldLabel } from '../../../lib/instances/worlds';
 import { josa } from '../../../lib/josa';
 import { byName } from '../../../lib/order';
+import { focusLost, giveFocus, holdFocus, rowAfter } from '../../../lib/focusKeeper';
 import { takeStartFilter } from '../../../lib/searchJump';
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
@@ -269,15 +270,34 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     setNote(`${done}개를 새 버전으로 바꿨어요.${bad.length ? ` 바꾸지 못한 ${bad.length}개: ${bad.join(', ')}` : ' 옛 파일은 휴지통에 있어요.'}`);
   };
   const toggle = (it: Item, on: boolean) => run('inst_mod_set_enabled', { fileName: it.key, enabled: on });
+  // 줄을 지우면 초점이 사라진다: 다음 줄(없으면 앞줄, 다 없으면 찾기 칸)로 옮긴다
+  const focusRow = (key: string | null, release: () => void, tries = 30) =>
+    window.setTimeout(() => {
+      // 묻는 창이 닫히는 움직임(0.7초)이 끝날 때까지 기다린다. 그 전에는 초점이 아직 창 안에 있다
+      if (tries > 0 && document.querySelector('dialog[open]')) return void focusRow(key, release, tries - 1);
+      release();
+      if (!box.current?.offsetParent || !focusLost()) return;
+      const next = key !== null && [...box.current.querySelectorAll<HTMLElement>('[data-row]')].find((el) => el.dataset.row === key);
+      giveFocus(next || box.current.querySelector<HTMLElement>('.cv-tool input[type="search"]'));
+    }, 50); // 목록이 새로 그려지고 닫힌 창이 초점을 돌려준 뒤
+  const nextRow = (removed: string[]) => rowAfter(shown.map((x) => x.key), removed);
   const remove = async (it: Item) => {
+    const next = nextRow([it.key]);
+    const release = holdFocus();
+    const ok = await removeItem(it).catch(() => false);
+    focusRow(ok ? next : it.key, release);
+  };
+  const removeItem = async (it: Item): Promise<boolean> => {
     if (kind === 'worlds') {
       const ok = await askUser({ title: `'${it.name}' 월드를 지울까요?`, text: (it.sub && `${it.sub}\n`) + '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요. 지우기 전에 백업해 두면 더 안전해요.', okLabel: '휴지통으로 보내기', danger: true });
-      if (ok !== null && (await run('inst_world_delete', { name: it.key }, `'${worldLabel(it.name, it.key)}' 월드를 휴지통으로 보냈어요.`))) setSelKey(null);
-      return;
+      if (ok === null || !(await run('inst_world_delete', { name: it.key }, `'${worldLabel(it.name, it.key)}' 월드를 휴지통으로 보냈어요.`))) return false;
+      setSelKey(null);
+      return true;
     }
     if (kind !== 'mods') {
-      if (await run('inst_pack_delete', { name: it.key }, DONE_DELETE)) setSelKey(null);
-      return;
+      if (!(await run('inst_pack_delete', { name: it.key }, DONE_DELETE))) return false;
+      setSelKey(null);
+      return true;
     }
     const done = `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`;
     const ok = await run('inst_mod_delete', { fileName: it.key }, undefined, (r) => {
@@ -285,6 +305,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       if (r.ok && !offerUndo(id, r, done)) setNote(DONE_DELETE + neededText(r.neededBy));
     });
     if (ok) setSelKey(null);
+    return ok;
   };
   const backup = (it: Item) => {
     setNote('백업하는 중… 큰 월드는 시간이 걸려요.');
@@ -328,8 +349,10 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const manyDelete = async () => {
     const files = chosen.map((it) => it.key);
     const which = chosen.slice(0, 3).map((it) => `'${it.name}'`).join(', ') + (chosen.length > 3 ? ` 외 ${chosen.length - 3}개` : ''); // 잘못 고른 것이 없는지 보이게
+    const release = holdFocus();
     const ok = await askUser({ title: `모드 ${files.length}개를 지울까요?`, text: `${which} · 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.`, okLabel: '휴지통으로 보내기', danger: true });
-    if (ok === null) return;
+    if (ok === null) return void focusRow(files[0], release);
+    const next = nextRow(files);
     await run('inst_mods_delete_many', { files }, undefined, (r) => {
       if (!r.ok) return void offerUndo(id, r, '일부만 휴지통으로 보냈어요.'); // 되돌릴 것이 없으면 아무 일도 안 한다
       const done = `${files.length}개를 휴지통으로 보냈어요.`;
@@ -337,6 +360,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     });
     setPicked(new Set());
     setSelKey(null);
+    focusRow(next, release);
   };
 
   // RPG 서버의 셰이더 팩(설치됨): 셰이더 사용 스위치 + 셰이더팩 하나 고르기 (옛 서버 모드 화면의 셰이더 칸)
@@ -369,13 +393,16 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       </button>
     </th>
   );
+  // 켜고 끄면 파일 이름 끝(.disabled)만 바뀐다. 같은 줄로 보아야 스위치의 움직임과 초점이 이어진다 (둘 다 있으면 따로)
+  const names = new Set((items ?? []).map((it) => it.key));
+  const rowKey = (it: Item) => (names.has(sameFile(it.key)) ? it.key : sameFile(it.key));
   const row = (it: Item, n: number) => {
     // 월드는 펼쳐도 "파일 = 월드 이름" 한 줄뿐이라 펼치지 않는다
     const open = !isWorlds && selKey === it.key;
     const o = onlineOf(online, it.key);
     const text = isMods ? (it.raw as InstMod).description || o?.text : '';
     return (
-      <Fragment key={it.key}>
+      <Fragment key={rowKey(it)}>
         <tr className={`${open || picked.has(it.key) ? 'sel' : ''}${it.enabled === false ? ' off' : ''}${n < 8 ? ' m-stagger' : ''}${isWorlds ? ' ct-static' : ''}`} style={n < 8 ? ({ '--i': n } as CSSProperties) : undefined} onClick={isWorlds ? undefined : () => setSelKey(open ? null : it.key)}>
           {isMods && (
             <td className="ct-pick" onClick={(e) => e.stopPropagation()}>
@@ -387,7 +414,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           <td className="ct-name">
             <div>
               <ItemIcon icon={it.icon} glyph={isWorlds ? G.world : undefined} />
-              <button type="button" className="cv-text" aria-expanded={open} title={it.name === it.key ? it.key : `${it.name}\n${it.key}`}>
+              <button type="button" className="cv-text" data-row={it.key} aria-expanded={open} title={it.name === it.key ? it.key : `${it.name}\n${it.key}`}>
                 <strong>{it.name}</strong>
                 <span>{isMods ? it.key : it.sub}</span>
               </button>

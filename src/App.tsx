@@ -47,7 +47,11 @@ import RestoreDialog from './dialogs/RestoreDialog';
 import ShareCodeDialog from './dialogs/ShareCodeDialog';
 import Toast from './components/Toast';
 import QuickFind from './components/QuickFind';
-import SetupWizard, { loadSetupMode, type SetupMode } from './pages/SetupWizard';
+import SetupWizard, { loadSetupMode } from './pages/SetupWizard';
+import { watchDialogClose } from './lib/escGuard';
+import { startFocusKeeper } from './lib/focusKeeper';
+import { retryOnVisit, startNetImages } from './lib/netImages';
+import { useSetupGate } from './lib/setupGate';
 
 // 큰 화면들은 화면을 바꿀 때 active가 바뀐 두 화면만 다시 그린다 (나머지 다섯은 그대로 둔다. 느린 PC에서 메뉴 반응이 빨라진다)
 const HomePage = memo(HomePageBody);
@@ -60,17 +64,8 @@ const SettingsPage = memo(SettingsPageBody);
 
 export default function App() {
   const [history, setHistory] = useState<PageHistory>({ list: ['home'], index: 0 });
-  // 처음 켤 때 설정 화면 (처음 쓰는 사람: 세 단계, 업데이트한 사람: 외관만). 런처 화면은 그 아래에서 평소처럼 준비된다.
-  const [setupMode, setSetupMode] = useState<SetupMode>('none');
-  const [setupKnown, setSetupKnown] = useState(false);
-  const [askImport, setAskImport] = useState(false); // 설정 화면 없이 켜졌을 때만 "다른 런처에서 가져오기"를 한 번 묻는다
-  useEffect(() => {
-    loadSetupMode().then((m) => {
-      setSetupMode(m);
-      setAskImport(m === 'none');
-      setSetupKnown(true);
-    });
-  }, []);
+  // 처음 켤 때 설정 화면 (처음 쓰는 사람: 세 단계, 업데이트한 사람: 외관만). 떠 있는 동안 화면들은 그리지 않는다 (lib/setupGate.ts)
+  const { mode: setupMode, known: setupKnown, askImport, showPages, finish: finishSetup } = useSetupGate(loadSetupMode);
   useEffect(() => setSetupShowing(setupMode !== 'none', setupMode === 'full'), [setupMode]);
   const page = history.list[history.index];
   const pageRef = useRef(page);
@@ -140,6 +135,11 @@ export default function App() {
   useEffect(() => {
     runNetCheck();
   }, []);
+
+  useEffect(() => watchDialogClose(), []); // 창을 닫은 직후의 Esc는 화면을 옮기지 않는다
+  useEffect(() => startFocusKeeper(), []); // 창을 닫은 뒤 초점이 사라지면 최근 자리로
+  useEffect(() => startNetImages(), []); // 못 받은 그림은 인터넷이 돌아오면 다시
+  useEffect(() => retryOnVisit(), [page]);
 
   // Esc 키로 창을 닫을 때도 닫히는 움직임을 쓴다 (브라우저 기본 동작은 바로 닫아 버린다). 나중에 생긴 창도 같다.
   useEffect(() => {
@@ -236,13 +236,13 @@ export default function App() {
       <TopBar page={page} onNav={navTo} onRefresh={refreshCurrentPage} />
       <div className="app" id="app">
         <main className="content">
-          <HomePage active={page === 'home'} />
-          <InstancesPage active={page === 'instances'} />
-          <ServersPage active={page === 'servers'} />
-          <FindPage active={page === 'find'} />
-          <NewsPage active={page === 'news'} />
-          <LogPage active={page === 'log'} />
-          <SettingsPage active={page === 'settings'} />
+          <HomePage active={showPages && page === 'home'} />
+          <InstancesPage active={showPages && page === 'instances'} />
+          <ServersPage active={showPages && page === 'servers'} />
+          <FindPage active={showPages && page === 'find'} />
+          <NewsPage active={showPages && page === 'news'} />
+          <LogPage active={showPages && page === 'log'} />
+          <SettingsPage active={showPages && page === 'settings'} />
         </main>
       </div>
       <WhatsnewDialog />
@@ -263,7 +263,7 @@ export default function App() {
       <TempFolderDialog ready={setupMode === 'none' && setupKnown} />
       <Toast />
       <QuickFind showPage={showPage} />
-      {setupMode !== 'none' && <SetupWizard mode={setupMode} onDone={() => setSetupMode('none')} />}
+      {setupMode !== 'none' && <SetupWizard mode={setupMode} onDone={finishSetup} />}
     </AppContext.Provider>
   );
 }

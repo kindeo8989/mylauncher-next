@@ -596,7 +596,7 @@
   margin: 0 12px;
   flex: none;
   border: 2px solid var(--text-muted);
-  border-radius: var(--radius-card);
+  border-radius: 999px;
 }
 .sh-radio.on {
   border: 4px solid var(--accent);

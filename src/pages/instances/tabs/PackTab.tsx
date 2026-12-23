@@ -5,6 +5,7 @@ import { recall, remember } from '../../../lib/lastSeen';
 import { josa } from '../../../lib/josa';
 import { newsDate } from '../../../lib/news/newsFeed';
 import { TYPE_LABEL } from '../../find/labels';
+import { packButton } from '../packButton';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from '../types';
 
 interface Log {
@@ -35,8 +36,6 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
       stale = true;
     };
   }, [inst.id, src.provider, src.projectId]);
-
-  const cur = versions?.findIndex((v) => v.id === src.versionId) ?? -1;
 
   return (
     <div className="settings-panel">
@@ -82,7 +81,7 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
                     <em>설치됨</em>
                   ) : (
                     <button type="button" className="outline-button" disabled={busy} onClick={() => onUpdate(v.id)}>
-                      {cur >= 0 && n > cur ? '이 버전으로' : '업데이트'}
+                      {packButton(versions, n, src.versionId, latest)}
                     </button>
                   )}
                 </span>

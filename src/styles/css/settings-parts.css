@@ -169,7 +169,9 @@ textarea.ex-notes {
   min-height: 72px;
 }
 
+/* 막대는 어느 화면에서나 중립색 (주황은 플레이와 고른 것에만) */
 .ram-slider {
+  --accent: var(--switch-on);
   position: relative;
   margin-top: var(--space-2);
   padding-top: 24px;
@@ -212,7 +214,7 @@ textarea.ex-notes {
   appearance: none;
   outline: none;
   cursor: pointer;
-  /* 왼쪽(고른 만큼)은 금색, 나머지는 회색 */
+  /* 왼쪽(고른 만큼)은 스위치 켜짐 색, 나머지는 회색 */
   background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--switch-off) var(--fill, 0%));
 }
 

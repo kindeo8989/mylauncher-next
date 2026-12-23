@@ -4,6 +4,7 @@ import { invoke } from '../tauri';
 import { launchTargetChanged } from './launchTarget';
 import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from '../toast';
+import { escLeavesPage } from '../escGuard';
 
 import { explainStartError } from './startError';
 import { publishPlayView, registerPlayActions } from './playStore';
@@ -510,15 +511,7 @@ registerPlayActions({
 // 설정은 창이 아니라 화면이라 닫기(X) 버튼이 없다. 왼쪽 메뉴나 Esc로 다른 화면에 간다.
 // Esc: 열린 작은 메뉴나 창이 있으면 그것만 닫고, 없으면 홈이 아닌 화면(인스턴스·서버 모드·패치노트·로그·설정)에서 홈으로 돌아간다.
 document.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  // 열린 작은 메뉴(React)는 그 메뉴가 Esc로 닫는다. 여기서 화면까지 옮기면 안 된다
-  if (document.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]')) return;
-  // 열린 작은 창(업데이트 확인·받는 중)도 그 창만 닫는다
-  if (document.querySelector<HTMLElement>('[aria-haspopup="dialog"][aria-expanded="true"]')) return;
-  const field = document.activeElement;
-  // 글자 입력칸에 글이 있으면 Esc는 입력칸 비우기용이라서 화면은 옮기지 않는다
-  if (field instanceof HTMLInputElement && field.value !== '') return;
-  if (document.querySelector<HTMLElement>('dialog[open]')) return;
+  if (!escLeavesPage(event)) return; // 창을 닫은 직후의 Esc도 무시한다 (lib/escGuard.ts)
   const current = [...document.querySelectorAll<HTMLElement>('.page')].find((page) => !page.hidden);
   if (!current || current.dataset.page === 'home') return;
   // 화면 안에서 먼저 돌아갈 곳(상세 → 목록, 받기 → 인스턴스, 읽기 → 소식)이 있으면 거기로

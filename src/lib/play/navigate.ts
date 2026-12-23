@@ -15,9 +15,10 @@ export function packStarted(title: string, icon: string | null) {
 
 // 공유 코드로 모드팩을 설치하는 창을 연다 (dialogs/ShareCodeDialog)
 // code를 주면 채워서 바로 이름·버전을 확인한다 (홈의 "지금 같이 하는 모드팩" [받기]). 설치는 창에서 [설치]를 눌러야 한다.
-export function openShareInstall(code?: string) {
+// back: 새 인스턴스 창에서 열었으면 [뒤로]를 보인다
+export function openShareInstall(code?: string, back = false) {
   if (code) window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: { code, server: null, home: true } }));
-  else window.dispatchEvent(new Event('mylauncher:share-install'));
+  else window.dispatchEvent(new CustomEvent('mylauncher:share-install', { detail: back ? { code: '', server: null, home: true, back } : undefined }));
 }
 
 // 서버 모드 폴더를 서버 기준으로 되돌리는 창을 연다 (dialogs/RestoreDialog)
@@ -26,8 +27,8 @@ export function openRestoreServer() {
 }
 
 // 다른 런처(CurseForge 앱·Modrinth 앱·프리즘)에서 가져오기 창을 연다 (dialogs/ImportDialog)
-export function openImportLocal() {
-  window.dispatchEvent(new Event('mylauncher:import-local'));
+export function openImportLocal(back = false) {
+  window.dispatchEvent(new CustomEvent('mylauncher:import-local', { detail: { back } }));
 }
 
 // 모드팩 찾기 화면의 상세를 바로 연다 (인스턴스 개요의 [보기]). FindPage가 mylauncher:find-pack을 받는다.

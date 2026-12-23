@@ -1,40 +1,35 @@
 // 화면 아래에 잠깐 뜨는 안내. 띄우기는 lib/toast.ts의 showToast.
-// 여러 개가 오면 최대 3개까지 쌓아 보인다. 오류는 8초, 버튼 있는 안내는 6초, 그 밖은 3초.
+// 가장 최근 것 하나만 보인다. 가려진 오류·버튼 있는 안내는 버리지 않고, 새 안내가 사라진 뒤 다시 보인다(시간은 보이는 동안만 센다). 오류는 8초, 버튼 있는 안내는 6초, 그 밖은 3초.
 // 마우스나 초점이 안내 위에 있으면 그 안내는 사라지지 않고, 안내마다 ×로 닫을 수 있다.
 // [되돌리기] 안내가 떠 있을 때 Ctrl+Z(글자 칸 밖)를 누르면 가장 최근 [되돌리기]를 누른 것과 같다.
 import { useEffect, useRef, useState } from 'react';
-import { isUndoAction, pushToast, spendAction, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
+import { isUndoAction, pushToast, shownToast, spendAction, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
 
 export default function Toast() {
   const [list, setList] = useState<ToastItem[]>([]);
   const cur = useRef<ToastItem[]>([]);
   cur.current = list;
   const seq = useRef(0);
-  const timers = useRef(new Map<number, { leave: number; end: number }>());
-  const held = useRef(new Set<number>()); // 마우스·초점이 올라가 있는 안내
+  const [held, setHeld] = useState<number | null>(null); // 마우스·초점이 올라가 있는 안내
+  const t = shownToast(list, held);
 
-  const stop = (key: number) => {
-    const t = timers.current.get(key);
-    if (t) {
-      window.clearTimeout(t.leave);
-      window.clearTimeout(t.end);
-      timers.current.delete(key);
-    }
-  };
   const remove = (key: number) => {
-    stop(key);
-    held.current.delete(key);
-    setList((l) => l.filter((t) => t.key !== key));
+    setHeld((h) => (h === key ? null : h));
+    setList((l) => l.filter((x) => x.key !== key));
   };
-  const schedule = (t: ToastItem) => {
-    stop(t.key);
-    if (held.current.has(t.key)) return;
+  // 보이는 안내만 시간을 센다
+  const isHeld = t !== undefined && held === t.key;
+  useEffect(() => {
+    if (!t || isHeld) return;
     const life = toastLife(t);
     // 사라지기 0.5초 전부터 흐려진다
     const leave = window.setTimeout(() => setList((l) => l.map((x) => (x.key === t.key ? { ...x, leaving: true } : x))), life - 500);
     const end = window.setTimeout(() => remove(t.key), life);
-    timers.current.set(t.key, { leave, end });
-  };
+    return () => {
+      window.clearTimeout(leave);
+      window.clearTimeout(end);
+    };
+  }, [t?.key, isHeld]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = (t: ToastItem) => {
     const a = t.action;
@@ -50,48 +45,35 @@ export default function Toast() {
       const d = (e as CustomEvent<{ text: string; bad: boolean; action?: ToastAction }>).detail;
       const item: ToastItem = { key: (seq.current += 1), text: d.text, bad: d.bad, action: d.action };
       const next = pushToast(cur.current, item);
-      cur.current.forEach((t) => {
-        if (!next.some((n) => n.key === t.key)) stop(t.key); // 밀려난 안내의 타이머 정리
-      });
       cur.current = next; // 다시 그리기 전에 안내가 또 와도 앞의 것을 잃지 않게 바로 적는다
       setList(next);
-      schedule(item);
     };
     const key = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
       const t = undoTarget(cur.current);
       if (!t) return;
       const el = document.activeElement;
-      // 글자 칸 안의 Ctrl+Z는 글자 되돌리기라서 건드리지 않는다
-      if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio')) return;
+      // 글자 칸 안의 Ctrl+Z는 글자 되돌리기라서 건드리지 않는다 (빈 칸이면 되돌릴 글자가 없으니 안내의 것을 한다)
+      if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.value !== '' && el.type !== 'range' && el.type !== 'checkbox' && el.type !== 'radio')) return;
       e.preventDefault();
       run(t);
     };
     window.addEventListener('mylauncher:toast', on);
     document.addEventListener('keydown', key);
-    const all = timers.current;
     return () => {
       window.removeEventListener('mylauncher:toast', on);
       document.removeEventListener('keydown', key);
-      all.forEach((_, k) => stop(k));
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const hold = (t: ToastItem, on: boolean) => {
-    if (on) {
-      held.current.add(t.key);
-      stop(t.key);
-      setList((l) => l.map((x) => (x.key === t.key && x.leaving ? { ...x, leaving: false } : x)));
-    } else {
-      held.current.delete(t.key);
-      schedule(t);
-    }
+    setHeld((h) => (on ? t.key : h === t.key ? null : h));
+    if (on) setList((l) => l.map((x) => (x.key === t.key && x.leaving ? { ...x, leaving: false } : x)));
   };
 
   return (
     <div className="toast-box" role="status" aria-live="polite">
-      {list.map((t) => (
+      {t && (
         <div
           key={t.key}
           className={`toast${t.bad ? ' bad' : ''}${t.leaving ? ' leaving' : ''}${t.action ? ' has-action' : ''}`}
@@ -111,7 +93,7 @@ export default function Toast() {
             ×
           </button>
         </div>
-      ))}
+      )}
     </div>
   );
 }
