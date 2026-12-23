@@ -80,6 +80,44 @@
 .eh-lead strong {
   font-size: 20px;
 }
+/* 다른 런처에서 찾은 것: 낮은 줄 + 회색 단추 (주황은 위의 [모드팩 찾기] 하나) */
+.eh-found {
+  margin-top: 12px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-radius: var(--radius-panel);
+  background: var(--photo-fade-mid);
+  -webkit-backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
+  backdrop-filter: blur(calc(16px * var(--glass-blur-k)));
+}
+.eh-found > span {
+  flex: 1;
+  min-width: 0;
+}
+.eh-found strong,
+.eh-found small {
+  display: block;
+}
+.eh-found strong {
+  font-weight: 400;
+}
+.eh-found small {
+  color: var(--photo-text-muted);
+  font-size: 12px;
+}
+.eh-found button {
+  height: 40px;
+  padding: 0 16px;
+  flex: none;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--photo-text) 14%, transparent);
+  color: var(--photo-text);
+}
+.eh-found button:hover {
+  background: color-mix(in srgb, var(--photo-text) 24%, transparent);
+}
 .ip-empty {
   margin: auto;
   padding: 32px;

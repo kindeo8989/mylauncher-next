@@ -1,4 +1,4 @@
-// 인스턴스가 하나도 없을 때의 홈: 큰 [모드팩 찾기] 카드가 먼저, 그 아래 직접 만들기 · 파일 불러오기.
+// 인스턴스가 하나도 없을 때의 홈: 큰 [모드팩 찾기] 카드가 먼저(주황은 이것 하나), 그 아래 다른 런처에서 찾은 것(낮은 줄 + 회색 단추) · 직접 만들기 · 파일 불러오기.
 // 배경은 HomePage와 같은 부품(직접 고른 배경 · 계절 장식 · 떠다니는 알갱이)을 쓴다.
 // 게임 폴더를 찾지 못해서 비어 보이는 것(드라이브를 뺀 경우)이면 그 사실을 먼저 알린다.
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -93,12 +93,12 @@ export default function EmptyHome({ active }: { active: boolean }) {
               </button>
             </div>
             {others > 0 && (
-              <div className="eh-card">
-                <div>
-                  <strong>다른 런처에서 쓰던 모드팩을 찾았어요</strong>
-                  <span>{others}개 · 복사해서 가져와요. 원래 파일은 그대로 둬요</span>
-                </div>
-                <button type="button" className="eh-main" onClick={() => openImportLocal()}>
+              <div className="eh-found">
+                <span>
+                  <strong>다른 런처에서 쓰던 모드팩 {others}개를 찾았어요</strong>
+                  <small>복사해서 가져와요. 원래 파일은 그대로 둬요</small>
+                </span>
+                <button type="button" onClick={() => openImportLocal()}>
                   가져오기
                 </button>
               </div>

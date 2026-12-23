@@ -482,6 +482,7 @@ fn main() {
             packs::packs_import_path,
             packs::packs_check_update,
             packs::packs_update,
+            packs::packs_retry,
             packs::packs_open_link,
             packs::packs_open_web_link,
             packs::share::packs_share_code,

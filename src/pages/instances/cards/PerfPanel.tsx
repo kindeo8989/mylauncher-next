@@ -1,8 +1,8 @@
 // 로그 칸 › 성능: 로딩 시간·메모리·모드별 로딩 시간·느린 원인 찾기. 모두 게임 로그·기록에서 읽는 정보라 로그 칸에 둔다.
-// 개요에는 PerfSummary 한 줄만 있고 [자세히]를 누르면 여기로 온다 (탭 'logs:perf').
+// 개요에는 "이 인스턴스" 표의 "지난번 로딩" 줄(PerfRows)만 있고 [자세히]를 누르면 여기로 온다 (탭 'logs:perf').
 import { useEffect, useState } from 'react';
 import { formatMs as sec } from '../../../lib/format';
-import { G, Ico } from '../../../components/Ico';
+import { G } from '../../../components/Ico';
 import { EmptyState } from '../../../components/EmptyState';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
 import { inTauri, invoke } from '../../../lib/tauri';
@@ -35,8 +35,8 @@ const dur = (s: number) => {
   return r >= 60 ? `${Math.floor(r / 60)}분${r % 60 ? ` ${r % 60}초` : ''}` : `${r}초`;
 };
 
-// 개요의 "성능" 한 줄: 지난번 로딩 시간 + 가장 오래 걸린 모드. 기록이 없으면 안 보인다.
-export function PerfSummary({ inst, running, onMore }: { inst: Instance; running: boolean; onMore: () => void }) {
+// 개요 표의 성능 줄: 지난번 로딩 시간과 [자세히] · 느려졌으면 그 말 · 가장 오래 걸린 모드. 기록이 없으면 안 보인다.
+export function PerfRows({ inst, running, onMore }: { inst: Instance; running: boolean; onMore: () => void }) {
   const [st, setSt] = useState<StartupTime | null>(null);
   const [lt, setLt] = useState<LoadTimes | null>(null);
   useEffect(() => {
@@ -55,21 +55,20 @@ export function PerfSummary({ inst, running, onMore }: { inst: Instance; running
   const top = lt?.ok && lt.has ? lt.top?.[0] : undefined;
   if (running || (!last && !top)) return null;
   const slower = st?.change && st.change.delta > 0;
-  const title = last ? `지난번 로딩 ${dur(last.secs)}` : '모드별 로딩 시간';
-  const sub = [slower ? `설정을 바꾼 뒤 ${dur(st!.change!.delta)} 느려졌어요` : '', top ? `가장 오래 걸린 모드 ${top.modId} ${sec(top.ms)}` : ''].filter(Boolean).join(' · ') || '로딩 시간·메모리·느린 원인을 볼 수 있어요';
+  const slowest = top && `${top.modId} ${sec(top.ms)}`;
   return (
-    <section>
-      <h2>성능</h2>
-      <div className="ov-line">
-        <Ico g={''} />
-        <span className="ov-text">
-          <strong>{title}</strong>
-          <small>{sub}</small>
+    <>
+      <dt>{last ? '지난번 로딩' : '오래 걸린 모드'}</dt>
+      <dd>
+        <span>{last ? dur(last.secs) : slowest}</span>
+        <span className="ov-links">
+          <button type="button" className="link-button" aria-label="성능 자세히" title="로딩 시간·메모리·느린 원인을 볼 수 있어요" onClick={onMore}>
+            자세히
+          </button>
         </span>
-        <button type="button" className="outline-button" onClick={onMore}>
-          자세히
-        </button>
-      </div>
-    </section>
+        {slower && <small>설정을 바꾼 뒤 {dur(st!.change!.delta)} 느려졌어요</small>}
+        {last && slowest && <small title={slowest}>가장 오래 걸린 모드 {slowest}</small>}
+      </dd>
+    </>
   );
 }

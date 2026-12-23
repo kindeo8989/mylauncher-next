@@ -45,7 +45,8 @@ function AccountButton() {
 export default function TopBar({ page, onNav, onRefresh }: { page: PageName; onNav: (name: PageName) => void; onRefresh: () => void }) {
   const { items } = useNewsFeed();
   const { list } = useInstances();
-  const unread = relevant(items, list.some((i) => i.managed)).filter((i) => !i.read).length;
+  // 모드팩 변경 내역은 소식 화면에 나오지 않아서 세지 않는다 (세면 [모두 읽음]을 눌러도 점이 남는다)
+  const unread = relevant(items, list.some((i) => i.managed)).filter((i) => !i.read && i.kind !== 'pack').length;
   const servers = useServers().list;
   const running = runningCount(servers); // 켜진 서버 수 (초록 점, 2개 이상이면 숫자)
   const games = useGameRuns().games.length; // 켜진 게임 수 (게임을 같이 켰을 때, 2개 이상이면 숫자)

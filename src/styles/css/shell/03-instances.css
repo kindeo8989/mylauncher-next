@@ -175,6 +175,9 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.ip-name small.bad {
+  color: var(--danger);
+}
 .ip-name em {
   margin-right: 4px;
   color: var(--accent-ink);
@@ -310,6 +313,14 @@
   display: flex;
   justify-content: space-between;
   gap: 16px;
+}
+.ip-note > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ip-note .link-button {
+  flex: none;
 }
 .ip-notes .card {
   max-width: none;
@@ -456,8 +467,20 @@
 .ov {
   max-width: 1120px;
 }
-.ov section + section {
-  margin-top: 32px;
+.ov > * + * {
+  margin-top: 24px;
+}
+/* 두 칸: 왼쪽 월드 목록(서버는 RPG 소식), 오른쪽 스크린샷과 정보 표 */
+.ov-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 344px;
+  align-items: start;
+  gap: 24px 32px;
+}
+.ov-side {
+  min-width: 0;
+  display: grid;
+  gap: 24px;
 }
 .ov h2 {
   margin: 0;
@@ -466,6 +489,7 @@
   font-weight: 600;
 }
 .ov-head {
+  min-height: 32px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -515,6 +539,12 @@ button.ov-line:hover::before {
   height: 48px;
   border-radius: var(--radius-card);
 }
+/* 그림이 없는 월드도 이름 줄이 맞게 같은 너비 */
+.ov-worlds .ov-line > .icon {
+  width: 48px;
+  font-size: 20px;
+  text-align: center;
+}
 .ov-line > .icon.ov-go {
   font-size: 12px;
 }
@@ -529,6 +559,12 @@ button.ov-line:hover::before {
 .ov-text strong {
   font-weight: 400;
 }
+.ov-line strong,
+.ov-line small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ov-text small {
   color: var(--text-muted);
   font-size: 12px;
@@ -536,6 +572,7 @@ button.ov-line:hover::before {
 .ov-line .outline-button {
   height: var(--btn-h);
   padding: 0 16px;
+  flex: none;
   gap: 8px;
   font-size: 13px;
 }
@@ -544,10 +581,10 @@ button.ov-line:hover::before {
   font-size: 14px;
 }
 .ov-shots {
-  margin-top: 12px;
+  margin-top: 8px;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
 }
 .ov-shot {
   aspect-ratio: 16 / 9;
@@ -565,6 +602,133 @@ button.ov-line:hover::before {
   height: 100%;
   display: block;
   object-fit: cover;
+}
+.ov > .ov-say {
+  margin-bottom: 0;
+}
+/* "이 인스턴스" 표 */
+.ov-dl {
+  margin: 8px 0 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  font-size: 13px;
+}
+.ov-dl dt,
+.ov-dl dd {
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.ov-dl dt {
+  padding-right: 24px;
+  color: var(--text-muted);
+}
+/* 값은 오른쪽 끝에. 자리가 모자라면 단추가 다음 줄로 내려간다 */
+.ov-dl dd {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+.ov-dl dd > span,
+.ov-dl dd > small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-dl dd > small {
+  flex-basis: 100%;
+  text-align: right;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.ov-dl .ov-links {
+  display: flex;
+  gap: 12px;
+  overflow: visible;
+}
+.ov-dl .link-button {
+  min-height: 0;
+  font-size: 13px;
+}
+/* 월드가 없을 때: 왼쪽 칸이 비어 보이지 않게 판을 둔다 */
+.ov-none {
+  min-height: 208px;
+  margin-top: 8px;
+  padding: 24px;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+  text-align: center;
+}
+.ov-none .icon {
+  width: auto;
+  margin-bottom: 8px;
+  color: var(--text-muted);
+  font-size: 32px;
+}
+.ov-none strong {
+  color: var(--text-title);
+  font-size: 16px;
+  font-weight: 600;
+}
+.ov-none p {
+  max-width: 360px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-wrap: balance;
+}
+/* 할 일 */
+.ov-todos {
+  display: grid;
+  gap: 8px;
+}
+.ov-todo {
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius-panel);
+  background: var(--card-bg);
+}
+.ov-todo > .icon {
+  width: 24px;
+  color: var(--text-muted);
+}
+.ov-todo .outline-button {
+  height: var(--btn-h);
+  padding: 0 16px;
+  flex: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+@media (max-width: 1160px) {
+  .ov > * + * {
+    margin-top: 16px;
+  }
+  .ov-cols {
+    grid-template-columns: minmax(0, 1fr) 248px;
+    column-gap: 24px;
+  }
+  .ov-line .outline-button {
+    padding: 0 12px;
+  }
+}
+/* 확대 125%처럼 아주 좁을 때는 한 칸 (두 칸이면 월드 이름이 거의 안 보인다) */
+@media (max-width: 900px) {
+  .ov-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ov-shots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 /* 설정 > 모드팩 */
 .pack-logs {

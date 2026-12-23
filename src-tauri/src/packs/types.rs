@@ -220,6 +220,7 @@ pub async fn changelog_entries(provider: &str, project_id: &str) -> Result<Vec<R
 }
 
 // 어떤 요청으로 설치하는지
+#[derive(Clone)]
 pub enum Source {
     Modrinth { version_id: String },
     CurseForge { project_id: String, file_id: String },
@@ -227,6 +228,7 @@ pub enum Source {
     File(PathBuf),
 }
 
+#[derive(Clone)]
 pub struct Request {
     pub source: Source,
     pub title: Option<String>,

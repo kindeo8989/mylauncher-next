@@ -1,7 +1,7 @@
-// 소식 화면: 큰 대표 사진 + 필터 알약 + 사진 카드 격자. 누르면 같은 자리에 읽기 화면이 열린다. (목업 docs/mockup/news.html)
-// 전체 탭에는 전체 공지·RPG 패치노트·런처 소식과 마인크래프트 공식 소식이 날짜순으로 섞인다. 마인크래프트 탭은 공식 소식(누르면 minecraft.net)과
+// 소식 화면: 큰 배너(사진 있는 소식) + 그 오른쪽에 글 소식(공지·런처·RPG 패치노트) + 필터 알약 + 사진 카드 격자. 누르면 같은 자리에 읽기 화면이 열린다.
+// 전체 탭에서는 배너·오른쪽에 있는 소식을 아래에서 되풀이하지 않고, 오른쪽에 못 들어간 글 소식은 맨 아래 목록에 둔다 (나누기 lib/news/newsSplit.ts). 종류 탭과 찾기에는 그 종류가 모두 나온다. 마인크래프트 탭은 공식 소식(누르면 minecraft.net)과
 // 자바판 패치노트(런처 안에서 읽기). 글자는 React가 글자로만 넣고, 패치노트 본문은 richText가 허용한 태그만 그린다.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import NetImg, { useNetImage } from '../components/NetImg';
 import { useApp } from '../app/AppContext';
 import BackButton from '../components/BackButton';
@@ -12,6 +12,7 @@ import { useInstances } from '../lib/instances/instancesStore';
 import { refreshNotices } from '../lib/news/newsStore';
 import { fullDate, kindLabel, loadNews, markRead, newsDate, relevant, useNewsFeed, type NewsItem, type NewsKind } from '../lib/news/newsFeed';
 import { TAB_OF, type NewsTab as Tab } from '../lib/news/newsKind';
+import { splitNews } from '../lib/news/newsSplit';
 import { loadMinecraft, mcOpenLink, mcPatchBody, useMinecraft, type McNews, type McPatch } from '../lib/news/minecraftNews';
 import { josa } from '../lib/josa';
 import { showToast } from '../lib/toast';
@@ -25,14 +26,21 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'rpg', label: 'RPG 서버' },
 ];
 const RECENT_DAYS = 45; // 패치노트(RPG·런처)는 이 기간 안의 것만 보인다
-const MC_IN_ALL = 5; // 전체 탭에 섞는 마인크래프트 소식 수 (배너에 있는 2개는 빼고)
+const MC_IN_ALL = 5; // 전체 탭의 카드에 두는 마인크래프트 소식 수 (배너에 있는 것은 빼고)
 const MC_PATCH_IN_ALL = 3; // 전체 탭에 섞는 마인크래프트 버전 패치노트 수 (정식·시험판 각각)
-const PATCH_IN_ALL = 6;
-// 맨 위 배너에 올리는 개수 (공지·RPG 패치·마인크래프트 소식·마인크래프트 패치는 사진이 있는 것만)
+// 맨 위 배너에 올리는 개수 (사진이 있는 것만)
 const HERO_NOTICES = 3;
-const HERO_PATCHES = 2;
 const HERO_MC = 3;
-const HERO_MC_PATCHES = 1; // 정식·시험판 각각 // 전체 탭에 섞는 RPG·런처 패치노트 수 (종류마다. 그 위의 오래된 것은 각 탭에서)
+const HERO_MC_PATCHES = 1; // 정식·시험판 각각
+const REST_FIRST = 6; // 오른쪽에 못 들어간 글 소식은 아래 목록에 이만큼 먼저 보인다
+
+// 배너 오른쪽에 두는 글 소식 수: 보통 4개, 좁거나 낮은 창은 3개 (05-news.css의 .nw-top 높이와 같은 조건)
+const TIGHT = '(max-width: 1160px), (max-height: 700px)';
+const onTight = (fn: () => void) => {
+  const m = window.matchMedia(TIGHT);
+  m.addEventListener('change', fn);
+  return () => m.removeEventListener('change', fn);
+};
 
 // "제목: 설명" 줄은 제목을 굵게 나눈다 (콜론이 없거나 앞부분이 너무 길면 그대로)
 function Note({ line }: { line: string }) {
@@ -59,6 +67,8 @@ interface CardData {
   image?: string | null;
   unread?: boolean;
   ext?: boolean; // minecraft.net에서 열린다
+  own?: boolean; // 공지·런처·RPG 소식
+  find?: string; // 찾기가 보는 글 (없으면 제목·설명·종류)
   onOpen: () => void;
 }
 
@@ -66,7 +76,7 @@ interface CardData {
 function Card({ c }: { c: CardData }) {
   const { ok: photo, onError } = useNetImage(c.image);
   return (
-    <button type="button" className={`nw-card${photo ? '' : ' plain'}`} onClick={c.onOpen} title={c.ext ? 'minecraft.net에서 열어요' : undefined}>
+    <button type="button" data-news={c.key} className={`nw-card${photo ? '' : ' plain'}`} onClick={c.onOpen} title={c.ext ? 'minecraft.net에서 열어요' : undefined}>
       {photo && (
         <span className="nw-pic">
           <img src={c.image!} alt="" loading="lazy" referrerPolicy="no-referrer" draggable={false} onError={onError} />
@@ -80,6 +90,35 @@ function Card({ c }: { c: CardData }) {
       </span>
       <strong>{c.title}</strong>
       {c.text && <span className="nw-desc">{c.text}</span>}
+    </button>
+  );
+}
+
+// 배너 오른쪽의 글 소식 하나
+function SideItem({ c }: { c: CardData }) {
+  return (
+    <button type="button" data-news={c.key} className="nw-txt" title={c.title} onClick={c.onOpen}>
+      <span className="nw-meta">
+        <span className="k">{c.tag}</span>
+        {newsDate(c.date)}
+        {c.unread && <span className="un" role="img" aria-label="안 읽음"></span>}
+      </span>
+      <strong>{c.title}</strong>
+      {c.text && <span className="d">{c.text}</span>}
+    </button>
+  );
+}
+
+// 글 한 줄: 종류 탭의 패치노트(버전)와 전체 탭의 지난 글 소식
+function TextRow({ c, label }: { c: CardData; label: string }) {
+  return (
+    <button type="button" data-news={c.key} className="nw-pn" onClick={c.onOpen}>
+      <b>{label}</b>
+      <span className="nw-pt">{c.title}</span>
+      <small>
+        {c.unread && <span className="un" role="img" aria-label="안 읽음"></span>}
+        {newsDate(c.date)}
+      </small>
     </button>
   );
 }
@@ -120,7 +159,7 @@ function Hero({ slides }: { slides: CardData[] }) {
           {inner(shown.prev)}
         </div>
       )}
-      <button type="button" className={`nw-slide${shown.prev ? ' swap' : ''}`} key={c.key} onClick={c.onOpen}>
+      <button type="button" className={`nw-slide${shown.prev ? ' swap' : ''}`} key={c.key} data-news={c.key} onClick={c.onOpen}>
         {inner(c)}
       </button>
       {slides.length > 1 && (
@@ -273,6 +312,11 @@ export default function NewsPage({ active }: { active: boolean }) {
   const [mcSel, setMcSel] = useState<McPatch | null>(null);
   const [mcNews, setMcNews] = useState<McNews | null>(null);
   const main = useRef<HTMLDivElement>(null);
+  const tight = useSyncExternalStore(onTight, () => window.matchMedia(TIGHT).matches);
+  const [moreRest, setMoreRest] = useState(false);
+  const rest = useRef<HTMLHeadingElement>(null); // 아래 글 소식 목록의 제목 ([더 보기]가 여기로 간다)
+  const [jump, setJump] = useState(0);
+  const opened = useRef(''); // 목록에서 누른 소식: 읽고 돌아오면 초점이 그 자리로
   const fromOutside = useRef(false); // 다른 화면(개요·홈)에서 이 소식을 바로 열었다: 뒤로 가면 소식 목록이 아니라 그 화면으로 돌아간다
   const shownTab: Tab = tab === 'rpg' && !server ? 'all' : tab;
   const mc = useMinecraft(active); // 배너에도 마인크래프트 소식이 들어간다
@@ -302,6 +346,7 @@ export default function NewsPage({ active }: { active: boolean }) {
     setTab('all');
     setFind(false);
     setQuery('');
+    setMoreRest(false);
   }, [active]);
 
   const cur = items.find((i) => i.id === sel);
@@ -329,6 +374,17 @@ export default function NewsPage({ active }: { active: boolean }) {
   useEffect(() => {
     main.current?.scrollTo({ top: 0 });
   }, [readKey, mcSel?.id, mcNews?.id, shownTab]);
+  useEffect(() => {
+    if (reading || !opened.current) return;
+    const key = opened.current;
+    opened.current = '';
+    [...(main.current?.querySelectorAll<HTMLElement>('[data-news]') ?? [])].find((e) => e.dataset.news === key)?.focus();
+  }, [reading]);
+  useEffect(() => {
+    if (!jump) return;
+    rest.current?.scrollIntoView({ block: 'start' });
+    rest.current?.focus({ preventScroll: true });
+  }, [jump]);
 
   const q = query.trim().toLowerCase();
   const inTab = (i: NewsItem) => shownTab === 'all' || TAB_OF[i.kind] === shownTab;
@@ -349,47 +405,58 @@ export default function NewsPage({ active }: { active: boolean }) {
   // ---- 카드 만들기 (전체·공지·RPG·런처 탭) ----
   const mine = items.filter(inTab);
   const isPatch = (i: NewsItem) => i.noticeId === undefined && (i.kind === 'server' || i.kind === 'launcher');
-  const cards: CardData[] = [];
-  const patchCount: Partial<Record<NewsKind, number>> = {}; // 전체 탭에는 RPG·런처 패치를 종류마다 PATCH_IN_ALL개까지 올린다 (나머지는 각 탭에서 버전 순으로)
-  for (const i of mine) {
-    if (isPatch(i)) {
-      if (shownTab !== 'all' || (patchCount[i.kind] ?? 0) >= PATCH_IN_ALL) continue;
-      patchCount[i.kind] = (patchCount[i.kind] ?? 0) + 1;
-      cards.push({ key: i.id, tag: `${i.kind === 'server' ? 'RPG' : '런처'} ${i.label}`, date: i.date, title: i.title, text: short(i.notes[0] ?? '', 90), unread: !i.read, onOpen: () => setSel(i.id) });
-      continue;
-    }
-    cards.push({ key: i.id, tag: kindLabel(i.kind), date: i.date, title: i.title, text: short(i.body || i.notes[0] || '', 90), image: i.image, unread: !i.read, onOpen: () => setSel(i.id) });
-  }
-  if (shownTab === 'all' && mc.data?.ok) {
-    mc.data.news.slice(0, MC_IN_ALL + 2).forEach((n) => cards.push({ key: `mc:${n.id}`, tag: '마인크래프트', date: n.date, title: n.title, text: short(n.text, 90), image: n.image, onOpen: () => setMcNews(n) }));
+  const open = (key: string, run: () => void) => () => {
+    opened.current = key;
+    run();
+  };
+  const ownCard = (i: NewsItem): CardData => ({
+    key: i.id,
+    tag: isPatch(i) ? `${i.kind === 'server' ? 'RPG' : '런처'} ${i.label}` : kindLabel(i.kind),
+    date: i.date,
+    title: i.title,
+    text: short(i.body || i.notes[0] || '', 90),
+    image: isPatch(i) ? undefined : i.image,
+    unread: !i.read,
+    own: true,
+    find: `${i.title} ${i.label} ${kindLabel(i.kind)} ${i.body} ${i.notes.join(' ')}`,
+    onOpen: open(i.id, () => setSel(i.id)),
+  });
+  const ownCards = items.map(ownCard); // 탭과 상관없이 모두 (배너와 그 오른쪽이 쓴다)
+  const mcCards: CardData[] = [];
+  const slides: CardData[] = items.filter((i) => i.kind === 'notice' && i.image).slice(0, HERO_NOTICES).map((i) => ({ ...ownCard(i), text: short(i.body, 120) }));
+  if (mc.data?.ok) {
+    const newsCard = (n: McNews, len: number): CardData => ({ key: `mc:${n.id}`, tag: '마인크래프트', date: n.date, title: n.title, text: short(n.text, len), image: n.image, onOpen: open(`mc:${n.id}`, () => setMcNews(n)) });
+    slides.push(...mc.data.news.filter((n) => n.image).slice(0, HERO_MC).map((n) => newsCard(n, 120)));
+    mcCards.push(...mc.data.news.slice(0, MC_IN_ALL + HERO_MC).map((n) => newsCard(n, 90)));
     // 마인크래프트 버전 패치노트: 정식과 시험판(스냅샷)을 각각 MC_PATCH_IN_ALL개까지
     for (const type of ['release', 'snapshot'] as const) {
-      for (const p of mc.data.patches.filter((x) => x.type === type).slice(0, MC_PATCH_IN_ALL)) {
-        cards.push({ key: `mp:${p.id}`, tag: `마인크래프트 ${type === 'release' ? '패치' : '시험판'} ${p.version}`.trim(), date: p.date, title: p.title, text: short(p.text, 90), image: p.image, onOpen: () => setMcSel(p) });
-      }
+      const patchCard = (p: McPatch, len: number): CardData => ({ key: `mp:${p.id}`, tag: `마인크래프트 ${type === 'release' ? '패치' : '시험판'} ${p.version}`.trim(), date: p.date, title: p.title, text: short(p.text, len), image: p.image, onOpen: open(`mp:${p.id}`, () => setMcSel(p)) });
+      const patches = mc.data.patches.filter((x) => x.type === type);
+      slides.push(...patches.filter((p) => p.image).slice(0, HERO_MC_PATCHES).map((p) => patchCard(p, 120)));
+      mcCards.push(...patches.slice(0, MC_PATCH_IN_ALL).map((p) => patchCard(p, 90)));
     }
   }
-  cards.sort((a, b) => b.date.localeCompare(a.date));
-  const shown = cards.filter((c) => !q || `${c.title} ${c.text} ${c.tag}`.toLowerCase().includes(q));
-  // 맨 위 배너: 탭·찾기와 상관없이 같다. 공지(사진 있는 것) · RPG·런처의 새 패치가 먼저, 그 뒤에 마인크래프트 소식 2개. 사진 없는 패치는 서버 사진을 쓴다
-  const patchSlide = (kind: NewsKind, image: string, count = 1): CardData[] =>
-    items.filter((i) => i.kind === kind && i.noticeId === undefined).slice(0, count).map((i) => ({ key: i.id, tag: `${kind === 'server' ? 'RPG' : '런처'} ${i.label}`, date: i.date, title: i.title, text: short(i.notes[0] ?? '', 120), image, unread: !i.read, onOpen: () => setSel(i.id) }));
-  const slides: CardData[] = [
-    ...items.filter((i) => i.kind === 'notice' && i.image).slice(0, HERO_NOTICES).map((i): CardData => ({ key: i.id, tag: kindLabel(i.kind), date: i.date, title: i.title, text: short(i.body, 120), image: i.image, unread: !i.read, onOpen: () => setSel(i.id) })),
-    ...patchSlide('server', 'images/home/2.webp', HERO_PATCHES),
-    ...patchSlide('launcher', 'images/home/3.webp'),
-    ...(mc.data?.ok ? mc.data.news.filter((n) => n.image).slice(0, HERO_MC).map((n): CardData => ({ key: `mc:${n.id}`, tag: '마인크래프트', date: n.date, title: n.title, text: short(n.text, 120), image: n.image, onOpen: () => setMcNews(n) })) : []),
-  ];
-  if (mc.data?.ok) {
-    for (const type of ['release', 'snapshot'] as const) {
-      for (const p of mc.data.patches.filter((x) => x.type === type && x.image).slice(0, HERO_MC_PATCHES)) {
-        slides.push({ key: `mp:${p.id}`, tag: `마인크래프트 ${type === 'release' ? '패치' : '시험판'} ${p.version}`.trim(), date: p.date, title: p.title, text: short(p.text, 120), image: p.image!, onOpen: () => setMcSel(p) });
-      }
-    }
-  }
-  slides.sort((a, b) => b.date.localeCompare(a.date)); // 배너도 새 소식부터
-  const grid = shown; // 배너에 올라간 소식도 아래 목록에 그대로 둔다 (날짜순으로 빠짐없이)
-  const rows = shownTab === 'all' ? [] : mine.filter((i) => isPatch(i) && (!q || `${i.title} ${i.label} ${i.notes.join(' ')}`.toLowerCase().includes(q)));
+  const byDate = (a: CardData, b: CardData) => b.date.localeCompare(a.date);
+  slides.sort(byDate); // 배너도 새 소식부터
+  // 배너와 그 오른쪽은 탭·찾기와 상관없이 같다. 마인크래프트 소식을 받는 중이면 빈 배너로 자리만 잡아 둔다
+  const waiting = !slides.length && !mc.data;
+  const place = splitNews(slides, [...ownCards, ...mcCards].sort(byDate), tight ? 3 : 4);
+  const hero = slides.length ? place.hero : place.hero.map((c) => ({ ...c, image: c.tag.startsWith('RPG') ? 'images/home/2.webp' : 'images/home/3.webp' }));
+  const plain = shownTab === 'all' && !q; // 전체 탭의 기본 모양: 배너·오른쪽에 있는 것은 되풀이하지 않는다
+  const hit = (c: CardData) => !q || (c.find ?? `${c.title} ${c.text} ${c.tag}`).toLowerCase().includes(q);
+  const patchIds = new Set(mine.filter(isPatch).map((i) => i.id));
+  const inThisTab = new Set(mine.map((i) => i.id));
+  const grid = plain ? place.grid : [...ownCards.filter((c) => inThisTab.has(c.key) && (shownTab === 'all' || !patchIds.has(c.key))), ...(shownTab === 'all' ? mcCards : [])].filter(hit).sort(byDate);
+  const rows = shownTab === 'all' ? [] : mine.filter((i) => patchIds.has(i.id)).map((i) => ({ label: i.label, c: ownCard(i) })).filter((r) => hit(r.c));
+  const restRows = plain ? place.rest : [];
+  const mcFailed = plain && Boolean(mc.data) && !mc.data!.ok;
+  const sideName = server ? '공지와 패치노트' : '공지와 런처 소식';
+  const showRest = () => {
+    setTab('all');
+    setFind(false);
+    setQuery('');
+    setJump((n) => n + 1);
+  };
 
   return (
     <section className="page nw" data-page="news" hidden={!active}>
@@ -458,7 +525,27 @@ export default function NewsPage({ active }: { active: boolean }) {
           </article>
         ) : (
           <div className="nw-wrap">
-            {slides.length > 0 && <Hero slides={slides} />}
+            {(waiting || hero.length > 0) && (
+              <div className={`nw-top${place.side.length || loading ? '' : ' alone'}`}>
+                {waiting ? <div className="nw-hero" aria-hidden="true"></div> : <Hero slides={hero} />}
+                {(place.side.length > 0 || loading) && (
+                  <aside aria-label={sideName}>
+                    <div className="nw-side-head">
+                      <h2>{sideName}</h2>
+                      {place.rest.length > 0 && (
+                        <button type="button" className="link-button" onClick={showRest}>
+                          더 보기 ({place.rest.length}개)
+                        </button>
+                      )}
+                    </div>
+                    {place.side.map((c) => (
+                      <SideItem key={c.key} c={c} />
+                    ))}
+                    {!place.side.length && <p className="versions">불러오는 중…</p>}
+                  </aside>
+                )}
+              </div>
+            )}
             <div className="nw-bar" role="tablist" aria-label="종류">
               {TABS.filter((t) => t.id !== 'rpg' || server).map((t) => (
                 <button key={t.id} type="button" role="tab" aria-selected={shownTab === t.id} className={shownTab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
@@ -497,19 +584,28 @@ export default function NewsPage({ active }: { active: boolean }) {
                 {rows.length > 0 && (
                   <>
                     <h2 className="nw-sec">패치노트 <small>버전 순</small></h2>
-                    {rows.map((i) => (
-                      <button key={i.id} type="button" className="nw-pn" onClick={() => setSel(i.id)}>
-                        <b>{i.label}</b>
-                        <span className="nw-pt">{i.title}</span>
-                        <small>
-                          {!i.read && <span className="un" role="img" aria-label="안 읽음"></span>}
-                          {newsDate(i.date)}
-                        </small>
-                      </button>
+                    {rows.map((r) => (
+                      <TextRow key={r.c.key} c={r.c} label={r.label} />
                     ))}
                   </>
                 )}
-                {!shown.length && !rows.length && <p className="versions nw-none">{loading ? '불러오는 중…' : q ? '찾는 소식이 없어요. 다른 말로 찾아보세요.' : shownTab === 'launcher' ? '지금은 소식이 없어요.' : '지금은 소식이 없어요.'}</p>}
+                {mcFailed && <p className="versions">마인크래프트 소식을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침(F5)해 보세요.</p>}
+                {restRows.length > 0 && (
+                  <>
+                    <h2 className="nw-sec" ref={rest} tabIndex={-1}>
+                      지난 {sideName}
+                    </h2>
+                    {(moreRest ? restRows : restRows.slice(0, REST_FIRST)).map((c) => (
+                      <TextRow key={c.key} c={c} label={c.tag} />
+                    ))}
+                    {restRows.length > REST_FIRST && !moreRest && (
+                      <button type="button" className="link-button nw-more" onClick={() => setMoreRest(true)}>
+                        {restRows.length - REST_FIRST}개 더 보기
+                      </button>
+                    )}
+                  </>
+                )}
+                {!grid.length && !rows.length && !restRows.length && !mcFailed && (!plain || !hero.length) && <p className="versions nw-none">{loading || (plain && waiting) ? '불러오는 중…' : q ? '찾는 소식이 없어요. 다른 말로 찾아보세요.' : '지금은 소식이 없어요.'}</p>}
               </>
             )}
           </div>
