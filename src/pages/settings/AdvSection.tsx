@@ -1,5 +1,4 @@
-// 전체 설정 › 고급: 직접 실행하는 명령 · 번역(DeepL 열쇠) · 다른 런처에서 가져오기. 평소에는 접어 두고 "지금 상태" 한 줄만 보인다.
-import { openImportLocal } from '../../lib/play/playFlow';
+// 전체 설정 › 고급: 직접 실행하는 명령 · 번역(DeepL 열쇠). 평소에는 접어 두고 "지금 상태" 한 줄만 보인다.
 import { saveSettings, type Settings } from '../../lib/settings/settingsStore';
 import { HOOK_FIELDS, HOOK_WARNING } from './HooksCard';
 import TranslateKeyRow from './TranslateKeyRow';
@@ -8,7 +7,7 @@ import { Fold, I, OwnTag, ResetButton, Row, Sec, TextField, eul, resetKeys, same
 const ADV_KEYS = ['preLaunchCmd', 'postExitCmd', 'wrapperCmd', 'envVars'];
 const HOOK_KEYS = HOOK_FIELDS.map((f) => f.key);
 
-export default function AdvSection({ settings: s, inst, folderMissing }: { settings: Settings | null; inst: ActiveInst | null; folderMissing: boolean }) {
+export default function AdvSection({ settings: s, inst }: { settings: Settings | null; inst: ActiveInst | null }) {
   // 직접 적은 명령이 있는 칸 (화면의 이름으로)
   const changed = !s ? [] : HOOK_FIELDS.filter((f) => String(s[f.key] ?? '') !== '').map((f) => f.title);
 
@@ -36,11 +35,6 @@ export default function AdvSection({ settings: s, inst, folderMissing }: { setti
           ))}
         </Fold>
         <TranslateKeyRow />
-        <Row k="curseforge modrinth 프리즘 prism 가져오기 옮기기" title="다른 런처에서 가져오기" desc="CurseForge 앱·Modrinth 앱·프리즘 런처의 인스턴스를 복사해 와요. 원래 파일은 그대로예요">
-          <button type="button" className="sp-b" disabled={folderMissing} title={folderMissing ? '게임 폴더를 찾을 수 없어요' : undefined} onClick={() => openImportLocal()}>
-            찾아보기
-          </button>
-        </Row>
       </div>
     </Sec>
   );

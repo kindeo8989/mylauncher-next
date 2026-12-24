@@ -465,8 +465,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                 </button>
               )}
               {isWorlds && (
-                <button type="button" className="fm-sq" title="백업" aria-label={`${worldLabel(it.name, it.key)} 백업`} disabled={locked} onClick={() => backup(it)}>
-                  <Ico g={'\uE74E'} />
+                <button type="button" className="outline-button" title="이 월드를 복사해 백업해 둬요" aria-label={`${worldLabel(it.name, it.key)} 백업`} disabled={locked} onClick={() => backup(it)}>
+                  백업
                 </button>
               )}
               <button type="button" className="fm-sq ct-del" title={it.locked || '휴지통으로 보내기'} aria-label={`${isWorlds ? worldLabel(it.name, it.key) : it.name} 지우기`} disabled={locked || Boolean(it.locked)} onClick={() => remove(it)}>

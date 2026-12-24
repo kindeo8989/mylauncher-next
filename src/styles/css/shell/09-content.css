@@ -509,6 +509,26 @@
   width: 128px;
   flex: none;
 }
+/* 좁은 창: 모드 칸은 글자 버튼이 많아, 버튼은 글자만 남기고 칸과 여백을 줄여 [모드 받기]까지 한 줄에 둔다 (펼친 메뉴도 왼쪽 목록 밑으로 잘리지 않는다) */
+@media (max-width: 1100px) {
+  .ip-body.fill .cv-tool:has(.cv-word) .search-box {
+    flex-basis: 112px;
+    padding: 0 8px;
+  }
+  .ip-body.fill .cv-tool:has(.cv-word) .dd {
+    width: 112px;
+  }
+  .ip-body.fill .cv-tool:has(.cv-word) .dd-button {
+    padding: 0 8px;
+    gap: 8px;
+  }
+  .ip-body.fill .cv-tool:has(.cv-word) .cv-folder {
+    padding: 0 8px;
+  }
+  .ip-body.fill .cv-tool:has(.cv-word) .cv-folder .icon {
+    display: none;
+  }
+}
 .ct-scroll {
   flex: 1;
   min-height: 0;

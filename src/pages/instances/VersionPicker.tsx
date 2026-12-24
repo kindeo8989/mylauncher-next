@@ -189,6 +189,7 @@ export function VersionFields({ p, onlyLv, loaders }: { p: VersionPickerState; o
               {label}
             </button>
           ))}
+          <span className="versions">스냅샷은 나오기 전 시험판, 알파·베타는 정식 출시 전의 아주 옛 버전이에요</span>
         </div>
       </div>
       <div className="inst-field inst-span">

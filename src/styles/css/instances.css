@@ -344,7 +344,7 @@
   height: 24px;
 }
 
-/* 새 인스턴스 창 다듬기: 만드는 방법은 한 줄(이름만, 설명은 숨김), 사진 칸 + 이름, 버전 종류 칩 */
+/* 새 인스턴스 창 다듬기: 만드는 방법은 이름 + 한 줄 설명, 사진 칸 + 이름, 버전 종류 칩 */
 .inst-form {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -359,7 +359,8 @@
   justify-content: center;
 }
 .inst-dialog .new-ways button > span:not(.icon) {
-  display: none;
+  text-align: center;
+  word-break: keep-all;
 }
 .inst-dialog .new-ways strong {
   font-size: 13px;
@@ -412,7 +413,13 @@
 }
 .ver-chips {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
+}
+.ver-chips .versions {
+  margin: 0;
+  font-size: 12px;
 }
 .ver-chips button {
   height: 28px;
@@ -437,7 +444,8 @@
 /* 만드는 방법 버튼: 안의 글자를 가운데로, 좌우 여백은 줄여서 긴 이름("파일 불러오기")도 치우치지 않게 */
 .inst-dialog .new-ways button {
   align-items: center;
-  padding: 0 8px;
+  justify-content: flex-start; /* 설명이 한 줄인 것과 두 줄인 것의 이름 높이를 맞춘다 */
+  padding: 8px;
 }
 .inst-dialog .new-ways strong {
   gap: 6px;

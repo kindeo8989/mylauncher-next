@@ -170,6 +170,9 @@
   width: auto;
   font-size: 14px;
 }
+.drop.mods-menu {
+  width: 304px;
+}
 .cv-note {
   margin: 0;
 }

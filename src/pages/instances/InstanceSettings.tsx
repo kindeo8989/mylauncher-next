@@ -10,7 +10,7 @@ import { useBackgrounds } from '../../lib/settings/backgroundStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
 import { getSettings, getSettingsData, getSettingsNow, subscribeSettings } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
-import RamSlider from '../../components/RamSlider';
+import RamSlider, { ramAdvice } from '../../components/RamSlider';
 import { jvmLabel } from '../../lib/settings/jvmLabel';
 import { Dropdown } from '../../components/Dropdown';
 import { HOOK_FIELDS, HOOK_WARNING, InstanceHookField, type HookKey } from '../settings/HooksCard';
@@ -414,6 +414,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
             <>
               <Row
                 title="메모리 설정"
+                desc={all && ram ? ramAdvice(ram) : undefined}
                 own={own.ram}
                 onFollow={() => follow('maxRam', 'minRam')}
                 below={<RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />}
@@ -451,8 +452,8 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               </div>
               <div className="is-field">
                 <div className="is-field-top">
-                  <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
-                  <FollowButton own={own.jvm} what="추가 인자" onClick={() => follow('jvmArgs')} />
+                  <span id="is-jvm-label">JVM 옵션{own.jvm && <OwnDot />}</span>
+                  <FollowButton own={own.jvm} what="JVM 옵션" onClick={() => follow('jvmArgs')} />
                 </div>
                 <textarea
                   className="text-input mono is-jvm"

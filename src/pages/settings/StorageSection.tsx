@@ -1,7 +1,8 @@
-// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더
+// 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더 · 다른 런처에서 가져오기
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
+import { openImportLocal } from '../../lib/play/playFlow';
 import { saveSettings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
@@ -262,12 +263,13 @@ export default function StorageSection({ data, library, inst, visible }: { data:
           k="같은 파일 합치기 중복 하드 링크 용량 아끼기 모드"
           title="같은 파일 합치기"
           desc={
-            dedupNote ||
-            (!dedup
-              ? '인스턴스 여러 개에 똑같은 모드가 있으면 한 벌만 저장해요 · 찾는 중…'
-              : !dedup.ok
-                ? (dedup.error ?? '찾지 못했어요')
-                : `${dedup.bytes ? `${formatBytes(dedup.bytes)} 아낄 수 있어요 (파일 ${dedup.files}개)` : '더 합칠 파일이 없어요'}${dedup.shared ? ` · 지금 ${formatBytes(dedup.shared)} 아끼는 중` : ''} · 인스턴스 폴더 모양은 그대로예요`)
+            '여러 인스턴스에 있는 똑같은 모드를 한 벌만 저장해 용량을 아껴요 · ' +
+            (dedupNote ||
+              (!dedup
+                ? '찾는 중…'
+                : !dedup.ok
+                  ? (dedup.error ?? '찾지 못했어요')
+                  : `${dedup.bytes ? `${formatBytes(dedup.bytes)} 아낄 수 있어요 (파일 ${dedup.files}개)` : '더 합칠 파일이 없어요'}${dedup.shared ? ` · 지금 ${formatBytes(dedup.shared)} 아끼는 중` : ''} · 인스턴스 폴더 모양은 그대로예요`))
           }
         >
           <button type="button" className="sp-b" {...needs} disabled={missing || dedupBusy || !dedup?.bytes} onClick={runDedup}>
@@ -308,6 +310,11 @@ export default function StorageSection({ data, library, inst, visible }: { data:
         >
           <button type="button" className="sp-b" onClick={() => window.launcher.openDataFolder()}>
             폴더 열기
+          </button>
+        </Row>
+        <Row k="curseforge modrinth 프리즘 prism 가져오기 옮기기" title="다른 런처에서 가져오기" desc="CurseForge 앱·Modrinth 앱·프리즘 런처의 인스턴스를 복사해 와요. 원래 파일은 그대로예요">
+          <button type="button" className="sp-b" {...needs} disabled={missing} onClick={() => openImportLocal()}>
+            찾아보기
           </button>
         </Row>
       </div>

@@ -63,7 +63,7 @@ test('[전체 설정 따르기]: 저장된 값까지 비우고 전체 값을 보
   assert.deepEqual(sets.at(-1), { jvmArgs: '-Xss2M', width: 1280, height: 720, fullScreen: true });
   assert.equal(value(), '6GB');
   assert.equal(button('메모리 설정').disabled, true);
-  for (const what of ['추가 인자', '창 크기', '전체 화면으로 실행']) {
+  for (const what of ['JVM 옵션', '창 크기', '전체 화면으로 실행']) {
     fireEvent.click(button(what));
     await tick();
   }

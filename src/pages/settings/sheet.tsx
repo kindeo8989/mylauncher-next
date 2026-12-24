@@ -26,7 +26,7 @@ const RELATED: Record<string, [string, string][]> = {
   's-behave': [['게임 기본값', 'game'], ['직접 실행하는 명령', 'advanced']],
   's-backup': [['저장 공간', 'storage'], ['게임 실행', 'behave']],
   's-look': [['저장 공간', 'storage']],
-  's-storage': [['백업·되돌리기', 'backup'], ['다른 런처에서 가져오기', 'advanced']],
+  's-storage': [['백업·되돌리기', 'backup']],
   's-update': [['네트워크', 'network']],
   's-net': [['업데이트', 'update']],
   's-adv': [['게임 기본값', 'game'], ['게임 실행', 'behave']],

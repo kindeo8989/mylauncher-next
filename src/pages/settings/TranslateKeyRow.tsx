@@ -1,4 +1,4 @@
-// 설정 › 네트워크의 [번역 DeepL 열쇠] 줄. 열쇠는 Rust가 윈도우 암호화로 저장하고, 화면은 "있다/없다"만 안다.
+// 설정 › 고급의 [번역 DeepL 열쇠] 줄. 열쇠는 Rust가 윈도우 암호화로 저장하고, 화면은 "있다/없다"만 안다.
 import { useEffect, useState } from 'react';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
@@ -31,7 +31,7 @@ export default function TranslateKeyRow() {
       col
       k="번역 한국어 deepl 구글 열쇠 api 키"
       title="번역 (DeepL 열쇠)"
-      desc={has ? 'DeepL로 번역해요. 열쇠는 이 PC의 이 윈도우 계정에서만 풀 수 있게 잠가서 저장했어요' : '열쇠가 없으면 구글 번역을 써요. DeepL 열쇠를 넣으면 더 자연스럽게 번역해요'}
+      desc={has ? '모드팩·모드 소개와 바뀐 점의 [번역] 버튼이 DeepL을 써요. 열쇠는 이 PC의 이 윈도우 계정에서만 풀 수 있게 잠가서 저장했어요' : '모드팩·모드 소개와 바뀐 점의 [번역] 버튼에 써요. 열쇠가 없으면 구글 번역을 쓰고, DeepL 열쇠를 넣으면 더 자연스럽게 번역해요'}
     >
       <span className="sp-num">
         <input

@@ -564,7 +564,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
             <StorageSection data={data} library={library} inst={inst} visible={storageSeen || searching} />
             <UpdateSection settings={settings} version={version} />
             <NetSection settings={settings} />
-            <AdvSection settings={settings} inst={inst} folderMissing={Boolean(library?.missing)} />
+            <AdvSection settings={settings} inst={inst} />
             <Sec id="s-info" title="정보" desc="런처와 지금 고른 인스턴스예요">
               <div className="sp-card">
                 <div className="sp-facts" data-k="버전 정보">

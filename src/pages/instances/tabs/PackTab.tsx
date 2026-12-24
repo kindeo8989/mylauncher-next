@@ -1,4 +1,4 @@
-// 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"변경내역" 칸.
+// 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"바뀐 점" 칸.
 import { useEffect, useState } from 'react';
 import { invoke } from '../../../lib/tauri';
 import { recall, remember } from '../../../lib/lastSeen';

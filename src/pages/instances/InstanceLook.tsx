@@ -59,7 +59,7 @@ export default function InstanceLookRows({ inst }: { inst: Instance }) {
   const ownTheme = saved.theme ?? '';
   return (
     <>
-      <span className="is-k">화면 색{ownPalette && <OwnDot />}</span>
+      <span className="is-k">포인트 색{ownPalette && <OwnDot />}</span>
       <span className="is-v">
         <Dropdown value={ownPalette} ariaLabel="이 인스턴스의 포인트 색" className="is-pick" field={false} fit options={PALETTE_OPTIONS} onChange={(v) => void save({ ...saved, palette: (v || undefined) as LookPalette | undefined, custom: saved.custom ?? color })} />
         {ownPalette === 'custom' && (
@@ -84,7 +84,7 @@ export default function InstanceLookRows({ inst }: { inst: Instance }) {
         )}
       </span>
 
-      <span className="is-k">화면 밝기{ownTheme && <OwnDot />}</span>
+      <span className="is-k">밝기{ownTheme && <OwnDot />}</span>
       <span className="is-v">
         <Dropdown value={ownTheme} ariaLabel="이 인스턴스의 밝기" className="is-pick" field={false} fit options={THEME_OPTIONS} onChange={(v) => void save({ ...saved, theme: (v || undefined) as 'light' | 'dark' | undefined })} />
       </span>

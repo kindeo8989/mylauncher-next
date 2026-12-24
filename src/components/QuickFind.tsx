@@ -53,10 +53,10 @@ const SETTING_SPOTS: [string, string, string][] = [
   ['backup', '월드 백업', '세계 저장 세이브 복원'],
   ['timemachine', '되돌리기 기록', '타임머신 스냅샷'],
   ['look', '꾸미기', '화면 외관 색 밝기 테마 공유 홈 배경 배치 시간대 월페이퍼 계절 시작 화면'],
-  ['storage', '저장 공간', '폴더 용량 캐시 정리'],
+  ['storage', '저장 공간', '폴더 용량 캐시 정리 다른 런처 가져오기'],
   ['update', '업데이트', '시험판 새 버전'],
   ['network', '네트워크', '속도 프록시 받기 제한 시간'],
-  ['advanced', '고급', '훅 명령 번역 deepl 가져오기'],
+  ['advanced', '고급', '훅 명령 번역 deepl'],
 ];
 
 interface Item {

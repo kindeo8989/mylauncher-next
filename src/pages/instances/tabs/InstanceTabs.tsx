@@ -22,9 +22,9 @@ export const TABS: { id: ManageTab; label: string; icon: string }[] = [
   { id: 'shaderpacks', label: '셰이더 팩', icon: '' },
   { id: 'worlds', label: '월드', icon: '' },
   { id: 'shots', label: '스크린샷', icon: '' },
-  { id: 'logs', label: '로그', icon: '\uE7C3' },
+  { id: 'logs', label: '로그·성능', icon: '\uE7C3' },
   { id: 'version', label: '버전', icon: '' },
-  { id: 'changes', label: '변경내역', icon: '' },
+  { id: 'changes', label: '바뀐 점', icon: '' },
   { id: 'settings', label: '설정', icon: '' },
 ];
 
@@ -34,7 +34,7 @@ export const fixedVersion = (i: Instance) => i.locked || Boolean(i.managed);
 // 모드팩 사이트에서 받은 모드팩 인스턴스 (파일로 불러온 것은 모드팩 업데이트를 못 하므로 뺀다)
 const isPack = (i: Instance) => Boolean(i.source && i.source.provider !== 'file');
 
-// 위쪽 칸 줄에 보일 칸: 버전·변경내역은 모드팩에만 있다 (직접 만든 것의 마인크래프트 버전·로더 고르기는 설정 칸)
+// 위쪽 칸 줄에 보일 칸: 버전·바뀐 점은 모드팩에만 있다 (직접 만든 것의 마인크래프트 버전·로더 고르기는 설정 칸)
 export const tabsFor = (i: Instance) => TABS.filter((t) => !(t.id === 'version' && !isPack(i)) && !(t.id === 'changes' && !isPack(i)));
 
 export type AskUser = (a: Omit<Ask, 'resolve'>) => Promise<string | null>;
