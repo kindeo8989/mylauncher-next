@@ -6,7 +6,7 @@ import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
 import { startPlay, refreshHome, setSetupShowing } from './lib/play/playFlow';
 import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
-import { closeDialog, isTyping, topDialog } from './lib/ui';
+import { closeDialog, guardBusyDialogs, isTyping, topDialog } from './lib/ui';
 import TopBar from './layout/TopBar';
 import HomePageBody from './pages/HomePage';
 import InstancesPageBody from './pages/InstancesPage';
@@ -151,6 +151,8 @@ export default function App() {
     document.addEventListener('cancel', onCancel, true);
     return () => document.removeEventListener('cancel', onCancel, true);
   }, []);
+
+  useEffect(() => guardBusyDialogs(), []); // 복원처럼 끝나기 전에 닫히면 안 되는 창은 Esc를 거듭 눌러도 닫히지 않게
 
   // 뒤로: 열린 작은 메뉴나 창이 있으면 그것부터 닫고(Esc와 같다), 없으면 이전 화면으로.
   const goBack = useCallback(() => {
