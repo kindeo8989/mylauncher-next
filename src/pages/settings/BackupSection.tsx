@@ -20,6 +20,9 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
     setRestoreOpen(true);
   };
 
+  // 지금 저장된 값(settings)을 먼저 본다: data.settings는 화면을 열 때 받은 값이라 저장해도 바뀌지 않는다
+  const timeMachine = (s ?? data?.settings)?.timeMachine ?? true;
+
   // ---- 되돌리기(타임머신) 기록 (Rust game/safety/timemachine.rs tm_usage·tm_clear_all). 묶음이 화면에 보일 때 용량을 계산한다 ----
   const [tm, setTm] = useState<{ ok: boolean; bytes: number; records: number } | null>(null);
   const [tmNote, setTmNote] = useState('');
@@ -96,7 +99,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
       <h3 id="b-tm">되돌리기</h3>
       <div className="sp-card">
         <Row def={['timeMachine']} k="되돌리기 타임머신 기록 스냅샷 백업 모드" title="되돌리기 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 되돌리기에서 되돌려요 (월드는 담지 않아요)">
-          <Switch id="set-time-machine" label="되돌리기 자동 기록" checked={data?.settings.timeMachine ?? true} onChange={(v) => saveSettings({ timeMachine: v }, { label: `되돌리기 자동 기록: ${onOff(v)}` })} />
+          <Switch id="set-time-machine" label="되돌리기 자동 기록" checked={timeMachine} onChange={(v) => saveSettings({ timeMachine: v }, { label: `되돌리기 자동 기록: ${onOff(v)}` })} />
         </Row>
         <Row
           k="되돌리기 타임머신 기록 지우기 용량 스냅샷"

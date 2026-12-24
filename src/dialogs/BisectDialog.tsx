@@ -6,7 +6,7 @@ import { bisectAnswer, bisectList, bisectRetry, bisectStop, onBisectOpen, type B
 import { playInstance } from '../lib/play/playFlow';
 import { inTauri } from '../lib/tauri';
 import { instanceBusy, useGameRuns } from '../lib/play/gameRuns';
-import { closeDialog } from '../lib/ui';
+import { afterFade, closeDialog } from '../lib/ui';
 
 export default function BisectDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -18,7 +18,11 @@ export default function BisectDialog() {
   const show = (next: BisectState) => {
     setS(next);
     setStatus(next.error ?? '');
-    if (!dialog.current?.open) dialog.current?.showModal();
+    const d = dialog.current;
+    if (!d) return;
+    if (next.phase === 'done') delete d.dataset.busy;
+    else d.dataset.busy = 'true'; // 찾는 중에는 창이 닫히지 않게
+    if (!d.open) d.showModal();
   };
 
   // 다음 판이 준비되면 바로 켠다
@@ -73,15 +77,23 @@ export default function BisectDialog() {
     if (!s) return;
     setBusy(true);
     const r = await bisectStop(s.id, disable);
-    setBusy(false);
-    if (!r.ok) return setStatus(r.error ?? '되돌리지 못했어요.');
-    await closeDialog(dialog.current!);
-    setS(null);
+    if (!r.ok) {
+      setBusy(false);
+      return setStatus(r.error ?? '되돌리지 못했어요.');
+    }
+    const d = dialog.current!;
+    delete d.dataset.busy; // 다 되돌렸으니 닫아도 된다
+    await closeDialog(d);
+    // 내용은 다 흐려진 뒤에 비운다 (바로 비우면 빈 창이 잠깐 보인다). 그 사이 다시 열렸으면 새 내용을 그대로 둔다
+    afterFade(d, () => {
+      setBusy(false);
+      if (!d.open) setS(null);
+    });
   };
 
   const culprit = s?.culprit;
   return (
-    <dialog ref={dialog} id="bisect-dialog" className="notice-dialog crash-dialog" aria-labelledby="bisect-title" data-busy={s && s.phase !== 'done' ? 'true' : undefined}>
+    <dialog ref={dialog} id="bisect-dialog" className="notice-dialog crash-dialog" aria-labelledby="bisect-title">
       {s && (
         <div className="notice-dialog-body">
           <h2 id="bisect-title">{s.phase === 'done' ? (culprit ? '튕기는 모드를 찾았어요' : s.notMod ? '모드 때문이 아닌 것 같아요' : '하나로 좁히지 못했어요') : '튕기는 모드 찾는 중'}</h2>

@@ -1,8 +1,8 @@
 // 전체 설정 › 저장 공간: 게임 폴더(용량·옮기기) · 같은 파일 합치기 · 로그 정리 · 캐시 · 런처 데이터 폴더
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Switch } from '../../components/Switch';
 import { formatBytes } from '../../lib/format';
-import { saveSettings, type SettingsData } from '../../lib/settings/settingsStore';
+import { getSettingsNow, saveSettings, subscribeSettings, type SettingsData } from '../../lib/settings/settingsStore';
 import { inTauri, invoke } from '../../lib/tauri';
 import { closeDialog } from '../../lib/ui';
 import type { Usage } from '../../bridge/types';
@@ -52,6 +52,7 @@ interface DedupRun {
 
 export default function StorageSection({ data, library, inst, visible }: { data: SettingsData | null; library: { root: string; missing: boolean } | null; inst: ActiveInst | null; visible: boolean }) {
   const missing = Boolean(library?.missing);
+  const settings = useSyncExternalStore(subscribeSettings, getSettingsNow); // 지금 저장된 값 (data.settings는 화면을 열 때 받은 값이라 저장해도 바뀌지 않는다)
 
   // ---- 용량 (묶음이 화면에 보일 때 한 번 계산한다. 폴더를 다 훑어서 느릴 수 있다) ----
   const [usage, setUsage] = useState<Usage | null>(null);
@@ -275,7 +276,7 @@ export default function StorageSection({ data, library, inst, visible }: { data:
           </button>
         </Row>
         <Row def={['dedupNew']} k="같은 파일 합치기 새로 받는 모드 하드 링크" title="새로 받는 모드도 합치기" desc="이미 저장해 둔 것과 같은 파일이면 받지 않고 합쳐요">
-          <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={data?.settings.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
+          <Switch id="set-dedup-new" label="새로 받는 모드도 합치기" checked={settings?.dedupNew ?? true} onChange={(v) => saveSettings({ dedupNew: v }, { label: `새로 받는 모드도 합치기: ${onOff(v)}` })} />
         </Row>
         <Row
           k="로그 크래시 충돌 정리 삭제 용량"

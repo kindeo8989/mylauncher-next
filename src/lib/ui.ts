@@ -39,6 +39,27 @@ export async function closeDialog(dialog: HTMLDialogElement) {
   dialog.close();
 }
 
+// 닫히면 안 되는 창(data-busy)이 열려 있는 동안의 Esc. 브라우저는 사람이 누른 것이 없거나 Esc를 연달아 누르면
+// cancel을 막아도 창을 닫아 버리고, 겹친 창은 한꺼번에 닫는다. 그래서 키를 누를 때 미리 막고, 위에 겹친 보통 창만 직접 닫는다.
+export function guardBusyDialogs(): () => void {
+  const busyOpen = () => document.querySelector('dialog[open][data-busy="true"]');
+  const block = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && busyOpen()) e.preventDefault();
+  };
+  const closeTop = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.repeat || !busyOpen()) return;
+    if (document.querySelector('dialog[open] [aria-haspopup][aria-expanded="true"]')) return; // 창 안의 작은 메뉴만 닫힌다
+    const top = document.activeElement?.closest<HTMLDialogElement>('dialog[open]') ?? topDialog(); // 초점은 맨 위 창 안에 있다
+    if (top) void closeDialog(top); // 닫히면 안 되는 창이면 closeDialog가 그대로 둔다
+  };
+  window.addEventListener('keydown', block, true);
+  document.addEventListener('keydown', closeTop);
+  return () => {
+    window.removeEventListener('keydown', block, true);
+    document.removeEventListener('keydown', closeTop);
+  };
+}
+
 // 닫힌 창의 사라지는 움직임이 끝난 뒤에 할 일 (창을 React에서 바로 빼면 흐려지기 전에 확 사라진다)
 export function afterFade(dialog: HTMLDialogElement | null, done: () => void) {
   if (!dialog) return done();
