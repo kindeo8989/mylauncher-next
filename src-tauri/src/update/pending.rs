@@ -1,4 +1,4 @@
-// 업데이트 뒷일 두 가지를 파일로 기억해 둔다 (런처를 껐다 켜도 남아야 해서).
+// 업데이트 뒷일 세 가지를 파일로 기억해 둔다 (런처를 껐다 켜도 남아야 해서).
 //
 // 1) 받아 둔 업데이트 (update-ready.json): 런처를 쓰는 동안 뒤에서 새 버전을 받아 두고, 다음에 켤 때 바로 설치한다.
 //    켤 때는 인터넷 없이도 확인할 수 있게 서명을 같이 적어 두고, 설치 직전에 파일 지문과 서명을 다시 확인한다.
@@ -6,14 +6,20 @@
 // 2) 되돌리기 (update-pending.json): 설치를 시작할 때 "어느 버전에서 어느 버전으로"를 적어 둔다.
 //    새 버전이 화면까지 정상으로 뜨면(main-ready) 지운다. 새 버전이 두 번 연속 화면을 띄우지 못했으면
 //    다음에 켤 때 "이전 버전으로 되돌릴까요?"를 묻고, 되돌리면 그 버전은 자동 업데이트에서 건너뛴다 (update-blocked.json).
+//
+// 3) 설치 실패 횟수 (update-failed.json): 설치를 시작했는데 옛 버전이 다시 켜졌으면 그 버전의 실패로 센다.
+//    같은 버전이 두 번 실패하면 켤 때 자동으로 설치하지 않는다 (켤 때마다 되풀이되지 않게). 사용자가 직접 설치할 수는 있다.
 use crate::core::{jsonfile, paths, version::compare_versions};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const READY_FILE: &str = "update-ready.json";
 const PENDING_FILE: &str = "update-pending.json";
 const BLOCKED_FILE: &str = "update-blocked.json";
+const FAILED_FILE: &str = "update-failed.json";
 pub const FAILED_STARTS_BEFORE_ROLLBACK: u32 = 2;
+const FAILED_INSTALLS_BEFORE_HOLD: u32 = 2;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -70,33 +76,62 @@ fn take_ready_in(ready_file: &Path, installer_dir: &Path, current: &str) -> Opti
     if ok.is_none() {
         clear_ready_in(ready_file, installer_dir);
     }
-    ok
+    ok.filter(|r| !is_held_in(&ready_file.with_file_name(FAILED_FILE), &r.version))
 }
 
 // 받아 둔 업데이트가 지금 버전보다 새롭고 파일이 남아 있으면 돌려준다. 아니면 기록을 지운다.
+// 설치가 거듭 실패한 버전이면 돌려주지 않되 기록은 남긴다 (사용자가 직접 설치할 때 다시 받지 않게).
 pub fn take_ready(current: &str) -> Option<Ready> {
     take_ready_in(&file(READY_FILE), &super::installer_dir(), current)
 }
 
+fn mark_installing_in(dir: &Path, from: &str, to: &str) {
+    let _ = jsonfile::write_json(&dir.join(PENDING_FILE), &Pending { from: from.into(), to: to.into(), failed_starts: 0 }, true);
+}
+
 pub fn mark_installing(from: &str, to: &str) {
-    let _ = jsonfile::write_json(&file(PENDING_FILE), &Pending { from: from.into(), to: to.into(), failed_starts: 0 }, true);
+    mark_installing_in(&paths::user_data(), from, to);
+}
+
+// 설치 기록을 지운다 (더 지켜볼 것이 없을 때).
+pub fn mark_healthy() {
+    let _ = std::fs::remove_file(file(PENDING_FILE));
 }
 
 // 화면이 정상으로 떴다: 방금 업데이트는 성공한 것으로 본다.
-pub fn mark_healthy() {
-    let _ = std::fs::remove_file(file(PENDING_FILE));
+// 설치하는 도중에 옛 버전을 다시 켠 것이면 기록을 남긴다 (설치가 끝난 뒤 다음에 켤 때 판단한다).
+fn mark_screen_ready_in(dir: &Path, current: &str) {
+    let pending = dir.join(PENDING_FILE);
+    if jsonfile::read_json::<Pending>(&pending).is_ok_and(|p| p.to != current) {
+        return;
+    }
+    let _ = std::fs::remove_file(pending);
+}
+
+pub fn mark_screen_ready() {
+    mark_screen_ready_in(&paths::user_data(), paths::app_version());
 }
 
 // 켤 때 판단한다. 무엇을 할지만 정하고(순수 함수), 파일 쓰기는 startup_check가 한다.
 #[derive(Debug, PartialEq)]
 pub enum Startup {
-    Nothing,                // 기록이 없거나, 설치가 적용되지 않았다 (기록을 지운다)
+    Nothing,                // 기록이 없거나 볼 것이 없다 (기록을 지운다)
+    InstallFailed(Pending), // 새 버전을 설치했는데 옛 버전이 다시 켜졌다: 그 버전의 실패로 세고 기록을 지운다
+    StillInstalling,        // 설치 프로그램이 아직 돌고 있는데 옛 버전을 켰다: 아직 모르니 기록을 그대로 둔다
     Watching(Pending),      // 새 버전 첫 실행들: 실패 횟수를 올려 적어 둔다
     OfferRollback(Pending), // 새 버전이 연속으로 화면을 띄우지 못했다
 }
 
-pub fn decide(p: Option<Pending>, current: &str) -> Startup {
+// installing: 기록에 적힌 버전의 설치 프로그램이 지금 돌고 있는가
+pub fn decide(p: Option<Pending>, current: &str, installing: bool) -> Startup {
     let Some(p) = p else { return Startup::Nothing };
+    if p.to != current && installing {
+        return Startup::StillInstalling;
+    }
+    // 낮은 버전으로 내리기(되돌리기·버전 골라 설치)는 자동으로 하지 않으니 실패를 세지 않는다
+    if p.from == current && compare_versions(&p.to, current).is_gt() {
+        return Startup::InstallFailed(p);
+    }
     if p.to != current || p.from == p.to || p.from.is_empty() {
         return Startup::Nothing;
     }
@@ -106,16 +141,62 @@ pub fn decide(p: Option<Pending>, current: &str) -> Startup {
     Startup::Watching(Pending { failed_starts: p.failed_starts + 1, ..p })
 }
 
-pub fn startup_check(current: &str) -> Startup {
-    let d = decide(jsonfile::read_json(&file(PENDING_FILE)).ok(), current);
+fn startup_check_in(dir: &Path, current: &str, installer_running: impl Fn(&str) -> bool) -> Startup {
+    let pending = dir.join(PENDING_FILE);
+    let p: Option<Pending> = jsonfile::read_json(&pending).ok();
+    let installing = p.as_ref().is_some_and(|p| p.to != current && installer_running(&p.to));
+    let d = decide(p, current, installing);
+    let failed_now = if let Startup::InstallFailed(p) = &d { Some(p.to.as_str()) } else { None };
+    update_failures(&dir.join(FAILED_FILE), current, failed_now);
     match &d {
-        Startup::Nothing => mark_healthy(),
-        Startup::Watching(p) => {
-            let _ = jsonfile::write_json(&file(PENDING_FILE), p, true);
+        // 실패를 센 뒤 바로 지운다 (한 번 실패한 것을 다음에 켤 때 또 세지 않게)
+        Startup::Nothing | Startup::InstallFailed(_) => {
+            let _ = std::fs::remove_file(&pending);
         }
-        Startup::OfferRollback(_) => {}
+        Startup::Watching(p) => {
+            let _ = jsonfile::write_json(&pending, p, true);
+        }
+        Startup::OfferRollback(_) | Startup::StillInstalling => {}
     }
     d
+}
+
+pub fn startup_check(current: &str) -> Startup {
+    startup_check_in(&paths::user_data(), current, super::installer_running)
+}
+
+// 버전마다 설치에 실패한 횟수. 파일이 없거나 깨졌으면 빈 것으로 본다 (켜는 것을 막지 않는다).
+type Failures = BTreeMap<String, u32>;
+
+fn read_failures(failed_file: &Path) -> Failures {
+    jsonfile::read_json(failed_file).unwrap_or_default()
+}
+
+// 방금 실패한 버전이 있으면 하나 올리고, 지금 버전까지는(설치에 성공했거나 지난 버전) 지운다.
+fn next_failures(mut all: Failures, current: &str, failed_now: Option<&str>) -> Failures {
+    if let Some(v) = failed_now {
+        let n = all.entry(v.to_string()).or_default();
+        *n = n.saturating_add(1);
+    }
+    all.retain(|v, _| compare_versions(v, current).is_gt());
+    all
+}
+
+fn update_failures(failed_file: &Path, current: &str, failed_now: Option<&str>) {
+    let old = read_failures(failed_file);
+    let new = next_failures(old.clone(), current, failed_now);
+    if new != old {
+        let _ = jsonfile::write_json(failed_file, &new, true);
+    }
+}
+
+fn is_held_in(failed_file: &Path, version: &str) -> bool {
+    read_failures(failed_file).get(version).is_some_and(|n| *n >= FAILED_INSTALLS_BEFORE_HOLD)
+}
+
+// 설치가 거듭 실패해서 켤 때 자동으로 설치하지 않는 버전인가. 더 새로운 버전은 따로 센다.
+pub fn is_held(version: &str) -> bool {
+    is_held_in(&file(FAILED_FILE), version)
 }
 
 // 되돌린 버전은 자동 업데이트가 다시 깔지 않게 막아 둔다. 더 새로운 버전이 나오면 그건 받는다.
@@ -206,17 +287,120 @@ mod tests {
         let _ = std::fs::remove_dir_all(data.parent().unwrap());
     }
 
+    // 설치 프로그램이 새 버전을 깔지 못하고 옛 버전이 다시 켜지는 일이 되풀이돼도, 켤 때 자동 설치는 두 번까지만 한다
+    #[test]
+    fn failed_install_is_not_retried_forever() {
+        let (data, inst) = dirs("loop");
+        let setup = inst.join("MyLauncher-Web-Tauri-Setup-1.1.0.exe");
+        std::fs::write(&setup, b"setup").unwrap();
+        let mut installs = 0;
+        for _ in 0..6 {
+            startup_check_in(&data, "1.0.0", |_| false);
+            let rf = write_ready(&data, "1.1.0", &setup); // 지난번에 받아 둔 새 버전이 있다
+            if take_ready_in(&rf, &inst, "1.0.0").is_some() {
+                installs += 1;
+                mark_installing_in(&data, "1.0.0", "1.1.0"); // 설치를 시작했지만 적용되지 않는다
+            }
+        }
+        assert_eq!(installs, 2, "켤 때마다 같은 버전을 다시 설치함");
+        assert!(is_held_in(&data.join(FAILED_FILE), "1.1.0"));
+        // 받아 둔 파일과 기록은 남는다 (직접 설치할 때 쓴다)
+        assert!(setup.exists() && data.join(READY_FILE).exists());
+        // 더 새로운 버전은 막지 않는다
+        let newer = inst.join("MyLauncher-Web-Tauri-Setup-1.2.0.exe");
+        std::fs::write(&newer, b"setup").unwrap();
+        let rf = write_ready(&data, "1.2.0", &newer);
+        assert_eq!(take_ready_in(&rf, &inst, "1.0.0").unwrap().version, "1.2.0");
+        // 직접 설치해서 성공하면(새 버전이 켜지면) 횟수를 지우고, 되돌리기 지켜보기는 그대로 한다
+        mark_installing_in(&data, "1.0.0", "1.1.0");
+        assert!(matches!(startup_check_in(&data, "1.1.0", |_| false), Startup::Watching(_)));
+        assert!(read_failures(&data.join(FAILED_FILE)).is_empty());
+        let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    // 한 번 실패한 것은 한 번만 센다. 설치 프로그램이 아직 돌고 있으면 세지 않고 기다렸다가 다음에 켤 때 센다.
+    #[test]
+    fn one_failed_install_is_counted_once() {
+        let (data, _) = dirs("once");
+        let failed = data.join(FAILED_FILE);
+        let count = || read_failures(&failed).get("1.1.0").copied().unwrap_or(0);
+        mark_installing_in(&data, "1.0.0", "1.1.0");
+        for _ in 0..2 {
+            // 설치하는 도중에 옛 버전을 다시 켜서 화면까지 떴다
+            assert_eq!(startup_check_in(&data, "1.0.0", |v| v == "1.1.0"), Startup::StillInstalling);
+            mark_screen_ready_in(&data, "1.0.0");
+            assert_eq!(count(), 0);
+            assert!(data.join(PENDING_FILE).exists());
+        }
+        assert!(matches!(startup_check_in(&data, "1.0.0", |_| false), Startup::InstallFailed(_)));
+        assert_eq!(count(), 1);
+        // 설치 없이 몇 번 더 켜도 늘지 않는다
+        for _ in 0..3 {
+            assert_eq!(startup_check_in(&data, "1.0.0", |_| false), Startup::Nothing);
+            assert_eq!(count(), 1);
+        }
+        assert!(!is_held_in(&failed, "1.1.0"));
+        // 새 버전이 화면까지 뜨면 설치 기록을 지운다
+        mark_installing_in(&data, "1.0.0", "1.1.0");
+        startup_check_in(&data, "1.1.0", |_| false);
+        mark_screen_ready_in(&data, "1.1.0");
+        assert!(!data.join(PENDING_FILE).exists());
+        let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    // 예전 기록·깨진 파일·없는 파일이 있어도 켜는 것을 막지 않는다
+    #[test]
+    fn old_or_broken_records_are_harmless() {
+        let (data, _) = dirs("broken");
+        let failed = data.join(FAILED_FILE);
+        assert_eq!(startup_check_in(&data, "1.0.0", |_| false), Startup::Nothing);
+        assert!(!failed.exists() && !is_held_in(&failed, "1.1.0"));
+        for bad in ["", "{", "[1]", r#"{"1.1.0":"둘"}"#, r#"{"1.1.0":-1}"#] {
+            std::fs::write(&failed, bad).unwrap();
+            assert!(!is_held_in(&failed, "1.1.0"), "{bad}");
+            // failed_starts가 없는 기록도 읽는다. 깨진 횟수 파일은 새로 센다
+            std::fs::write(data.join(PENDING_FILE), r#"{"from":"1.0.0","to":"1.1.0"}"#).unwrap();
+            assert!(matches!(startup_check_in(&data, "1.0.0", |_| false), Startup::InstallFailed(_)), "{bad}");
+            assert_eq!(read_failures(&failed).get("1.1.0"), Some(&1), "{bad}");
+        }
+        std::fs::write(data.join(PENDING_FILE), "{").unwrap();
+        assert_eq!(startup_check_in(&data, "1.0.0", |_| false), Startup::Nothing);
+        assert!(!data.join(PENDING_FILE).exists());
+        let _ = std::fs::remove_dir_all(data.parent().unwrap());
+    }
+
+    #[test]
+    fn failure_counts_are_per_version() {
+        let all = |v: &[(&str, u32)]| v.iter().map(|(k, n)| (k.to_string(), *n)).collect::<Failures>();
+        assert_eq!(next_failures(all(&[]), "1.0.0", Some("1.1.0")), all(&[("1.1.0", 1)]));
+        assert_eq!(next_failures(all(&[("1.1.0", 2)]), "1.0.0", Some("1.2.0")), all(&[("1.1.0", 2), ("1.2.0", 1)]));
+        // 지금 버전까지는 지운다 (설치에 성공했거나 지난 버전)
+        assert_eq!(next_failures(all(&[("1.1.0", 2), ("1.2.0", 1)]), "1.1.0", None), all(&[("1.2.0", 1)]));
+        assert_eq!(next_failures(all(&[("1.1.0", u32::MAX)]), "1.0.0", Some("1.1.0")), all(&[("1.1.0", u32::MAX)]));
+    }
+
+    #[test]
+    fn install_failure_decision() {
+        // 새 버전을 설치했는데 옛 버전이 다시 켜졌다
+        assert!(matches!(decide(p("1.0.0", "1.1.0", 0), "1.0.0", false), Startup::InstallFailed(_)));
+        // 설치 프로그램이 아직 돌고 있으면 기다린다. 새 버전이 이미 켜졌으면 평소처럼 지켜본다
+        assert_eq!(decide(p("1.0.0", "1.1.0", 0), "1.0.0", true), Startup::StillInstalling);
+        assert!(matches!(decide(p("1.0.0", "1.1.0", 0), "1.1.0", true), Startup::Watching(_)));
+        // 낮은 버전으로 내리기(되돌리기·버전 골라 설치)가 안 된 것, 그사이 다른 버전을 깐 것은 세지 않는다
+        assert_eq!(decide(p("1.1.0", "1.0.0", 0), "1.1.0", false), Startup::Nothing);
+        assert_eq!(decide(p("1.0.0", "1.1.0", 0), "1.2.0", false), Startup::Nothing);
+        assert_eq!(decide(p("", "1.1.0", 0), "1.0.0", false), Startup::Nothing);
+    }
+
     #[test]
     fn rollback_decision() {
-        assert_eq!(decide(None, "1.1.0"), Startup::Nothing);
-        // 설치가 적용되지 않았으면(아직 옛 버전) 기록을 버린다
-        assert_eq!(decide(p("1.0.0", "1.1.0", 0), "1.0.0"), Startup::Nothing);
+        assert_eq!(decide(None, "1.1.0", false), Startup::Nothing);
         // 새 버전 첫 실행: 지켜보기 시작
-        assert_eq!(decide(p("1.0.0", "1.1.0", 0), "1.1.0"), Startup::Watching(Pending { from: "1.0.0".into(), to: "1.1.0".into(), failed_starts: 1 }));
-        assert_eq!(decide(p("1.0.0", "1.1.0", 1), "1.1.0"), Startup::Watching(Pending { from: "1.0.0".into(), to: "1.1.0".into(), failed_starts: 2 }));
+        assert_eq!(decide(p("1.0.0", "1.1.0", 0), "1.1.0", false), Startup::Watching(Pending { from: "1.0.0".into(), to: "1.1.0".into(), failed_starts: 1 }));
+        assert_eq!(decide(p("1.0.0", "1.1.0", 1), "1.1.0", false), Startup::Watching(Pending { from: "1.0.0".into(), to: "1.1.0".into(), failed_starts: 2 }));
         // 두 번 연속 화면을 못 띄웠으면 되돌리기를 묻는다
-        assert!(matches!(decide(p("1.0.0", "1.1.0", 2), "1.1.0"), Startup::OfferRollback(_)));
-        assert_eq!(decide(p("", "1.1.0", 5), "1.1.0"), Startup::Nothing);
-        assert_eq!(decide(p("1.1.0", "1.1.0", 5), "1.1.0"), Startup::Nothing);
+        assert!(matches!(decide(p("1.0.0", "1.1.0", 2), "1.1.0", false), Startup::OfferRollback(_)));
+        assert_eq!(decide(p("", "1.1.0", 5), "1.1.0", false), Startup::Nothing);
+        assert_eq!(decide(p("1.1.0", "1.1.0", 5), "1.1.0", false), Startup::Nothing);
     }
 }

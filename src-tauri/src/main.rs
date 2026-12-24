@@ -207,6 +207,10 @@ fn main() {
                         just_updated = true;
                         None
                     }
+                    update::pending::Startup::InstallFailed(p) => {
+                        crash_log::write(&handle, "update-install", &format!("{} 설치를 시작했지만 {}이 다시 켜졌어요.", p.to, p.from));
+                        None
+                    }
                     _ => None,
                 }
             };
@@ -258,7 +262,7 @@ fn main() {
                             let s = splash.clone();
                             h.once("main-ready", move |_| {
                                 let _ = s.close();
-                                update::pending::mark_healthy(); // 화면이 정상으로 떴다: 방금 업데이트는 성공
+                                update::pending::mark_screen_ready(); // 화면이 정상으로 떴다: 방금 업데이트는 성공
                             });
                             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
                             let _ = splash.close();
@@ -287,7 +291,7 @@ fn main() {
                             return;
                         }
                     }
-                    h.once("main-ready", |_| update::pending::mark_healthy());
+                    h.once("main-ready", |_| update::pending::mark_screen_ready());
                     game::settings_cmd::apply_live(&h, &game::settings::load());
                     update::start_background(h, false);
                     account::auth::start_warmup();
@@ -297,7 +301,7 @@ fn main() {
                 if just_updated {
                     bring_to_front(&w);
                 }
-                handle.once("main-ready", |_| update::pending::mark_healthy());
+                handle.once("main-ready", |_| update::pending::mark_screen_ready());
                 game::settings_cmd::apply_live(&handle, &settings); // 창닫기→트레이가 켜져 있으면 처음부터 트레이 아이콘을 둔다
                 update::start_background(handle, false);
                 account::auth::start_warmup();

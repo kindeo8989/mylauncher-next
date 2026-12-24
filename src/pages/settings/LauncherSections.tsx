@@ -320,7 +320,7 @@ export function UpdateSection({ settings: s, version }: { settings: Settings | n
       break;
     case 'ready':
       [icon, kind, title, button, install] = ['', 'new', `새 버전 ${state.version} 준비가 끝났어요`, '다시 시작하고 설치', true];
-      sub = blocked || '다시 시작하면 바로 설치돼요';
+      sub = blocked || state.error || '다시 시작하면 바로 설치돼요'; // error: 설치가 거듭 안 돼서 자동 설치를 멈춘 버전
       disabled = Boolean(blocked);
       break;
     case 'error':

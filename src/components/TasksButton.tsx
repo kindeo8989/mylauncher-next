@@ -97,7 +97,7 @@ export default function TasksButton() {
 
   const launcherLine =
     launcher.status === 'ready'
-      ? `${launcher.version ?? ''} 준비됨 · 다시 시작하면 설치돼요`
+      ? launcher.error || `${launcher.version ?? ''} 준비됨 · 다시 시작하면 설치돼요`
       : launcher.status === 'downloading'
         ? '위에서 받는 중이에요'
         : launcher.status === 'checking'
