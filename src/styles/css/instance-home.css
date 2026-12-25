@@ -788,6 +788,19 @@ span.ichip.cv-upd {
     transform: translateX(340%);
   }
 }
+/* 움직임 줄이기: 멈춘 막대는 "30%에서 멈췄다"로 보인다. 대신 가득 찬 흐린 막대로 "하는 중"만 보인다 (다른 막대·시작 화면도 같다) */
+@media (prefers-reduced-motion: reduce) {
+  .task-bar.unknown i {
+    width: 100%;
+    animation: none;
+    opacity: 0.5;
+  }
+}
+.reduce-motion .task-bar.unknown i {
+  width: 100%;
+  animation: none;
+  opacity: 0.5;
+}
 .task-sub {
   font-size: 12px;
   white-space: nowrap;
@@ -1158,4 +1171,10 @@ span.ichip.cv-upd {
     animation: none;
     opacity: 0.4;
   }
+}
+.reduce-motion .ct-bar::after {
+  left: 0;
+  width: 100%;
+  animation: none;
+  opacity: 0.4;
 }

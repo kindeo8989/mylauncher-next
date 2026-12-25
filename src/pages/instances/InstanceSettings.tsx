@@ -22,6 +22,7 @@ import { IconPainterDialog } from './dialogs/IconPainterDialog';
 import InstArt from '../../components/InstArt';
 import { recall, remember } from '../../lib/lastSeen';
 import { SaveQueue } from '../../lib/saveQueue';
+import { reducedMotion } from '../../lib/spring';
 import { FollowButton, OwnDot, Row, Sec } from './settingsParts';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type ListResult, type LoaderVersion, type UpdateInfo } from './types';
 import { VersionTab, fixedVersion, versionLine, type AskUser } from './tabs/InstanceTabs';
@@ -351,7 +352,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inst.managed]);
   const jump = (id: string) => {
-    wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     setCurrent(id);
   };
 
