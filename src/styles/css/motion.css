@@ -361,6 +361,11 @@ button:active:not(:disabled) {
   animation-delay: calc(70ms * min(var(--i, 0), 7));
 }
 
+/* 처음 나타남이 끝난 목록(lib/useSettled.ts)은 정렬·다시 보이기로 다시 돌지 않는다 */
+[data-settled] .m-stagger {
+  animation: none;
+}
+
 /* D. 펼쳐지는 작은 창: 위에서 내려옴(기본) / 아래에서 올라옴(.up). 닫을 때(.closing)는 반대로 */
 @keyframes m-drop-in {
   from {

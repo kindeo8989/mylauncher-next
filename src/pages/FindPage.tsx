@@ -19,6 +19,7 @@ import { ProviderIcon } from '../components/ProviderIcon';
 import { G, Ico } from '../components/Ico';
 import { josa } from '../lib/josa';
 import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus, type RowGet } from './find/list';
+import { settleChild } from '../lib/animOnce';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 import AuthorPage, { type AuthorRef } from './find/AuthorPage';
@@ -391,7 +392,7 @@ export default function FindPage({ active }: { active: boolean }) {
       {target && packs === false && <TargetDialog hit={target.hit} kind={rustKind as FindKind} plugin={plugins} version={target.version} onClose={() => setTarget(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen || author)}>
         {side && (
-          <aside className="fs" aria-label="필터">
+          <aside className="fs" aria-label="필터" onAnimationEnd={settleChild}>
             <FilterHead count={filterCount} onReset={reset} />
             <div className="fs-scroll">
               {kind === 'worlds' ? (
