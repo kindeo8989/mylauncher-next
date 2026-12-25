@@ -6,6 +6,7 @@ import { josa } from '../../../lib/josa';
 import { reloadInstances } from '../../../lib/instances/instancesStore';
 import { inTauri, invoke } from '../../../lib/tauri';
 import { showToast } from '../../../lib/toast';
+import { useLast } from '../../../lib/useLast';
 import { useDialog } from '../parts';
 import { loaderLabel, type Instance, type UpgradeCheck, type UpgradeRunResult, type UpgradeStatus } from '../types';
 
@@ -24,6 +25,9 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
+  // 닫히며 흐려지는 동안에도 마지막 글을 그대로 보인다
+  const shown = useLast(target);
+  const busyLook = useLast(open ? busy : null);
 
   useEffect(() => {
     if (!target) return;
@@ -51,7 +55,7 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
   const rows = ok?.rows ?? [];
   const sum = ok?.summary;
   const left = sum ? sum.missing + sum.unknown + sum.blocked : 0;
-  const to = target ? `${target.mc} · ${loaderLabel(target.loader)} ${target.lv}` : '';
+  const to = shown ? `${shown.mc} · ${loaderLabel(shown.loader)} ${shown.lv}` : '';
 
   const run = async () => {
     if (!target) return;
@@ -80,7 +84,7 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
         </p>
         <label className="inst-field">
           <span>새 인스턴스 이름</span>
-          <input className="text-input" value={name} maxLength={60} placeholder={target ? `${inst.name} (${target.mc})` : ''} disabled={busy} onChange={(e) => setName(e.target.value)} />
+          <input className="text-input" value={name} maxLength={60} placeholder={shown ? `${inst.name} (${shown.mc})` : ''} disabled={Boolean(busyLook)} onChange={(e) => setName(e.target.value)} />
         </label>
         {res && !res.ok && <p className="versions bad" role="alert">{res.error}</p>}
         {!res && <p className="versions">모드마다 새 버전이 있는지 찾는 중… (모드가 많으면 조금 걸려요)</p>}
@@ -118,12 +122,12 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
           </>
         )}
         <div className="logout-foot">
-          {busy && <span className="versions">{progress || '옮기는 중…'}</span>}
-          <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+          {busyLook && <span className="versions">{progress || '옮기는 중…'}</span>}
+          <button type="button" className="secondary-button" disabled={Boolean(busyLook)} onClick={onClose}>
             닫기
           </button>
-          <button type="button" disabled={busy || !ok} onClick={run}>
-            {busy ? '옮기는 중…' : '복제해서 옮기기'}
+          <button type="button" disabled={busyLook || !ok} onClick={run}>
+            {busyLook ? '옮기는 중…' : '복제해서 옮기기'}
           </button>
         </div>
       </div>

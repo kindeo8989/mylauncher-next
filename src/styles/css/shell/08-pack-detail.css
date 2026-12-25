@@ -61,6 +61,15 @@
   right: calc(100% + 8px);
   width: 200px;
 }
+/* 두 메뉴 사이 8px 틈(+ 테두리 1px)을 잇는 안 보이는 다리: 없으면 건너가는 동안 옆 메뉴가 닫혔다 열린다 */
+.pd-sub::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 100%;
+  width: 9px;
+}
 .pd-out {
   width: 36px;
   height: 36px;
@@ -647,9 +656,11 @@
   background: none;
   color: var(--photo-text);
 }
+.pd-viewer {
+  place-items: center; /* 닫히는 동안에도 가운데 (motion.css의 창 닫기 설명) */
+}
 .pd-viewer[open] {
   display: grid;
-  place-items: center;
 }
 .pd-viewer::backdrop {
   background: var(--photo-fade-strong);

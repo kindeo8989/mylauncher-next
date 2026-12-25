@@ -23,6 +23,7 @@ import { Pager } from './list';
 import { PROVIDER_NAME, makerOf, type Found } from './useFindSearch';
 import TabIndicator from '../../components/TabIndicator';
 import { settleDetail } from '../../lib/animOnce';
+import { useLast } from '../../lib/useLast';
 import { DetailTab, ContentTarget, Detail, TABS, SHOW, PAGE, VersionPage, VerSort, TYPE_RANK, mcDesc, day, versionName } from './detailTypes';
 import { Contents } from './PackContents';
 import { Changes, LogDialog } from './PackChanges';
@@ -64,6 +65,7 @@ export default function PackDetail({ active, hit, start, content, find, jump, wa
   const verTop = useRef<HTMLDivElement>(null);
   const [starting, setStarting] = useState('');
   const [big, setBig] = useState<number | null>(null);
+  const shot = useLast(big); // 닫히며 흐려지는 동안에도 마지막 사진을 보인다
   const viewer = useRef<HTMLDialogElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLElement>(null);
@@ -482,15 +484,15 @@ export default function PackDetail({ active, hit, start, content, find, jump, wa
           if (e.key === 'ArrowLeft') step(-1);
         }}
       >
-        {big !== null && gallery[big] && (
+        {shot !== null && gallery[shot] && (
           <>
-            <NetImg key={big} className="m-swap" src={gallery[big].url} alt={gallery[big].title ?? ''} draggable={false} fallback={<span className="pd-noshot">사진을 받지 못했어요</span>} />
+            <NetImg key={shot} className="m-swap" src={gallery[shot].url} alt={gallery[shot].title ?? ''} draggable={false} fallback={<span className="pd-noshot">사진을 받지 못했어요</span>} />
             <div className="pd-vbar">
               <button type="button" aria-label="이전 사진" onClick={() => step(-1)}>
                 <Ico g={G.left} />
               </button>
               <span>
-                {gallery[big].title || ''} {big + 1} / {gallery.length}
+                {gallery[shot].title || ''} {shot + 1} / {gallery.length}
               </span>
               <button type="button" aria-label="다음 사진" onClick={() => step(1)}>
                 <Ico g={G.right} />

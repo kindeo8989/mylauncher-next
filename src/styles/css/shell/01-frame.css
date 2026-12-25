@@ -313,6 +313,9 @@ html.setup-open .top.on-photo .win-controls {
 }
 .toast {
   pointer-events: auto;
+}
+.toast,
+.toast-ghost {
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -324,7 +327,8 @@ html.setup-open .top.on-photo .win-controls {
   font-size: 13px;
   box-shadow: 0 8px 24px var(--tooltip-shadow);
 }
-.toast.bad {
+.toast.bad,
+.toast-ghost.bad {
   border: 1px solid var(--danger);
 }
 .toast-close {
