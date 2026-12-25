@@ -82,6 +82,12 @@ pub fn game_start(app: AppHandle, mode: String, world: Option<String>, instance_
         publish(&app);
         return;
     }
+    // 모드팩 설치·업데이트가 도중에 멈춘 인스턴스는 켜지 않는다 (모드가 섞였거나 반만 있다)
+    if let Some(why) = (mode == "play").then(|| crate::packs::unfinished::play_gate(&active.id)).flatten() {
+        log(&format!("알림! {why}")); // "알림! ": 토스트가 오래 떠 있다
+        publish(&app);
+        return;
+    }
     let control = Arc::new(RunControl::default());
     with_state(|s| {
         s.prep = true;

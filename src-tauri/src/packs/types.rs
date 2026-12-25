@@ -94,22 +94,53 @@ pub(super) fn rel_key(rel: &str) -> String {
     rel.replace('\\', "/").to_lowercase()
 }
 
-// extract_overrides가 mods 폴더에 풀 모드 파일들 (인스턴스 폴더 기준 경로 "mods/…", 이름순). 푸는 것과 같은 검사를 한다.
-pub(super) fn override_mods(zip_path: &Path, prefixes: &[String]) -> Result<Vec<String>, String> {
-    let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
-    let zip = zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))?;
+// extract_overrides가 풀 파일들 (인스턴스 폴더 기준 경로, 이름순). 푸는 것과 같은 검사를 한다.
+pub(super) fn override_rels(zip_path: &Path, prefixes: &[String]) -> Result<Vec<String>, String> {
+    let zip = open_zip(zip_path)?;
     let mut out: std::collections::BTreeMap<String, String> = Default::default();
     for prefix in prefixes {
         for name in zip.file_names() {
             let name = name.replace('\\', "/");
-            let Some((folder, file)) = name.strip_prefix(prefix.as_str()).filter(|r| safe_rel(r).is_some()).and_then(|r| r.split_once('/')) else { continue };
-            let low = file.to_lowercase();
-            if folder.eq_ignore_ascii_case("mods") && (low.ends_with(".jar") || low.ends_with(".jar.disabled")) {
-                out.insert(low, format!("mods/{file}"));
+            if let Some(rel) = name.strip_prefix(prefix.as_str()).filter(|r| safe_rel(r).is_some()) {
+                out.insert(rel.to_lowercase(), rel.to_string());
             }
         }
     }
     Ok(out.into_values().collect())
+}
+
+// 그중 mods 폴더의 모드 파일들 ("mods/…")
+pub(super) fn override_mods(rels: &[String]) -> Vec<String> {
+    rels.iter()
+        .filter_map(|r| r.split_once('/'))
+        .filter(|(folder, file)| {
+            let low = file.to_lowercase();
+            folder.eq_ignore_ascii_case("mods") && (low.ends_with(".jar") || low.ends_with(".jar.disabled"))
+        })
+        .map(|(_, file)| format!("mods/{file}"))
+        .collect()
+}
+
+// 업데이트가 쓰거나 지울 수 있는 파일 중 타임머신이 언제나 담는 곳(DIRS·FILES)의 밖 (take_before에 넘긴다). 월드·서버 목록은 넣지 않는다.
+pub(super) fn outside_record<'a>(rels: impl Iterator<Item = &'a String>) -> Vec<String> {
+    use crate::game::timemachine::{DIRS, FILES};
+    let mut out: std::collections::BTreeMap<String, String> = Default::default();
+    for rel in rels.filter(|r| safe_rel(r).is_some() && !owned::is_user_area(r)) {
+        let key = rel_key(rel);
+        let recorded = match key.split_once('/') {
+            Some((first, _)) => DIRS.contains(&first),
+            None => FILES.contains(&key.as_str()),
+        };
+        if !recorded {
+            out.insert(key, rel.replace('\\', "/"));
+        }
+    }
+    out.into_values().collect()
+}
+
+// 타임머신이 늘 담는 곳의 밖이면서 다른 곳으로 이어진 링크를 지나는가 (기록할 수 없고, 지우면 인스턴스 밖의 파일이 지워진다)
+pub(super) fn beyond_link(dir: &Path, rel: &str) -> bool {
+    outside_record(std::iter::once(&rel.to_string())).iter().any(|r| refuse_links(dir, &dir.join(r), &mut HashSet::new()).is_err())
 }
 
 // root 아래 target까지 이미 있는 것 중에 링크(정션·심볼릭)가 있으면 거절한다 (따라가면 바깥에 쓰게 된다).
@@ -184,8 +215,8 @@ fn override_jobs(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashS
 }
 
 // 풀 수 있는지만 미리 본다. 업데이트가 파일을 받고 지운 뒤에야 링크를 발견해 중간에 멈추지 않게, 시작하기 전에 부른다.
-pub(super) fn check_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> Result<(), String> {
-    override_jobs(zip_path, prefixes, dest, &HashSet::new()).map(|_| ())
+pub(super) fn check_overrides(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<(), String> {
+    override_jobs(zip_path, prefixes, dest, skip).map(|_| ())
 }
 
 // 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
@@ -193,7 +224,7 @@ pub fn extract_overrides(zip_path: &Path, prefixes: &[String], dest: &Path) -> R
     extract_overrides_except(zip_path, prefixes, dest, &HashSet::new())
 }
 
-// skip(rel_key 모양)에 든 파일은 풀지 않는다 (버전을 고정한 모드).
+// skip(rel_key 모양)에 든 파일은 풀지 않는다 (버전을 고정한 모드, 이미 있는 월드·서버 목록).
 // 작은 파일이 수천 개인 모드팩이 많아서, 먼저 풀 목록을 검사해 만들고 여러 일꾼이 나눠서 푼다.
 pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<usize, String> {
     let (jobs, count) = override_jobs(zip_path, prefixes, dest, skip)?;
@@ -224,14 +255,34 @@ pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], des
     Ok(count)
 }
 
+// 목록에서 글자인 것만 (일부가 이상해도 읽을 수 있는 것은 쓴다)
+fn strings(v: &Value) -> Vec<String> {
+    v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect()
+}
+
+fn read_list(dir: &Path, key: &str) -> Vec<String> {
+    jsonfile::read_json_value(&dir.join(TRACK_FILE)).map(|v| strings(&v[key])).unwrap_or_default()
+}
+
 pub(super) fn read_tracked(dir: &Path) -> Vec<String> {
-    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["files"].clone()).ok()).unwrap_or_default()
+    read_list(dir, "files")
+}
+
+// 모드팩 파일 목록을 믿을 수 없는가: 파일이 있는데 읽지 못하거나, 모양이 이상하거나, 되돌리기가 "unsure"라고 적어 두었다. (파일이 없는 것은 아니다)
+pub(super) fn track_unsure(dir: &Path) -> bool {
+    let track = dir.join(TRACK_FILE);
+    if track.symlink_metadata().is_err() {
+        return false;
+    }
+    let Some(v) = jsonfile::read_json_value(&track) else { return true };
+    let good = |key: &str| v[key].as_array().is_some_and(|a| a.iter().all(Value::is_string));
+    v["unsure"] == true || !good("files") || ["checker", "overrides", "pending"].iter().any(|k| !v[*k].is_null() && !good(k))
 }
 
 // 업데이트를 시작하며 "이번에 새로 받을 파일"을 미리 적어 둔 것 (A8). 받다가 실패·취소돼도 다음 업데이트가 그 파일을 모드팩 파일로 알고 치운다.
 // 받기 전에 이미 있던 파일(사용자가 직접 넣은 같은 이름)은 적지 않는다: 우리가 만든 파일만 적는다. 업데이트가 끝까지 되면 지워진다(끝에서 파일을 새로 쓴다).
 pub(super) fn read_tracked_pending(dir: &Path) -> Vec<String> {
-    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["pending"].clone()).ok()).unwrap_or_default()
+    read_list(dir, "pending")
 }
 
 // 기록 파일이 있을 때만 적는다 (없으면 옛 목록을 모르는 설치라서 새로 만들지 않는다: 화면의 "목록 없음" 표시가 달라지지 않게). 반환: 지금 적어 둔 목록.
@@ -280,15 +331,15 @@ pub(super) fn kept_note(kept: &[String]) -> String {
 
 // 모드팩이 따로 받으라고 적어 둔 파일(checker.rs)로 넣은 것
 pub(super) fn read_tracked_checker(dir: &Path) -> Vec<String> {
-    jsonfile::read_json_value(&dir.join(TRACK_FILE)).and_then(|v| serde_json::from_value(v["checker"].clone()).ok()).unwrap_or_default()
+    read_list(dir, "checker")
 }
 
 // 압축 파일의 overrides/mods에서 푼 모드. None: 이 칸이 생기기 전의 기록이거나 기록이 없음 (옛 모드팩이 무엇을 풀었는지 모른다)
 pub(super) fn read_tracked_overrides(dir: &Path) -> Option<Vec<String>> {
-    jsonfile::read_json_value(&dir.join(TRACK_FILE))?.get("overrides").map(|v| serde_json::from_value(v.clone()).unwrap_or_default())
+    jsonfile::read_json_value(&dir.join(TRACK_FILE))?.get("overrides").map(strings)
 }
 
-// overrides 칸이 없던 기록에서만: 새로 푼 모드(new_mods)와 같은 모드의 옛 파일을 mods 폴더에서 찾는다 (파일 이름, 이름순).
+// overrides 칸이 없던 기록과 믿을 수 없는 기록(track_unsure)에서만: 새로 넣은 모드(new_mods)와 같은 모드의 옛 파일을 mods 폴더에서 찾는다 (파일 이름, 이름순).
 // 켜 둔 jar만 보고, jar 자신의 첫 modId가 같을 때만 고른다. modId를 못 읽거나, 새 파일에는 없는 모드가 더 들어 있으면 고르지 않는다.
 // keep(경로): 이번 모드팩의 파일이거나 버전을 고정한 모드
 pub(super) fn old_same_mods(dir: &Path, new_mods: &[String], keep: &dyn Fn(&str) -> bool, mc: &str, loader: &str) -> Vec<String> {
@@ -450,7 +501,7 @@ mod tests {
         junction(&dest.join("config").join("linked"), &outside);
         let run = |d: &Path| extract_overrides(&zip, &["overrides/".into()], d);
         let e = run(&dest).unwrap_err();
-        assert_eq!(check_overrides(&zip, &["overrides/".into()], &dest), Err(e.clone())); // 업데이트 전 검사도 같은 이유로 멈춘다
+        assert_eq!(check_overrides(&zip, &["overrides/".into()], &dest, &HashSet::new()), Err(e.clone())); // 업데이트 전 검사도 같은 이유로 멈춘다
         assert!(e.contains("linked"), "{e}");
         assert!(std::fs::read_dir(&outside).unwrap().next().is_none(), "바깥에 씀");
         assert!(!dest.join("a.txt").exists() && !dest.join("fresh").exists(), "멈추기 전에 씀");
@@ -462,6 +513,14 @@ mod tests {
         assert_eq!(std::fs::read(dest.join("config/linked/sub/c.txt")).unwrap(), b"new");
         std::fs::remove_dir(&via).unwrap();
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    // 타임머신에 따로 넘길 파일: 늘 담는 폴더·파일과 월드·서버 목록, 이상한 경로는 뺀다
+    #[test]
+    fn outside_record_lists_only_uncovered_files() {
+        let rels: Vec<String> =
+            ["mods/a.jar", "Config/a.toml", "options.txt", "saves/W/level.dat", "servers.dat", "../x", "instance.json", "scripts\\a.zs", "Scripts/a.zs", "icon.png", "mods"].map(String::from).to_vec();
+        assert_eq!(outside_record(rels.iter()), ["icon.png", "mods", "Scripts/a.zs"]);
     }
 
     // C6: 크기 합이 넘치거나 한도를 넘으면 거부한다

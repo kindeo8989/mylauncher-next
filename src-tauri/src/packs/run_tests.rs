@@ -131,23 +131,19 @@ async fn mods_failure_after_game_is_done() {
     p.assert_untouched(&before);
 }
 
-// 기록할 때 잠겨 있어 담지 못한 설정 파일은 되돌릴 수 없다: 되돌렸다고만 하지 않고 그 파일을 알린다
-#[cfg(windows)]
+// 잠겨 있어서 기록하지 못한 파일이 있으면 되돌릴 수 없으니 시작하지 않고, 그 파일을 알린다
 #[tokio::test]
-async fn rollback_names_files_it_could_not_restore() {
+async fn locked_file_stops_the_update_before_it_starts() {
     use std::os::windows::fs::OpenOptionsExt;
     let (p, control) = (Pack::new("locked", "47.4.0"), Arc::new(RunControl::default()));
+    let before = p.text("instance.json");
     let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(p.dir().join("config/a.toml")).unwrap();
-    let held = Mutex::new(Some(held)); // 기록이 끝나면(announce) 놓는다
     let req = Request { source: Source::File(p.zip.clone()), title: None, icon: None, target: Some(p.id.clone()) };
-    let announce = |_: &str, _: &str| {
-        held.lock().unwrap().take();
-        std::fs::create_dir_all(p.dir().join("config/z.toml")).unwrap(); // 설정 파일 풀기가 실패하게
-    };
-    let e = run_with(req, &control, &|_| {}, &announce, &|_, _, _| Box::pin(async { Ok(NEW_ID.to_string()) }), fake_trash).await.unwrap_err();
-    assert!(e.contains("(업데이트 전 상태로 되돌려 놓았어요.)"), "{e}");
-    assert!(e.contains(KEPT_NOTE) && e.contains("config/a.toml"), "{e}");
-    assert_eq!(p.text("mods/a-1.jar").as_deref(), Some("old-a")); // 담아 둔 것은 돌아온다
+    let e = run_with(req, &control, &|_| {}, &|_, _| {}, &|_, _, _| Box::pin(async { Ok(NEW_ID.to_string()) }), fake_trash).await.unwrap_err();
+    drop(held);
+    assert!(e.contains("시작하지 않았어요") && e.contains("config/a.toml"), "{e}");
+    assert_eq!((p.text("mods/a-1.jar").as_deref(), p.text("instance.json")), (Some("old-a"), before));
+    assert!(!p.dir().join(unfinished::FILE).exists());
 }
 
 #[test]
@@ -460,4 +456,363 @@ async fn case_only_rename_keeps_the_new_file() {
         assert!(p.names("trashed").is_empty());
         assert_eq!(p.track()["overrides"], json!(["mods/A-1.jar", "mods/foo.jar"]));
     }
+}
+
+// ---- 도중에 꺼짐·잠긴 파일·사용자 파일 ----
+
+const OVER_CHECKER: &str = "overrides/config/missing_mods_checker.json";
+const FETCHING: &str = "모드팩이 따로 받으라고 적은 파일"; // 따로 받는 파일을 묻기 시작할 때의 줄 (모드·기록을 다 바꾼 뒤)
+
+// 따로 받을 파일 목록. 시험에는 CurseForge 열쇠가 없어서 묻자마자 실패하고 "직접 받을 파일"이 된다
+fn checker_list() -> Vec<u8> {
+    json!([{ "pattern": "c-2.jar", "url": "https://www.curseforge.com/minecraft/mc-mods/cc/download/123", "destination": "mods" }]).to_string().into_bytes()
+}
+
+fn sha(b: &[u8]) -> String {
+    use sha1::Digest;
+    hex::encode(sha1::Sha1::digest(b))
+}
+
+fn hold(file: &Path) -> std::fs::File {
+    use std::os::windows::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new().read(true).share_mode(1).open(file).unwrap() // 읽기만 같이 되고 지우기는 안 된다
+}
+
+impl Pack {
+    // 로그에 line이 나오는 순간 on을 부른다
+    async fn update_when(&self, control: &Arc<RunControl>, line: &str, on: &(dyn Fn() + Sync)) -> Result<Value, String> {
+        let req = Request { source: Source::File(self.zip.clone()), title: None, icon: None, target: Some(self.id.clone()) };
+        let log = |t: &str| {
+            self.lines.lock().unwrap().push(t.to_string());
+            if t.contains(line) {
+                on();
+            }
+        };
+        run_with(req, control, &log, &|_, _| {}, &|_, _, _| Box::pin(async { Ok(OLD_ID.to_string()) }), fake_trash).await
+    }
+    // 그 줄에서 런처가 꺼진 것처럼 멈춘다 (되돌리기도 뒷정리도 없다)
+    async fn killed_at(&self, line: &str) {
+        use futures_util::FutureExt;
+        let control = Arc::new(RunControl::default());
+        let r = std::panic::AssertUnwindSafe(self.update_when(&control, line, &|| panic!("꺼짐 흉내"))).catch_unwind().await;
+        assert!(r.is_err(), "그 줄이 나오지 않았어요: {line}");
+    }
+    async fn cancelled_at(&self, line: &str) -> String {
+        let control = Arc::new(RunControl::default());
+        let c = control.clone();
+        self.update_when(&control, line, &move || assert!(c.cancel())).await.unwrap_err()
+    }
+    fn recover(&self) -> Option<String> {
+        unfinished::recover_one(&self.id, fake_trash, &|_| {})
+    }
+    fn assert_new_mods_only(&self) {
+        assert_eq!(self.names("mods"), ["a-2.jar", "mine.jar"]);
+    }
+    fn mark(&self) -> Option<unfinished::Mark> {
+        unfinished::read(&self.dir())
+    }
+}
+
+// 업데이트하다 꺼지면 플레이를 막고, 다음에 켤 때 업데이트 전으로 되돌린다. 새로 만들던 월드도 치운다.
+#[tokio::test]
+async fn killed_update_is_rolled_back_on_next_start() {
+    let p = Pack::new("kill", "47.4.0");
+    let before = p.info();
+    p.repack("47.4.0", &[("overrides/mods/a-2.jar", b"new-a".to_vec()), ("overrides/saves/Map/level.dat", b"map".to_vec())]);
+    p.killed_at("시간: 설정 파일 풀기").await;
+    assert_eq!(p.names("mods"), ["a-1.jar", "a-2.jar", "mine.jar"]);
+    assert!(unfinished::play_gate(&p.id).is_some(), "섞인 채로 켜지면 안 돼요");
+    let note = p.recover().unwrap();
+    assert!(note.contains("업데이트 전으로 되돌렸어요"), "{note}");
+    assert_eq!((p.info(), p.names("mods"), p.names("saves")), (before, vec!["a-1.jar".to_string(), "mine.jar".into()], vec![]));
+    assert_eq!((p.mark(), unfinished::play_gate(&p.id), p.recover()), (None, None, None));
+}
+
+// 따로 받는 파일을 받는 중에 꺼져도 새 모드에 옛 로더가 남지 않는다. 취소하면 업데이트 전으로 돌아간다.
+#[tokio::test]
+async fn new_loader_is_saved_before_checker_files() {
+    let p = Pack::new("killchk", "47.4.0");
+    let before = p.info();
+    p.repack("47.4.0", &[("overrides/mods/a-2.jar", b"new-a".to_vec()), (OVER_CHECKER, checker_list())]);
+    let e = p.cancelled_at(FETCHING).await;
+    assert!(e.contains("되돌려 놓았어요"), "{e}");
+    p.assert_untouched(&before);
+    assert_eq!(p.mark(), None);
+    p.killed_at(FETCHING).await;
+    p.assert_new_mods_only();
+    let i = p.saved();
+    assert_eq!((i.loader_version.as_str(), i.version_id, i.source.is_some(), p.mark()), ("47.4.0", None, true, None));
+}
+
+// 되돌릴 기록이 없는 표시(타임머신을 꺼 둠): 알리기만 하고, 다시 업데이트하거나 한 번 더 누르거나 앞선 기록으로 되돌리면 풀린다
+#[tokio::test]
+async fn unfinished_mark_never_blocks_forever() {
+    let p = Pack::new("nomark", "47.2.0");
+    let mark = unfinished::Mark { started: 1000, ..Default::default() };
+    let put = || unfinished::write(&p.dir(), &mark).unwrap();
+    put();
+    assert!(p.recover().unwrap().contains("다시 업데이트해 주세요"));
+    assert_eq!(p.mark(), Some(mark.clone()));
+    // 실패한 업데이트는 이미 섞여 있던 표시를 지우지 않는다 (방금 남긴 기록도 섞인 상태다)
+    let e = p.cancelled_at("PC의 같은 파일 찾기").await;
+    assert!(e.contains("되돌려 놓았어요"), "{e}");
+    assert_eq!(p.mark(), Some(mark.clone()));
+    // 섞인 뒤의 기록으로 되돌리면 그대로, 섞이기 전의 기록이면 풀린다
+    unfinished::restored(&p.dir(), 1001);
+    assert!(p.mark().is_some());
+    unfinished::restored(&p.dir(), 999);
+    assert!(p.mark().is_none());
+    put();
+    p.update_ok().await;
+    assert_eq!(p.mark(), None);
+    p.assert_new_mods();
+}
+
+// 지난번에 꺼진 채(되돌리지 못한 채) 다시 업데이트하다 또 꺼지면, 섞이기 전의 첫 기록으로 되돌린다
+#[tokio::test]
+async fn killed_twice_goes_back_to_the_clean_record() {
+    let p = Pack::new("kill2", "47.4.0");
+    let before = p.info();
+    p.killed_at("시간: 설정 파일 풀기").await;
+    let first = p.mark().unwrap();
+    p.killed_at("시간: 설정 파일 풀기").await;
+    assert_eq!(p.mark().unwrap().snapshot, first.snapshot);
+    p.recover().unwrap();
+    assert_eq!((p.info(), p.names("mods")), (before, vec!["a-1.jar".to_string(), "mine.jar".into()]));
+}
+
+// 새로 설치하다 꺼지면 켤 수 없고, 다음에 켤 때 휴지통으로 간다. 다 넣고 표시만 남은 것은 그대로 둔다.
+#[tokio::test]
+async fn killed_new_install_is_moved_away() {
+    use futures_util::FutureExt;
+    let p = Pack::new("killnew", "47.2.0");
+    let made = Mutex::new(String::new());
+    let ann = |id: &str, _: &str| *made.lock().unwrap() = id.to_string();
+    for line in ["설정 파일을 푸는 중", "PC의 같은 파일 찾기"] {
+        let req = Request { source: Source::File(p.zip.clone()), title: Some("killnew 새 설치".into()), icon: None, target: None };
+        let control = Arc::new(RunControl::default());
+        let log = |t: &str| assert!(!t.contains(line), "꺼짐 흉내");
+        let game: &InstallGame = &|_, _, _| Box::pin(async { Ok(OLD_ID.to_string()) });
+        let r = std::panic::AssertUnwindSafe(run_with(req, &control, &log, &ann, game, fake_trash)).catch_unwind().await;
+        assert!(r.is_err(), "꺼지지 않았어요: {line} {r:?}");
+        let id = made.lock().unwrap().clone();
+        let dir = instance::dir_of(&id);
+        assert!(instance::read(&id).is_some() && unfinished::play_gate(&id).is_some());
+        let note = unfinished::recover_one(&id, fake_trash, &|_| {}).unwrap();
+        assert!(note.contains("killnew 새 설치") && note.contains("휴지통"), "{note}");
+        assert!(!dir.exists());
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap().parent().unwrap().join("trashed").join(&id));
+    }
+    // 다 설치된 것(source가 적혀 있다)
+    p.update_ok().await;
+    unfinished::begin_new(&p.dir()).unwrap();
+    assert_eq!((p.recover(), p.mark()), (None, None));
+    assert!(p.dir().join("mods/a-2.jar").exists());
+    unfinished::begin_new(&p.dir()).unwrap();
+    assert_eq!((unfinished::play_gate(&p.id), p.mark()), (None, None));
+}
+
+// 실패한 새 설치는 폴더째 없어진다
+#[tokio::test]
+async fn failed_new_install_leaves_nothing() {
+    let p = Pack::new("failnew", "47.2.0");
+    let made = Mutex::new(String::new());
+    let ann = |id: &str, _: &str| {
+        *made.lock().unwrap() = id.to_string();
+        std::fs::create_dir_all(instance::dir_of(id).join("config/z.toml")).unwrap();
+    };
+    let req = Request { source: Source::File(p.zip.clone()), title: Some("failnew 새 설치".into()), icon: None, target: None };
+    let game: &InstallGame = &|_, c, _| {
+        Box::pin(async move {
+            c.token().cancelled().await;
+            Err("멈춤".into())
+        })
+    };
+    run_with(req, &Arc::new(RunControl::default()), &|_| {}, &ann, game, fake_trash).await.unwrap_err();
+    let id = made.lock().unwrap().clone();
+    assert!(!id.is_empty() && !instance::dir_of(&id).exists());
+}
+
+// 다른 프로그램이 잡고 있어 지우지 못한 옛 모드는 잊지 않고 알리고, 다음 업데이트가 치운다
+#[tokio::test]
+async fn locked_old_mod_is_removed_next_time() {
+    let p = Pack::new("lockedold", "47.2.0");
+    p.set_track(json!({ "files": ["mods/a-1.jar"], "checker": [], "overrides": [] }));
+    let held = hold(&p.dir().join("mods/a-1.jar"));
+    let r = p.update(&Arc::new(RunControl::default()), false, &|_, _, _| Box::pin(async { Ok(OLD_ID.to_string()) })).await.unwrap();
+    drop(held);
+    assert!(r["note"].as_str().unwrap().contains("a-1.jar"), "{r}");
+    assert!(p.line("경고: 옛 파일 1개를 치우지 못했어요").is_some());
+    assert_eq!((p.names("mods"), p.track()["pending"].clone()), (vec!["a-1.jar".to_string(), "a-2.jar".into(), "mine.jar".into()], json!(["mods/a-1.jar"])));
+    p.update_ok().await;
+    p.assert_new_mods_only();
+    assert!(p.track().get("pending").is_none());
+    // 잠깐만 잡힌 것은 다시 해 봐서 지운다
+    let p = Pack::new("lockshort", "47.2.0");
+    p.set_track(json!({ "files": ["mods/a-1.jar"], "checker": [], "overrides": [] }));
+    let held = Mutex::new(Some(hold(&p.dir().join("mods/a-1.jar"))));
+    let release = || {
+        let h = held.lock().unwrap().take();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(h);
+        });
+    };
+    p.update_when(&Arc::new(RunControl::default()), "시간: 설정 파일 풀기", &release).await.unwrap();
+    p.assert_new_mods_only();
+}
+
+// 사용자가 직접 받아 넣은 지난 버전 모드(.mylauncher-manual.json)는 새 버전에서 휴지통으로 간다. 다른 파일로 바꿔 둔 것·고정한 것은 남는다.
+#[tokio::test]
+async fn hand_downloaded_mods_are_replaced() {
+    let p = Pack::new("hand", "47.2.0");
+    p.set_track(json!({ "files": ["mods/a-1.jar"], "checker": [], "overrides": [] }));
+    let (x, pin) = (jar(&["xmod"], None), jar(&["pinned"], None));
+    let item = |name: &str, body: &[u8]| json!({ "name": name, "folder": "mods", "url": "https://www.curseforge.com/x/files/1", "sha1": sha(body), "size": body.len() });
+    let noid = json!({ "name": "noid-1.jar", "folder": "mods" }); // 지문도 크기도 모르는 것
+    manual::save(&p.dir(), &[item("x-1.jar", &x), item("changed.jar", b"pack"), item("pin-1.jar", &pin), item("a-2.jar", b"new-a"), item("never.jar", b"n"), noid]);
+    for (name, body) in [("x-1.jar", &x[..]), ("changed.jar", b"user"), ("pin-1.jar", &pin), ("a-2.jar", b"new-a"), ("noid-1.jar", b"zz")] {
+        p.put(&format!("mods/{name}"), body);
+    }
+    let pins = p.dir().join(".mylauncher-pins.json");
+    jsonfile::write_json(&pins, &json!({ "pins": [{ "key": "id:pinned", "name": "P" }] }), false).unwrap();
+    p.update_ok().await;
+    assert_eq!(p.names("mods"), ["a-2.jar", "changed.jar", "mine.jar", "pin-1.jar"]);
+    assert_eq!(p.names("trashed"), ["noid-1.jar", "x-1.jar"]);
+    // 고정한 것은 계속 기억하지만 "받을 파일"로 보이지는 않는다. 고정을 풀면 다음 업데이트가 치운다
+    assert_eq!(manual::listed(&p.dir()).iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["pin-1.jar"]);
+    std::fs::rename(p.dir().join("mods/pin-1.jar"), p.dir().join("pin")).unwrap();
+    assert!(manual::pending(&p.dir()).is_empty());
+    std::fs::rename(p.dir().join("pin"), p.dir().join("mods/pin-1.jar")).unwrap();
+    std::fs::remove_file(&pins).unwrap();
+    p.update_ok().await;
+    assert_eq!(p.names("mods"), ["a-2.jar", "changed.jar", "mine.jar"]);
+    assert!(manual::listed(&p.dir()).is_empty());
+}
+
+// 업데이트는 이미 있는 월드·서버 목록을 덮지도 지우지도 않는다. 없던 월드는 넣고, 실패하면 그것만 치운다.
+#[tokio::test]
+async fn update_keeps_worlds_and_server_list() {
+    let p = Pack::new("worlds", "47.2.0");
+    p.set_track(json!({ "files": ["saves/Sky/old.dat", "servers.dat_old"], "checker": [], "overrides": ["mods/a-1.jar"] }));
+    std::fs::create_dir_all(p.dir().join("saves/Sky")).unwrap();
+    let mine = [("saves/Sky/level.dat", "내 월드"), ("saves/Sky/old.dat", "내 것"), ("servers.dat", "내 서버"), ("servers.dat_old", "내 옛 서버")];
+    for (f, t) in mine {
+        p.put(f, t.as_bytes());
+    }
+    let pack = |f: &'static str| (f, b"pack".to_vec());
+    p.repack(
+        "47.2.0",
+        &[
+            pack("overrides/saves/sky/level.dat"),
+            pack("overrides/saves/Sky/region/r.mca"),
+            pack("overrides/saves/Map/level.dat"),
+            pack("overrides/servers.dat"),
+            pack("overrides/mods/a-2.jar"),
+            (OVER_CHECKER, checker_list()),
+        ],
+    );
+    let kept = || {
+        assert_eq!(mine.map(|(f, _)| p.text(f)), mine.map(|(_, t)| Some(t.to_string())));
+        assert!(!p.dir().join("saves/Sky/region").exists(), "내 월드에 섞이면 안 돼요");
+    };
+    for line in ["시간: 설정 파일 풀기", FETCHING] {
+        p.cancelled_at(line).await;
+        kept();
+        assert_eq!((p.names("saves"), p.names("trashed")), (vec!["Sky".to_string()], vec!["Map".to_string()]));
+        std::fs::remove_dir_all(p.dir().join("trashed")).unwrap();
+    }
+    p.update_ok().await;
+    kept();
+    assert_eq!(p.text("saves/Map/level.dat").as_deref(), Some("pack"));
+    assert!(p.line("그대로 뒀어요: saves/sky, servers.dat").is_some(), "{:?}", p.lines.lock().unwrap());
+    // 한번 들어간 뒤에는 그 월드도 사용자 것이다
+    p.put("saves/Map/level.dat", b"played");
+    p.update_ok().await;
+    assert_eq!(p.text("saves/Map/level.dat").as_deref(), Some("played"));
+}
+
+// 모드팩 파일 목록이 깨졌거나 믿을 수 없으면, 읽을 수 있는 것은 목록으로 치우고 나머지는 모드 이름표로 찾아 휴지통으로
+#[tokio::test]
+async fn unsure_track_finds_old_mods_by_id() {
+    let whole = json!({ "files": ["mods/a-1.jar"], "checker": [], "overrides": [], "unsure": true }).to_string();
+    for (name, text) in [
+        ("cut", r#"{ "files": ["mods/a-1.jar""#),
+        ("obj", r#"{"files":["mods/a-1.jar"],"checker":[],"overrides":{"0":"mods/x-1.jar"}}"#),
+        ("num", r#"{"files":["mods/a-1.jar",null],"checker":[],"overrides":[1]}"#),
+        ("mark", &whole),
+    ] {
+        let p = Pack::new(&format!("unsure{name}"), "47.2.0");
+        p.put("mods/a-1.jar", &jar(&["amod"], None));
+        p.put("mods/x-1.jar", &jar(&["xmod"], None));
+        p.put("mods/f-1.jar", &jar(&["fmod"], None));
+        p.put(TRACK_FILE, text.as_bytes());
+        // fmod는 압축 파일이 아니라 받을 목록(files)으로 온다. 이미 같은 파일이 있어서 받지 않는다
+        let f2 = jar(&["fmod"], Some("inner"));
+        p.put("mods/f-2.jar", &f2);
+        let index = json!({ "formatVersion": 1, "game": "minecraft", "name": "새 버전", "dependencies": { "minecraft": "1.20.1", "forge": "47.2.0" },
+            "files": [{ "path": "mods/f-2.jar", "hashes": { "sha1": sha(&f2) }, "downloads": ["https://cdn.modrinth.com/data/x/versions/y/f-2.jar"], "fileSize": f2.len() }] });
+        write_zip(&p.zip, &[("modrinth.index.json", index.to_string().into_bytes()), ("overrides/mods/x-2.jar", jar(&["xmod"], None)), ("overrides/mods/a-2.jar", jar(&["amod"], None))]);
+        p.update_ok().await;
+        assert_eq!(p.names("mods"), ["a-2.jar", "f-2.jar", "mine.jar", "x-2.jar"], "{name}");
+        assert_eq!(p.track(), json!({ "files": ["mods/f-2.jar"], "checker": [], "overrides": ["mods/a-2.jar", "mods/x-2.jar"] }), "{name}");
+        assert_eq!(p.names("trashed").contains(&"a-1.jar".to_string()), name == "cut", "목록에 있는 것은 목록으로 치운다: {name}");
+    }
+}
+
+// 막혀서 따로 받아 보는 파일도 받기 전에 pending에 적힌다
+#[test]
+fn blocked_files_are_marked_pending() {
+    let p = Pack::new("extra", "47.2.0");
+    let file = |rel: &str| PackFile { rel: rel.into(), url: String::new(), sha1: None, size: None };
+    let plan = Plan { files: vec![file("mods/n.jar")], extra: vec![blocked::Extra { file: file("mods/x-2.jar"), manual: json!({}) }], ..Default::default() };
+    let rels: Vec<String> = run::plan_rels(&plan).cloned().collect();
+    assert_eq!(mark_pending(&p.dir(), &rels).unwrap(), ["mods/n.jar", "mods/x-2.jar"]);
+}
+
+// 기록을 남기는 동안(오래 걸릴 수 있다) 취소하면 아무것도 바꾸지 않고 멈춘다: 되돌릴 것도 표시도 없다
+#[tokio::test]
+async fn cancel_while_recording_changes_nothing() {
+    let p = Pack::new("cancelrec", "47.4.0");
+    let before = p.info();
+    let e = p.cancelled_at("시간: 업데이트 전 기록").await;
+    assert!(!e.contains("되돌"), "{e}");
+    assert!(p.line("되돌리는 중").is_none() && p.line("단계:").is_none());
+    p.assert_untouched(&before);
+    assert_eq!(p.mark(), None);
+}
+
+// 타임머신이 늘 담는 폴더 밖(scripts)의 파일도 실패하면 업데이트 전으로 돌아간다: 덮은 것은 옛 내용으로, 새로 생긴 것은 없어지고, 지운 것은 다시 생긴다.
+#[tokio::test]
+async fn files_outside_the_usual_folders_are_rolled_back() {
+    let p = Pack::new("outside", "47.2.0");
+    p.set_track(json!({ "files": ["scripts/gone.zs", "mods/a-1.jar"], "checker": [], "overrides": [] }));
+    std::fs::create_dir_all(p.dir().join("scripts")).unwrap();
+    for (f, t) in [("a.zs", "내가 고침"), ("gone.zs", "옛 것"), ("mine.zs", "내 것")] {
+        p.put(&format!("scripts/{f}"), t.as_bytes());
+    }
+    p.repack("47.2.0", &[("overrides/scripts/a.zs", b"new".to_vec()), ("overrides/scripts/n.zs", b"new".to_vec()), ("overrides/mods/a-2.jar", b"new-a".to_vec()), (OVER_CHECKER, checker_list())]);
+    let e = p.cancelled_at(FETCHING).await; // 덮고 지운 뒤
+    assert!(e.contains("되돌려 놓았어요"), "{e}");
+    assert_eq!(p.names("scripts"), ["a.zs", "gone.zs", "mine.zs"]);
+    assert_eq!((p.text("scripts/a.zs").as_deref(), p.text("scripts/gone.zs").as_deref()), (Some("내가 고침"), Some("옛 것")));
+    p.update_ok().await;
+    assert_eq!(p.names("scripts"), ["a.zs", "mine.zs", "n.zs"]);
+}
+
+// 지난 버전이 넣은 파일이 다른 곳으로 이어진 폴더 안에 있으면 지우지 않고, 그것 때문에 업데이트가 막히지도 않는다
+#[tokio::test]
+async fn old_files_beyond_a_link_are_left_alone() {
+    let p = Pack::new("beyond", "47.2.0");
+    let real = p.dir().with_file_name("beyond-real");
+    std::fs::create_dir_all(&real).unwrap();
+    std::fs::write(real.join("x.zs"), "바깥").unwrap();
+    let made = std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).args([p.dir().join("scripts"), real.clone()].map(|p| p.to_string_lossy().replace('/', "\\"))).output().unwrap();
+    assert!(made.status.success());
+    p.set_track(json!({ "files": ["scripts/x.zs", "mods/a-1.jar"], "checker": [], "overrides": [] }));
+    p.update_ok().await;
+    p.assert_new_mods_only();
+    assert_eq!(std::fs::read_to_string(real.join("x.zs")).unwrap(), "바깥");
+    std::fs::remove_dir(p.dir().join("scripts")).unwrap();
+    let _ = std::fs::remove_dir_all(&real);
 }

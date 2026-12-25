@@ -99,11 +99,7 @@ pub(super) async fn run_with(
         }
         (None, None) => return Err("모드팩을 다시 골라 주세요.".into()),
     };
-    let cleanup = || {
-        if let Some((p, false)) = &zip {
-            let _ = std::fs::remove_file(p);
-        }
-    };
+    let temp_zip = TempZip(zip.as_ref().filter(|z| !z.1).map(|z| z.0.clone())); // 도중에 멈춰도(돌아가는 길이 여럿이다) 받은 압축 파일이 남지 않게
     control.check()?;
     log(&format!("모드팩: {} · 마인크래프트 {} · {} {} · 파일 {}개", plan.name, plan.mc, plan.loader, plan.loader_version, plan.files.len() + plan.extra.len()));
 
@@ -113,6 +109,11 @@ pub(super) async fn run_with(
     if source.title.is_empty() {
         source.title = req.title.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| plan.name.clone());
     }
+    // 압축 파일의 overrides에서 풀 파일과, 모드팩이 따로 받으라고 적은 파일 (만들거나 바꾸기 전에 읽는다)
+    let (over_all, mut wants) = match &zip {
+        Some((zip_path, _)) => system::blocking(|| override_rels(zip_path, &plan.overrides).map(|r| (r, checker::from_zip(zip_path, &plan.overrides))))?,
+        None => (vec![], vec![]),
+    };
     let mut loader_changed = false; // 업데이트로 마인크래프트 버전·모드 로더가 바뀌는가 (끝에서 저장할 때 쓴다)
     let (mut inst, created) = match &req.target {
         Some(id) => {
@@ -128,7 +129,7 @@ pub(super) async fn run_with(
         }
         None => {
             let name = req.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| plan.name.clone());
-            let mut made = instance::create(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone())?;
+            let mut made = instance::create_with(&name, &plan.mc, &plan.loader, &plan.loader_version, None, req.icon.clone(), unfinished::begin_new)?;
             made.first_options = true; // 새로 설치한 모드팩: 처음 켤 때 기본 옵션(감도·FOV 등)을 한 번 넣는다
             (made, true)
         }
@@ -147,13 +148,25 @@ pub(super) async fn run_with(
         log(&format!("버전을 고정한 모드 {}개는 그대로 둬요: {}", g.names.len(), g.names.join(", ")));
     }
     let pinned_rel = |rel: &str| guard.as_ref().is_some_and(|g| g.covers(rel));
+    wants.retain(|w| !pinned_rel(&w.rel()));
+    // 압축 파일의 overrides에서 풀 모드. 버전을 고정한 모드의 것(over_pinned)은 풀지 않는다
+    let (over_pinned, over_mods): (Vec<String>, Vec<String>) = override_mods(&over_all).into_iter().partition(|r| pinned_rel(r));
+    // 업데이트: 이미 있던 월드·서버 목록은 사용자 것이라 받지도 풀지도 않는다. 없던 것은 넣되(made), 실패하면 다시 치운다.
+    let user = if created { owned::Owned::default() } else { owned::Owned::scan(&dir) };
+    let (kept, made) = user.split(plan_rels(&plan).chain(&over_all));
+    if !kept.is_empty() {
+        plan.files.retain(|f| !user.keeps(&f.rel));
+        plan.extra.retain(|e| !user.keeps(&e.file.rel));
+        log(&format!("이미 있는 월드·서버 목록은 모드팩 것으로 바꾸지 않고 그대로 뒀어요: {}", short_list(&kept)));
+    }
+    let skip: HashSet<String> = over_pinned.iter().chain(over_all.iter().filter(|r| user.keeps(r))).map(|r| rel_key(r)).collect();
+    // 지난 버전이 넣은 파일들 (새로 만든 인스턴스는 모두 비어 있다)
+    let (old, old_checker, old_over, unsure) = (read_tracked(&dir), read_tracked_checker(&dir), read_tracked_overrides(&dir), track_unsure(&dir));
+    // 새 버전에 없으면 지워도 되는가: 고정한 모드·월드는 남기고, 타임머신이 담지 못하는 자리(링크 너머)도 건드리지 않는다
+    let can_remove = |rel: &str| !pinned_rel(rel) && !owned::is_user_area(rel) && !beyond_link(&dir, rel);
     // 업데이트: 모드팩 설정 파일을 풀 수 없으면(폴더가 링크인 경우 등) 파일을 하나도 건드리기 전에 멈춘다
     if let (false, Some((zip_path, _))) = (created, &zip) {
-        let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
-        if let Err(e) = crate::core::system::blocking(move || check_overrides(&zp, &pre, &d)) {
-            cleanup();
-            return Err(e);
-        }
+        crate::core::system::blocking(|| check_overrides(zip_path, &plan.overrides, &dir, &skip))?;
     }
     // 업데이트 전 상태를 파일을 바꾸기 전에 기다려서 기록한다 (실패·취소하면 이 기록으로 되돌린다). 기록을 못 하면 파일을 건드리지 않고 멈춘다.
     // 설정에서 타임머신을 꺼 둔 경우만 되돌릴 방법 없이 계속한다 (사용자가 끈 것).
@@ -162,22 +175,59 @@ pub(super) async fn run_with(
         let id = inst.id.clone();
         log("업데이트 전 상태를 기록하는 중... (처음이면 오래 걸릴 수 있어요)");
         let t = std::time::Instant::now();
-        let taken = crate::core::system::blocking(move || crate::game::timemachine::take_before(&id, "모드팩 업데이트 전"));
+        // 타임머신이 늘 담는 폴더 밖에서 바뀔 수 있는 파일도 같이 담는다 (새로 쓸 것과, 지난 버전이 넣어서 지울 것)
+        let (want_rels, pending) = (wants.iter().map(checker::Want::rel).collect::<Vec<_>>(), read_tracked_pending(&dir));
+        let new = plan_rels(&plan).chain(over_all.iter().filter(|r| !skip.contains(&rel_key(r)))).chain(&want_rels);
+        let gone = old.iter().chain(&old_checker).chain(old_over.iter().flatten()).chain(&pending).filter(|r| can_remove(r) && safe_rel(r).is_some_and(|p| dir.join(p).is_file()));
+        let touch = outside_record(new.chain(gone));
+        let taken = crate::core::system::blocking(move || crate::game::timemachine::take_before(&id, "모드팩 업데이트 전", &touch));
         took("업데이트 전 기록(타임머신)", t);
         match taken {
             Ok(Some(t)) => snapshot = Some(t),
             Ok(None) => log("경고: 타임머신이 꺼져 있어서, 업데이트가 실패해도 자동으로 되돌리지 못해요."),
             Err(e) => return Err(format!("업데이트 전 상태를 기록하지 못해서 업데이트를 시작하지 않았어요. ({e})")),
         }
+        control.check()?; // 기록하는 동안(오래 걸릴 수 있다) 취소했으면 아직 바꾼 것이 없다
     }
-    let track_before = if snapshot.is_some() { std::fs::read(dir.join(TRACK_FILE)).ok() } else { None }; // 모드팩 파일 목록 (타임머신 기록에 없다)
-                                                                                                         // 실패한 업데이트를 되돌려 오류 글에 결과를 덧붙인다 (취소도 같다)
+    // 모드팩 파일 목록 (되돌릴 때 그대로 다시 쓴다)
+    let track_before = if snapshot.is_some() { std::fs::read(dir.join(TRACK_FILE)).ok() } else { None };
+    // "업데이트 중" 표시 (unfinished.rs). 지난번에 끝나지 못한 표시가 남아 있으면 그때의 기록을 이어 쓴다: 방금 남긴 기록은 이미 섞인 상태다.
+    let prior = if created { None } else { unfinished::read(&dir) };
+    let mark = {
+        let version = |s: Option<&PackSource>| s.map(|s| s.version_name.clone()).unwrap_or_default();
+        let fresh = unfinished::Mark { snapshot, started: unfinished::now_ms().max(snapshot.unwrap_or(0)), ..Default::default() };
+        let base = prior.clone().unwrap_or(fresh);
+        let all_made = base.made.iter().chain(&made).cloned().collect();
+        unfinished::Mark { from: version(inst.source.as_ref()), to: version(Some(&source)), made: all_made, ..base }
+    };
+    // 실패한 업데이트를 되돌려 오류 글에 결과를 덧붙인다 (취소도 같다)
     let roll_back = |e: String| -> String {
-        let Some(t) = snapshot else { return e };
+        let drop_worlds = || {
+            let left = crate::core::system::blocking(|| owned::drop_made(&dir, &made, trash));
+            if !left.is_empty() {
+                log(&format!("경고: 만들다 만 월드를 치우지 못했어요: {}", short_list(&left)));
+            }
+            let _ = unfinished::write(&dir, &unfinished::Mark { made: left, ..mark.clone() });
+            // 치운 것은 잊는다 (나중에 생긴 같은 이름의 월드를 건드리지 않게)
+        };
+        let Some(t) = snapshot else {
+            // 되돌릴 기록이 없다: 표시를 남겨 플레이가 알리게 한다. (표시가 이미 지워졌으면 모드팩은 다 바뀐 것이라 그대로 둔다)
+            if unfinished::read(&dir).is_some() {
+                drop_worlds();
+            }
+            return e;
+        };
+        let _ = unfinished::write(&dir, &mark); // 되돌리는 중에 꺼져도 다음에 켤 때 이어서 되돌린다
+        drop_worlds();
         log("업데이트가 끝나지 못해서 업데이트 전 상태로 되돌리는 중...");
         let (root, d, tb) = (crate::game::library::root(), dir.clone(), track_before.clone());
         match crate::core::system::blocking(move || rollback_update(&root, &d, t, tb.as_deref())) {
             Ok(kept) => {
+                // 이번 업데이트 전부터 섞여 있었으면 그 표시는 남긴다
+                let marked = prior.as_ref().map_or_else(|| unfinished::clear(&dir), |p| unfinished::write(&dir, p));
+                if let Err(e) = marked {
+                    log(&format!("경고: {e}"));
+                }
                 log("업데이트 전 상태로 되돌렸어요.");
                 let note = kept_note(&kept);
                 if !note.is_empty() {
@@ -227,21 +277,12 @@ pub(super) async fn run_with(
     let mods_fut = async {
         let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
         system::ensure_free_space(&dir, need)?;
-        let old = read_tracked(&dir);
-        let old_checker = read_tracked_checker(&dir);
-        let old_over = read_tracked_overrides(&dir);
-        // 압축 파일의 overrides에서 풀 모드. 버전을 고정한 모드의 것(over_pinned)은 풀지 않는다
-        let over = match &zip {
-            Some((zip_path, _)) => {
-                let (zp, pre) = (zip_path.clone(), plan.overrides.clone());
-                tauri::async_runtime::spawn_blocking(move || override_mods(&zp, &pre)).await.map_err(|e| e.to_string())??
-            }
-            None => vec![],
-        };
-        let (over_pinned, over_mods): (Vec<String>, Vec<String>) = over.into_iter().partition(|r| pinned_rel(r));
+        if !created {
+            unfinished::write(&dir, &mark)?; // 여기부터 파일을 바꾼다
+        }
         let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
         // 받기 전에 "이번에 새로 받을 파일"을 적어 둔다: 받다가 실패·취소돼도 다음 업데이트(다른 버전이어도)가 그 파일을 모드팩 파일로 알고 치운다. 이미 있던 파일은 적지 않는다.
-        let new_rels: Vec<String> = plan.files.iter().map(|f| f.rel.clone()).chain(over_mods.iter().cloned()).collect();
+        let new_rels: Vec<String> = plan_rels(&plan).chain(&over_mods).cloned().collect();
         let pending = {
             let d = dir.clone();
             tauri::async_runtime::spawn_blocking(move || mark_pending(&d, &new_rels)).await.map_err(|e| e.to_string())??
@@ -276,47 +317,82 @@ pub(super) async fn run_with(
             Some((zip_path, _)) => {
                 mods_log("모드팩 설정 파일을 푸는 중...");
                 let (zp, pre, d) = (zip_path.clone(), plan.overrides.clone(), dir.clone());
-                let skip: HashSet<String> = over_pinned.iter().map(|r| rel_key(r)).collect();
+                let skip = skip.clone();
                 tauri::async_runtime::spawn_blocking(move || extract_overrides_except(&zp, &pre, &d, &skip)).await.map_err(|e| e.to_string())??
             }
             None => 0,
         };
         took("설정 파일 풀기", t);
-        // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다.
-        let mut wants = match &zip {
-            Some((zip_path, _)) => checker::from_zip(zip_path, &plan.overrides),
-            None => vec![],
-        };
-        wants.retain(|w| !pinned_rel(&w.rel()));
         let checker_rel: Vec<String> = wants.iter().map(checker::Want::rel).collect();
         // 예전 버전에는 있었지만 새 버전에는 없는 모드팩 파일을 지운다 (직접 넣은 파일은 건드리지 않는다)
         // 이름은 대소문자를 가리지 않고 비교한다 (윈도우에서는 같은 파일이라, 대소문자만 바뀐 새 파일을 지우게 된다)
         let now: HashSet<String> = plan.files.iter().map(|f| &f.rel).chain(&checker_rel).chain(&over_mods).map(|r| rel_key(r)).collect();
+        // 직접 받을 파일로 넘어간 것도 지금 파일이 그것이면 남긴다 (다르면 치워서 새로 받게 한다)
+        let by_hand: HashMap<String, manual::Item> = plan.manual.iter().filter_map(|m| serde_json::from_value::<manual::Item>(m.clone()).ok()).map(|i| (rel_key(&i.rel()), i)).collect();
+        let wanted = |rel: &str| now.contains(&rel_key(rel)) || by_hand.get(&rel_key(rel)).is_some_and(|i| safe_rel(rel).is_some_and(|r| !i.differs(&dir.join(r))));
+        let name_of = |rel: &str| rel.rsplit(['/', '\\']).next().unwrap_or(rel).to_string();
         let mut removed = vec![];
-        for gone in old_checker.iter().chain(&old).chain(&pending).chain(old_over.iter().flatten()).filter(|o| !now.contains(&rel_key(o)) && !pinned_rel(o)) {
-            if let Some(rel) = safe_rel(gone) {
-                if std::fs::remove_file(dir.join(rel)).is_ok() {
-                    removed.push(gone.rsplit(['/', '\\']).next().unwrap_or(gone).to_string());
-                }
+        let mut left: Vec<String> = vec![]; // 다른 프로그램이 쓰고 있어서 치우지 못한 옛 파일
+        let mut seen = HashSet::new();
+        let gone = old_checker.iter().chain(&old).chain(&pending).chain(old_over.iter().flatten());
+        for gone in gone.filter(|o| seen.insert(rel_key(o)) && can_remove(o)) {
+            let Some(path) = safe_rel(gone).map(|r| dir.join(r)).filter(|p| p.is_file()) else { continue };
+            if wanted(gone) {
+                continue;
+            }
+            match system::blocking(|| unfinished::remove_retry(&path)) {
+                Ok(()) => removed.push(name_of(gone)),
+                Err(_) => left.push(gone.clone()),
             }
         }
         if !removed.is_empty() {
             log(&format!("새 버전에 없는 모드팩 파일 {}개를 지웠어요: {}", removed.len(), short_list(&removed)));
         }
+        // 지난 버전에서 사용자가 직접 받아 넣은 파일(manual.rs)은 위의 목록에 없다: 새 버전에 없으면 휴지통으로 보낸다. 사용자가 다른 파일로 바꿔 둔 것은 그대로 둔다.
+        let mut hand_kept: Vec<Value> = vec![]; // 고정해서 남긴 것: 고정을 풀면 다음 업데이트가 치우게 계속 적어 둔다
+        let mut hand_moved = vec![];
+        for item in manual::listed(&dir) {
+            let rel = item.rel();
+            let path = dir.join(&rel);
+            if !path.is_file() || wanted(&rel) {
+                continue;
+            }
+            if pinned_rel(&rel) {
+                hand_kept.extend(serde_json::to_value(manual::Item { kept: true, ..item }).ok());
+            } else if !item.differs(&path) {
+                match system::blocking(|| unfinished::trash_retry(trash, &path)) {
+                    Ok(()) => hand_moved.push(item.name),
+                    Err(_) => left.push(rel),
+                }
+            }
+        }
+        if !hand_moved.is_empty() {
+            log(&format!("직접 받아 넣은 지난 버전 파일 {}개를 휴지통으로 옮겼어요: {}", hand_moved.len(), short_list(&hand_moved)));
+        }
         // 옛 기록에는 overrides에서 푼 모드가 없어서 위에서 지우지 못한다: 이번에 푼 것과 같은 모드의 옛 파일을 modId로 찾아 휴지통으로 보낸다.
-        // 짐작이라서, 기록이 생긴 다음 업데이트부터는 하지 않는다.
-        if !created && old_over.is_none() && !over_mods.is_empty() {
-            let by_hand: HashSet<String> = plan.manual.iter().map(|m| rel_key(&format!("{}/{}", m["folder"].as_str().unwrap_or("mods"), m["name"].as_str().unwrap_or("")))).collect();
-            let keep = |rel: &str| now.contains(&rel_key(rel)) || by_hand.contains(&rel_key(rel)) || pinned_rel(rel);
+        // 짐작이라서, 기록이 생긴 다음 업데이트부터는 하지 않는다. 기록을 믿을 수 없으면(unsure) 이번에 받은 모드까지 모두 이렇게 본다.
+        let same_as: Vec<String> = match (created, unsure, &old_over) {
+            (true, ..) | (false, false, Some(_)) => vec![],
+            (false, true, _) => plan.files.iter().map(|f| &f.rel).filter(|r| rel_key(r).starts_with("mods/")).chain(&over_mods).cloned().collect(),
+            (false, false, None) => over_mods.clone(),
+        };
+        if unsure {
+            log("모드팩 파일 목록이 정확하지 않아서, 같은 모드의 옛 파일을 모드 이름표(modId)로 찾아요.");
+        }
+        if !same_as.is_empty() {
+            let keep = |rel: &str| now.contains(&rel_key(rel)) || by_hand.contains_key(&rel_key(rel)) || pinned_rel(rel);
             let (moved, failed): (Vec<String>, Vec<String>) =
-                system::blocking(|| old_same_mods(&dir, &over_mods, &keep, &inst.mc_version, &inst.loader).into_iter().partition(|f| trash(&dir.join("mods").join(f)).is_ok()));
+                system::blocking(|| old_same_mods(&dir, &same_as, &keep, &inst.mc_version, &inst.loader).into_iter().partition(|f| unfinished::trash_retry(trash, &dir.join("mods").join(f)).is_ok()));
             if !moved.is_empty() {
                 log(&format!("새 버전과 같은 모드의 옛 파일 {}개를 휴지통으로 옮겼어요: {}", moved.len(), short_list(&moved)));
             }
-            if !failed.is_empty() {
-                log(&format!("경고: 같은 모드의 옛 파일 {}개를 치우지 못했어요. 모드 칸에서 지워 주세요: {}", failed.len(), short_list(&failed)));
-            }
+            left.extend(failed.iter().map(|f| format!("mods/{f}")).filter(|r| !left.contains(r)).collect::<Vec<_>>());
         }
+        let left_note = (!left.is_empty()).then(|| {
+            let names: Vec<String> = left.iter().map(|r| name_of(r)).collect();
+            log(&format!("경고: 옛 파일 {}개를 치우지 못했어요. 다음 업데이트 때 다시 치워요: {}", left.len(), short_list(&names)));
+            format!("다른 프로그램이 쓰고 있어서 옛 파일 {}개를 지우지 못했어요. 게임을 켜기 전에 인스턴스 폴더에서 지워 주세요: {}", names.len(), short_list(&names[..names.len().min(3)]))
+        });
         // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
         let is_kept = |o: &String| !now.contains(&rel_key(o)) && pinned_rel(o);
         let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(old.iter().filter(|o| is_kept(o))).collect();
@@ -332,19 +408,13 @@ pub(super) async fn run_with(
             (None, None) => vec![],
         };
         let overrides: Vec<&String> = over_mods.iter().chain(&kept_over).collect();
-        jsonfile::write_json(&dir.join(TRACK_FILE), &json!({ "files": tracked, "checker": checker_rel, "overrides": overrides }), false)?;
-        if !wants.is_empty() {
-            let t = std::time::Instant::now();
-            match checker::fetch(&wants, &dir, control, mods_log).await {
-                Ok((_, by_hand)) => plan.manual.extend(by_hand),
-                Err(e) => {
-                    control.check()?;
-                    log(&format!("경고: 따로 받는 파일을 받지 못했어요. 직접 받을 파일에 적어 둘게요. ({e})"));
-                    plan.manual.extend(checker::all_by_hand(&wants));
-                }
-            }
-            took("따로 받는 파일", t);
+        let mut track = json!({ "files": tracked, "checker": checker_rel, "overrides": overrides });
+        if !left.is_empty() {
+            track["pending"] = json!(left); // 치우지 못한 것은 다음 업데이트가 다시 치운다
         }
+        jsonfile::write_json(&dir.join(TRACK_FILE), &track, false)?;
+        let save_manual = |list: &[Value]| manual::save(&dir, &[list, &hand_kept].concat()); // 직접 받을 파일 목록 (없으면 지운다)
+        save_manual(&plan.manual);
         // 모드를 다 바꿨으면 게임을 기다리지 않고 바로 적는다: 게임을 받는 중에 런처가 꺼져도 새 모드에 옛 로더가 남지 않고, 다음 실행 때 새 로더를 설치한다.
         // 받는 동안 사용자가 바꾼 이름·설정·꾸미기가 사라지지 않게, 디스크에서 다시 읽어 모드팩이 정하는 칸만 바꿔 쓴다.
         let recommended_ram = plan.recommended_ram.or(inst.recommended_ram.filter(|_| req.target.is_some()));
@@ -362,11 +432,26 @@ pub(super) async fn run_with(
                 c.first_options = true;
             }
         })?;
-        manual::save(&dir, &plan.manual); // 직접 받을 파일 목록 (없으면 지운다)
+        // 모드·파일 목록·인스턴스 정보가 다 새 버전이다: 여기서 꺼져도 켤 수 있다
+        unfinished::clear(&dir)?;
+        // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다. (받는 중에 꺼지면 화면이 빠진 파일로 알린다: checker::missing)
+        if !wants.is_empty() {
+            let t = std::time::Instant::now();
+            match checker::fetch(&wants, &dir, control, mods_log).await {
+                Ok((_, by_hand)) => plan.manual.extend(by_hand),
+                Err(e) => {
+                    control.check()?;
+                    log(&format!("경고: 따로 받는 파일을 받지 못했어요. 직접 받을 파일에 적어 둘게요. ({e})"));
+                    plan.manual.extend(checker::all_by_hand(&wants));
+                }
+            }
+            save_manual(&plan.manual);
+            took("따로 받는 파일", t);
+        }
         if together {
             log(&mux.mods(100)); // 작은 파일은 마지막 퍼센트 줄(1초마다)이 오기 전에 끝나서, 게임을 받는 동안 모드팩 막대가 중간에 멈춰 보인다
         }
-        Ok(extracted)
+        Ok((extracted, left_note))
     };
     let game_fut = async {
         let t = std::time::Instant::now();
@@ -378,15 +463,16 @@ pub(super) async fn run_with(
         r
     };
     // 같이 받다가 모드 받기가 실패·취소되면 게임 받기가 완전히 멈춘 뒤에 돌아온다 (아래에서 되돌리거나 지우기 전에). 게임만 실패하면 모드는 계속 받는다.
-    let result: Result<(usize, Option<Result<String, String>>), String> =
+    type Mods = (usize, Option<String>); // (푼 설정 파일 수, 치우지 못한 옛 파일 안내)
+    let result: Result<(Mods, Option<Result<String, String>>), String> =
         if together { control::join_settled(mods_fut, async { Ok(Some(game_fut.await)) }, &game_control.token()).await } else { mods_fut.await.map(|n| (n, None)) };
     log(&format!("시간: 모드팩 받기 전체 {:.1}초", result_started.elapsed().as_secs_f32()));
-    cleanup();
-    let (extracted, early_game) = match result {
+    drop(temp_zip);
+    let ((extracted, left_note), early_game) = match result {
         Ok(r) => r,
         Err(e) => {
             if created {
-                let _ = std::fs::remove_dir_all(&dir); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
+                crate::core::system::blocking(|| unfinished::drop_new(&dir)); // 방금 만든 반쪽짜리 인스턴스는 남기지 않는다
                 return Err(e);
             }
             return Err(roll_back(e)); // 업데이트: 옛 모드와 새 모드가 섞인 채 남지 않게 직전 상태로
@@ -421,7 +507,22 @@ pub(super) async fn run_with(
             log(&format!(" - {} → {} 폴더에 넣어 주세요: {}", m["name"].as_str().unwrap_or(""), m["folder"].as_str().unwrap_or("mods"), m["url"].as_str().unwrap_or("")));
         }
     }
-    Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note }))
+    Ok(json!({ "instanceId": inst.id, "name": inst.name, "manual": plan.manual, "gameNote": game_note, "note": left_note }))
+}
+
+// 받은 모드팩 압축 파일: 끝나면 지운다 (사용자가 고른 파일이면 None)
+struct TempZip(Option<PathBuf>);
+impl Drop for TempZip {
+    fn drop(&mut self) {
+        if let Some(p) = &self.0 {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
+// 받을 파일들의 경로 (막혀서 따로 받아 볼 파일도)
+pub(super) fn plan_rels(plan: &Plan) -> impl Iterator<Item = &String> {
+    plan.files.iter().map(|f| &f.rel).chain(plan.extra.iter().map(|e| &e.file.rel))
 }
 
 // 로그에 적을 파일 이름들 (많으면 앞의 20개만)

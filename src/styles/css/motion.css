@@ -572,11 +572,21 @@ button:active:not(:disabled) {
 
 /* ================= 단계 3: 홈 ================= */
 
-/* 사진 바뀜(교차 흐림): 이전 사진(.prev)은 아래에 그대로 두고, 새 사진(.swap)이 위에서 흐려지며 덮는다 */
-.photo-fade.prev {
-  animation: none;
+/* 새 버전 줄은 늦게 온다: 자리를 넓히며 나타나 제목이 툭 튀지 않고 밀려 올라간다 */
+@keyframes hm-new-in {
+  from {
+    height: 0;
+    min-height: 0;
+    margin-top: 0;
+    opacity: 0;
+  }
 }
 
+.hm-new {
+  animation: hm-new-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 사진 바뀜(교차 흐림): 이전 사진은 아래에 그대로 두고, 새 사진(.swap)이 위에서 흐려지며 덮는다 (lib/useFadeStack.ts) */
 .photo-fade.swap {
   animation: fade-in var(--motion-soft-slow) var(--ease-enter);
 }

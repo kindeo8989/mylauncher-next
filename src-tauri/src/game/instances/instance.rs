@@ -346,7 +346,7 @@ pub fn active() -> Instance {
 }
 
 // 고른 인스턴스가 없거나 지워졌으면 남은 것 중 첫 번째를 고른다 (하나도 없으면 "없음").
-fn ensure_active() {
+pub fn ensure_active() {
     let id = active_id();
     if !id.is_empty() && read(&id).is_some() {
         return;
@@ -401,6 +401,19 @@ pub fn check_version(mc_version: &str, loader: &str, loader_version: &str) -> Re
 }
 
 pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, source: Option<PackSource>, icon: Option<String>) -> Result<Instance, String> {
+    create_with(name, mc_version, loader, loader_version, source, icon, |_| Ok(()))
+}
+
+// before(새 폴더): instance.json을 쓰기 전에 할 일 (모드팩 설치가 "설치 중" 표시를 먼저 둔다). 실패하면 인스턴스를 만들지 않는다.
+pub fn create_with(
+    name: &str,
+    mc_version: &str,
+    loader: &str,
+    loader_version: &str,
+    source: Option<PackSource>,
+    icon: Option<String>,
+    before: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<Instance, String> {
     let name = clean_name(name).ok_or("이름을 입력해 주세요.")?;
     check_version(mc_version, loader, loader_version)?;
     if list().len() >= MAX_INSTANCES {
@@ -418,8 +431,11 @@ pub fn create(name: &str, mc_version: &str, loader: &str, loader_version: &str, 
         created: chrono::Utc::now().to_rfc3339(),
         ..Default::default()
     };
-    std::fs::create_dir_all(dir_of(&inst.id)).map_err(|e| e.to_string())?;
-    write(&inst)?;
+    let dir = dir_of(&inst.id);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    before(&dir).and_then(|_| write(&inst)).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(&dir);
+    })?;
     ensure_active(); // 첫 인스턴스면 바로 고른다
     Ok(inst)
 }
@@ -553,6 +569,12 @@ pub fn instance_rename(id: String, name: String) -> Value {
     }
 }
 
+// 폴더를 치운 인스턴스의 기억 파일(모드 정보)과 타임머신 기록도 지운다 (기록은 뒤에서)
+pub fn forget(id: &str) {
+    let _ = std::fs::remove_file(paths::user_data().join("mod-meta").join(format!("{id}.json")));
+    crate::game::timemachine::forget(id);
+}
+
 // 인스턴스 지우기: 폴더째 휴지통으로 보낸다. RPG 서버도 지울 수 있다(새로 추가하는 길은 막혀 있어서 지우면 되살릴 수 없다).
 // id는 read()가 검사해서 인스턴스 폴더 밖의 경로는 올 수 없다.
 #[tauri::command]
@@ -576,9 +598,7 @@ pub async fn instance_delete(id: String) -> Value {
             .unwrap_or_else(|e| Err(e.to_string()));
     match removed {
         Ok(()) => {
-            // 이 인스턴스만의 기억 파일(모드 정보)도 지운다
-            let _ = std::fs::remove_file(paths::user_data().join("mod-meta").join(format!("{id}.json")));
-            crate::game::timemachine::forget(&id); // 타임머신 기록도 (뒤에서)
+            forget(&id);
             view_all()
         }
         Err(e) => fail(e),

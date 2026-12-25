@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter};
 const CHUNK: usize = 100;
 const COPY_BUDGET: u64 = 64 * 1024 * 1024 * 1024;
 // 복제할 때 가져오지 않는 것: 인스턴스 정보(새로 만든다)·모드(따로 처리)·옛 로그
-const SKIP_TOP: [&str; 4] = ["instance.json", "mods", "logs", "crash-reports"];
+const SKIP_TOP: [&str; 5] = ["instance.json", "mods", "logs", "crash-reports", crate::packs::unfinished::FILE]; // 끝의 것: 원본의 "설치 중" 표시
 const STAGE: &str = "모드 받는 중";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -458,7 +458,10 @@ mod tests {
         };
         let rows = vec![row("new.jar", true), row("gone.jar", false), row("off.jar.disabled", false)];
         std::fs::create_dir_all(&to).unwrap();
+        let mark = crate::packs::unfinished::FILE;
+        std::fs::write(from.join(mark), "{}").unwrap();
         copy_rest(&from, &to).unwrap();
+        assert!(!to.join(mark).exists(), "원본의 설치 중 표시가 따라가면 안 돼요");
         copy_mods(&from.join("mods"), &to.join("mods"), &rows).unwrap();
         assert!(to.join("saves/w1/level.dat").exists() && to.join("options.txt").exists());
         assert!(!to.join("instance.json").exists() && !to.join("logs").exists());
