@@ -21,6 +21,7 @@ import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
 import { Pager } from './list';
 import { PROVIDER_NAME, type Found } from './useFindSearch';
 import TabIndicator from '../../components/TabIndicator';
+import { settleDetail } from '../../lib/animOnce';
 import { DetailTab, ContentTarget, Detail, TABS, SHOW, PAGE, VersionPage, VerSort, TYPE_RANK, mcDesc, day, versionName } from './detailTypes';
 import { Contents } from './PackContents';
 import { Changes, LogDialog } from './PackChanges';
@@ -286,7 +287,7 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   ].filter(Boolean);
 
   return (
-    <section className="page pd" data-page={pageName} hidden={!active} ref={scroller}>
+    <section className="page pd" data-page={pageName} hidden={!active} ref={scroller} onAnimationEnd={settleDetail}>
       <header className="pd-head" ref={head}>
         <NetImg className="pd-banner" src={banner} alt="" draggable={false} fallback={<NetImg className="pd-banner blur" src={hit.icon} alt="" draggable={false} />} />
         <BackButton className="back-sq pd-back" />

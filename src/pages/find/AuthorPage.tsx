@@ -9,6 +9,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
+import { settleSelf } from '../../lib/animOnce';
 import { InstIcon } from '../instances/parts';
 import { count, type Hit } from '../instances/types';
 import { PROVIDER_NAME, type CatProvider, type Found } from './useFindSearch';
@@ -82,7 +83,7 @@ export default function AuthorPage({ active, hidden, author, onOpen }: { active:
     });
 
   return (
-    <section className="page pd fa" data-page="find" hidden={!active || hidden} aria-label={`${author.name}의 프로젝트`}>
+    <section className="page pd fa" data-page="find" hidden={!active || hidden} aria-label={`${author.name}의 프로젝트`} onAnimationEnd={settleSelf}>
       <header className="pd-head">
         {banner && <NetImg className="pd-banner blur" src={banner} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />

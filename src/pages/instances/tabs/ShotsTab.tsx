@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { invoke } from '../../../lib/tauri';
 import { recall, remember } from '../../../lib/lastSeen';
+import { useSettled } from '../../../lib/useSettled';
 import { formatSize } from '../../../lib/format';
 import { G, Ico } from '../../../components/Ico';
 import { EmptyState } from '../../../components/EmptyState';
@@ -95,9 +96,11 @@ export function ShotsTab({ inst }: { inst: Instance }) {
   const q = query.trim().toLowerCase();
   const shown = (shots ?? []).filter((s) => !q || s.name.toLowerCase().includes(q));
   const status = note || (shots ? '' : '스크린샷을 읽는 중…');
+  const box = useRef<HTMLDivElement>(null);
+  useSettled(box, Boolean(shots?.length)); // 처음 차례 나타남이 끝나면 다시 돌지 않게
 
   return (
-    <div className="cv">
+    <div className="cv" ref={box}>
       <div className="cv-tool">
         <label className="search-box">
           <span className="icon" aria-hidden="true">
