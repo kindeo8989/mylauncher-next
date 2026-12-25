@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Dropdown } from '../../../components/Dropdown';
 import { useInstances } from '../../../lib/instances/instancesStore';
+import { useLast } from '../../../lib/useLast';
 import { worldLabel } from '../../../lib/instances/worlds';
 import { invoke } from '../../../lib/tauri';
 import { showToast } from '../../../lib/toast';
@@ -23,6 +24,9 @@ export default function WorldCopyDialog({ inst, world, title, onClose }: { inst:
   const [to, setTo] = useState('');
   const [res, setRes] = useState<WorldCheck | null>(null);
   const [busy, setBusy] = useState(false);
+  // 닫히며 흐려지는 동안에도 마지막 글을 그대로 보인다
+  const label = useLast(world === null ? null : worldLabel(title, world));
+  const busyLook = useLast(open ? busy : null);
 
   useEffect(() => {
     if (open) setTo((o) => (others.some((i) => i.id === o) ? o : (others[0]?.id ?? '')));
@@ -72,7 +76,7 @@ export default function WorldCopyDialog({ inst, world, title, onClose }: { inst:
         ) : (
           <div className="cmp-pick">
             <span className="ex-label" id="wcopy-to-l">
-              '{world === null ? '' : worldLabel(title, world)}' →
+              '{label}' →
             </span>
             <Dropdown value={to} onChange={setTo} labelledBy="wcopy-to-l" options={others.map((i) => ({ value: i.id, label: i.name }))} />
           </div>
@@ -106,11 +110,11 @@ export default function WorldCopyDialog({ inst, world, title, onClose }: { inst:
           </ul>
         )}
         <div className="logout-foot">
-          <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>
+          <button type="button" className="secondary-button" disabled={Boolean(busyLook)} onClick={onClose}>
             닫기
           </button>
-          <button type="button" className={risky ? 'danger-button' : undefined} disabled={busy || !ok || !to} onClick={copy}>
-            {busy ? '복사하는 중…' : risky ? '그래도 복사' : '복사'}
+          <button type="button" className={risky ? 'danger-button' : undefined} disabled={busyLook || !ok || !to} onClick={copy}>
+            {busyLook ? '복사하는 중…' : risky ? '그래도 복사' : '복사'}
           </button>
         </div>
       </div>

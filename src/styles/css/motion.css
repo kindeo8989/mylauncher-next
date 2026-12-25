@@ -504,6 +504,23 @@ button:active:not(:disabled) {
   opacity: 0;
 }
 
+/* ×로 닫거나 새 안내로 바뀐 옛 안내의 그림 */
+@keyframes toast-out {
+  from {
+    opacity: 1;
+  }
+}
+
+.toast-ghost {
+  opacity: 0;
+  animation: toast-out var(--motion-soft-exit) var(--ease-exit);
+}
+
+/* 가져오기 창은 닫히는 동안에도 내용이 남으므로, 그 사이 [가져오기]가 또 눌리지 않게 */
+.imp-dialog:not([open]) {
+  pointer-events: none;
+}
+
 /* (모드팩 상세·받기 화면은 이미 .page 라서 새로 그려질 때 page-in이 돈다. 따로 더하지 않는다) */
 
 /* 내보내기 완료 화면: 창 본문과 같은 세로 쌓기 */
