@@ -31,7 +31,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
     <>
       <button type="button" className="outline-button cv-folder cv-word" title="모드·설정을 바꾸기 전 상태로 되돌려요" onClick={() => setTimeTravel(true)}>
         <Ico g={''} />
-        되돌리기
+        예전 상태로
       </button>
       <span className="top-wrap" ref={d.wrap}>
         <button type="button" className="outline-button cv-folder cv-word" title="모드 추가 · 비교 · 섞기 · 악성코드 검사" aria-haspopup="menu" aria-expanded={d.open} disabled={locked} onClick={d.toggle}>

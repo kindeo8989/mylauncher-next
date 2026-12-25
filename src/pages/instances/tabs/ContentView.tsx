@@ -79,7 +79,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   // ---- 설치된 것 ----
   const [local, setItems] = useState<Item[] | null>(null);
   const [online, setOnline] = useState<Record<string, ModOnline>>({});
-  const [view, setView] = useState<'all' | 'on' | 'off' | 'upd'>('all');
+  const [viewPick, setView] = useState<'all' | 'on' | 'off' | 'upd'>('all');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false });
   const [selKey, setSelKey] = useState<string | null>(null);
   const [found, setFound] = useState<ModUpdate[]>([]); // 업데이트 확인에서 찾은 새 버전
@@ -285,6 +285,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     focusRow(ok ? next : it.key, release);
   };
   const removeItem = async (it: Item): Promise<boolean> => {
+    const done = `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`;
     if (kind === 'worlds') {
       const ok = await askUser({ title: `'${it.name}' 월드를 지울까요?`, text: (it.sub && `${it.sub}\n`) + '휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요. 지우기 전에 백업해 두면 더 안전해요.', okLabel: '휴지통으로 보내기', danger: true });
       if (ok === null || !(await run('inst_world_delete', { name: it.key }, `'${worldLabel(it.name, it.key)}' 월드를 휴지통으로 보냈어요.`))) return false;
@@ -292,11 +293,11 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       return true;
     }
     if (kind !== 'mods') {
-      if (!(await run('inst_pack_delete', { name: it.key }, DONE_DELETE))) return false;
-      setSelKey(null);
-      return true;
+      // 폴더로 된 팩 등 되돌릴 수 없으면 휴지통에 있다고 알린다
+      const ok = await run('inst_pack_delete', { name: it.key }, undefined, (r) => void (r.ok && !offerUndo(id, r, done) && setNote(done + ' 필요하면 휴지통에서 되돌릴 수 있어요.')));
+      if (ok) setSelKey(null);
+      return ok;
     }
-    const done = `${josa(`'${it.name}'`, '을/를')} 휴지통으로 보냈어요.`;
     const ok = await run('inst_mod_delete', { fileName: it.key }, undefined, (r) => {
       // 되돌릴 수 없으면 휴지통에 있다고 알린다
       if (r.ok && !offerUndo(id, r, done)) setNote(DONE_DELETE + neededText(r.neededBy));
@@ -313,6 +314,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
 
   const q = query.trim().toLowerCase();
   const updCount = Object.values(updates).filter((u) => !u.pinned).length;
+  const view = viewPick === 'upd' && !updCount ? 'all' : viewPick; // 다 업데이트했으면 빈 목록 대신 모두 보인다
   const shown = useMemo(() => {
     const list = (items ?? []).filter((it) => !q || it.name.toLowerCase().includes(q) || it.key.toLowerCase().includes(q) || it.author.toLowerCase().includes(q));
     const viewed = list.filter((it) => view === 'all' || (view === 'on' ? it.enabled !== false : view === 'off' ? it.enabled === false : Boolean(updates[it.key])));
@@ -623,7 +625,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                 { value: 'all', label: '모두' },
                 { value: 'on', label: '켜진 것' },
                 { value: 'off', label: '꺼진 것' },
-                ...(updCount || view === 'upd' ? [{ value: 'upd', label: `업데이트 ${updCount}` }] : []),
+                ...(updCount ? [{ value: 'upd', label: `업데이트 ${updCount}` }] : []),
               ]}
             />
           </>

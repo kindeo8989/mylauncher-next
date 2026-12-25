@@ -190,7 +190,7 @@ pub async fn inst_packs_list(id: String, kind: String) -> Value {
 
 #[tauri::command]
 pub async fn inst_pack_delete(id: String, kind: String, name: String) -> Value {
-    let (_, dir) = match editable(&id, &kind) {
+    let (k, dir) = match editable(&id, &kind) {
         Ok(x) => x,
         Err(e) => return fail(e),
     };
@@ -206,10 +206,17 @@ pub async fn inst_pack_delete(id: String, kind: String, name: String) -> Value {
     if server_packs(&dir).iter().any(|s| s.eq_ignore_ascii_case(&name)) {
         return fail("서버가 받은 팩이라 여기서 지울 수 없어요. 모드 화면의 선택 팩에서 끄세요.");
     }
+    // [되돌리기]에 쓸 기록 (모드 지우기와 같다. 폴더로 된 팩은 담지 않아 None)
+    let undo = {
+        let (id, dir, name) = (id.clone(), dir.clone(), name.clone());
+        tauri::async_runtime::spawn_blocking(move || crate::mods::instance_mods::keep_for_undo(&id, &dir, k.dir_name(), &[name])).await.unwrap_or_default()
+    };
     if system::move_to_trash(&dir.join(&name)).is_err() {
         return fail("휴지통으로 보내지 못했어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.");
     }
-    view(&dir)
+    let mut v = view(&dir);
+    v["undo"] = json!(undo);
+    v
 }
 
 // "파일 추가" 버튼: 파일 고르기 창에서 zip을 여러 개 고른다.

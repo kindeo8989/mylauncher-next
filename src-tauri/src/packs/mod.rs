@@ -115,7 +115,7 @@ mod tests {
         // 기록이 없으면 실패하고, 글이 "되돌리지 못했어요"와 되돌리기를 안내한다 (파일 목록은 건드리지 않는다)
         std::fs::write(dir.join(TRACK_FILE), b"{}").unwrap();
         let e = rollback_update(&root, &dir, time + 1, Some(&track)).unwrap_err();
-        assert!(e.contains(ROLLBACK_FAILED) && e.contains("되돌리기"), "{e}");
+        assert!(e.contains(ROLLBACK_FAILED) && e.contains("'예전 상태로'"), "{e}");
         assert_eq!(std::fs::read(dir.join(TRACK_FILE)).unwrap(), b"{}");
         let _ = std::fs::remove_dir_all(&root);
     }

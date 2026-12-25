@@ -98,7 +98,7 @@ export default function BackupSection({ settings: s, data, inst, folderMissing, 
 
       <h3 id="b-tm">되돌리기</h3>
       <div className="sp-card">
-        <Row def={['timeMachine']} k="되돌리기 타임머신 기록 스냅샷 백업 모드" title="되돌리기 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 되돌리기에서 되돌려요 (월드는 담지 않아요)">
+        <Row def={['timeMachine']} k="되돌리기 타임머신 기록 스냅샷 백업 모드" title="되돌리기 자동 기록" desc="모드·팩·버전을 바꾸기 전 상태를 기록해요. 인스턴스 ⋯ 메뉴 › 예전 상태로에서 되돌려요 (월드는 담지 않아요)">
           <Switch id="set-time-machine" label="되돌리기 자동 기록" checked={timeMachine} onChange={(v) => saveSettings({ timeMachine: v }, { label: `되돌리기 자동 기록: ${onOff(v)}` })} />
         </Row>
         <Row
