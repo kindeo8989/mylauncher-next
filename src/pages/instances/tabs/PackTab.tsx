@@ -1,5 +1,6 @@
 // 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"바뀐 점" 칸.
 import { useEffect, useState } from 'react';
+import { TranslatableNotes } from '../../../components/TranslatableText';
 import { invoke } from '../../../lib/tauri';
 import { recall, remember } from '../../../lib/lastSeen';
 import { josa } from '../../../lib/josa';
@@ -155,13 +156,7 @@ export function PackChangesTab({ inst }: { inst: Instance }) {
                   {l.date && <small>{newsDate(l.date.slice(0, 10))}</small>}
                 </h3>
                 {l.notes.length ? (
-                  <ul>
-                    {l.notes.map((n, i) => (
-                      <li key={i} className={/[:：]$/.test(n.trim()) ? 'head' : undefined}>
-                        {n}
-                      </li>
-                    ))}
-                  </ul>
+                  <TranslatableNotes notes={l.notes} />
                 ) : (
                   <p className="versions">바뀐 내용이 따로 적혀 있지 않아요.</p>
                 )}

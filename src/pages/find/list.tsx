@@ -9,7 +9,7 @@ import { ProviderIcon } from '../../components/ProviderIcon';
 import { EmptyState } from '../../components/EmptyState';
 import { sortsFor, categoryLabel, hitTags } from './labels';
 import { settleChild } from '../../lib/animOnce';
-import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
+import { PROVIDER_NAME, keyOf, makerOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
 const MAX_TAGS = 3;
 const MARK_NAME = { sponsored: 'Sponsored', gem: 'Hidden Gem', popular: 'Popular' };
@@ -262,9 +262,9 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
                     {art(h)}
                   </span>
                   <strong>{h.title}</strong>
-                  {h.author && (
+                  {makerOf(h) && (
                     <span className="fd-by">
-                      <ByAuthor name={h.author} go={authorLink?.(h)} />
+                      <ByAuthor name={makerOf(h)!} go={authorLink?.(h)} />
                     </span>
                   )}
                   <span className="fd-desc">{h.description}</span>
@@ -297,7 +297,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
                 <span className="fr-text">
                   <span className="fr-name">
                     <strong>{h.title}</strong>
-                    {h.author && <ByAuthor name={h.author} go={authorLink?.(h)} />}
+                    {makerOf(h) && <ByAuthor name={makerOf(h)!} go={authorLink?.(h)} />}
                   </span>
                   <span className="fr-desc">{h.description}</span>
                   <span className="fr-tags">

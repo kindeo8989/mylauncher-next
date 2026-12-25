@@ -16,7 +16,7 @@ import type { ModListResult } from '../mods/modTypes';
 import { loadModList, onModResult, setDownloadState } from '../mods/modsStore';
 import { formatSize, patchDate } from '../format';
 import { refreshServerStatus } from '../statusStores';
-import { refreshNotices } from '../news/newsStore';
+import { getNews, refreshNotices } from '../news/newsStore';
 import { topDialog } from '../ui';
 import { getInstalledModpack, setInstalledModpack } from '../settings/launcherInfo';
 import { getSettingsData, setSettingsData, getSettings, subscribeSettings, saveSettings, type Settings, type SettingsData } from '../settings/settingsStore';
@@ -792,6 +792,7 @@ export async function openInstanceManage(id: string, tab: string): Promise<strin
 // 새로고침(F5): 홈이면 서버 상태·소식·런처 업데이트를 다시 확인한다.
 export async function refreshHome() {
   await Promise.all([hasServer() ? refreshServerStatus(true) : null, refreshNotices(false, true), window.launcher.checkUpdate().catch(() => {})]);
+  if (getNews().result?.ok === false) throw new Error('news'); // 못 받았으면 "새로고침했어요"라고 하지 않게
 }
 
 // 고른 인스턴스가 바뀌었다: 홈의 버전 줄·설치 여부·모드 목록을 새 인스턴스 기준으로 다시 읽는다.

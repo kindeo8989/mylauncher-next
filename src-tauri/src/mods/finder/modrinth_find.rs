@@ -289,7 +289,7 @@ async fn search_run(kind: Kind, query: &str, offset: u32, sort: &str, mc: &str, 
                 .as_array()
                 .into_iter()
                 .flatten()
-                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "follows": h["follows"], "tags": h["display_categories"], "updated": h["date_modified"] }))
+                .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "org": crate::packs::modrinth::org_of(h), "follows": h["follows"], "tags": h["display_categories"], "updated": h["date_modified"] }))
                 .collect();
             json!({ "ok": true, "hits": hits, "total": v["total_hits"] })
         }
