@@ -158,7 +158,8 @@ async fn run(id: &str, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -
         v["checker"] = json!(list);
         jsonfile::write_json(&track, &v, false)?;
     }
-    let mut all: Vec<Value> = manual::pending(&dir).into_iter().filter_map(|i| serde_json::to_value(i).ok()).collect();
+    // 이미 넣은 것도 남긴다 (다음 모드팩 업데이트가 옛 파일을 알아보게)
+    let mut all: Vec<Value> = manual::listed(&dir).into_iter().filter_map(|i| serde_json::to_value(i).ok()).collect();
     all.extend(new_manual);
     manual::save(&dir, &all);
     log(&format!("따로 받는 파일 {}개를 받았어요.", got.len()));

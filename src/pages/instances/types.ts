@@ -285,7 +285,7 @@ export interface ManualAccept {
 export interface PackState {
   state: 'running' | 'done' | 'error';
   error?: string;
-  result?: { instanceId: string; name: string; manual: Manual[]; gameNote?: string | null };
+  result?: { instanceId: string; name: string; manual: Manual[]; gameNote?: string | null; note?: string | null };
   // 받는 중: 어느 인스턴스인지(아직 만들기 전이면 null), 이름, 지금 하는 일, 퍼센트(모르면 null), 속도·남은 시간
   instanceId?: string | null;
   name?: string;

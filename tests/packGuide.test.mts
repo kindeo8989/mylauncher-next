@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { packDoneNow, packResultLine, waitingName } from '../src/lib/instances/packResult.ts';
 import { installConfirmLines, samePackNames } from '../src/pages/find/installConfirm.ts';
 
-const done = (gameNote: string | null) => ({ state: 'done' as const, result: { instanceId: 'a', name: '팩', manual: [], gameNote } });
+const done = (gameNote: string | null, note: string | null = null) => ({ state: 'done' as const, result: { instanceId: 'a', name: '팩', manual: [], gameNote, note } });
 
 test('게임 파일 받기만 취소·실패했으면 "마쳤어요"라고 하지 않는다', () => {
   const cancel = packResultLine(done('모드팩은 넣었어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), '팩', false);
@@ -14,6 +14,15 @@ test('게임 파일 받기만 취소·실패했으면 "마쳤어요"라고 하�
   assert.doesNotMatch(fail.text, /마쳤/);
   assert.equal(fail.bad, true);
   assert.equal(packResultLine(done(null), '팩', false).text, "'팩' 설치를 마쳤어요.");
+});
+
+test('치우지 못한 옛 파일이 있으면 끝난 글에 붙여 알린다', () => {
+  const left = '옛 파일 1개를 지우지 못했어요: a.jar';
+  assert.deepEqual(packResultLine(done(null, left), '팩', true), { text: `'팩' 업데이트를 마쳤어요. ${left}`, bad: true });
+  const s = done('모드팩은 업데이트했어요. 게임 파일 받기는 취소했어요.', left);
+  const line = packResultLine(s, '팩', true);
+  assert.ok(line.text.endsWith(left) && line.bad);
+  assert.deepEqual(packDoneNow(s, line, [{ id: 'a', installed: true }]), { text: `'팩' 게임 파일까지 다 받았어요. ${left}`, bad: true });
 });
 
 test('취소·실패 글은 설치와 업데이트를 가린다', () => {

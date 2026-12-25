@@ -69,6 +69,9 @@ pub struct Item {
     // 만든 사람의 GitHub 저장소 주소 (모드 페이지에 적혀 있을 때만). 직접 받을 때 참고용 링크.
     #[serde(rename = "sourceUrl")]
     pub source_url: Option<String>,
+    // 지난 버전의 파일인데 버전을 고정해서 남긴 것: 받을 것이 아니라 "모드팩 파일"이라는 기억이다 (고정을 풀면 다음 업데이트가 치운다)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kept: bool,
 }
 
 impl Item {
@@ -78,6 +81,24 @@ impl Item {
         }
         Some(dir.join(safe_rel(&format!("{}/{}", self.folder, self.name))?))
     }
+
+    pub(super) fn rel(&self) -> String {
+        format!("{}/{}", self.folder, self.name)
+    }
+
+    // 목록에 적힌 것과 다른 파일인가 (사용자가 같은 이름의 다른 파일로 바꿨다). 지문도 크기도 모르면 이름을 믿는다.
+    pub(super) fn differs(&self, file: &Path) -> bool {
+        match known_sha1(self) {
+            Some(want) => !sha1_file(file).is_some_and(|got| got.eq_ignore_ascii_case(want)),
+            None => self.size.is_some_and(|s| std::fs::metadata(file).map(|m| m.len()).ok() != Some(s)),
+        }
+    }
+}
+
+// 목록에 적힌 것 전부 (이미 넣은 것도). 안전하지 않은 이름은 뺀다.
+pub(super) fn listed(dir: &Path) -> Vec<Item> {
+    let list: Vec<Item> = jsonfile::read_json(&dir.join(FILE)).unwrap_or_default();
+    list.into_iter().filter(|i| i.target(dir).is_some()).collect()
 }
 
 pub fn save(dir: &Path, items: &[Value]) {
@@ -91,9 +112,9 @@ pub fn save(dir: &Path, items: &[Value]) {
 
 // 아직 인스턴스에 없는 파일들
 pub fn pending(dir: &Path) -> Vec<Item> {
-    let list: Vec<Item> = jsonfile::read_json(&dir.join(FILE)).unwrap_or_default();
-    list.into_iter()
-        .filter(|i| i.target(dir).is_some_and(|t| !t.exists()))
+    listed(dir)
+        .into_iter()
+        .filter(|i| !i.kept && i.target(dir).is_some_and(|t| !t.exists()))
         .map(|mut i| {
             i.url = i.url.map(|u| download_page(&u));
             // 파일에 적힌 소스 주소는 믿지 않고, GitHub 저장소 주소만 다시 만들어 쓴다

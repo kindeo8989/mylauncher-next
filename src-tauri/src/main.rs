@@ -232,6 +232,8 @@ fn main() {
             game::alive::restore(&handle);
             // 같은 파일 합치기를 하다 꺼졌으면 남은 파일을 되돌린다 (게임을 켜기 전에)
             game::dedup::recover_all();
+            // 모드팩 설치·업데이트를 하다 꺼졌으면 뒤에서 되돌린다 (켤 때 업데이트가 런처를 다시 켜지 않게 그보다 먼저 시작한다)
+            packs::unfinished::recover_at_startup(&handle);
             // 런처를 닫고 켠 게임이 튕겼을 수 있다: 최근 hs_err 파일 속 토큰을 뒤에서 가린다
             std::thread::spawn(game::jvmlog::sweep_recent);
             let settings = game::settings::load();

@@ -522,6 +522,7 @@ document.addEventListener('keydown', (event) => {
 // 게임 진행 상황은 로그 줄로 온다. 받는 중 %와 "게임 프로세스 시작" 줄에서 플레이 바 상태를 읽는다.
 function readPlayLog(text: string) {
   if (text.startsWith('알림: ')) return void showToast(text.slice(4)); // Rust가 화면에 잠깐 알리고 싶은 말 (예: 서버가 꺼져 있어 메인 화면으로 시작해요)
+  if (text.startsWith('알림! ')) return void showToast(text.slice(4), true); // 읽고 할 일이 있는 안내라 오래 띄운다 (예: 모드팩 업데이트가 끝나지 않아 켤 수 없어요)
   const step = /^단계: (.+)$/.exec(text); // 새 단계가 시작됐다
   const percent = /^(Java 받는 중|게임 파일 받는 중|모드 로더 설치 중|모드 받는 중|모드팩 받는 중)\.\.\. (\d{1,3})%(?: · (.+))?/.exec(text);
   if (step) {

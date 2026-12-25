@@ -3,7 +3,7 @@
 // 대상은 인스턴스의 mods·resourcepacks·shaderpacks 바로 안의 .jar·.zip·.disabled 파일뿐이다.
 // config·saves·options.txt처럼 게임이 고쳐 쓰는 파일은 하지 않는다 (하드 링크면 다른 인스턴스 것까지 같이 바뀐다).
 // 런처가 이 폴더의 파일 내용을 덮어쓸 때는 먼저 break_link로 링크를 끊는다 (이름 바꾸기·휴지통은 그 자리만 바뀌어 괜찮다).
-use crate::game::download::sha1_file;
+use crate::game::download::{sha1_file, sha1_file_until};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -14,6 +14,8 @@ use tauri::AppHandle;
 pub const SUBDIRS: [&str; 3] = ["mods", "resourcepacks", "shaderpacks"];
 pub const STORE_PARENT: &str = "snapshots"; // 게임 폴더 옮기기도 이 폴더를 같이 옮긴다
 const SWAP: &str = ".mlswap"; // 바꾸는 동안 원래 파일을 잠깐 두는 이름
+const STORE_TEMP: &str = ".mltmp"; // store에 넣는 동안의 임시 이름
+const LINK_TEMP: &str = ".mllink"; // store에서 꺼내 잇는 동안의 임시 이름
 const MIN_BYTES: u64 = 4096; // 이보다 작은 파일은 합쳐도 아끼는 게 거의 없다
 const CACHE_FILE: &str = "dedup-cache.json";
 const CACHE_V: u32 = 1;
@@ -39,6 +41,12 @@ fn with_suffix(p: &Path, suffix: &str) -> PathBuf {
     let mut s = p.as_os_str().to_owned();
     s.push(suffix);
     PathBuf::from(s)
+}
+
+// 임시 이름은 쓸 때마다 다르다: 같은 파일을 동시에 다루는 두 일이 서로의 임시 파일을 지우지 않게
+fn unique_temp(p: &Path, suffix: &str) -> PathBuf {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    with_suffix(p, &format!(".{}-{}{suffix}", std::process::id(), SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))
 }
 
 // 파일의 실제 몸(볼륨 번호 + 파일 번호). 하드 링크끼리는 같다.
@@ -215,13 +223,18 @@ pub fn scan(instances: &[PathBuf], cache_file: &Path) -> Scan {
 // ---- 합치기 ----
 
 // 지난번에 하다 만 바꾸기를 되돌린다: 원래 자리가 비었으면 .mlswap을 되돌려 놓고,
-// 링크가 이미 만들어졌으면(내용이 같으면) .mlswap만 지운다.
+// 링크가 이미 만들어졌으면(내용이 같으면) .mlswap만 지운다. 꺼져서 남은 .mllink(store의 링크일 뿐이다)도 지운다.
+// 받는 중이 아닐 때만 부른다 (런처를 켤 때, 다른 일을 막은 정리).
 fn recover(instances: &[PathBuf]) {
     for inst in instances {
         for sub in SUBDIRS {
             let Ok(rd) = std::fs::read_dir(inst.join(sub)) else { continue };
             for e in rd.flatten() {
                 let name = e.file_name().to_string_lossy().to_string();
+                if name.ends_with(LINK_TEMP) {
+                    let _ = std::fs::remove_file(e.path());
+                    continue;
+                }
                 let Some(orig) = name.strip_suffix(SWAP) else { continue };
                 let (swap, orig) = (e.path(), inst.join(sub).join(orig));
                 if !orig.exists() {
@@ -239,22 +252,37 @@ pub fn recover_all() {
     recover(&instance_dirs());
 }
 
+fn is_good(sp: &Path, sha1: &str, size: u64) -> bool {
+    std::fs::metadata(sp).is_ok_and(|m| m.is_file() && m.len() == size) && sha1_file(sp).as_deref() == Some(sha1)
+}
+
+// store의 sp 자리에 한 벌을 놓는다. make가 임시 이름으로 만들고, 지문이 맞을 때만 제 이름으로 바꾼다.
+// 동시에 다른 일이 같은 파일을 먼저 놓아 이름을 못 바꿨으면, 놓인 것이 멀쩡한지 보고 성공으로 친다.
+// 부르는 쪽이 store_in_use를 쥐고 있어야 한다 (정리가 임시 파일을 치우지 않게).
+pub fn store_put(sp: &Path, sha1: &str, size: u64, make: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    std::fs::create_dir_all(sp.parent().unwrap()).map_err(|e| e.to_string())?;
+    let tmp = unique_temp(sp, STORE_TEMP);
+    let r = make(&tmp).and_then(|_| {
+        if sha1_file(&tmp).as_deref() != Some(sha1) {
+            return Err("파일이 바뀌는 중이에요".into());
+        }
+        std::fs::rename(&tmp, sp).or_else(|e| if is_good(sp, sha1, size) { Ok(()) } else { Err(e.to_string()) })
+    });
+    let _ = std::fs::remove_file(&tmp); // 이름을 바꿨으면 이미 없다
+    r
+}
+
 // store에 한 벌을 둔다 (없으면 src를 하드 링크로). 지문이 맞는지 확인한다.
 fn ensure_store(store: &Path, sha1: &str, size: u64, src: &Path) -> Result<(PathBuf, FileId), String> {
+    let _storing = store_in_use();
     let sp = store_path(store, sha1);
     if sp.is_file() {
-        let good = std::fs::metadata(&sp).is_ok_and(|m| m.len() == size) && sha1_file(&sp).as_deref() == Some(sha1);
-        if good {
+        if is_good(&sp, sha1, size) {
             return file_info(&sp).map(|i| (sp, i.0)).ok_or_else(|| "저장해 둔 파일을 읽지 못했어요".to_string());
         }
         crate::core::system::move_to_trash(&sp)?; // 망가진 한 벌은 휴지통으로 보내고 새로 둔다
     }
-    std::fs::create_dir_all(sp.parent().unwrap()).map_err(|e| e.to_string())?;
-    std::fs::hard_link(src, &sp).map_err(|e| link_error(&e))?;
-    if sha1_file(&sp).as_deref() != Some(sha1) {
-        let _ = std::fs::remove_file(&sp); // 방금 만든 링크만 없앤다 (원본 src는 그대로)
-        return Err("파일이 바뀌는 중이라 건너뛰었어요".into());
-    }
+    store_put(&sp, sha1, size, |tmp| std::fs::hard_link(src, tmp).map_err(|e| link_error(&e)))?;
     file_info(&sp).map(|i| (sp, i.0)).ok_or_else(|| "저장해 둔 파일을 읽지 못했어요".to_string())
 }
 
@@ -304,6 +332,7 @@ pub fn store_in_use() -> RwLockReadGuard<'static, ()> {
 
 // 어느 인스턴스도 쓰지 않는(링크 수 1) store 파일을 휴지통으로 보낸다. 보낸 수.
 // keep: 타임머신(L) 기록이 쓰는 지문 — 인스턴스가 안 써도 남긴다. 넣는 중인 것이 끝난 뒤에 알아내도록 함수로 받는다.
+// 넣는 일이 하나도 없는 때라서, 남아 있는 임시 파일(.mltmp)은 넣다가 꺼져서 버려진 것이다: 같이 지운다 (세지 않는다).
 pub fn clean_store(store: &Path, keep: impl FnOnce() -> HashSet<String>) -> usize {
     let _only = STORE_LOCK.write().unwrap_or_else(PoisonError::into_inner);
     let keep = keep();
@@ -314,6 +343,10 @@ pub fn clean_store(store: &Path, keep: impl FnOnce() -> HashSet<String>) -> usiz
         for f in files.flatten() {
             let p = f.path();
             let name = f.file_name().to_string_lossy().to_string();
+            if name.ends_with(STORE_TEMP) {
+                let _ = std::fs::remove_file(&p);
+                continue;
+            }
             if !is_sha1(&name) || keep.contains(&name) || !f.file_type().is_ok_and(|t| t.is_file()) {
                 continue;
             }
@@ -387,22 +420,22 @@ fn is_instance_content(path: &Path, instances_dir: &Path) -> bool {
 }
 
 // 받기 전에: store에 같은 지문의 파일이 있으면 받지 않고 링크한다 (설정 "새로 받는 파일도 합치기"). 링크했으면 true.
-pub fn link_from_store(target: &Path, sha1: &str) -> bool {
+// stop이 참이 되면(받기 취소) 아무것도 놓지 않고 바로 그만둔다.
+pub fn link_from_store(target: &Path, sha1: &str, stop: &dyn Fn() -> bool) -> bool {
     let sha1 = sha1.to_lowercase();
     let root = crate::game::library::root();
     if !is_sha1(&sha1) || !is_instance_content(target, &root.join("instances")) || !crate::game::settings::dedup_new() {
         return false;
     }
-    link_into(&store_dir(&root), &sha1, target)
+    link_into(&store_dir(&root), &sha1, target, stop)
 }
 
-fn link_into(store: &Path, sha1: &str, target: &Path) -> bool {
+fn link_into(store: &Path, sha1: &str, target: &Path, stop: &dyn Fn() -> bool) -> bool {
     let sp = store_path(store, sha1);
-    if !sp.is_file() || sha1_file(&sp).as_deref() != Some(sha1) {
+    if stop() || !sp.is_file() || sha1_file_until(&sp, stop).as_deref() != Some(sha1) || stop() {
         return false;
     }
-    let tmp = with_suffix(target, ".mllink");
-    let _ = std::fs::remove_file(&tmp);
+    let tmp = unique_temp(target, LINK_TEMP);
     if std::fs::hard_link(&sp, &tmp).is_err() {
         return false;
     }
@@ -525,6 +558,10 @@ mod tests {
         assert_eq!(std::fs::read(i.join("mods/a.jar")).unwrap(), body(1));
         assert!(!i.join("mods/a.jar.mlswap").exists() && !i.join("mods/b.jar.mlswap").exists());
         assert!(i.join("mods/c.jar.mlswap").exists());
+        // 잇다가 꺼져서 남은 임시 이름도 치운다
+        put(&i.join("mods/d.jar.77-0.mllink"), &body(5));
+        recover(std::slice::from_ref(&i));
+        assert!(!i.join("mods/d.jar.77-0.mllink").exists());
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -544,6 +581,58 @@ mod tests {
         // store 한 벌만 남으면(링크 수 1) 정리 때 치운다. src도 링크라 지금은 2다.
         assert_eq!(clean_store(&store, Default::default), 0);
         assert!(sp.exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 넣다가 꺼져서 남은 임시 파일은 정리가 치운다. 넣는 중(store_in_use)이면 정리가 기다리므로 쓰는 중인 것은 안 치운다.
+    #[test]
+    fn clean_removes_stray_temps() {
+        let d = tmp("stray");
+        let store = store_dir(&d);
+        let sha = "b".repeat(40);
+        let (old, new) = (with_suffix(&store_path(&store, &sha), ".mltmp"), unique_temp(&store_path(&store, &sha), STORE_TEMP));
+        put(&old, b"x");
+        put(&new, b"x");
+        put(&store_path(&store, &sha), b"kept");
+        assert_eq!(clean_store(&store, || [sha.clone()].into()), 0);
+        assert!(!old.exists() && !new.exists() && store_path(&store, &sha).exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 같은 파일을 여럿이 동시에 넣어도 모두 성공하고 임시 파일이 남지 않는다. 먼저 놓인 것을 못 바꿔도, 그것이 멀쩡하면 성공이다.
+    #[test]
+    fn many_puts_of_one_file_all_succeed() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tmp("race");
+        let src = d.join("src");
+        put(&src, &body(6));
+        let sha = sha1_file(&src).unwrap();
+        let sp = store_path(&store_dir(&d), &sha);
+        let copy = |tmp: &Path| std::fs::copy(&src, tmp).map(|_| ()).map_err(|e| e.to_string());
+        for _ in 0..20 {
+            let _ = std::fs::remove_file(&sp);
+            std::thread::scope(|s| {
+                let all: Vec<_> = (0..8).map(|_| s.spawn(|| store_put(&sp, &sha, 10_000, copy))).collect();
+                for t in all {
+                    t.join().unwrap().unwrap();
+                }
+            });
+            assert_eq!(std::fs::read_dir(sp.parent().unwrap()).unwrap().count(), 1);
+        }
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&sp).unwrap(); // 읽기만 허락: 바꿔 끼우지 못한다
+        store_put(&sp, &sha, 10_000, copy).unwrap();
+        drop(held);
+        // 놓여 있는 것이 다른 내용이면 성공으로 치지 않는다
+        std::fs::write(&sp, body(7)).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&sp).unwrap();
+        assert!(store_put(&sp, &sha, 10_000, copy).is_err());
+        drop(held);
+        // 원본과 이미 이어진 한 벌 위에 다시 이어도 괜찮다
+        std::fs::remove_file(&sp).unwrap();
+        for _ in 0..2 {
+            store_put(&sp, &sha, 10_000, |tmp| std::fs::hard_link(&src, tmp).map_err(|e| e.to_string())).unwrap();
+            assert_eq!(std::fs::read_dir(sp.parent().unwrap()).unwrap().count(), 1);
+        }
         let _ = std::fs::remove_dir_all(d);
     }
 
@@ -581,11 +670,17 @@ mod tests {
         let sha = sha1_file(&src).unwrap();
         let target = inst.join("a/mods/x.jar");
         std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        assert!(!link_into(&store, &sha, &target)); // store에 없으면 받아야 한다
+        assert!(!link_into(&store, &sha, &target, &|| false)); // store에 없으면 받아야 한다
         ensure_store(&store, &sha, 10_000, &src).unwrap();
-        assert!(link_into(&store, &sha, &target));
+        // 취소했으면 아무것도 놓지 않는다 (지문을 다 읽은 바로 뒤에 취소돼도)
+        for ok_calls in 0..3 {
+            let calls = std::cell::Cell::new(0);
+            let stop = || calls.replace(calls.get() + 1) >= ok_calls;
+            assert!(!link_into(&store, &sha, &target, &stop) && !target.exists(), "{ok_calls}");
+        }
+        assert!(link_into(&store, &sha, &target, &|| false));
         assert_eq!(std::fs::read(&target).unwrap(), body(5));
-        assert!(!with_suffix(&target, ".mllink").exists());
+        assert_eq!(std::fs::read_dir(target.parent().unwrap()).unwrap().count(), 1); // 임시 이름이 남지 않는다
         let _ = std::fs::remove_dir_all(d);
     }
 }

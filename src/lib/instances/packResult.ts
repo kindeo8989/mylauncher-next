@@ -7,7 +7,9 @@ export function packResultLine(s: PackState, name: string, update: boolean): { t
   if (s.state === 'done') {
     const who = s.result?.name ?? name;
     const note = s.result?.gameNote;
-    return note ? { text: `${who}: ${note}`, bad: !note.includes('취소') } : { text: `'${who}' ${what}를 마쳤어요.`, bad: false };
+    const more = s.result?.note ? ` ${s.result.note}` : ''; // 치우지 못한 옛 파일 안내
+    if (note) return { text: `${who}: ${note}${more}`, bad: Boolean(more) || !note.includes('취소') };
+    return { text: `'${who}' ${what}를 마쳤어요.${more}`, bad: Boolean(more) };
   }
   if (s.error?.includes('취소')) return { text: `'${name}' ${what}를 취소했어요.`, bad: false };
   return { text: `'${name}' ${what} 실패: ${s.error ?? ''}`, bad: true };
@@ -20,7 +22,7 @@ export const onlyGameFailed = (note: string | null | undefined) => /^모드팩�
 export function packDoneNow(s: PackState, line: { text: string; bad: boolean }, list: { id: string; installed: boolean }[]): { text: string; bad: boolean } {
   const r = s.state === 'done' ? s.result : undefined;
   if (!r?.gameNote || !list.some((i) => i.id === r.instanceId && i.installed)) return line;
-  return { text: `'${r.name}' 게임 파일까지 다 받았어요.`, bad: false };
+  return { text: `'${r.name}' 게임 파일까지 다 받았어요.${r.note ? ` ${r.note}` : ''}`, bad: Boolean(r.note) };
 }
 
 // 받는 중인 모드팩이 id 인스턴스의 것이 아니면 그 이름을 돌려준다. target: 받는 것이 들어가는 인스턴스 (새로 설치라 아직 없으면 null)

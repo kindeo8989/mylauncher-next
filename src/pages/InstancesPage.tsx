@@ -176,8 +176,8 @@ export default function InstancesPage({ active }: { active: boolean }) {
         // 게임까지 받았으면 바로 플레이할 수 있다. 게임을 못 받았으면(취소·오류) 이유를 같이 알린다.
         if (s.result?.manual?.length) setManual({ id: s.result.instanceId, name: s.result.name, items: s.result.manual, candidates: [], blocked: [], busy: false, note: '' });
         checkUpdates();
-        // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았을 때만 이유를 알린다
-        setNote(s.result?.gameNote ? shortError(line.text) : '', line.bad, s.result?.instanceId, onlyGameFailed(s.result?.gameNote) ? 'game' : undefined);
+        // 다 됐으면 알리지 않는다 (↓ 창에 남고, 보고 있었으면 그 인스턴스가 열린다). 게임을 못 받았거나 옛 파일을 못 치웠을 때만 알린다
+        setNote(s.result?.gameNote || s.result?.note ? shortError(line.text) : '', line.bad, s.result?.instanceId, onlyGameFailed(s.result?.gameNote) ? 'game' : undefined);
         instanceChanged(); // 고른 인스턴스의 모드팩이 바뀌었을 수 있다 (홈의 버전·새 버전 표시)
         // 설치하는 모습을 보고 있었으면 다 된 인스턴스를 이어서 보여 준다
         if (following && s.result) {

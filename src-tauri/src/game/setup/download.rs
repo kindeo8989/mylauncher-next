@@ -27,6 +27,11 @@ pub struct DlFile {
 }
 
 pub fn sha1_file(path: &Path) -> Option<String> {
+    sha1_file_until(path, &|| false)
+}
+
+// stop이 참이 되면 읽다 말고 None (받기를 취소했을 때 큰 파일을 끝까지 읽느라 기다리지 않게)
+pub fn sha1_file_until(path: &Path, stop: &dyn Fn() -> bool) -> Option<String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).ok()?;
     let mut h = sha1::Sha1::new();
@@ -35,6 +40,9 @@ pub fn sha1_file(path: &Path) -> Option<String> {
         let n = f.read(&mut buf).ok()?;
         if n == 0 {
             break;
+        }
+        if stop() {
+            return None;
         }
         h.update(&buf[..n]);
     }
@@ -290,8 +298,8 @@ impl Trace {
 async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f: &DlFile, prog: &Progress, cancel: &CancellationToken, tries: u64, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     // 같은 파일이 저장돼 있으면 받지 않고 하드 링크로 잇는다 (인스턴스의 모드·팩만, game/setup/dedup.rs). 링크한 파일도 지문을 확인한다.
     if let Some(want) = f.sha1.clone() {
-        let path = f.path.clone();
-        if tokio::task::spawn_blocking(move || crate::game::dedup::link_from_store(&path, &want)).await.unwrap_or(false) {
+        let (path, stop) = (f.path.clone(), cancel.clone());
+        if tokio::task::spawn_blocking(move || crate::game::dedup::link_from_store(&path, &want, &|| stop.is_cancelled())).await.unwrap_or(false) {
             prog.done.fetch_add(f.size.unwrap_or(0), Ordering::Relaxed);
             return Ok(());
         }
@@ -328,8 +336,8 @@ async fn lock_part(tmp: &Path) -> tokio::sync::OwnedMutexGuard<()> {
 
 // 이어받을 수 있는 .part인지 보고, 맞으면 이미 있는 바이트를 지문 계산기에 다시 읽어 넣는다(저장해 둔 계산 상태는 믿지 않는다).
 // 돌려주는 파일은 검사한 바로 그 파일이고, 여기에 덧붙여 쓴다 (다시 열지 않는다).
-// 쓸 수 없으면(링크·0바이트·예상 크기 이상·상한 초과·7일 넘음·못 읽음) 이름만 지우고 None. 없으면 None.
-fn prepare_part(tmp: &Path, size: u64, cap: u64) -> Option<(u64, sha1::Sha1, std::fs::File)> {
+// 쓸 수 없으면(링크·0바이트·예상 크기 이상·상한 초과·7일 넘음·못 읽음) 이름만 지우고 None. 없으면 None. 취소되면 .part를 그대로 두고 None.
+fn prepare_part(tmp: &Path, size: u64, cap: u64, stop: &dyn Fn() -> bool) -> Option<(u64, sha1::Sha1, std::fs::File)> {
     use std::io::Read;
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     // 0x0020_0000: 바로 가기(심볼릭 링크)를 따라가지 않고 그 자체를 연다
@@ -346,7 +354,7 @@ fn prepare_part(tmp: &Path, size: u64, cap: u64) -> Option<(u64, sha1::Sha1, std
     let mut buf = vec![0u8; 1 << 16];
     let mut left = n;
     let read = (|| -> std::io::Result<()> {
-        while left > 0 {
+        while left > 0 && !stop() {
             let want = buf.len().min(left as usize);
             let k = file.read(&mut buf[..want])?;
             if k == 0 {
@@ -359,6 +367,9 @@ fn prepare_part(tmp: &Path, size: u64, cap: u64) -> Option<(u64, sha1::Sha1, std
     })();
     if read.is_err() {
         let _ = std::fs::remove_file(tmp);
+        return None;
+    }
+    if left > 0 {
         return None;
     }
     Some((n, h, file))
@@ -386,6 +397,9 @@ where
     O: Fn(u64) -> Fut,
     Fut: std::future::Future<Output = Result<Source, String>>,
 {
+    if cancel.is_cancelled() {
+        return Err(crate::game::control::CANCELLED.into()); // 폴더도 만들지 않는다
+    }
     if let Some(dir) = f.path.parent() {
         tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     }
@@ -410,8 +424,8 @@ where
             let mut from = 0u64;
             let mut part = None; // 이어받을 때만: 검사를 마친 열린 .part
             if let (Some(_), Some(size)) = (&f.sha1, f.size) {
-                let t = tmp.clone();
-                if let Some((n, h, file)) = tokio::task::spawn_blocking(move || prepare_part(&t, size, cap)).await.unwrap_or(None) {
+                let (t, stop) = (tmp.clone(), cancel.clone());
+                if let Some((n, h, file)) = tokio::task::spawn_blocking(move || prepare_part(&t, size, cap, &|| stop.is_cancelled())).await.unwrap_or(None) {
                     (from, hasher, part) = (n, h, Some(file));
                 }
             }
@@ -556,7 +570,11 @@ where
                 }
                 last_err = e;
                 if attempt + 1 < tries {
-                    tokio::time::sleep(Duration::from_millis(backoff_ms * (attempt + 1))).await;
+                    // 쉬는 동안 취소하면 바로 깬다 (다음 바퀴의 처음에서 취소로 끝난다)
+                    tokio::select! {
+                        _ = cancel.cancelled() => {}
+                        _ = tokio::time::sleep(Duration::from_millis(backoff_ms * (attempt + 1))) => {}
+                    }
                 }
             }
         }
@@ -567,10 +585,8 @@ where
 // 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
 pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
     let (client, prog, pace) = (crate::core::http::client_no_redirect(), Progress::default(), Pace::current());
-    tokio::select! {
-        _ = cancel.cancelled() => Err(crate::game::control::CANCELLED.to_string()),
-        r = fetch_one(&client, None, &pace, f, &prog, cancel, 1, &|_| {}) => r,
-    }
+    // 취소는 fetch_one 안에서 바로 알아챈다. 밖에서 버리면(select) 하던 파일 작업이 돌아온 뒤에도 남아 파일이 뒤늦게 생긴다.
+    fetch_one(&client, None, &pace, f, &prog, cancel, 1, &|_| {}).await
 }
 
 // CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
@@ -678,14 +694,17 @@ fn file_name(f: &DlFile) -> String {
     f.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-// 파일 하나가 실패해도 나머지는 계속 받는다. 취소(CANCELLED)가 나오면 바로 멈추고, 그 밖의 실패는 모아서 돌려준다.
+// 파일 하나가 실패해도 나머지는 계속 받는다. 취소(CANCELLED)가 나오면 새 파일은 시작하지 않고, 그 밖의 실패는 모아서 돌려준다.
+// 취소돼도 하던 것들이 스스로 멈출 때까지 기다린 뒤 돌아온다. 그냥 버리면 다른 스레드에서 하던 파일 작업(링크·이름 바꾸기)이 계속돼서,
+// 업데이트를 되돌리거나 폴더를 지운 뒤에 파일이 뒤늦게 생긴다. 받는 쪽은 기다리는 곳마다 취소를 같이 보므로 금방 끝난다.
 async fn run_batch<F, Fut>(files: Vec<DlFile>, parallel: usize, tries: u64, fetch: &F, tick: &mut (dyn FnMut() + Send)) -> Result<Vec<(DlFile, String)>, String>
 where
     F: Fn(DlFile, u64) -> Fut,
     Fut: std::future::Future<Output = Result<(), String>>,
 {
     let mut failed = Vec::new();
-    let mut work = stream::iter(files.into_iter().map(|f| {
+    let stopped = AtomicBool::new(false);
+    let mut work = stream::iter(files.into_iter().take_while(|_| !stopped.load(Ordering::Relaxed)).map(|f| {
         let fut = fetch(f.clone(), tries);
         async move { (f, fut.await) }
     }))
@@ -695,7 +714,11 @@ where
         tokio::select! {
             r = work.next() => match r {
                 Some((_, Ok(()))) => {}
-                Some((_, Err(e))) if e == crate::game::control::CANCELLED => return Err(e),
+                Some((_, Err(e))) if e == crate::game::control::CANCELLED => {
+                    stopped.store(true, Ordering::Relaxed);
+                    while work.next().await.is_some() {}
+                    return Err(e);
+                }
                 Some((f, Err(e))) => failed.push((f, e)),
                 None => break,
             },
@@ -856,6 +879,74 @@ mod tests {
         let r = run_rounds(files, 1, Duration::ZERO, &cancel, fetch, &|_| {}, &mut || {}).await;
         assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
         assert_eq!(calls.load(Ordering::Relaxed), 2); // a 실패 → b 취소에서 멈춤, c는 시작 안 함
+    }
+
+    // 취소하면 다른 스레드에서 하던 파일 작업이 끝난 뒤에 돌아온다 (돌아온 뒤에 파일이 새로 생기지 않는다)
+    #[tokio::test]
+    async fn cancel_waits_for_file_work_in_flight() {
+        let dir = tdir("late");
+        let late = dir.join("late.jar");
+        let fetch = |f: DlFile, _t: u64| {
+            let late = late.clone();
+            async move {
+                if file_name(&f) == "cancelled" {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    return Err(crate::game::control::CANCELLED.to_string());
+                }
+                tokio::task::spawn_blocking(move || {
+                    std::thread::sleep(Duration::from_millis(200));
+                    std::fs::write(late, b"x").unwrap();
+                })
+                .await
+                .map_err(|e| e.to_string())
+            }
+        };
+        let r = run_rounds(vec![df("cancelled"), df("work")], 2, Duration::ZERO, &CancellationToken::new(), fetch, &|_| {}, &mut || {}).await;
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+        assert!(late.exists(), "파일 작업이 끝나기 전에 돌아왔어요");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 진짜 받기로: 하나는 store에서 잇는 중(지문 계산), 하나는 답 없는 서버를 기다리는 중에 취소. 바로 돌아오고, 그 뒤에 모드가 생기지 않는다.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn no_mod_appears_after_cancel() {
+        let hole = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("https://{}/x.jar", hole.local_addr().unwrap());
+        let root = crate::game::library::root();
+        let big = vec![5u8; 200_000_000];
+        let h = sha(&big);
+        let sp = crate::game::dedup::store_dir(&root).join(&h[..2]).join(&h);
+        std::fs::create_dir_all(sp.parent().unwrap()).unwrap();
+        std::fs::write(&sp, &big).unwrap();
+        let mods = root.join("instances").join(format!("late-{}", std::process::id())).join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        let files = vec![
+            DlFile { url: url.clone(), path: mods.join("net.jar"), sha1: Some(sha(b"n")), size: Some(1) },
+            DlFile { url: url.clone(), path: mods.join("big.jar"), sha1: Some(h.clone()), size: Some(big.len() as u64) },
+        ];
+        let once = DlFile { path: mods.join("once.jar"), ..files[1].clone() };
+        let soon = || {
+            let cancel = CancellationToken::new();
+            let c = cancel.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(30)).await;
+                c.cancel();
+            });
+            cancel
+        };
+        let (batch, single) = (soon(), soon());
+        let began = Instant::now();
+        let r = tokio::join!(download_all(files, "시험", true, batch, &|_| {}), download_once(&once, &single));
+        let waited = began.elapsed();
+        assert_eq!(r, (Err(crate::game::control::CANCELLED.to_string()), Err(crate::game::control::CANCELLED.to_string())));
+        let count = || std::fs::read_dir(&mods).unwrap().count();
+        let at_return = count();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let later = count();
+        let _ = std::fs::remove_dir_all(mods.parent().unwrap());
+        let _ = std::fs::remove_file(&sp);
+        assert_eq!((at_return, later), (0, 0));
+        assert!(waited < Duration::from_millis(1000), "취소가 늦어요: {waited:?}");
     }
 
     #[tokio::test]
