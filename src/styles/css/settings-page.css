@@ -1111,8 +1111,8 @@ textarea.sp-field {
 }
 
 /* ---- 화면 아래 안내의 [되돌리기] (components/Toast) ---- */
-.toast.has-action {
-  pointer-events: auto;
+.toast.has-action,
+.toast-ghost.has-action {
   display: flex;
   align-items: center;
   gap: 12px;
