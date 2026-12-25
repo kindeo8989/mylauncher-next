@@ -144,6 +144,11 @@
     opacity: 0.5;
   }
 }
+.reduce-motion .inst-progress-bar.unknown .inst-progress-fill {
+  animation: none;
+  width: 100%;
+  opacity: 0.5;
+}
 .inst-progress .link-button {
   align-self: flex-start;
 }

@@ -200,20 +200,19 @@ mod tests {
         let dir = temp_dir("lock");
         let f = dir.join("l.json");
         write_json(&f, &serde_json::json!({"k": 1}), false).unwrap();
-        let hold = |ms: u64| {
-            let h = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(ms));
-                drop(h);
-            })
-        };
-        let t = hold(100);
+        let lock = || std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+        let h = lock();
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            drop(h);
+        });
         write_json(&f, &serde_json::json!({"k": 2}), false).expect("잠깐 잡힌 건 다시 해 보고 성공해야 한다");
         t.join().unwrap();
         assert_eq!(read_json::<serde_json::Value>(&f).unwrap()["k"], 2);
-        let t = hold(1500);
+        // 계속 잡혀 있으면 실패한다. 시간을 정해 풀면 디스크가 바쁠 때 먼저 풀려 버리므로, 쓰기가 끝날 때까지 잡고 있는다
+        let h = lock();
         assert!(write_json(&f, &serde_json::json!({"k": 3}), false).is_err());
-        t.join().unwrap();
+        drop(h);
         assert_eq!(read_json::<serde_json::Value>(&f).unwrap()["k"], 2);
         let left = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".tmp")).count();
         assert_eq!(left, 0);
