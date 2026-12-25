@@ -51,7 +51,8 @@ test('실패 글: 새로 설치와 업데이트가 다르고, 되돌렸다는 �
 test('게임 파일만 못 받은 것만 [다시 시도]로 이어받는다 (취소·가져오기 여러 개는 아니다)', () => {
   assert.equal(onlyGameFailed('모드팩은 넣었어요. 게임 파일은 받지 못했어요. 플레이를 누르면 이어서 받아요. (연결)'), true);
   assert.equal(onlyGameFailed('모드팩은 업데이트했어요. 게임 파일은 받지 못했어요. 플레이를 누르면 이어서 받아요. (연결)'), true);
-  assert.equal(onlyGameFailed('모드팩은 넣었어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), false);
+  assert.equal(onlyGameFailed('모드팩은 넣었어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), true);
+  assert.equal(onlyGameFailed('파일은 가져왔어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), true);
   assert.equal(onlyGameFailed('둘째: 파일은 가져왔어요. 게임 파일은 받지 못했어요.'), false);
   assert.equal(onlyGameFailed(null), false);
 });

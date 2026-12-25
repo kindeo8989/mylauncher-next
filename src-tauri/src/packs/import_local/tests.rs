@@ -259,3 +259,13 @@ fn live_scan_real_launchers() {
     println!("복사: {} (파일 {}개, {}MB) {:?}", big.name, st.files, st.bytes / 1_048_576, t.elapsed());
     let _ = std::fs::remove_dir_all(&dst);
 }
+
+// 화면이 "이름: 못 한 것"으로 붙이므로 하나만 골랐을 때는 이름을 또 적지 않는다
+#[test]
+fn done_words_name_each_thing_once() {
+    let e = |n: &str, t: &str| (n.to_string(), t.to_string());
+    assert_eq!(done_words(1, "가", 1, &[]), ("가".into(), None));
+    assert_eq!(done_words(1, "가", 1, &[e("가", "파일은 가져왔어요.")]), ("가".into(), Some("파일은 가져왔어요.".into())));
+    assert_eq!(done_words(2, "가", 1, &[e("나", "가져오지 못했어요.")]), ("인스턴스 1개".into(), Some("나: 가져오지 못했어요.".into())));
+    assert_eq!(done_words(2, "가", 2, &[e("가", "x"), e("나", "y")]), ("인스턴스 2개".into(), Some("가: x / 나: y".into())));
+}

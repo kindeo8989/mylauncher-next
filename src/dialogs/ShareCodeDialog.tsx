@@ -6,6 +6,8 @@ import { listen } from '@tauri-apps/api/event';
 import { openNewInstance, packStarted } from '../lib/play/playFlow';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
+import { getInstances } from '../lib/instances/instancesStore';
+import { samePackLine, samePackNames } from '../pages/find/installConfirm';
 import { closeDialog } from '../lib/ui';
 import { offerWakeInvite, type WakeInvite } from '../lib/play/serverWake';
 
@@ -113,6 +115,7 @@ export default function ShareCodeDialog() {
     }
   };
 
+  const have = found ? samePackNames(getInstances().list, found.provider, found.projectId) : [];
   return (
     <dialog ref={dialog} className="notice-dialog inst-dialog" aria-labelledby="share-title">
       <div className="notice-dialog-body">
@@ -143,6 +146,7 @@ export default function ShareCodeDialog() {
             {found.mc?.length ? ` · 마인크래프트 ${found.mc.slice(0, 2).join(', ')}` : ''}
           </p>
         )}
+        {have.length > 0 && <p className="versions">{samePackLine(have)}</p>}
         {invite?.server && (
           <p className="versions">
             같이 할 서버: <b>{invite.server}</b>{' '}
