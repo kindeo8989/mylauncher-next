@@ -14,3 +14,12 @@ test('버전 비교 (Rust 쪽 시험과 같은 예)', () => {
   assert.equal(compareVersions('0.1.0', '0.1.0-beta.3'), 1);
   assert.equal(compareVersions('0.1.0-beta.10', '0.1.0-beta.9'), 1);
 });
+
+test('모드 버전 모양들의 순서 (Rust 쪽 시험과 같은 줄)', () => {
+  const list = ['0.5.1', '0.5.1.b', '0.5.1.f', '0.5.3-beta9+mc1.20.1', '0.5.3-beta10+mc1.20.1', '0.5.3+1.20.1', '0.5.3a', '0.5.10+1.20.1', '0.6.0+mc1.20.1-forge', '1.20.1-0.5.3', '1.20.1-0.5.10', '1.20.1-99-FORGE', '1.20.1-446-FORGE'];
+  const wrong: string[] = [];
+  list.forEach((a, i) => list.forEach((b, j) => compareVersions(a, b) !== Math.sign(i - j) && wrong.push(`${a} ~ ${b} = ${compareVersions(a, b)}`)));
+  assert.deepEqual(wrong, []);
+  assert.equal(compareVersions('0.5.3+1.20.4', '0.5.3+1.20.1'), 0);
+  assert.equal(compareVersions('0.5.3+mc1.20.1-forge', '0.5.3'), 0);
+});

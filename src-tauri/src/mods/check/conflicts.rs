@@ -773,6 +773,19 @@ mod tests {
         assert_eq!(scan(&d, &cache, "1.20.1", "forge"), jars);
         // 남길 것은 버전이 높은 쪽
         assert_eq!(keep_newest(&d, &p[0].files, &jars).as_deref(), Some("jei-15.3.0.jar"));
+        // "+마인크래프트 버전"이 붙어도 높은 쪽 (옛 파일을 나중에 넣었어도). "+" 뒤만 다르면 나중에 바뀐 파일
+        let pick = |files: [(&str, &str); 2]| {
+            let mut jars = BTreeMap::new();
+            for (i, (f, v)) in files.iter().enumerate() {
+                std::fs::write(d.join(f), b"x").unwrap();
+                let t = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 + i as u64 * 60);
+                std::fs::File::options().write(true).open(d.join(f)).unwrap().set_modified(t).unwrap();
+                jars.insert(f.to_string(), JarInfo { version: Some(v.to_string()), ..Default::default() });
+            }
+            keep_newest(&d, &files.map(|(f, _)| f.to_string()), &jars).unwrap()
+        };
+        assert_eq!(pick([("m-new.jar", "0.5.10+1.20.1"), ("m-old.jar", "0.5.3+1.20.1")]), "m-new.jar");
+        assert_eq!(pick([("m-b.jar", "0.5.3+1.20.4"), ("m-a.jar", "0.5.3+1.20.1")]), "m-a.jar");
         // 서버 목록 파일끼리의 중복은 알리지 않는다
         let server: BTreeSet<String> = ["jei-15.2.0.jar".to_string(), "jei-15.3.0.jar".to_string()].into();
         assert!(!find_problems(&jars, &server).iter().any(|p| p.kind == "duplicate"));

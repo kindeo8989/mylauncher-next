@@ -21,8 +21,8 @@ mod scan;
 mod tests;
 
 use copy::*;
-pub(super) use read::modrinth_roots;
 use read::*;
+pub(super) use read::{modrinth_roots, split_cf_loader};
 pub(super) use scan::prism_instance_dirs;
 use scan::*;
 const TOGETHER_STAGE: &str = "가져오면서 게임 받는 중";

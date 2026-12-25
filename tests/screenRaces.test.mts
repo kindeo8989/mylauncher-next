@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installBlockText } from '../src/lib/play/installBlock.ts';
 import { launchTargetChanged } from '../src/lib/play/launchTarget.ts';
+import { StartFailures } from '../src/lib/play/startFailures.ts';
 import { PatchLog } from '../src/lib/play/patchLog.ts';
 import { SaveQueue } from '../src/lib/saveQueue.ts';
 import { ChangeGuard } from '../src/lib/changeGuard.ts';
@@ -105,4 +106,22 @@ test('newsFeed: 모드팩 변경 내역을 못 받으면 같은 모드팩 소식
   assert.deepEqual(packItemsOrKept(false, [], kept, 'modrinth:abc'), ['1.2', '1.1']);
   assert.deepEqual(packItemsOrKept(false, [], kept, 'modrinth:other'), []);
   assert.deepEqual(packItemsOrKept(false, [], undefined, 'modrinth:abc'), []);
+});
+
+test('시작 실패는 "오류:" 줄이 왔을 때 준비 중이던 인스턴스의 것이다', () => {
+  const f = new StartFailures();
+  f.fail(null, '누구 것인지 모름'); // 아무것도 시작하지 않았으면 버린다
+  assert.equal(f.of(''), undefined);
+  f.start('a');
+  f.fail('a', '');
+  assert.equal(f.of('a'), ''); // 이유가 비어 있어도 실패다
+  assert.equal(f.of('b'), undefined);
+  f.start('b');
+  f.fail(null, '연결'); // 준비 중인 것을 모르면 마지막으로 시작한 것
+  assert.equal(f.of('b'), '연결');
+  assert.equal(f.of('a'), ''); // 다른 것을 시작해도 남는다
+  f.start('a');
+  assert.equal(f.of('a'), undefined);
+  f.keep(['a']); // b를 지웠다
+  assert.equal(f.of('b'), undefined);
 });

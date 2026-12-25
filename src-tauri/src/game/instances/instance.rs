@@ -204,10 +204,19 @@ pub fn read(id: &str) -> Option<Instance> {
     read_at(id, &dir_of(id).join(INFO_FILE))
 }
 
+// 예전 판은 CurseForge 모드팩의 NeoForge 1.20.1 버전을 "1.20.1-47.1.106"으로 저장했다. 그대로면 설치 파일 주소가 틀려서 앞의 마인크래프트 버전을 뗀다.
+pub fn clean_loader_version(loader: &str, mc: &str, lv: String) -> String {
+    match crate::game::versions::forge_part(&lv, mc) {
+        Some(v) if loader == "neoforge" => v.to_string(),
+        _ => lv,
+    }
+}
+
 fn read_at(id: &str, file: &std::path::Path) -> Option<Instance> {
     let mut i: Instance = serde_json::from_value(jsonfile::read_json_protected(file)?).ok()?;
     i.id = id.to_string(); // 폴더 이름이 기준이다
     i.look = i.look.take().and_then(Look::cleaned); // 파일을 손으로 고쳤어도 이상한 값은 버린다
+    i.loader_version = clean_loader_version(&i.loader, &i.mc_version, i.loader_version);
     (LOADERS.contains(&i.loader.as_str()) && safe_version(&i.mc_version) && (i.loader == "vanilla" || safe_version(&i.loader_version))).then_some(i)
 }
 
@@ -680,6 +689,22 @@ mod tests {
 
     fn look(palette: Option<&str>, custom: Option<&str>, theme: Option<&str>) -> Look {
         Look { palette: palette.map(Into::into), custom: custom.map(Into::into), theme: theme.map(Into::into) }
+    }
+
+    #[test]
+    fn heals_neoforge_version_saved_with_mc_prefix() {
+        let dir = std::env::temp_dir().join(format!("mlw-inst-neo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let read = |mc: &str, loader: &str, lv: &str| {
+            let i = Instance { name: "a".into(), mc_version: mc.into(), loader: loader.into(), loader_version: lv.into(), ..Default::default() };
+            jsonfile::write_json_protected(&dir.join(INFO_FILE), &i, true).unwrap();
+            read_at("t1", &dir.join(INFO_FILE)).unwrap().loader_version
+        };
+        assert_eq!(read("1.20.1", "neoforge", "1.20.1-47.1.106"), "47.1.106");
+        assert_eq!(read("1.20.1", "neoforge", "47.1.106"), "47.1.106");
+        assert_eq!(read("1.21.1", "neoforge", "21.1.172"), "21.1.172");
+        assert_eq!(read("1.7.10", "forge", "10.13.4.1614-1.7.10"), "10.13.4.1614-1.7.10");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

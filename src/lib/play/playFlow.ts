@@ -2,6 +2,7 @@ import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../accoun
 import { addLog } from '../logStore';
 import { invoke } from '../tauri';
 import { launchTargetChanged } from './launchTarget';
+import { StartFailures } from './startFailures';
 import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from '../toast';
 import { escLeavesPage } from '../escGuard';
@@ -9,7 +10,7 @@ import { escLeavesPage } from '../escGuard';
 import { explainStartError } from './startError';
 import { publishPlayView, registerPlayActions } from './playStore';
 import { checkUpdates } from '../updateStore';
-import { hasServer, reloadInstances } from '../instances/instancesStore';
+import { getInstances, hasServer, reloadInstances } from '../instances/instancesStore';
 import { backupRequests, conflictRequests, dedupOfferRequests, firstRamRequests, memoryRequests, secondLaunchRequests, whatsNewRequests, type FirstRamAdvice, type ModProblem } from './playDialogs';
 import type { ModListResult } from '../mods/modTypes';
 import { loadModList, onModResult, setDownloadState } from '../mods/modsStore';
@@ -38,8 +39,6 @@ interface PlayState {
   installed: boolean | null;
   cancelling: boolean;
   update: 'pending' | 'ok' | 'new' | 'failed';
-  error: boolean;
-  errorText: string;
   maxRam: number;
   backupWorlds: boolean;
   backupNoticeSeen: boolean;
@@ -62,8 +61,6 @@ export const play: PlayState = {
   installed: null, // 게임(Minecraft + Forge)이 깔려 있는지. 아직 모르면 null
   cancelling: false, // 취소를 눌러서 멈추는 중인지
   update: 'pending', // 'pending'(확인 전) / 'ok'(최신) / 'new'(바뀐 모드 있음) / 'failed'(목록을 못 가져옴)
-  error: false, // 지난 시작이 오류로 끝났는지
-  errorText: '', // 그 오류 줄의 글자 ("오류: " 뒤). 쉬운 설명으로 바꿔 보여 주는 데 쓴다
   maxRam: 4096,
   backupWorlds: false, // 설정의 "모드팩 업데이트 전에 월드 백업"
   backupNoticeSeen: false, // 첫 업데이트 전 백업 안내를 이미 봤는지
@@ -75,6 +72,8 @@ export const play: PlayState = {
   otherNames: '',
   allowMulti: false,
 };
+// 지난 시작이 오류로 끝난 인스턴스들. 플레이 바에는 고른 인스턴스의 것만 쉬운 설명으로 바꿔 보여 준다
+const failures = new StartFailures();
 
 // 설정이 바뀌면 홈의 플레이 바도 맞춘다: 메모리 표시, 업데이트 버튼이 하는 일, 첫 업데이트 전 백업 안내를 띄울지
 let lastSettings = getSettings();
@@ -174,6 +173,7 @@ export function renderPlay() {
   const forge = settingsMeta ? settingsMeta.info.forge : 'Forge 47.4.26';
   const info = `Minecraft ${minecraft} · ${forge} · 메모리 ${formatRam(play.maxRam)}`;
   const managed = isManagedInstance();
+  const failure = failures.of(currentInstanceId());
   const pack = settingsMeta && settingsMeta.info.pack; // 모드팩에서 만든 인스턴스면 { provider, title, version }
   let mark = 'ok';
   // 기본(서버) 인스턴스는 서버 모드와 맞는지를, 그 밖의 인스턴스는 바로 할 수 있는지를 알려 준다
@@ -261,9 +261,9 @@ export function renderPlay() {
     }
     label = 'Microsoft로 로그인';
     icon = '';
-  } else if (play.error) {
+  } else if (failure !== undefined) {
     mark = 'error';
-    const why = explainStartError(play.errorText);
+    const why = explainStartError(failure);
     title = why.retry ? '받는 중에 멈췄어요' : '지난 시작이 끝까지 가지 못했어요';
     sub = why.retry ? `${why.reason} · 받은 파일은 그대로 쓰고 나머지만 받아요` : `${why.reason} · 자세한 이유는 로그에서 볼 수 있어요`;
     label = why.retry ? '다시 받기' : '다시 시도';
@@ -313,7 +313,7 @@ export function renderPlay() {
     progress,
     cancellable,
     cancelling: Boolean(play.cancelling),
-    errorLink: Boolean(play.error && !play.running),
+    errorLink: failure !== undefined && !play.running,
     mainDisabled: busy || getAccount().loginRunning,
     running: Boolean(play.running),
     phase: String(play.phase ?? ''),
@@ -455,7 +455,7 @@ function launchGame(mode: string) {
     showToast('플레이를 누른 뒤 다른 인스턴스를 골랐어요. 켤 인스턴스를 확인하고 다시 눌러 주세요.', true);
     return;
   }
-  play.error = false;
+  failures.start(launchId || currentInstanceId());
   play.mode = mode;
   window.launcher.startGame(mode, mode === 'play' ? pendingWorld : null, launchId || null);
   pendingWorld = null;
@@ -533,10 +533,7 @@ function readPlayLog(text: string) {
     play.progress = Math.min(100, Number(percent[2]));
     play.speed = percent[3] || null;
   } else if (text.startsWith('게임 프로세스 시작')) play.phase = 'playing';
-  else if (text.startsWith('오류:')) {
-    play.error = true;
-    play.errorText = text.slice(3).trim();
-  }
+  else if (text.startsWith('오류:')) failures.fail(getGameRuns().prepId, text.slice(3).trim());
   else return;
   renderPlay();
 }
@@ -794,5 +791,6 @@ export async function instanceChanged(announce = true) {
   loadModList(true); // 인터넷이 느려도 고르기는 기다리지 않는다
   if (isManagedInstance()) refreshServerStatus(true); // 서버 인스턴스로 돌아왔으면 서버 상태를 바로 다시 확인
   applyRuns(); // 고른 인스턴스가 바뀌면 "실행 중"·"같이 켜기"도 바뀐다
+  if (announce) void reloadInstances().then(() => getInstances().loaded && failures.keep(getInstances().list.map((i) => i.id)));
 }
 

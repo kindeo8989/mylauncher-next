@@ -347,8 +347,8 @@ pub fn parse_manifest(m: &Value) -> Result<(String, String, String, String, Stri
     let mc = m["minecraft"]["version"].as_str().filter(|v| safe_version(v)).ok_or("모드팩에 마인크래프트 버전이 없어요.")?.to_string();
     let loaders = m["minecraft"]["modLoaders"].as_array();
     let primary = loaders.and_then(|l| l.iter().find(|x| x["primary"] == true).or(l.first())).and_then(|x| x["id"].as_str());
-    let (loader, lv) = match primary.and_then(|id| id.split_once('-')) {
-        Some((name, v)) if ["forge", "neoforge", "fabric", "quilt"].contains(&name) && safe_version(v) => (name.to_string(), v.to_string()),
+    let (loader, lv) = match primary.filter(|id| id.contains('-')).map(|id| super::import_local::split_cf_loader(id, &mc)) {
+        Some((name, v)) if name != "vanilla" && safe_version(&v) => (name, v),
         Some(_) => return Err("모드팩의 모드 로더를 알 수 없어요.".into()),
         None => ("vanilla".into(), String::new()),
     };
@@ -501,6 +501,16 @@ mod tests {
     fn manifest_and_key() {
         let m = json!({ "manifestType": "minecraftModpack", "name": "Pack", "version": "1", "overrides": "overrides", "minecraft": { "version": "1.20.1", "modLoaders": [{ "id": "fabric-0.1" }, { "id": "forge-47.2.0", "primary": true }] } });
         assert_eq!(parse_manifest(&m).unwrap(), ("Pack".into(), "1.20.1".into(), "forge".into(), "47.2.0".into(), "overrides".into()));
+        // NeoForge 1.20.1은 로더 버전 앞에 마인크래프트 버전이 붙어 온다. 옛 Forge의 뒤에 붙은 것은 진짜 버전의 일부다
+        let loader = |mc: &str, id: &str| {
+            let v = json!({ "manifestType": "minecraftModpack", "minecraft": { "version": mc, "modLoaders": [{ "id": id, "primary": true }] } });
+            parse_manifest(&v).map(|p| (p.2, p.3)).unwrap()
+        };
+        let (name, lv) = loader("1.20.1", "neoforge-1.20.1-47.1.106");
+        assert_eq!(lv, "47.1.106");
+        assert!(crate::game::install::installer_url(&name, "1.20.1", &lv).unwrap().0.ends_with("/forge/1.20.1-47.1.106/forge-1.20.1-47.1.106-installer.jar"));
+        assert_eq!(loader("1.21.1", "neoforge-21.1.172"), ("neoforge".into(), "21.1.172".into()));
+        assert_eq!(loader("1.7.10", "forge-10.13.4.1614-1.7.10"), ("forge".into(), "10.13.4.1614-1.7.10".into()));
         let mut bad = m.clone();
         bad["overrides"] = "../x".into();
         assert!(parse_manifest(&bad).is_err());

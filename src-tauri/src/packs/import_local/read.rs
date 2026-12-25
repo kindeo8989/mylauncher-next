@@ -3,11 +3,12 @@ use super::*;
 
 // ---- 읽기: 런처마다 정보 파일이 다르다 ----
 
-// "forge-47.2.0", "fabric-0.15.7-1.20.1" → (로더, 로더 버전)
+// "forge-47.2.0", "fabric-0.15.7-1.20.1", "neoforge-1.20.1-47.1.106" → (로더, 로더 버전). 모드팩의 manifest.json도 이것으로 읽는다.
 pub fn split_cf_loader(name: &str, mc: &str) -> (String, String) {
     let Some((l, rest)) = name.split_once('-') else { return ("vanilla".into(), String::new()) };
     let l = l.to_lowercase();
-    let v = rest.strip_suffix(&format!("-{mc}")).unwrap_or(rest);
+    // 옛 Forge(1.7.10 등)는 "10.13.4.1614-1.7.10"처럼 뒤의 마인크래프트 버전까지가 진짜 버전이라 떼지 않는다
+    let v = rest.strip_suffix(&format!("-{mc}")).filter(|_| l != "forge").unwrap_or(rest);
     let v = v.strip_prefix(&format!("{mc}-")).unwrap_or(v);
     if instance::LOADERS.contains(&l.as_str()) && l != "vanilla" {
         (l, v.to_string())
