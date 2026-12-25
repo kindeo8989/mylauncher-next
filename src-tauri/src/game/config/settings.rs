@@ -28,6 +28,7 @@ pub fn defaults() -> Value {
         "proxyEnabled": false, "proxyAddress": "", "connectTimeoutSec": DEFAULT_CONNECT_TIMEOUT, "stallTimeoutSec": DEFAULT_STALL_TIMEOUT, "downloadLimitMB": 0
     });
     merge(&mut d, normalize_home_bg(&Map::new()));
+    merge(&mut d, json!({ "optMouseSens": 100, "optInvertMouse": false, "optFov": 70, "optGuiScale": 0, "dedupOffered": false }));
     merge(&mut d, json!({ "dedupNew": true, "multiGame": true, "e4mcAgreed": false, "modCheck": true, "timeMachine": true }));
     d
 }
@@ -504,6 +505,15 @@ mod tests {
         assert!(read_file(&f, 16384).is_err());
         assert!(f.is_dir());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    // 화면의 [기본값으로]는 defaults()에 있는 칸만 돌린다: normalize가 아는 칸이 빠지거나 값이 다르면 안 된다
+    #[test]
+    fn defaults_cover_every_setting() {
+        let (d, n) = (defaults(), normalize(&Value::Null, 16384));
+        for (k, v) in n.as_object().unwrap() {
+            assert_eq!(d.get(k), Some(v), "{k}");
+        }
     }
 
     #[test]

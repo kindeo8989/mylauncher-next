@@ -117,3 +117,11 @@ test('통째로 되돌리는 카드는 카드 단위로 옛 안내를 버린다'
   await undoKey();
   assert.deepEqual(drain(), ['되돌렸어요']);
 });
+
+test('저장된 값이 틀려서 칸이 직접 알릴 때(label이 null)는 앞의 "저장했어요"도 치운다', async () => {
+  start({ proxyAddress: '' });
+  await save({ proxyAddress: 'http://a:1' }, '프록시 주소를 저장했어요');
+  assert.equal(text(), '프록시 주소를 저장했어요');
+  await act(async () => void (await saveSettings({ proxyAddress: '' }, { label: () => null })));
+  assert.equal(text(), null);
+});

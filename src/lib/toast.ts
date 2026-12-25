@@ -10,6 +10,24 @@ export function showToast(text: string, bad = false, action?: ToastAction, topic
   window.dispatchEvent(new CustomEvent('mylauncher:toast', { detail: { text, bad, action, topic } }));
 }
 
+// 그 topic의 안내를 치운다 (새 안내 없이: 그 칸이 오류를 직접 보일 때 앞의 "저장했어요"가 같이 남지 않게). 오류 안내는 그대로
+export function dropToasts(topic: string[]) {
+  window.dispatchEvent(new CustomEvent('mylauncher:toast-drop', { detail: topic }));
+}
+
+// 안내가 방금 고치던 칸을 가리면 그 칸 바로 위로 올린다. 돌려주는 값은 화면 아래에서 띄울 거리(px), 안 가리면 null (원래 자리)
+export const TOAST_BOTTOM = 32; // shell/01-frame.css .toast-box의 bottom과 같다
+const TOAST_GAP = 8;
+export function toastLift(toast: { width: number; height: number }, field: { left: number; right: number; top: number; bottom: number } | null, view: { width: number; height: number }): number | null {
+  if (!field || field.bottom <= field.top) return null;
+  const top = view.height - TOAST_BOTTOM - toast.height;
+  const left = (view.width - toast.width) / 2;
+  const covers = field.bottom > top - TOAST_GAP && field.top < view.height - TOAST_BOTTOM + TOAST_GAP && field.right > left && field.left < left + toast.width;
+  if (!covers) return null;
+  const lift = Math.round(view.height - field.top + TOAST_GAP);
+  return view.height - lift - toast.height < 60 ? null : lift; // 칸이 너무 커서 위에 자리가 없으면(위쪽 줄 44px) 그대로
+}
+
 // ---- 쌓기 규칙 (순수 함수, 시험이 본다) ----
 export const TOAST_MAX = 3; // 보이는 하나 + 뒤에서 기다리는 것
 

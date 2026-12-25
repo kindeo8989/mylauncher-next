@@ -22,6 +22,7 @@ window.HTMLElement.prototype.scrollIntoView = () => {};
 const defaults = { timeMachine: true, dedupNew: true, backupWorlds: true, backupKeep: 2, closeToTray: true };
 let stored: Record<string, unknown> = {};
 let sent: Record<string, unknown>[] = [];
+let clean = (s: Record<string, unknown>) => s; // Rust가 값을 고쳐 저장하는 것 흉내
 let holdGet: Promise<void> | null = null; // 있으면 설정 읽기가 이것을 기다린다
 const settingsData = () => ({
   settings: { ...stored },
@@ -44,7 +45,7 @@ w.__TAURI_INTERNALS__ = {
     if (cmd === 'settings_set') {
       const changes = args.changes as Record<string, unknown>;
       sent.push(changes);
-      stored = { ...stored, ...changes };
+      stored = clean({ ...stored, ...changes });
       return { ...stored };
     }
     return { ok: false, error: '시험' };
@@ -68,6 +69,7 @@ before(async () => {
 beforeEach(() => {
   stored = { ...defaults, maxRam: 4096, minRam: 1024, width: 854, height: 480, jvmArgs: '' };
   sent = [];
+  clean = (s) => s;
   holdGet = null;
 });
 afterEach(cleanup);
@@ -119,3 +121,79 @@ for (const [id, key, name] of [
     assert.equal(stored[key], true);
   });
 }
+
+// ---- 저장 안내와 찾기 (가짜 Rust가 답을 고쳐 돌려준다) ----
+const toasts = () => {
+  const seen: string[] = [];
+  const on = (e: Event) => seen.push((e as CustomEvent<{ text: string }>).detail.text);
+  window.addEventListener('mylauncher:toast', on);
+  return { seen, stop: () => window.removeEventListener('mylauncher:toast', on) };
+};
+const field = (label: string) => document.querySelector<HTMLInputElement>(`[aria-label="${label}"]`)!;
+const type = async (el: HTMLElement, value: string) => {
+  fireEvent.change(el, { target: { value } });
+  fireEvent.blur(el);
+  await tick();
+};
+
+test('환경 변수: 틀린 줄이 빠지면 "저장했어요" 대신 이유를 말하고 칸도 비운다', async () => {
+  stored = { ...stored, envVars: '' };
+  clean = (s) => ({ ...s, envVars: '' });
+  open();
+  await tick();
+  const t = toasts();
+  await type(field('환경 변수'), 'bad line');
+  t.stop();
+  assert.equal(t.seen.length, 1);
+  assert.match(t.seen[0], /bad line \("이름=값" 모양이 아니에요\)/);
+  assert.equal(field('환경 변수').value, '');
+});
+
+test('프록시: 틀린 주소는 "저장했어요"가 안 뜨고, 적은 글이 남는다', async () => {
+  stored = { ...stored, proxyEnabled: true, proxyAddress: 'http://127.0.0.1:7890' };
+  clean = (s) => ({ ...s, proxyAddress: String(s.proxyAddress).startsWith('http') ? s.proxyAddress : '' });
+  open();
+  await tick();
+  const t = toasts();
+  await type(field('프록시 주소'), 'not a proxy');
+  assert.deepEqual(t.seen, []);
+  assert.equal(field('프록시 주소').value, 'not a proxy');
+  assert.match(document.querySelector('#s-net .sp-err')?.textContent ?? '', /모양이 맞지 않아서/);
+  await type(field('프록시 주소'), 'http://127.0.0.1:8080');
+  t.stop();
+  assert.deepEqual(t.seen, ['프록시 주소를 저장했어요']);
+  assert.equal(document.querySelector('#s-net .sp-err'), null);
+});
+
+test('찾기: 흐린 목차를 누르면 찾기가 풀리고, 화면을 떠나면 글자가 지워진다', async () => {
+  const page = (active: boolean) => (
+    <AppContext.Provider value={{ showPage: () => {}, goBack: () => {}, registerRefresh: () => () => {} }}>
+      <SettingsPage active={active} />
+    </AppContext.Provider>
+  );
+  const { rerender } = render(page(true));
+  await tick();
+  const find = field('설정 찾기');
+  fireEvent.change(find, { target: { value: '없는말없는말' } });
+  assert.ok(document.querySelector('.sp-none'));
+  const net = document.querySelector<HTMLAnchorElement>('.sp-side a[href="#s-net"]')!;
+  assert.ok(net.classList.contains('dim'));
+  assert.notEqual(net.tabIndex, -1);
+  fireEvent.click(net);
+  await act(() => new Promise<void>((r) => setTimeout(r, 60)));
+  assert.equal(find.value, '');
+  assert.equal(document.querySelector('#s-net')!.hasAttribute('data-away'), false);
+  fireEvent.change(find, { target: { value: '없는말없는말' } });
+  rerender(page(false));
+  await tick();
+  assert.equal(find.value, '');
+});
+
+test('밝기: 시간대별 분위기가 밝기를 정하고 있으면 그렇다고 적는다', async () => {
+  const dark = { theme: 'dark' };
+  stored = { ...stored, lookByTime: true, lookTimes: { dawn: dark, day: dark, dusk: dark, night: dark } };
+  open();
+  await tick();
+  const row = [...document.querySelectorAll('#s-look .sp-row')].find((r) => r.querySelector('b')?.textContent === '밝기')!;
+  assert.match(row.textContent ?? '', /시간대별 분위기\(.+\)에 따라 어둡게 보여요/);
+});

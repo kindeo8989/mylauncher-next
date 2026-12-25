@@ -37,6 +37,7 @@
 - 화면 확대 값: `public/theme.js` ZOOMS ↔ `settings_cmd.rs` ZOOM_PERCENTS / 포인트 색 이름 목록: `public/theme.js` PALETTES ↔ `instance.rs` LOOK_PALETTES ↔ `pages/instances/types.ts` LookPalette ↔ `LookPanel.tsx` PALETTES·`InstanceLook.tsx` (시험이 맞는지 본다)
 - 모드 목록 모양: `lib/mods/modTypes.ts` ↔ `mods/local/list.rs`·`mods/local/shaders.rs` / 인스턴스 칸 모양: `pages/instances/types.ts` ↔ Rust
 - 사진 서버: `tauri.conf.json` img-src ↔ `lib/richText.tsx` IMAGE_HOSTS (Rust `packs/detail.rs`의 IMAGE_HOSTS는 그중 대표 사진 3곳) / 링크 허용은 Rust `packs::LINK_HOSTS` 한 곳(화면에는 목록 없음)
+- 환경 변수·창 크기 규칙: `game/play/hooks.rs`(BLOCKED_ENV·MAX_ENV_*)·`settings.rs`(width·height 범위) ↔ `lib/settings/dropped.ts` (시험이 본다)
 - 화면 꾸미기: 시간대 값 `lookByTime`·`lookTimes`·시간대 이름 `settings.rs`(LOOK_PERIODS) ↔ `lib/settings/settingsStore.ts`·`lookTime.ts` / 인스턴스 `look` 칸 `instance.rs`(Look) ↔ `pages/instances/types.ts`(InstanceLook) / 대비 기준 바탕 `public/theme.js`(SURFACES) ↔ `theme.css` / 홈 배치 `public/theme.js`(LOOK_CHOICES) ↔ `shell/02-home.css`·`HomeLayoutCard.tsx`·`ThemeShareCard.tsx` (시험이 맞는지 본다)
 - 모서리·유리 세기 값 이름: `public/theme.js` LOOK_CHOICES(`launcherRadius`·`launcherGlass`) ↔ `theme.css`의 `:root.radius-*`·`:root.glass-*` ↔ `LauncherSections.tsx` RADIUS_CHOICES·GLASS_CHOICES (시험이 맞는지 본다). 둥글기는 숫자 대신 `--radius-*` 변수만 쓴다
 - 계절·시작 화면 값: `lib/settings/season.ts`·`launchLook.ts`(import 없이 유지, 시험이 본다) ↔ `seasonStore.ts`·`launchStore.ts`(localStorage 키) ↔ `SeasonCard.tsx`·`LaunchCard.tsx` / 시작 화면 그림은 mlbg 주소만(`cleanSplashImage`)

@@ -34,10 +34,11 @@ function HookField({ settings, field }: { settings: Settings | null; field: (typ
   );
 }
 
+// seq: 오르면 적은 글을 버리고 저장된 값으로 맞춘다 (Rust가 틀린 줄을 뺐을 때).
 // 인스턴스 설정용 칸: 값은 처음엔 전체 설정 값이고, 바꾸면 이 인스턴스만의 값이 된다 (own). 비우면 "이 인스턴스는 쓰지 않음".
-export function InstanceHookField({ field, value, own, ownDot, onCommit, onReset }: { field: (typeof HOOK_FIELDS)[number]; value: string; own: boolean; ownDot: ReactNode; onCommit: (text: string) => void; onReset: () => void }) {
+export function InstanceHookField({ field, value, seq, own, ownDot, onCommit, onReset }: { field: (typeof HOOK_FIELDS)[number]; value: string; seq?: number; own: boolean; ownDot: ReactNode; onCommit: (text: string) => void; onReset: () => void }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  useEffect(() => setText(value), [value, seq]);
   const id = `iset-${field.key}`;
   const commit = () => {
     if (text !== value) onCommit(text);

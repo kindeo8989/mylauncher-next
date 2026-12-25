@@ -1,9 +1,10 @@
 // 화면 아래에 잠깐 뜨는 안내. 띄우기는 lib/toast.ts의 showToast.
 // 가장 최근 것 하나만 보인다. 가려진 오류·버튼 있는 안내는 버리지 않고, 새 안내가 사라진 뒤 다시 보인다(시간은 보이는 동안만 센다). 오류는 8초, 버튼 있는 안내는 6초, 그 밖은 3초.
 // 마우스나 초점이 안내 위에 있으면 그 안내는 사라지지 않고, 안내마다 ×로 닫을 수 있다.
+// 방금 고치던 칸을 가리면 그 칸 바로 위에 뜬다 (toastLift).
 // [되돌리기] 안내가 떠 있을 때 Ctrl+Z(글자 칸 밖)를 누르면 가장 최근 [되돌리기]를 누른 것과 같다.
-import { useEffect, useRef, useState } from 'react';
-import { isUndoAction, pushToast, shownToast, spendAction, toastLife, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { isUndoAction, pushToast, shownToast, spendAction, toastLife, toastLift, undoTarget, type ToastAction, type ToastItem } from '../lib/toast';
 
 export default function Toast() {
   const [list, setList] = useState<ToastItem[]>([]);
@@ -30,6 +31,25 @@ export default function Toast() {
       window.clearTimeout(end);
     };
   }, [t?.key, isHeld]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 방금 고치던 칸(마지막으로 초점이 있던 것)을 가리지 않게 자리를 옮긴다. 안내마다 뜰 때 한 번만 정한다 (떠 있는 동안 움직이지 않게)
+  const field = useRef<Element | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [lift, setLift] = useState<number | null>(null);
+  useEffect(() => {
+    const on = (e: FocusEvent) => {
+      const el = e.target as Element;
+      if (!box.current?.contains(el)) field.current = el.matches('input, textarea, select, button') ? el : null;
+    };
+    document.addEventListener('focusin', on);
+    return () => document.removeEventListener('focusin', on);
+  }, []);
+  useLayoutEffect(() => {
+    const el = box.current?.firstElementChild as HTMLElement | null | undefined;
+    if (!el) return;
+    const f = field.current?.isConnected ? field.current.getBoundingClientRect() : null;
+    setLift(toastLift({ width: el.offsetWidth, height: el.offsetHeight }, f, { width: window.innerWidth, height: window.innerHeight }));
+  }, [t?.key]);
 
   const run = (t: ToastItem) => {
     const a = t.action;
@@ -58,10 +78,17 @@ export default function Toast() {
       e.preventDefault();
       run(t);
     };
+    const drop = (e: Event) => {
+      const topic = (e as CustomEvent<string[]>).detail;
+      cur.current = cur.current.filter((x) => x.bad || !x.topic?.some((k) => topic.includes(k)));
+      setList(cur.current);
+    };
     window.addEventListener('mylauncher:toast', on);
+    window.addEventListener('mylauncher:toast-drop', drop);
     document.addEventListener('keydown', key);
     return () => {
       window.removeEventListener('mylauncher:toast', on);
+      window.removeEventListener('mylauncher:toast-drop', drop);
       document.removeEventListener('keydown', key);
     };
   }, []);
@@ -72,7 +99,7 @@ export default function Toast() {
   };
 
   return (
-    <div className="toast-box" role="status" aria-live="polite">
+    <div ref={box} className="toast-box" style={lift === null ? undefined : { bottom: lift }} role="status" aria-live="polite">
       {t && (
         <div
           key={t.key}

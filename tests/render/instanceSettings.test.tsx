@@ -98,3 +98,66 @@ test('셰이더 모드 안내: 없으면 [Iris 받기], 꺼 뒀으면 [켜기], 
   cleanup();
   assert.equal(render(note(mod(true))).container.innerHTML, ''); // 처음부터 켜져 있으면 안내가 없다
 });
+
+const openSettings = (start?: string) =>
+  render(
+    <AppContext.Provider value={{ showPage: () => {}, goBack: () => {}, registerRefresh: () => () => {} }}>
+      <InstanceSettings inst={inst} start={start} busy={false} askUser={async () => null} onChanged={() => {}} onRename={() => {}} onRemove={() => {}} onServerMods={() => {}} />
+    </AppContext.Provider>,
+  );
+const toasts = () => {
+  const seen: string[] = [];
+  window.addEventListener('mylauncher:toast', (e) => seen.push((e as CustomEvent<{ text: string }>).detail.text));
+  return seen;
+};
+const type = async (el: HTMLElement, value: string) => {
+  fireEvent.change(el, { target: { value } });
+  fireEvent.blur(el);
+  await tick();
+};
+
+test('창 크기 0: 저장하지 않고 원래 값으로 돌리며 이유를 말한다', async () => {
+  saved = { width: 1000, height: 700 };
+  openSettings();
+  await tick();
+  const n = sets.length;
+  const seen = toasts();
+  const w = document.querySelectorAll<HTMLInputElement>('.is-custom input')[0];
+  await type(w, '0');
+  assert.equal(sets.length, n);
+  assert.equal(w.value, '1000');
+  assert.match(seen.join(), /가로는 320~7680 사이/);
+  assert.doesNotMatch(seen.join(), /저장했어요/);
+  await type(w, '1100');
+  assert.deepEqual(sets.at(-1), { width: 1100, height: 700 });
+});
+
+test('JVM 옵션의 -Xmx: 쓰지 않는다고 말한다', async () => {
+  saved = {};
+  openSettings();
+  await tick();
+  const seen = toasts();
+  await type(document.querySelector<HTMLElement>('[aria-labelledby="is-jvm-label"]')!, '-Xmx8G');
+  assert.equal(seen.length, 1);
+  assert.match(seen[0], /-Xmx8G: 메모리는 위의 메모리 막대/);
+});
+
+test('메모리 칸으로 열기: 값을 다 읽은 뒤에 그 묶음으로 내려간다', async () => {
+  saved = {};
+  const went: string[] = [];
+  const rects = window.Element.prototype.getClientRects;
+  window.Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+  window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+    went.push(`${this.id}:${document.querySelector('#is-mem .is-value') ? '다 읽음' : '읽는 중'}`);
+  };
+
+  render(
+    <AppContext.Provider value={{ showPage: () => {}, goBack: () => {}, registerRefresh: () => () => {} }}>
+      <InstanceSettings inst={{ ...inst, id: 'fresh' }} start="memory" busy={false} askUser={async () => null} onChanged={() => {}} onRename={() => {}} onRemove={() => {}} onServerMods={() => {}} />
+    </AppContext.Provider>,
+  );
+  await tick(); // 값을 읽고 그린다
+  await act(() => new Promise<void>((r) => setTimeout(r, 80)));
+  window.Element.prototype.getClientRects = rects;
+  assert.deepEqual(went, ['is-mem:다 읽음']);
+});

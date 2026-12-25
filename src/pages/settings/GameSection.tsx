@@ -1,13 +1,13 @@
 // 전체 설정 › 게임 기본값: 메모리 · 게임 창 · 게임 옵션 · Java(+JVM 옵션). 모든 인스턴스가 이 값으로 켜진다 (인스턴스가 따로 정한 값은 그쪽이 이긴다).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { jvmLabel } from '../../lib/settings/jvmLabel';
+import { jvmDropped } from '../../lib/settings/dropped';
 import RamSlider, { ramAdvice } from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { formatRam, gbNumber } from '../../lib/format';
 import { pickJosa } from '../../lib/josa';
 import { fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
-import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
 import type { JavaInfo } from '../../bridge/types';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, TextField, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
@@ -77,12 +77,8 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
   const jvmDefault = m?.defaultJvmArgs ?? '';
   const [jvmKey, setJvmKey] = useState(0);
   const saveJvm = async (typed: string) => {
-    const saved = await saveSettings({ jvmArgs: typed }, { label: 'JVM 옵션을 저장했어요' });
-    if (!saved || saved.jvmArgs === typed) return;
-    const kept = new Set(String(saved.jvmArgs).split(/\s+/));
-    const dropped = typed.split(/\s+/).filter((a) => a && !kept.has(a));
-    setJvmKey((k) => k + 1);
-    if (dropped.length) showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
+    const saved = await saveSettings({ jvmArgs: typed }, { label: (v) => jvmDropped(typed, v.jvmArgs) ?? 'JVM 옵션을 저장했어요' });
+    if (saved && saved.jvmArgs !== typed) setJvmKey((k) => k + 1);
   };
 
   // ---- 창 크기 ----

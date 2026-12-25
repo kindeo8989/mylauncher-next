@@ -145,3 +145,24 @@ test('홈 배경 설정 칸 homeBg*: settings.rs ↔ settingsStore.ts', () => {
   assert.ok(rs.size >= 8 && ts.size >= 8);
   assert.deepStrictEqual(sorted(ts), sorted(rs));
 });
+
+test('환경 변수·창 크기 규칙: hooks.rs·settings.rs ↔ lib/settings/dropped.ts', () => {
+  const rs = read(`${RUST}/game/play/hooks.rs`);
+  const ts = read('src/lib/settings/dropped.ts');
+  const names = /BLOCKED_ENV = \[([^\]]*)\]/.exec(ts);
+  const rsNames = /BLOCKED_ENV:[^=]*=\s*\[([^\]]*)\]/.exec(rs);
+  assert.ok(names && rsNames, 'BLOCKED_ENV를 찾지 못했어요');
+  assert.deepStrictEqual([...names[1].matchAll(/'([^']+)'/g)].map((m) => m[1]), strings(rsNames[1]));
+  for (const k of ['MAX_ENV_LINES', 'MAX_ENV_VALUE']) {
+    const a = new RegExp(`${k}: usize = (\\d+)`).exec(rs);
+    const b = new RegExp(`${k} = (\\d+)`).exec(ts);
+    assert.ok(a && b, k);
+    assert.strictEqual(a[1], b[1], k);
+  }
+  for (const k of ['width', 'height']) {
+    const a = new RegExp(`"${k}": clamp_int\\(&g\\("${k}"\\), (\\d+), (\\d+)`).exec(read(`${RUST}/game/config/settings.rs`));
+    const b = new RegExp(`${k}: \\{ name: '[^']+', min: (\\d+), max: (\\d+)`).exec(ts);
+    assert.ok(a && b, k);
+    assert.deepStrictEqual([a[1], a[2]], [b[1], b[2]], k);
+  }
+});
