@@ -1,6 +1,6 @@
 // 소개·바뀐 점 글 + [번역] 버튼. 번역은 같은 자리에서 바뀌고, [원문]으로 되돌린다.
 // 버튼은 글 바로 위 오른쪽에 둔다. 줄 목록으로 온 바뀐 점(인스턴스의 "바뀐 점" 칸)은 TranslatableNotes.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TranslateIco } from './Ico';
 import RichText from '../lib/richText';
 import { translateRich, type Translated } from '../lib/translate';
@@ -12,7 +12,9 @@ function useTranslation(text: string, format: 'md' | 'html') {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   // 다른 글로 바뀌면 번역 상태를 비운다
+  const turn = useRef(0); // 글이 바뀐 횟수 (늦게 온 옛 글의 번역이 다른 글 아래 나오지 않게)
   useEffect(() => {
+    turn.current++;
     setDone(null);
     setShow(false);
     setBusy(false);
@@ -20,14 +22,17 @@ function useTranslation(text: string, format: 'md' | 'html') {
 
   const run = async () => {
     if (done) return setShow((v) => !v);
+    const mine = turn.current;
     setBusy(true);
     try {
-      setDone(await translateRich(text, format));
+      const r = await translateRich(text, format);
+      if (mine !== turn.current) return;
+      setDone(r);
       setShow(true);
     } catch (e) {
-      showToast(String((e as Error)?.message ?? e), true);
+      if (mine === turn.current) showToast(String((e as Error)?.message ?? e), true);
     } finally {
-      setBusy(false);
+      if (mine === turn.current) setBusy(false);
     }
   };
 

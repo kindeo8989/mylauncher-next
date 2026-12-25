@@ -146,12 +146,28 @@ pub fn diagnose(info: &CrashInfo) -> Vec<Value> {
 pub struct CrashFiles {
     pub crash_report: Option<PathBuf>,
     pub jvm_crash: Option<PathBuf>,
+    pub since: Option<SystemTime>, // 이 게임을 켠 때 (없으면 게임 로그를 시각으로 거르지 않는다)
 }
+
+impl CrashFiles {
+    // 이 게임이 남긴 로그인지. 로그를 쓰기 전에 꺼지면 latest.log는 지난번 게임의 것이라 원인으로 보면 안 된다.
+    pub fn owns_log(&self, log: &Path) -> bool {
+        let Some(started) = self.since else { return true };
+        std::fs::metadata(log).and_then(|m| m.modified()).is_ok_and(|t| t >= started - CLOCK_SLACK)
+    }
+
+    pub fn read_log(&self, log: &Path) -> Option<String> {
+        self.owns_log(log).then(|| read_tail(log, GAME_LOG_BYTES)).flatten()
+    }
+}
+
+// 파일 시각은 2초 단위로만 적히는 디스크도 있다
+const CLOCK_SLACK: std::time::Duration = std::time::Duration::from_secs(2);
 
 // 게임을 켠 뒤(started 이후, 시계 오차 2초)에 새로 생긴 오류 파일을 찾는다.
 pub fn find_crash_files(game: &Path, started: SystemTime) -> CrashFiles {
     let newest = |dir: &Path, pat: &Regex| -> Option<PathBuf> {
-        let since = started - std::time::Duration::from_secs(2);
+        let since = started - CLOCK_SLACK;
         std::fs::read_dir(dir)
             .ok()?
             .flatten()
@@ -164,7 +180,7 @@ pub fn find_crash_files(game: &Path, started: SystemTime) -> CrashFiles {
             .max_by_key(|(t, _)| *t)
             .map(|(_, p)| p)
     };
-    CrashFiles { crash_report: newest(&game.join("crash-reports"), crate::re!(r"(?i)^crash-.+\.txt$")), jvm_crash: newest(game, crate::re!(r"(?i)^hs_err_pid\d+\.log$")) }
+    CrashFiles { crash_report: newest(&game.join("crash-reports"), crate::re!(r"(?i)^crash-.+\.txt$")), jvm_crash: newest(game, crate::re!(r"(?i)^hs_err_pid\d+\.log$")), since: Some(started) }
 }
 
 pub fn is_abnormal_exit(code: Option<i32>, crash: &CrashFiles) -> bool {

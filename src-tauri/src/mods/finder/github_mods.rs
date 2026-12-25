@@ -239,7 +239,11 @@ fn like_asset<'a>(release: &'a Value, old: &str) -> Option<&'a str> {
 fn newer_for(g: &Got, alone: bool, releases: &[Value]) -> Option<Value> {
     let mut stable = releases.iter().filter(|r| r["prerelease"] != true);
     let newest = if alone { stable.next() } else { stable.find(|r| like_asset(r, &g.asset).is_some()) }?;
-    (newest["id"].as_u64() != Some(g.release)).then(|| json!({ "id": newest["id"], "tag": newest["tag"], "name": newest["name"], "asset": like_asset(newest, &g.asset) }))
+    // 넣은 것이 더 나중에 나온 시험판이면 옛 정식 릴리스를 "새 릴리스"라고 하지 않는다 (날짜는 "2026-12-01T…Z" 모양이라 글자로 견준다)
+    let date = |r: &Value| r["date"].as_str().unwrap_or("").to_string();
+    let mine = releases.iter().find(|r| r["id"].as_u64() == Some(g.release));
+    let older = mine.is_some_and(|m| m["prerelease"] == true && date(newest) < date(m));
+    (newest["id"].as_u64() != Some(g.release) && !older).then(|| json!({ "id": newest["id"], "tag": newest["tag"], "name": newest["name"], "asset": like_asset(newest, &g.asset) }))
 }
 
 fn same_repo(a: &Got, b: &Got) -> bool {
@@ -414,7 +418,7 @@ fn make_test_copy(src: &instance::Instance, label: &str) -> Result<instance::Ins
         crate::mods::upgrade::copy_rest(&from, &to)?;
         if from.join("mods").is_dir() {
             let mut budget = 8 * 1024 * 1024 * 1024u64;
-            crate::game::instance_files::copy_dir(&from.join("mods"), &to.join("mods"), &mut budget).map_err(|_| "모드 폴더가 너무 커서 복사하지 못했어요.".to_string())?;
+            crate::game::instance_files::copy_dir(&from.join("mods"), &to.join("mods"), &mut budget).map_err(|e| crate::mods::upgrade::copy_error("모드 폴더", e))?;
         }
         Ok::<(), String>(())
     })();
@@ -425,6 +429,17 @@ fn make_test_copy(src: &instance::Instance, label: &str) -> Result<instance::Ins
     let _ = std::fs::remove_file(to.join(RECORD)); // 원본 기록은 가져오지 않고 새로 적는다
     let _ = write_record(&to, &read_record(&from));
     Ok(made)
+}
+
+// 복제해도 되는 원본인지 보고, 복사하는 동안 게임이 켜지지 않게 잡아 둔다 (켜진 게임의 월드는 반쯤 저장된 상태일 수 있다)
+fn test_copy_source(id: &str) -> Result<(instance::Instance, crate::game::InstanceLock), String> {
+    let src = instance::read(id).ok_or("인스턴스를 찾지 못했어요.")?;
+    if src.managed.is_some() {
+        return Err("RPG 서버 인스턴스는 복제할 수 없어요.".into());
+    }
+    let lock = crate::game::lock_instance(id).map_err(|_| "이 인스턴스의 게임이 켜져 있거나 받는 중이라 시험 인스턴스를 만들 수 없어요.".to_string())?;
+    crate::mods::upgrade::not_bisecting(id)?;
+    Ok((src, lock))
 }
 
 fn find_pick<'a>(list: &'a [Value], release: u64, asset: &str) -> Option<(&'a Value, &'a Value)> {
@@ -455,13 +470,17 @@ pub async fn gh_install(id: String, repo: String, release: u64, asset: String, t
     let Some((rel, a)) = find_pick(&list, release, &asset) else { return fail("고른 파일을 목록에서 찾지 못했어요. 다시 불러와 주세요.") };
     let src_id = id.clone();
     let into = if target == "test" {
-        let Some(src) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
-        if src.managed.is_some() {
-            return fail("RPG 서버 인스턴스는 복제할 수 없어요.");
-        }
+        let (src, lock) = match test_copy_source(&id) {
+            Ok(s) => s,
+            Err(e) => return fail(e),
+        };
         let label = rel["tag"].as_str().unwrap_or("").to_string();
         let label = format!("{name} {label}");
-        match tauri::async_runtime::spawn_blocking(move || make_test_copy(&src, &label)).await {
+        let copied = tauri::async_runtime::spawn_blocking(move || {
+            let _lock = lock; // 복사가 끝날 때까지
+            make_test_copy(&src, &label)
+        });
+        match copied.await {
             Ok(Ok(made)) => made.id,
             Ok(Err(e)) => return fail(e),
             Err(_) => return fail("복제하지 못했어요."),
@@ -729,6 +748,34 @@ mod tests {
         // 하나만 넣었으면 예전처럼 가장 새 릴리스 (이름이 달라졌어도 알린다)
         let one = newer_for(&got(1, "old-name.jar"), true, &list).unwrap();
         assert_eq!((one["id"].as_u64(), one["asset"].is_null()), (Some(3), true));
+    }
+
+    // 시험판을 넣은 사람에게 그보다 먼저 나온 정식판을 새 릴리스라고 하지 않는다. 나중에 나온 정식판은 알린다
+    #[test]
+    fn older_stable_is_not_newer_than_a_prerelease() {
+        let rel = |id: u64, pre: bool, date: &str| json!({ "id": id, "tag": format!("v{id}"), "name": "", "prerelease": pre, "date": date, "assets": [{ "name": format!("cool-{id}.0.jar") }] });
+        let (stable, beta) = (rel(1, false, "2026-10-01T00:00:00Z"), rel(2, true, "2026-11-01T00:00:00Z"));
+        let list = [beta.clone(), stable.clone()];
+        for alone in [true, false] {
+            assert_eq!(newer_for(&got(2, "cool-2.0.jar"), alone, &list), None);
+            let next = newer_for(&got(2, "cool-2.0.jar"), alone, &[rel(3, false, "2026-12-01T00:00:00Z"), beta.clone(), stable.clone()]);
+            assert_eq!(next.unwrap()["id"], 3);
+            // 목록에 없는 옛 릴리스를 넣었으면 전처럼 알린다
+            assert_eq!(newer_for(&got(9, "cool-0.9.jar"), alone, &list).unwrap()["id"], 1);
+        }
+    }
+
+    // 시험 인스턴스: 튕기는 모드를 찾는 중이면 복제하지 않고, 복제하는 동안에는 원본을 잡아 둔다
+    #[test]
+    fn test_copy_needs_a_quiet_source() {
+        let made = instance::create("gh-source", "1.20.1", "fabric", "0.16.0", None, None).unwrap();
+        let ready = test_copy_source(&made.id).unwrap();
+        assert!(crate::game::is_busy(&made.id), "복사하는 동안 켤 수 없어야 한다");
+        drop(ready);
+        assert!(!crate::game::is_busy(&made.id));
+        std::fs::write(instance::dir_of(&made.id).join(".mylauncher-bisect.json"), "{}").unwrap();
+        assert!(test_copy_source(&made.id).err().unwrap().contains("찾는 중"));
+        let _ = std::fs::remove_dir_all(instance::dir_of(&made.id));
     }
 }
 

@@ -49,6 +49,13 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
   const titles = useRef(new Map<string, string>()); // 줄 선 것의 이름 (취소 줄에 보인다)
   const cancelled = useRef(new Set<string>()); // 차례가 오기 전에 취소한 것
   const [batch, setBatch] = useState({ total: 0, done: 0, failed: 0 }); // "N/M 완료, 실패 K"
+  const gone = useRef(false); // 이 화면을 닫았는지 (줄 선 받기는 닫아도 이어진다)
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   const layout = useFindLayout();
   const { grid, side } = layout;
 
@@ -129,6 +136,10 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
     if (r.ok) {
       setGot((s) => new Set(s).add(key));
       setFailed(null);
+    } else if (gone.current) {
+      // 아래의 실패 줄을 보일 화면이 없으니 안내로 알린다
+      const url = r.openUrl;
+      showToast(`'${inst.name}'에 ${josa(`'${h.title}'`, '을/를')} 넣지 못했어요. ${r.error}`, true, url ? { label: 'CurseForge 페이지 열기', run: () => void invoke('packs_open_link', { url }) } : undefined);
     } else setFailed({ title: h.title, text: r.error, openUrl: r.openUrl });
     setBatch((b) => ({ ...b, done: b.done + 1, failed: b.failed + (r.ok ? 0 : 1) }));
     setWaiting((l) => l.filter((x) => x !== key));

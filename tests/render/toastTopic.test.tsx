@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import Toast from '../../src/components/Toast';
 import { pushToast, showToast, type ToastItem } from '../../src/lib/toast';
-import { fillSettings, saveSettings, type Settings } from '../../src/lib/settings/settingsStore';
+import { fillSettings, getSettings, saveSettings, type Settings } from '../../src/lib/settings/settingsStore';
 
 let values: Record<string, unknown> = {};
 let fail = false;
@@ -82,7 +82,8 @@ test('저장에 실패하면 옛 안내를 지우지 않는다', async () => {
   await save({ proxyEnabled: true }, '프록시: 켬');
   fail = true;
   await save({ proxyEnabled: false }, '프록시: 끔');
-  assert.equal(drain()[1], '프록시: 켬');
+  assert.deepEqual(drain(), ['저장하지 못했어요. 원래 값으로 돌려놨어요. 다시 해 보세요.', '프록시: 켬']);
+  assert.equal(getSettings()!.proxyEnabled, true); // 화면 값은 저장되어 있는 값
 });
 
 test('마우스를 올려 둔 안내가 버려지면 새 안내가 보이고, 시간이 지나면 사라진다', (t) => {

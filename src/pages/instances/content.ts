@@ -1,6 +1,6 @@
 // 콘텐츠(모드·리소스 팩·셰이더 팩·월드)의 종류와 이름. 설치된 목록(ContentView)과 받기 화면(ContentMarket)이 같이 쓴다.
 import { compareVersions, parseVersionText } from '../../lib/version';
-import { isPluginLoader, loaderLabel, type InstMod, type Instance } from './types';
+import { isPluginLoader, loaderLabel, type InstMod, type Instance, type ModUpdate } from './types';
 
 export type ContentKind = 'mods' | 'resourcepacks' | 'shaderpacks' | 'worlds';
 export type MarketKind = Exclude<ContentKind, 'worlds'>;
@@ -55,6 +55,18 @@ export function alreadyHave(title: string, sites: { provider: string; id: string
 export const sameFile = (key: string) => key.replace(/\.disabled$/i, '');
 export function onlineOf<T>(online: Record<string, T>, key: string): T | undefined {
   return online[key] ?? online[sameFile(key)] ?? online[sameFile(key) + '.disabled'];
+}
+
+// 업데이트 확인 결과를 지금 파일 이름으로 찾게 한다: 확인한 뒤 모드를 켜거나 끄면 이름이 바뀐다. 이제 없는 파일(지운 모드)은 뺀다
+export function updatesByFile(found: ModUpdate[], files: string[]): Record<string, ModUpdate> {
+  const have = new Set(files);
+  const out: Record<string, ModUpdate> = {};
+  for (const u of found) {
+    const base = sameFile(u.file);
+    const now = [u.file, base, base + '.disabled'].find((f) => have.has(f));
+    if (now && !out[now]) out[now] = u;
+  }
+  return out;
 }
 
 export const modName = (m: InstMod) => m.name || m.file.replace(/\.disabled$/i, '').replace(/\.jar$/i, '');

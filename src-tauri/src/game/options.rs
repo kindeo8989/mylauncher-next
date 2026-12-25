@@ -4,25 +4,46 @@ use super::*;
 pub(super) const DEFAULT_OPTION_LINES: [(&str, &str); 4] =
     [("optTutorialOff", "tutorialStep:none"), ("optAutoJumpOff", "autoJump:false"), ("optSkipMpWarning", "skipMultiplayerWarning:true"), ("optNarratorOff", "narrator:0")];
 
+// YOSBR 모드가 options.txt가 없을 때만 복사하는 모드팩 기본 옵션. 런처가 먼저 만들면 YOSBR이 그냥 지나가서, 만들 때 이것을 바탕으로 쓴다.
+const PACK_OPTIONS: &str = "config/yosbr/options.txt";
+
+fn option_key(line: &str) -> &str {
+    line.split_once(':').map_or(line, |(k, _)| k)
+}
+
+// 처음 만들 options.txt 글. pack(모드팩 기본 옵션)이 있으면 그 글에 없는 칸만 더한다.
+// 모드팩이 정한 칸을 바꾸는 것은 언어와, 사용자가 처음 값에서 바꿔 둔 소리뿐이다 (감도·시야각 등은 뒤에 apply_first_options가 넣는다).
+fn first_options_text(pack: Option<&str>, s: &serde_json::Value, lang: &str) -> String {
+    let pack_has = |key: &str| pack.is_some_and(|t| t.trim_start_matches('\u{feff}').lines().any(|l| option_key(l) == key));
+    let mut want = vec![("lang".to_string(), lang.to_string())];
+    let mut add = |key: &str, value: String, chosen: bool| {
+        if chosen || !pack_has(key) {
+            want.push((key.to_string(), value));
+        }
+    };
+    add("onboardAccessibility", "false".into(), false);
+    for (key, name, fallback) in [("optVolume", "master", 100), ("optMusic", "music", 0)] {
+        let v = s[key].as_i64().unwrap_or(fallback).clamp(0, 100);
+        add(&format!("soundCategory_{name}"), format!("{}", v as f64 / 100.0), v != fallback);
+    }
+    for (key, line) in DEFAULT_OPTION_LINES {
+        if s[key] != false {
+            add(option_key(line), line[option_key(line).len() + 1..].to_string(), false);
+        }
+    }
+    // version은 모드팩 글에 없어도 더하지 않는다: 게임이 그 글을 어느 버전 모양으로 읽을지 정하는 칸이다
+    merge(pack.unwrap_or("version:3465\n"), &want).0
+}
+
 // 처음 켜는 게임이면 한국어·접근성 안내 끔으로 시작하고, 설정에서 켜 둔 기본 옵션을 더한다 (options.txt가 이미 있으면 그대로 둔다).
-pub fn ensure_default_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str)) -> bool {
+pub fn ensure_default_options(game: &Path, s: &serde_json::Value, lang: &str, log: &dyn Fn(&str)) -> bool {
     use std::io::Write;
     let file = game.join("options.txt");
     match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) {
         Ok(mut f) => {
-            let mut text = String::from("version:3465\nlang:ko_kr\nonboardAccessibility:false\n");
-            for (key, name, fallback) in [("optVolume", "master", 100), ("optMusic", "music", 0)] {
-                let v = s[key].as_i64().unwrap_or(fallback).clamp(0, 100);
-                text.push_str(&format!("soundCategory_{name}:{}\n", v as f64 / 100.0));
-            }
-            for (key, line) in DEFAULT_OPTION_LINES {
-                if s[key] != false {
-                    text.push_str(line);
-                    text.push('\n');
-                }
-            }
-            let _ = f.write_all(text.as_bytes());
-            log("게임 기본 설정을 만들었어요.");
+            let pack = std::fs::read_to_string(game.join(PACK_OPTIONS)).ok();
+            let _ = f.write_all(first_options_text(pack.as_deref(), s, lang).as_bytes());
+            log(if pack.is_some() { "모드팩의 기본 옵션으로 게임 기본 설정을 만들었어요." } else { "게임 기본 설정을 만들었어요." });
             true
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
@@ -111,8 +132,22 @@ pub fn apply_first_options(game: &Path, s: &serde_json::Value, log: &dyn Fn(&str
     }
 }
 
-// 런처 화면 언어 (지금은 한국어 하나뿐)
-pub(super) const LAUNCHER_LANG: &str = "ko_kr";
+// 런처 화면 언어(지금은 한국어 하나뿐)를 그 마인크래프트 버전이 쓰는 글자로.
+// 1.10.2까지(스냅샷은 16w32a까지)는 언어 파일이 ko_KR이고 대소문자를 가려서, ko_kr로 적으면 영어로 켜진다.
+pub fn launcher_lang(mc: &str) -> &'static str {
+    let old = if let Some(c) = crate::re!(r"^1\.(\d{1,3})(?:[. -].*)?$").captures(mc) {
+        c[1].parse::<u32>().is_ok_and(|minor| minor <= 10)
+    } else if let Some(c) = crate::re!(r"^(\d{2}w\d{2})[a-z~]").captures(mc) {
+        &c[1] < "16w32" || mc == "16w32a"
+    } else {
+        false // 모르는 모양은 요즘 버전으로 본다
+    };
+    if old {
+        "ko_KR"
+    } else {
+        "ko_kr"
+    }
+}
 
 // options.txt의 `lang:` 줄을 주어진 언어로 맞춘다. 없으면 덧붙이고, 파일이 없으면 만들지 않는다 (처음 켜기는 ensure_default_options가 한다).
 // 다른 줄은 그대로 둔다. 이미 같으면 파일을 쓰지 않는다.
@@ -172,8 +207,54 @@ mod merge_tests {
 }
 
 #[cfg(test)]
+mod default_options_tests {
+    use super::*;
+
+    fn made(name: &str, pack: Option<&str>, s: serde_json::Value) -> String {
+        let d = std::env::temp_dir().join(format!("mlw-defopt-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("config/yosbr")).unwrap();
+        if let Some(t) = pack {
+            std::fs::write(d.join(PACK_OPTIONS), t).unwrap();
+        }
+        assert!(ensure_default_options(&d, &s, "ko_kr", &|_| {}));
+        let text = std::fs::read_to_string(d.join("options.txt")).unwrap();
+        assert!(!ensure_default_options(&d, &s, "ko_kr", &|_| {})); // 이미 있으면 그대로
+        let _ = std::fs::remove_dir_all(&d);
+        text
+    }
+
+    #[test]
+    fn without_pack_options_nothing_changed() {
+        let all = "version:3465\nlang:ko_kr\nonboardAccessibility:false\nsoundCategory_master:1\nsoundCategory_music:0\ntutorialStep:none\nautoJump:false\nskipMultiplayerWarning:true\nnarrator:0\n";
+        assert_eq!(made("plain", None, json!({})), all);
+        assert_eq!(made("off", None, json!({ "optNarratorOff": false, "optMusic": 30 })), all.replace("narrator:0\n", "").replace("music:0", "music:0.3"));
+    }
+
+    // 모드팩(config/yosbr)이 정한 키·화면 값이 이긴다. 런처는 없는 칸만 더하고, 언어와 사용자가 바꿔 둔 소리만 덮는다
+    #[test]
+    fn pack_options_win_over_launcher_defaults() {
+        let pack = "version:3337\nlang:en_us\nautoJump:true\nguiScale:3\nkey_key.jump:key.keyboard.j\nsoundCategory_master:0.5\nsoundCategory_music:0.4\n";
+        assert_eq!(
+            made("pack", Some(pack), json!({ "optVolume": 80, "optMusic": 0 })),
+            "version:3337\nlang:ko_kr\nautoJump:true\nguiScale:3\nkey_key.jump:key.keyboard.j\nsoundCategory_master:0.8\nsoundCategory_music:0.4\nonboardAccessibility:false\ntutorialStep:none\nskipMultiplayerWarning:true\nnarrator:0\n"
+        );
+    }
+}
+
+#[cfg(test)]
 mod sync_language_tests {
     use super::*;
+
+    #[test]
+    fn language_code_follows_game_version() {
+        for v in ["1.7.10", "1.8.9", "1.10", "1.10.2", "1.10-pre1", "1.7.2 Pre-Release 1", "13w41a", "16w20a", "16w32a"] {
+            assert_eq!(launcher_lang(v), "ko_KR", "{v}");
+        }
+        for v in ["1.11", "1.11-pre1", "1.12.2", "1.20.1", "1.21.11", "16w32b", "16w44a", "24w14a", "26.1", "26.1-snapshot-1", "1.RV-Pre1", "3D Shareware v1.34", "", "10"] {
+            assert_eq!(launcher_lang(v), "ko_kr", "{v}");
+        }
+    }
 
     #[test]
     fn lang_line_is_replaced_added_or_left() {

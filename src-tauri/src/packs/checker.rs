@@ -34,8 +34,16 @@ impl Want {
 
     // 이미 있거나 사용자가 꺼 둔 파일
     fn present(&self, dir: &Path) -> bool {
-        let p = dir.join(self.folder).join(&self.name);
-        p.exists() || dir.join(self.folder).join(format!("{}.disabled", self.name)).exists()
+        dir.join(self.folder).join(&self.name).exists() || self.off_file(dir).exists()
+    }
+
+    fn off_file(&self, dir: &Path) -> std::path::PathBuf {
+        dir.join(self.folder).join(format!("{}.disabled", self.name))
+    }
+
+    // 사용자가 꺼 두었다 (켜진 것은 없고 꺼진 것만 있다)
+    pub fn switched_off(&self, dir: &Path) -> bool {
+        !dir.join(self.folder).join(&self.name).exists() && self.off_file(dir).exists()
     }
 }
 
@@ -93,10 +101,10 @@ pub fn from_zip(zip_path: &Path, prefixes: &[String]) -> Vec<Want> {
     vec![]
 }
 
-// 설치된 인스턴스에서 아직 없는 파일 (직접 받을 파일에 이미 적힌 것은 빼고)
+// 설치된 인스턴스에서 아직 없는 파일 (직접 받을 파일에 이미 적힌 것과, 직접 받아 넣은 뒤 사용자가 지우거나 바꾼 것은 빼고)
 pub fn missing(dir: &Path) -> Vec<Want> {
     let Ok(f) = std::fs::File::open(dir.join(FILE)) else { return vec![] };
-    let listed = manual::pending(dir);
+    let listed: Vec<manual::Item> = manual::listed(dir).into_iter().filter(|i| i.done || i.waiting(dir)).collect();
     parse_bytes(f).into_iter().filter(|w| !w.present(dir) && !listed.iter().any(|m| m.name == w.name && m.folder == w.folder)).collect()
 }
 
@@ -149,7 +157,17 @@ pub fn all_by_hand(wants: &[Want]) -> Vec<Value> {
 async fn run(id: &str, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<Value, String> {
     let dir = instance::dir_of(id);
     let wants = missing(&dir);
-    let (got, new_manual) = fetch(&wants, &dir, control, log).await?;
+    let (mc, loader) = instance::read(id).map(|i| (i.mc_version, i.loader)).unwrap_or_default();
+    let before = system::blocking(|| super::before_mods(&dir, &mc, &loader));
+    let fetched = fetch(&wants, &dir, control, log).await;
+    // 사용자가 새 버전으로 바꿨거나 꺼 둔 같은 모드가 있으면 둘이 되지 않게 (도중에 실패해도 받은 것은 정리한다)
+    let new: Vec<String> = wants.iter().map(Want::rel).collect();
+    system::blocking(|| {
+        let pins = crate::mods::pins::pack_guard(id);
+        let settle = super::same::Settle { dir: &dir, mc: &mc, loader: &loader, before: &before, pinned: &|r| pins.covers(r), known: &|_| true, new_mc: false, trash: system::move_to_trash };
+        settle.run(&new).map(|s| super::settled_notes(s, log))
+    })?;
+    let (got, new_manual) = fetched?;
     // 모드팩이 넣은 파일로 적어 둔다 (다음 모드팩 업데이트가 옛 파일을 지울 수 있게)
     let track = dir.join(super::TRACK_FILE);
     if let Some(mut v) = jsonfile::read_json_value(&track) {

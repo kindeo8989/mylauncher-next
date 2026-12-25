@@ -588,8 +588,8 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
     r
 }
 
-// 들어 있는 모드: Modrinth 프로젝트 id → 그 프로젝트의 버전 id들
-type Installed = HashMap<String, Vec<String>>;
+// 들어 있는 모드: Modrinth 프로젝트 id → 그 프로젝트의 버전 id들 (CurseForge는 모드 번호 → 파일 번호들)
+pub(in crate::mods) type Installed = HashMap<String, Vec<String>>;
 
 // version_files 응답(지문 → 버전)에서 뽑는다
 fn installed_of(res: &Value) -> Installed {
@@ -624,14 +624,14 @@ fn repair_only(installed: &Installed, project_id: &str, version_id: &str) -> Res
 }
 
 #[derive(Debug, PartialEq)]
-enum Step {
+pub(in crate::mods) enum Step {
     Download,
     Follow(String), // 받지 않고 들어 있는 버전의 필수 의존 모드만 살핀다
     Skip,
 }
 
 // repair: 빠진 필수 모드를 채우는 중이면, 들어 있는 모드 뒤에 빠진 것이 더 있는지도 따라간다
-fn step_for(installed: &Installed, project_id: &str, repair: bool) -> Step {
+pub(in crate::mods) fn step_for(installed: &Installed, project_id: &str, repair: bool) -> Step {
     match installed.get(project_id).and_then(|v| v.first()) {
         None => Step::Download,
         Some(v) if repair => Step::Follow(v.clone()),

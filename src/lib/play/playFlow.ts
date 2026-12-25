@@ -53,7 +53,7 @@ interface PlayState {
 export const play: PlayState = {
   account: null, // 로그인한 이름 (없으면 null)
   running: false, // 게임 시작을 눌러서 끝날 때까지 true
-  mode: 'play', // 'play'(다 받고 게임 실행) 또는 'update'(업데이트만 하기)
+  mode: 'play', // 'play'(다 받고 게임 실행) / 'update'(업데이트만 하기) / 'verify'(무결성 검사) / 'task'(모드팩 받기처럼 게임 시작이 아닌 작업)
   phase: 'idle', // 'prep'(받는 중·준비 중) 또는 'playing'(게임 창이 뜬 뒤)
   progress: null, // 받는 중 진행률(0~100), 모르면 null
   speed: null, // 받기 속도·남은 시간 글자 ("3.4MB/s · 약 2분 남음"), 모르면 null
@@ -218,7 +218,7 @@ export function renderPlay() {
     const verifying = play.mode === 'verify';
     const updateOnly = play.mode === 'update' || verifying;
     const fresh = needsDownload();
-    const modeNote = verifying ? '게임은 켜지 않아요' : updateOnly ? '다 받아도 게임은 켜지 않아요' : '다 받으면 바로 게임이 켜져요';
+    const modeNote = verifying || play.mode === 'task' ? '게임은 켜지 않아요' : updateOnly ? '다 받아도 게임은 켜지 않아요' : '다 받으면 바로 게임이 켜져요';
     if (play.stage) {
       // 단계 이름이 있으면 그대로 보여 준다: "Java 받는 중", "Forge 설치 중" 등
       title = play.progress === null ? `${play.stage}…` : play.stage;
@@ -584,6 +584,7 @@ function listenGame() {
 // 켜진 게임 목록(lib/play/gameRuns)을 플레이 바에 맞춘다. 플레이 바는 고른 인스턴스 기준:
 // running = 받기·준비 중이거나 고른 인스턴스의 게임이 켜져 있음. 다른 인스턴스의 게임은 others로 센다.
 let lastGames = 0;
+let lastPrep = ''; // 지금 하는 준비·작업 (없으면 빈 글자). 바뀌면 앞 작업의 단계·퍼센트를 지운다
 function applyRuns() {
   const r = getGameRuns();
   const sel = settingsMeta?.info.instanceId ?? '';
@@ -596,13 +597,17 @@ function applyRuns() {
   document.documentElement.classList.toggle('game-running', r.prep || r.games.length > 0); // 게임 중에는 홈 배경 움직임을 멈춘다 (hero-slideshow.ts, home.css)
   const ended = r.games.length < lastGames;
   lastGames = r.games.length;
-  if (running !== Boolean(play.running)) {
-    play.running = running;
-    play.phase = 'prep';
+  const prep = r.prep ? `prep:${r.prepId ?? ''}` : '';
+  if (prep !== lastPrep) {
+    lastPrep = prep;
     play.progress = null;
     play.speed = null;
     play.stage = null;
     play.cancelling = false;
+    if (r.prep && r.prepId === null) play.mode = 'task'; // 게임 시작이 아니라서 "다 받으면 바로 게임이 켜져요"라고 하지 않는다
+  }
+  if (running !== Boolean(play.running)) {
+    play.running = running;
     // 받기·게임이 끝났으면 모드 상태가 바뀌었을 수 있으니 서버 목록을 새로 확인한다.
     if (!running) {
       refreshInstalled(); // 방금 게임을 받았을 수 있으니 버튼 글자를 다시 정한다
@@ -610,8 +615,9 @@ function applyRuns() {
       loadModList(true).finally(() => checkUpdates());
     }
   }
-  // 고른 인스턴스의 게임이 켜져 있고 그 인스턴스를 준비하는 중이 아니면 "실행 중"
-  if (mine && r.prepId !== sel) play.phase = 'playing';
+  // 고른 인스턴스의 게임이 켜져 있고 그 인스턴스를 준비하는 중이 아니면 "실행 중". 아니면 늘 'prep'으로 되돌린다:
+  // 모드팩을 받는 중에 게임을 끄면 running은 그대로 참이라서, 여기서 되돌리지 않으면 받기가 끝날 때까지 "게임 실행 중"이 남는다.
+  play.phase = mine && r.prepId !== sel ? 'playing' : 'prep';
   if (ended) window.dispatchEvent(new Event('mylauncher:game-ended')); // 홈 배경(최근 스크린샷)을 다시 읽는다
   renderPlay();
 }

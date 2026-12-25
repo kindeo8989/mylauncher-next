@@ -38,6 +38,11 @@ test('치우지 못한 옛 파일이 있으면 끝난 글에 붙여 알린다', 
   assert.deepEqual(packDoneNow(s, line, [{ id: 'a', installed: true }]), { text: `'팩' 게임 파일까지 다 받았어요. ${left}`, bad: true });
 });
 
+test('직접 넣은 모드를 어떻게 했는지는 알리되 잘못된 것으로 보이지 않는다', () => {
+  const note = '직접 넣은 모드 1개는 모드팩 것보다 새 버전이거나 고정해 둬서 그대로 뒀어요: x-2.jar.';
+  assert.deepEqual(packResultLine(done(null, note), '팩', true), { text: `'팩' 업데이트를 마쳤어요. ${note}`, bad: false });
+});
+
 test('취소·실패 글은 설치와 업데이트를 가린다', () => {
   assert.equal(packResultLine({ state: 'error', error: '받기를 취소했어요.' }, '팩', true).text, "'팩' 업데이트를 취소했어요.");
   assert.equal(packResultLine({ state: 'error', error: '공간 부족' }, '팩', false).text, "'팩' 설치 실패: 공간 부족");

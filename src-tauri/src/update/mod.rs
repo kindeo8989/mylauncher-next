@@ -654,6 +654,8 @@ fn servers_block_install() -> Option<&'static str> {
     (crate::game::server::run::running_count() > 0).then_some(SERVER_RUNNING_MSG)
 }
 
+const BUSY_MSG: &str = "게임이 켜져 있거나 게임 폴더를 옮기는 중, 월드를 복원하는 중에는 설치할 수 없어요.";
+
 fn busy(app: &AppHandle) -> bool {
     let f = app.state::<Flags>();
     crate::game::is_running() || f.library_moving.load(Ordering::SeqCst) || f.restoring.load(Ordering::SeqCst)
@@ -661,11 +663,16 @@ fn busy(app: &AppHandle) -> bool {
 
 // 받기가 끝난 상태에서만 설치한다. 게임 중·폴더 옮기는 중·월드 복원 중에는 받아들이지 않는다.
 // 받은 뒤 파일이 바뀌었을 수 있으니, 실행하기 직전에 지문(sha512)과 서명을 다시 확인한다. 맞지 않으면 실행하지 않고 지운다.
-pub async fn install(app: &AppHandle) -> bool {
-    if busy(app) || servers_block_install().is_some() || state(app)["status"] != "ready" {
-        return false;
+// 설치를 시작하지 못하면 화면에 보일 이유를 돌려준다.
+pub async fn install(app: &AppHandle) -> Result<(), String> {
+    if busy(app) {
+        return Err(BUSY_MSG.into());
     }
-    let Some(file) = app.state::<Updater>().file.lock().unwrap().clone() else { return false };
+    if let Some(why) = servers_block_install() {
+        return Err(why.into());
+    }
+    let file = app.state::<Updater>().file.lock().unwrap().clone();
+    let Some(file) = file.filter(|_| state(app)["status"] == "ready") else { return Err("받아 둔 새 버전이 없어요. 업데이트를 다시 확인해 주세요.".into()) };
     let version = state(app)["version"].as_str().unwrap_or("").to_string();
     let proof = match recheck_before_install(&file, &version).await {
         Ok(p) => p,
@@ -675,10 +682,10 @@ pub async fn install(app: &AppHandle) -> bool {
             pending::clear_ready();
             *app.state::<Updater>().file.lock().unwrap() = None;
             set(app, json!({ "status": "error", "error": friendly(&problem) }));
-            return false;
+            return Err(friendly(&problem));
         }
     };
-    run_installer_and_quit(app, &file, &version, &proof).await.is_ok()
+    run_installer_and_quit(app, &file, &version, &proof).await
 }
 
 // 받아 둔 설치 파일을 다시 확인한다. 받을 때 적어 둔 지문·서명 기록이 있으면 그것으로(인터넷 없이), 없으면 서명 목록·릴리스에서 서명을 구해 확인한다.
@@ -781,7 +788,7 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, 
     }
     if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") && can_install(&state(app)) {
         status("새 버전을 설치하는 중... 끝나면 자동으로 다시 켜져요.".into(), Some(100));
-        if install(app).await {
+        if install(app).await.is_ok() {
             return true;
         }
     }
@@ -852,8 +859,11 @@ pub async fn updater_check(app: AppHandle) -> Value {
 }
 
 #[tauri::command]
-pub async fn updater_install(app: AppHandle) -> bool {
-    install(&app).await
+pub async fn updater_install(app: AppHandle) -> Value {
+    match install(&app).await {
+        Ok(()) => json!({ "ok": true }),
+        Err(e) => json!({ "ok": false, "error": e }),
+    }
 }
 
 #[tauri::command]
@@ -885,7 +895,7 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
         return json!({ "ok": false, "error": "설치된 런처에서만 쓸 수 있어요." });
     }
     if busy(&app) {
-        return json!({ "ok": false, "error": "게임이 켜져 있거나 게임 폴더를 옮기는 중, 월드를 복원하는 중에는 설치할 수 없어요." });
+        return json!({ "ok": false, "error": BUSY_MSG });
     }
     if let Some(why) = servers_block_install() {
         return json!({ "ok": false, "error": why });

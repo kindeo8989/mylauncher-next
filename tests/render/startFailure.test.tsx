@@ -1,4 +1,4 @@
-// 시작 실패 안내는 실패한 인스턴스에만 보인다. 가짜 Rust로 고르기·시작·로그 줄·켜진 게임 알림을 보내며 플레이 버튼 모양(getPlayView)을 본다.
+// 플레이 바: 시작 실패 안내는 실패한 인스턴스에만 보이고, 게임을 끄면 "게임 실행 중"이 남지 않는다. 가짜 Rust로 고르기·시작·로그 줄·켜진 게임 알림을 보내며 플레이 버튼 모양(getPlayView)을 본다.
 import test, { before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -191,4 +191,61 @@ test('로그인 전 실패는 빨간 안내로도 알린다 (인스턴스 화면
   } finally {
     window.removeEventListener('mylauncher:toast', on);
   }
+});
+
+// 모드팩 받기처럼 어느 인스턴스인지 모를 긴 작업 (Rust begin_task: prep은 참, prepId는 null)
+const task = (games: string[] = []) => ({ ...runs(null, games), prep: true });
+const bar = () => {
+  const v = store.getPlayView()!;
+  return { title: v.title, playing: v.playing, cancellable: v.cancellable };
+};
+// a의 게임을 켠다 (차례는 Rust game_start와 같다)
+async function open(id: string) {
+  assert.equal(await flow.playInstance(id), null);
+  await wait();
+  emit('game:runs', runs(id));
+  emit('game:log', '단계: 게임 파일 받는 중');
+  emit('game:log', '게임 프로세스 시작 (PID 1)');
+  emit('game:runs', runs(null, [id]));
+}
+
+test('모드팩을 받는 중에 게임을 끄면 "게임 실행 중"이 아니라 받는 중으로 보이고 취소할 수 있다', async () => {
+  await open('a');
+  emit('game:runs', task(['a']));
+  emit('game:log', '단계: 모드팩 받는 중');
+  emit('game:log', '모드팩 받는 중... 42%');
+  assert.deepEqual(bar(), { title: '게임 실행 중', playing: true, cancellable: false });
+  emit('game:runs', task()); // 게임을 껐다. 모드팩은 아직 받는 중
+  assert.deepEqual(bar(), { title: '모드팩 받는 중', playing: false, cancellable: true });
+  assert.equal(store.getPlayView()!.progress, 42);
+  emit('game:runs', runs(null));
+  assert.deepEqual(failedView(), FINE);
+});
+
+test('게임이 켜진 채 받기가 끝나면 계속 "게임 실행 중"이다', async () => {
+  await open('a');
+  emit('game:runs', task(['a']));
+  emit('game:runs', runs(null, ['a']));
+  assert.equal(bar().title, '게임 실행 중');
+  emit('game:runs', runs(null));
+  assert.deepEqual(failedView(), FINE);
+});
+
+test('새 작업은 앞 작업의 단계·취소 표시·글을 이어받지 않는다', async () => {
+  await open('a');
+  emit('game:runs', task(['a']));
+  emit('game:runs', task()); // 단계 줄이 오기 전에 게임을 껐다
+  assert.equal(bar().title, '준비하는 중…'); // 게임을 켤 때의 "게임 파일 받는 중"이 아니다
+  assert.doesNotMatch(store.getPlayView()!.sub, /바로 게임이 켜져요/);
+  emit('game:runs', runs(null));
+
+  store.getPlayActions().startGame('verify');
+  await wait();
+  emit('game:runs', runs('a'));
+  assert.equal(bar().title, '파일 검사 중…');
+  emit('game:runs', runs(null));
+  emit('game:runs', task());
+  assert.equal(bar().title, '준비하는 중…');
+  emit('game:runs', runs(null));
+  await wait();
 });

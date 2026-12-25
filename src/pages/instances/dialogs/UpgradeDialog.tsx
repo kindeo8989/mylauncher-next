@@ -76,7 +76,7 @@ export default function UpgradeDialog({ inst, target, onClose }: { inst: Instanc
   };
 
   return (
-    <dialog ref={ref} className="notice-dialog inst-dialog cmp-dialog" aria-labelledby="upg-title" onClose={() => !busy && onClose()}>
+    <dialog ref={ref} className="notice-dialog inst-dialog cmp-dialog" aria-labelledby="upg-title" data-busy={busy ? 'true' : undefined} onClose={() => !busy && onClose()}>
       <div className="notice-dialog-body">
         <h2 id="upg-title">다른 버전으로 옮기기</h2>
         <p className="versions">

@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 const CHECK_LIMIT: Duration = Duration::from_secs(3);
 pub const OFFLINE_NOTE: &str = "알림: 서버가 꺼져 있어 메인 화면으로 시작해요";
+// 도메인의 SRV를 확인하지 못해 진짜 서버 자리를 모를 때 (home/server.rs)
+pub const UNSURE_NOTE: &str = "알림: 서버가 켜져 있는지 확인하지 못해 메인 화면으로 시작해요";
 
 // 내 서버 화면의 [접속하기]: 다음 게임 시작에 한 번만 이 주소로 바로 들어간다. 90초 안에 게임이 켜지지 않으면 버린다.
 static JOIN_ONCE: Mutex<Option<(String, Instant)>> = Mutex::new(None);
@@ -44,10 +46,10 @@ where
     }
     let Some((host, port)) = split_address(addr) else { return (Some(addr.to_string()), None) };
     let status = tokio::time::timeout(CHECK_LIMIT, check(host, port)).await.ok();
-    if status.is_some_and(|v| v["online"] == true) {
-        (Some(addr.to_string()), None)
-    } else {
-        (None, Some(OFFLINE_NOTE.to_string()))
+    match status {
+        Some(v) if v["online"] == true => (Some(addr.to_string()), None),
+        Some(v) if v["reason"] == crate::home::server::SRV_UNKNOWN => (None, Some(UNSURE_NOTE.to_string())),
+        _ => (None, Some(OFFLINE_NOTE.to_string())),
     }
 }
 
@@ -62,6 +64,8 @@ mod tests {
         assert_eq!(on, (Some("a.com:25565".into()), None));
         let off = resolve("a.com", true, |_, _| async { json!({ "online": false, "reason": "refused" }) }).await;
         assert_eq!(off, (None, Some(OFFLINE_NOTE.into())));
+        let unsure = resolve("a.com", true, |_, _| async { json!({ "online": false, "reason": "srv-unknown" }) }).await;
+        assert_eq!(unsure, (None, Some(UNSURE_NOTE.into())));
         let slow = resolve("a.com", true, |_, _| async {
             tokio::time::sleep(Duration::from_secs(30)).await;
             json!({ "online": true })

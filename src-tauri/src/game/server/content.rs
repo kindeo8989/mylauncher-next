@@ -69,7 +69,9 @@ pub fn lock_for_edit(id: &str) -> Result<Option<crate::game::InstanceLock>, Stri
     if server_id(id).is_some() {
         return Ok(None);
     }
-    crate::game::lock_instance(id).map(Some)
+    let lock = crate::game::lock_instance(id)?;
+    crate::packs::manual::note_present(&crate::game::instance::dir_of(id)); // 직접 받아 넣은 모드를 지우거나 바꾸면 다시 받을 파일로 보이지 않게
+    Ok(Some(lock))
 }
 
 #[cfg(test)]

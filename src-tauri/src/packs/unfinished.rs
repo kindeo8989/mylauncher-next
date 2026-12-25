@@ -57,12 +57,11 @@ pub fn restored(dir: &Path, time: i64) {
     }
 }
 
-// 파일 지우기: 백신·다른 프로그램이 잠깐 잡고 있으면 조금 기다렸다 다시 한다. 이미 없으면 성공.
-pub(super) fn remove_retry(file: &Path) -> std::io::Result<()> {
+// 백신·다른 프로그램이 잠깐 잡고 있으면 조금 기다렸다 다시 한다
+fn retry(work: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
     let mut tries = 1;
     loop {
-        match std::fs::remove_file(file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        match work() {
             Err(e) if tries < TRIES && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
                 tries += 1;
                 std::thread::sleep(TRY_GAP);
@@ -70,6 +69,15 @@ pub(super) fn remove_retry(file: &Path) -> std::io::Result<()> {
             r => return r,
         }
     }
+}
+
+// 파일 지우기. 이미 없으면 성공.
+pub(super) fn remove_retry(file: &Path) -> std::io::Result<()> {
+    retry(|| std::fs::remove_file(file).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }))
+}
+
+pub(super) fn rename_retry(from: &Path, to: &Path) -> std::io::Result<()> {
+    retry(|| std::fs::rename(from, to))
 }
 
 pub(super) fn trash_retry(trash: Trash, path: &Path) -> Result<(), String> {

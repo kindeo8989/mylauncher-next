@@ -106,6 +106,78 @@ pub fn parse_status(buf: &[u8]) -> Result<Option<Value>, ()> {
     })))
 }
 
+// 실제로 연결할 곳. sure가 false면 SRV를 확인하지 못해 적힌 주소를 그대로 쓴 것이다 (연결이 안 돼도 꺼졌다고 말할 수 없다)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Target {
+    pub host: String,
+    pub port: u16,
+    pub sure: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Srv {
+    Found(String, u16),
+    Missing, // SRV를 쓰지 않는 주소
+    Unknown, // 확인하지 못함 (DNS가 답하지 않음 등)
+}
+
+const SRV_LIMIT: Duration = Duration::from_millis(1500);
+const UNSURE_LIMIT: Duration = Duration::from_millis(1200); // SRV까지 더해도 자동 접속 확인(3초) 안에 끝나게
+
+// 마인크래프트는 포트가 25565일 때만 _minecraft._tcp SRV를 찾는다. IP와 점이 없는 이름(localhost 등)은 찾을 것이 없다.
+fn may_have_srv(host: &str, port: u16) -> bool {
+    port == 25565 && host.contains('.') && host.parse::<std::net::IpAddr>().is_err()
+}
+
+fn target_of(host: &str, port: u16, srv: Srv) -> Target {
+    match srv {
+        Srv::Found(h, p) => Target { host: h, port: p, sure: true },
+        s => Target { host: host.into(), port, sure: s == Srv::Missing },
+    }
+}
+
+// 적힌 주소 → 게임이 실제로 들어가는 곳 (최대 1.5초)
+pub async fn find_target(host: &str, port: u16) -> Target {
+    if !may_have_srv(host, port) {
+        return target_of(host, port, Srv::Missing);
+    }
+    let name = format!("_minecraft._tcp.{host}");
+    let srv = tokio::time::timeout(SRV_LIMIT, tokio::task::spawn_blocking(move || query_srv(&name))).await;
+    target_of(host, port, srv.ok().and_then(|r| r.ok()).unwrap_or(Srv::Unknown))
+}
+
+// 윈도우에 SRV를 묻는다 (답이 올 때까지 멈추므로 따로 떼어 부른다)
+fn query_srv(name: &str) -> Srv {
+    use windows_sys::Win32::Foundation::{DNS_ERROR_RCODE_NAME_ERROR, DNS_INFO_NO_RECORDS, ERROR_INVALID_NAME};
+    use windows_sys::Win32::NetworkManagement::Dns::{DnsFree, DnsFreeRecordList, DnsQuery_W, DNS_QUERY_STANDARD, DNS_RECORDA, DNS_RECORDW, DNS_TYPE_SRV};
+    let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    let mut list: *mut DNS_RECORDA = std::ptr::null_mut();
+    let code = unsafe { DnsQuery_W(wide.as_ptr(), DNS_TYPE_SRV, DNS_QUERY_STANDARD, std::ptr::null_mut(), &mut list, std::ptr::null_mut()) };
+    if code != 0 {
+        let missing = code == DNS_ERROR_RCODE_NAME_ERROR || code == DNS_INFO_NO_RECORDS as u32 || code == ERROR_INVALID_NAME;
+        return if missing { Srv::Missing } else { Srv::Unknown };
+    }
+    let mut found: Vec<(u16, String, u16)> = vec![];
+    let mut at = list as *const DNS_RECORDW; // W로 물으면 글자가 UTF-16인 DNS_RECORDW로 온다
+    while !at.is_null() {
+        let r = unsafe { &*at };
+        if r.wType == DNS_TYPE_SRV {
+            let d = unsafe { r.Data.SRV };
+            if !d.pNameTarget.is_null() {
+                let len = (0..).take_while(|&i| unsafe { *d.pNameTarget.add(i) } != 0).count();
+                let host = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(d.pNameTarget, len) });
+                found.push((d.wPriority, host.trim_end_matches('.').to_string(), d.wPort));
+            }
+        }
+        at = r.pNext;
+    }
+    if !list.is_null() {
+        unsafe { DnsFree(list as *const _, DnsFreeRecordList) };
+    }
+    // 여러 개면 순서 값이 가장 낮은 것
+    found.into_iter().filter(|(_, h, p)| !h.is_empty() && *p != 0).min_by_key(|(prio, _, _)| *prio).map_or(Srv::Missing, |(_, h, p)| Srv::Found(h, p))
+}
+
 fn offline(reason: &str) -> Value {
     json!({ "online": false, "reason": reason })
 }
@@ -113,43 +185,62 @@ fn offline(reason: &str) -> Value {
 // 서버에 연결해 상태를 확인한다. 항상 결과를 돌려준다.
 pub async fn check(host: &str, port: u16) -> Value {
     let fut = async {
-        let addr = match tokio::net::lookup_host((host, port)).await {
-            Ok(mut a) => match a.next() {
-                Some(a) => a,
-                None => return offline("dns"),
-            },
-            Err(_) => return offline("dns"),
-        };
-        let mut s = match tokio::net::TcpStream::connect(addr).await {
-            Ok(s) => s,
-            Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => return offline("refused"),
-            Err(_) => return offline("error"),
-        };
-        let t0 = std::time::Instant::now(); // 요청을 보낸 뒤 응답이 올 때까지의 시간(ms)을 화면에 보여 준다
-        if s.write_all(&build_request(host, port)).await.is_err() {
-            return offline("error");
-        }
-        let mut buf = vec![];
-        let mut chunk = [0u8; 8192];
-        loop {
-            match s.read(&mut chunk).await {
-                Ok(0) => return offline("closed"),
-                Ok(n) => {
-                    buf.extend_from_slice(&chunk[..n]);
-                    match parse_status(&buf) {
-                        Ok(Some(mut v)) => {
-                            v["latencyMs"] = json!(t0.elapsed().as_millis().min(60_000) as u64);
-                            return v;
-                        }
-                        Ok(None) => {}
-                        Err(()) => return offline("invalid-response"),
-                    }
-                }
-                Err(_) => return offline("error"),
-            }
-        }
+        let t = find_target(host, port).await;
+        check_at(&t, host, port).await
     };
     tokio::time::timeout(Duration::from_secs(5), fut).await.unwrap_or_else(|_| offline("timeout"))
+}
+
+// 어디로 갈지 확실하지 않은데 연결이 안 되면 꺼졌다고 하지 않고 "srv-unknown"으로 알린다.
+async fn check_at(t: &Target, host: &str, port: u16) -> Value {
+    if t.sure {
+        return ping(t, host, port).await;
+    }
+    match tokio::time::timeout(UNSURE_LIMIT, ping(t, host, port)).await {
+        Ok(v) if v["online"] == true || v["reason"] == "sleeping" => v,
+        _ => offline(SRV_UNKNOWN),
+    }
+}
+
+pub const SRV_UNKNOWN: &str = "srv-unknown";
+
+// t에 연결해 상태를 묻는다. 인사말에는 게임처럼 사용자가 적은 주소(host, port)를 적는다.
+async fn ping(t: &Target, host: &str, port: u16) -> Value {
+    let addr = match tokio::net::lookup_host((t.host.as_str(), t.port)).await {
+        Ok(mut a) => match a.next() {
+            Some(a) => a,
+            None => return offline("dns"),
+        },
+        Err(_) => return offline("dns"),
+    };
+    let mut s = match tokio::net::TcpStream::connect(addr).await {
+        Ok(s) => s,
+        Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => return offline("refused"),
+        Err(_) => return offline("error"),
+    };
+    let t0 = std::time::Instant::now(); // 요청을 보낸 뒤 응답이 올 때까지의 시간(ms)을 화면에 보여 준다
+    if s.write_all(&build_request(host, port)).await.is_err() {
+        return offline("error");
+    }
+    let mut buf = vec![];
+    let mut chunk = [0u8; 8192];
+    loop {
+        match s.read(&mut chunk).await {
+            Ok(0) => return offline("closed"),
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                match parse_status(&buf) {
+                    Ok(Some(mut v)) => {
+                        v["latencyMs"] = json!(t0.elapsed().as_millis().min(60_000) as u64);
+                        return v;
+                    }
+                    Ok(None) => {}
+                    Err(()) => return offline("invalid-response"),
+                }
+            }
+            Err(_) => return offline("error"),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -173,5 +264,64 @@ mod tests {
         assert_eq!(v["players"], 2);
         assert_eq!(v["sample"].as_array().unwrap().len(), 1);
         assert!(parse_status(&[0xff, 0xff, 0xff, 0xff, 0xff, 0xff]).is_err());
+    }
+
+    #[test]
+    fn srv_is_looked_up_only_like_the_game() {
+        assert!(may_have_srv("play.example.com", 25565));
+        for (h, p) in [("play.example.com", 25570), ("127.0.0.1", 25565), ("localhost", 25565)] {
+            assert!(!may_have_srv(h, p), "{h}:{p}");
+        }
+    }
+
+    // 답을 한 번 주는 가짜 서버
+    async fn fake_server() -> u16 {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf).await;
+            let text = br#"{"players":{"online":1,"max":5}}"#;
+            let mut packet = encode_varint(0);
+            packet.extend(encode_varint(text.len() as u32));
+            packet.extend_from_slice(text);
+            let mut full = encode_varint(packet.len() as u32);
+            full.extend(&packet);
+            let _ = s.write_all(&full).await;
+            let _ = s.read(&mut buf).await;
+        });
+        port
+    }
+
+    fn closed_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    #[tokio::test]
+    async fn srv_target_is_used_and_unsure_is_not_called_off() {
+        let closed = closed_port();
+        // 적힌 주소에는 아무도 없어도 SRV가 가리키는 곳이 켜져 있으면 켜진 것이다
+        let t = target_of("127.0.0.1", closed, Srv::Found("127.0.0.1".into(), fake_server().await));
+        assert_eq!(check_at(&t, "127.0.0.1", closed).await["online"], true);
+        // SRV를 안 쓰는 주소는 예전과 같다
+        let t = target_of("127.0.0.1", closed, Srv::Missing);
+        let v = check_at(&t, "127.0.0.1", closed).await;
+        assert!(v["online"] == false && v["reason"] != SRV_UNKNOWN, "{v}");
+        // SRV를 확인하지 못했으면 꺼졌다고 하지 않는다. 적힌 주소가 답하면 켜진 것이다
+        let t = target_of("127.0.0.1", closed, Srv::Unknown);
+        assert_eq!(check_at(&t, "127.0.0.1", closed).await["reason"], SRV_UNKNOWN);
+        let open = fake_server().await;
+        let t = target_of("127.0.0.1", open, Srv::Unknown);
+        assert_eq!(check_at(&t, "127.0.0.1", open).await["online"], true);
+    }
+
+    // 실제 DNS: SRV가 있는 주소와 없는 주소 (cargo test live_ -- --ignored)
+    #[tokio::test]
+    #[ignore]
+    async fn live_srv_lookup() {
+        // 오래된 공개 SRV 하나로 읽는 법을 확인한다
+        assert_eq!(query_srv("_imaps._tcp.gmail.com"), Srv::Found("imap.gmail.com".into(), 993));
+        assert_eq!(query_srv("_minecraft._tcp.example.com"), Srv::Missing);
     }
 }
