@@ -364,6 +364,16 @@ async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &
     }
 }
 
+// 끝났을 때의 (이름, 못 한 것). 화면이 "이름: 못 한 것"으로 붙여 보이므로, 하나만 골랐으면 못 한 것에 이름을 또 적지 않는다.
+// 여러 개를 골랐으면 하나만 들어왔어도 "인스턴스 1개"라고 한다 (다른 것의 실패가 들어온 것의 이름 뒤에 붙지 않게)
+fn done_words(picked: usize, first: &str, made: usize, errors: &[(String, String)]) -> (String, Option<String>) {
+    if picked == 1 {
+        return (first.to_string(), errors.first().map(|(_, e)| e.clone()));
+    }
+    let note = errors.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join(" / ");
+    (format!("인스턴스 {made}개"), (!note.is_empty()).then_some(note))
+}
+
 #[tauri::command]
 pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value {
     let picked: Vec<Candidate> = {
@@ -387,31 +397,34 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
     let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": null, "name": first, "text": "준비하는 중", "percent": null, "detail": "" }));
     let app2 = app.clone();
     let task = tauri::async_runtime::spawn(async move {
-        let (mut made, mut errors): (Vec<instance::Instance>, Vec<String>) = (vec![], vec![]);
+        let (mut made, mut errors): (Vec<instance::Instance>, Vec<(String, String)>) = (vec![], vec![]);
         for c in &picked {
             if control.cancelled() {
                 break;
             }
             match super::received::watched(&app, import_one(&app, c, with_saves, &control)).await {
                 Ok((i, note)) => {
-                    errors.extend(note.map(|n| format!("{}: {n}", i.name)));
+                    errors.extend(note.map(|n| (i.name.clone(), n)));
                     made.push(i);
                 }
                 Err(e) => {
                     if !control.cancelled() {
                         logbus::log(&app, format!("가져오기 실패: {} - {e}", c.name));
-                        errors.push(format!("{}: 가져오지 못했어요. {e}", c.name));
+                        errors.push((c.name.clone(), format!("가져오지 못했어요. {e}")));
                     }
                 }
             }
         }
         crate::game::end_task(&app);
         if made.is_empty() {
-            let msg = if control.cancelled() { "가져오기를 취소했어요.".to_string() } else { errors.first().cloned().unwrap_or_else(|| "가져오지 못했어요.".into()) };
+            let msg = if control.cancelled() {
+                "가져오기를 취소했어요.".to_string()
+            } else {
+                errors.first().map(|(n, e)| format!("{n}: {e}")).unwrap_or_else(|| "가져오지 못했어요.".into())
+            };
             let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
         } else {
-            let name = if made.len() == 1 { made[0].name.clone() } else { format!("인스턴스 {}개", made.len()) };
-            let note = (!errors.is_empty()).then(|| errors.join(" / "));
+            let (name, note) = done_words(picked.len(), &made[0].name, made.len(), &errors);
             let _ = app.emit("packs:state", json!({ "state": "done", "result": { "instanceId": made[0].id, "name": name, "manual": [], "gameNote": note } }));
         }
     });

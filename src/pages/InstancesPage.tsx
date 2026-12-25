@@ -28,7 +28,7 @@ import { useFileDrop } from './instances/useFileDrop';
 import { clearPackFailed, getPackFailed, getPackTask, getPackTrack, markPackUpdate, packJustEnded, preparePackRetry, subscribePackTask } from '../lib/instances/packTaskStore';
 import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
 import { useFeaturedPack } from '../lib/news/featuredPackStore';
-import { onlyGameFailed, packResultLine } from '../lib/instances/packResult';
+import { onlyGameFailed, packResultLine, resumeLabel } from '../lib/instances/packResult';
 import { shortError } from '../lib/instances/installTrack';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
 import { byName, byRecent } from '../lib/order';
@@ -575,7 +575,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                 <span>{note}</span>
                 {(noteState.again === 'pack' ? failed : noteState.again === 'game' && noteState.until) && (
                   <button type="button" className="link-button" disabled={retrying || busy || Boolean(runs.prep)} onClick={() => (noteState.again === 'pack' ? retryPack() : retryGame(noteState.until!))}>
-                    다시 시도
+                    {noteState.again === 'game' ? resumeLabel(noteState.bad) : '다시 시도'}
                   </button>
                 )}
                 <button

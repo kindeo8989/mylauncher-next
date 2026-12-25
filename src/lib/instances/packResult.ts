@@ -8,15 +8,25 @@ export function packResultLine(s: PackState, name: string, update: boolean): { t
     const who = s.result?.name ?? name;
     const note = s.result?.gameNote;
     const more = s.result?.note ? ` ${s.result.note}` : ''; // 치우지 못한 옛 파일 안내
-    if (note) return { text: `${who}: ${note}${more}`, bad: Boolean(more) || !note.includes('취소') };
+    const said = onlyGameFailed(note) ? note!.replace(' 플레이를 누르면 이어서 받아요.', '') : note;
+    if (note) return { text: `${who}: ${said}${more}`, bad: Boolean(more) || !note.includes('취소') };
     return { text: `'${who}' ${what}를 마쳤어요.${more}`, bad: Boolean(more) };
   }
   if (s.error?.includes('취소')) return { text: `'${name}' ${what}를 취소했어요.`, bad: false };
   return { text: `'${name}' ${what} 실패: ${s.error ?? ''}`, bad: true };
 }
 
-// 모드팩은 들어갔고 게임 파일만 (취소가 아니라) 못 받은 것: [다시 시도]가 게임 파일만 이어서 받으면 된다. 글은 Rust packs/run.rs의 gameNote
-export const onlyGameFailed = (note: string | null | undefined) => /^모드팩은 (넣었|업데이트했)어요\. 게임 파일은 받지 못했어요/.test(note ?? '');
+// 모드팩은 들어갔고 게임 파일만 못 받은 것(실패·취소): 글 옆의 버튼(resumeLabel)이 게임 파일만 이어서 받는다. 로그인 전에는 플레이 버튼이 없어서 "플레이를 누르면…"은 버튼으로 대신한다.
+// 글은 Rust packs/run.rs의 gameNote와 packs/import_local의 하나만 가져온 것
+export const onlyGameFailed = (note: string | null | undefined) => /^(모드팩은 (넣었|업데이트했)|파일은 가져왔)어요\. 게임 파일(은 받지 못했| 받기는 취소했)어요/.test(note ?? '');
+export const resumeLabel = (bad: boolean) => (bad ? '다시 시도' : '이어서 받기');
+
+// ↓ 창의 [업데이트]·[받기]를 지금 못 누르는 까닭 (누를 수 있으면 undefined)
+export function updateWait(s: { packName?: string; playing: boolean; busy: boolean }): string | undefined {
+  if (s.packName) return `'${s.packName}' 받기가 끝나면 할 수 있어요.`;
+  if (s.playing) return '게임을 끄면 할 수 있어요.';
+  return s.busy ? '지금 받는 것이 끝나면 할 수 있어요.' : undefined;
+}
 
 // 게임 파일을 못 받고 끝난 뒤에 나머지를 마저 받았으면, 남아 있던 "취소했어요" 글을 다 됐다는 글로 바꾼다
 export function packDoneNow(s: PackState, line: { text: string; bad: boolean }, list: { id: string; installed: boolean }[]): { text: string; bad: boolean } {

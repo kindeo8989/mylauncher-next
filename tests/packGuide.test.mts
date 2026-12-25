@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { packDoneNow, packResultLine, waitingName } from '../src/lib/instances/packResult.ts';
+import { packDoneNow, packResultLine, resumeLabel, updateWait, waitingName } from '../src/lib/instances/packResult.ts';
 import { installConfirmLines, samePackNames } from '../src/pages/find/installConfirm.ts';
 
 const done = (gameNote: string | null, note: string | null = null) => ({ state: 'done' as const, result: { instanceId: 'a', name: '팩', manual: [], gameNote, note } });
@@ -8,12 +8,25 @@ const done = (gameNote: string | null, note: string | null = null) => ({ state: 
 test('게임 파일 받기만 취소·실패했으면 "마쳤어요"라고 하지 않는다', () => {
   const cancel = packResultLine(done('모드팩은 넣었어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.'), '팩', false);
   assert.match(cancel.text, /^팩: 모드팩은 넣었어요\. 게임 파일 받기는 취소/);
-  assert.doesNotMatch(cancel.text, /마쳤/);
+  assert.doesNotMatch(cancel.text, /마쳤|플레이를/); // 로그인 전에는 플레이 버튼이 없다: 글 옆의 버튼이 대신한다
+  assert.equal(resumeLabel(cancel.bad), '이어서 받기');
   assert.equal(cancel.bad, false);
   const fail = packResultLine(done('모드팩은 넣었어요. 게임 파일은 받지 못했어요.'), '팩', false);
   assert.doesNotMatch(fail.text, /마쳤/);
   assert.equal(fail.bad, true);
   assert.equal(packResultLine(done(null), '팩', false).text, "'팩' 설치를 마쳤어요.");
+});
+
+test('여러 개를 가져온 글은 어느 것인지 몰라서 버튼 없이 글을 그대로 둔다', () => {
+  const note = '둘째: 파일은 가져왔어요. 게임 파일 받기는 취소했어요. 플레이를 누르면 이어서 받아요.';
+  assert.equal(packResultLine(done(note), '팩', false).text, `팩: ${note}`);
+});
+
+test('↓ 창의 [업데이트]를 못 누르는 까닭', () => {
+  assert.equal(updateWait({ packName: '새 팩', playing: false, busy: true }), "'새 팩' 받기가 끝나면 할 수 있어요.");
+  assert.equal(updateWait({ playing: true, busy: true }), '게임을 끄면 할 수 있어요.');
+  assert.equal(updateWait({ playing: false, busy: true }), '지금 받는 것이 끝나면 할 수 있어요.');
+  assert.equal(updateWait({ playing: false, busy: false }), undefined);
 });
 
 test('치우지 못한 옛 파일이 있으면 끝난 글에 붙여 알린다', () => {

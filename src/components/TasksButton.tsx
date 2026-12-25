@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
 import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
-import { packDoneNow } from '../lib/instances/packResult';
+import { onlyGameFailed, packDoneNow, resumeLabel, updateWait } from '../lib/instances/packResult';
 import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
 import { getExportDone, getExportTask, subscribeExport } from '../lib/instances/exportStore';
 import { loadModList } from '../lib/mods/modsStore';
@@ -47,6 +47,9 @@ export default function TasksButton() {
   if (exporting) tasks.push({ key: 'export', title: `${exporting.name} 내보내기`, sub: exporting.text, percent: exporting.percent });
   if (launcher.status === 'downloading') tasks.push({ key: 'launcher', title: `런처 ${launcher.version ?? ''} 받는 중`, sub: '다 받으면 다시 시작할 때 설치해요', percent: launcher.percent ?? null });
   const playing = Boolean(view?.playing);
+  const wait = updateWait({ packName: pack?.name, playing, busy: Boolean(view?.busy) });
+  const result = lastDone?.state.result;
+  const left = result && onlyGameFailed(result.gameNote) && list.some((i) => i.id === result.instanceId && !i.installed) ? result.instanceId : null; // 게임 파일만 남은 인스턴스
 
   // ---- 받을 수 있는 업데이트 ----
   const rows = list.filter((i) => updates[i.id]?.hasUpdate);
@@ -76,9 +79,9 @@ export default function TasksButton() {
     };
   }, [d.setOpen]);
 
-  // RPG 서버 모드 받기: 그 인스턴스로 바꾸고 받기만 한다 (게임은 켜지 않는다)
-  const getServerMods = async (i: Instance) => {
-    const err = await selectInstance(i.id);
+  // 그 인스턴스로 바꾸고 받기만 한다 (게임은 켜지 않는다): RPG 서버 모드, 모드팩을 넣은 뒤 못 받은 게임 파일
+  const getOnly = async (id: string) => {
+    const err = await selectInstance(id);
     if (err) showToast(err, true);
     else window.dispatchEvent(new Event('mylauncher:start-update'));
   };
@@ -145,7 +148,19 @@ export default function TasksButton() {
           )}
           {!tasks.length && !playing && <p className="versions task-empty">지금 받는 것이 없어요.</p>}
           {exportDone && !exporting && <p className={`versions task-done m-rise${exportDone.bad ? ' bad' : ''}`}>{exportDone.text}</p>}
-          {done && !pack && !(view?.busy && lastDone.state.result?.gameNote) && <p className={`versions task-done m-rise${done.bad ? ' bad' : ''}`}>{done.text}</p>}
+          {done && !pack && !(view?.busy && lastDone.state.result?.gameNote) && (
+            <p className={`versions task-done m-rise${done.bad ? ' bad' : ''}`}>
+              {done.text}
+              {left && (
+                <>
+                  {' '}
+                  <button type="button" className="link-button" onClick={() => getOnly(left)}>
+                    {resumeLabel(done.bad)}
+                  </button>
+                </>
+              )}
+            </p>
+          )}
 
           <div className="tasks-head">
             <h2>업데이트</h2>
@@ -165,11 +180,11 @@ export default function TasksButton() {
                   <span className="versions">{i.managed ? `서버 모드 ${u.serverCount ?? 0}개${u.serverBytes ? ` · ${formatSize(u.serverBytes)}` : ''}` : `모드팩 ${i.source?.versionName ?? ''} → ${to}`}</span>
                 </div>
                 {i.managed ? (
-                  <button type="button" className="outline-button" disabled={Boolean(view?.busy)} onClick={() => getServerMods(i)}>
+                  <button type="button" className="outline-button" disabled={Boolean(wait)} title={wait} onClick={() => getOnly(i.id)}>
                     받기
                   </button>
                 ) : (
-                  <button type="button" className="outline-button" disabled={Boolean(view?.busy) || Boolean(pack) || starting} onClick={() => updatePack(i, u.latest!.id)}>
+                  <button type="button" className="outline-button" disabled={Boolean(wait) || starting} title={wait} onClick={() => updatePack(i, u.latest!.id)}>
                     업데이트
                   </button>
                 )}
