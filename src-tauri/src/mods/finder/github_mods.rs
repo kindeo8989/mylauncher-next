@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::Digest;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const RECORD: &str = ".mylauncher-github.json";
@@ -196,10 +196,154 @@ fn write_record(dir: &Path, list: &[Got]) -> Result<(), String> {
 
 // 같은 릴리스·같은 파일인데 지문이 다르면 true (올린 사람이 파일을 바꿔치기)
 pub fn changed_since(list: &[Got], g: &Got) -> bool {
-    list.iter().any(|o| o.owner.eq_ignore_ascii_case(&g.owner) && o.repo.eq_ignore_ascii_case(&g.repo) && o.release == g.release && o.asset == g.asset && o.sha1 != g.sha1)
+    list.iter().any(|o| same_repo(o, g) && o.release == g.release && o.asset == g.asset && o.sha1 != g.sha1)
 }
 
-// 넣기: 받기 → 모드인지 확인 → 같은 저장소에서 받았던 옛 jar는 휴지통 → 새 jar 놓기 → 기록
+// ---- 같은 저장소의 다른 모드 구별 ----
+
+// 파일 이름에서 버전 부분을 뺀 낱말들: "mymod-api-1.20.1-2.0-beta.3.jar" → [mymod, api]. 로더 이름과 버전 뒤의 낱말(api·addon)은 남긴다.
+// (patchnotes::stem은 첫 버전에서 끊어 "mod-1.0-api"와 "mod-1.0"을 같다고 봐서 여기에는 못 쓴다)
+fn name_words(file: &str) -> Vec<String> {
+    let version = crate::re!(r"^(?:(?:v|mc|r|b|build|pre|rc|alpha|beta|snapshot|release)\.?)?\d+(?:\.\w+)*$|^(?:mc|pre|rc|alpha|beta|snapshot|release|build)$");
+    let base = file.to_lowercase();
+    let base = base.strip_suffix(".disabled").unwrap_or(&base);
+    let base = base.strip_suffix(".jar").unwrap_or(base);
+    base.split(['-', '_', ' ', '+', '(', ')', '[', ']']).filter(|t| !t.is_empty() && !version.is_match(t)).map(String::from).collect()
+}
+
+fn same_name(a: &str, b: &str) -> bool {
+    let words = name_words(a);
+    !words.is_empty() && words == name_words(b)
+}
+
+type Ids = Option<(String, Vec<String>)>; // conflicts::own_ids: (첫 modId, modId 전부)
+
+// 같은 모드인지: 둘 다 modId를 읽었으면 modId로만, 못 읽었으면 버전을 뺀 파일 이름으로. 애매하면 다른 모드로 본다 (지우는 것보다 두는 쪽이 안전하다).
+fn same_mod(old: &Ids, new: &Ids, old_asset: &str, new_asset: &str) -> bool {
+    match (old, new) {
+        (Some((a, old_all)), Some((b, new_all))) => a == b || (new_all.contains(a) && old_all.contains(b)),
+        _ => same_name(old_asset, new_asset),
+    }
+}
+
+// 새 릴리스의 파일 중 전에 받은 것과 같은 모드로 보이는 것. 여럿이면(마인크래프트 버전마다 따로 등) 이름이 가장 비슷한 것.
+fn like_asset<'a>(release: &'a Value, old: &str) -> Option<&'a str> {
+    let names: Vec<&str> = release["assets"].as_array()?.iter().filter_map(|a| a["name"].as_str()).collect();
+    let parts = |n: &str| n.to_lowercase().split(['-', '_', ' ', '+']).map(String::from).collect::<Vec<_>>();
+    let before = parts(old);
+    let shared = |n: &str| parts(n).iter().filter(|p| before.contains(p)).count();
+    names.iter().find(|n| **n == old).or_else(|| names.iter().rev().filter(|n| same_name(n, old)).max_by_key(|n| shared(n))).copied()
+}
+
+// 이 모드의 새 릴리스 (없으면 None). 한 저장소에서 여러 모드를 넣었으면(alone=false) 이 모드의 파일이 있는 릴리스만 본다.
+fn newer_for(g: &Got, alone: bool, releases: &[Value]) -> Option<Value> {
+    let mut stable = releases.iter().filter(|r| r["prerelease"] != true);
+    let newest = if alone { stable.next() } else { stable.find(|r| like_asset(r, &g.asset).is_some()) }?;
+    (newest["id"].as_u64() != Some(g.release)).then(|| json!({ "id": newest["id"], "tag": newest["tag"], "name": newest["name"], "asset": like_asset(newest, &g.asset) }))
+}
+
+fn same_repo(a: &Got, b: &Got) -> bool {
+    a.owner.eq_ignore_ascii_case(&b.owner) && a.repo.eq_ignore_ascii_case(&b.repo)
+}
+
+// 기록한 모드의 파일 (켜 둔 것·꺼 둔 것 중 지금 있는 것)
+fn files_of(mods: &Path, g: &Got) -> Vec<PathBuf> {
+    [mods.join(&g.file), mods.join(format!("{}.disabled", g.file))].into_iter().filter(|f| f.is_file()).collect()
+}
+
+fn shown_name(f: &Path) -> String {
+    f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+// ---- 넣기 ----
+
+type Trash = dyn Fn(&Path) -> Result<(), String>;
+
+// 새 파일을 제자리에 둔다. 같은 이름의 파일이 있으면 휴지통으로 보내고, 새 파일을 못 옮기면 사본으로 되돌린다.
+fn place(part: &Path, target: &Path, trash: &Trash) -> Result<(), String> {
+    if !target.is_file() {
+        return jsonfile::rename_retry(part, target).map_err(|e| format!("새 파일을 넣지 못했어요. ({e})"));
+    }
+    let backup = part.with_extension("old");
+    let r = (|| {
+        std::fs::copy(target, &backup).map_err(|_| "옛 파일을 따로 복사하지 못해 바꾸지 않았어요.".to_string())?;
+        trash(target).map_err(|_| "옛 파일을 휴지통으로 보내지 못해 바꾸지 않았어요. 다른 프로그램이 쓰고 있는지 확인해 주세요.".to_string())?;
+        jsonfile::rename_retry(part, target).map_err(|_| match std::fs::rename(&backup, target) {
+            Ok(()) => "새 파일을 옮기지 못했어요. 옛 파일은 그대로예요.".to_string(),
+            Err(_) => "새 파일을 옮기지 못했어요. 옛 파일은 휴지통에서 되돌릴 수 있어요.".to_string(),
+        })
+    })();
+    let _ = std::fs::remove_file(&backup);
+    r
+}
+
+#[derive(Debug, PartialEq)]
+struct Placed {
+    changed: bool,           // 같은 릴리스·파일인데 지문이 바뀌었다
+    warning: Option<String>, // 넣었지만 알릴 말 (옛 파일을 못 치움·같은 모드가 두 개)
+}
+
+// 받아서 검사까지 마친 part를 mods에 넣고 기록한다. 같은 저장소에서 받은 것 중 같은 모드의 옛 파일만 (새 파일을 넣은 뒤) 휴지통으로 보낸다.
+// 휴지통으로 못 보낸 옛 파일은 기록에 남기고(다음에 다시 치운다) 알린다.
+fn put_jar(dir: &Path, mc: &str, loader: &str, part: &Path, got: &Got, trash: &Trash) -> Result<Placed, String> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(()); // 기록을 읽고-고쳐-쓰는 동안 한 번에 하나
+    let _one = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let list = read_record_checked(dir)?;
+    let changed = changed_since(&list, got);
+    let mods = dir.join("mods");
+    let target = mods.join(&got.file);
+    let ids = |f: &Path| crate::mods::conflicts::own_ids(f, mc, loader);
+    let new_ids = ids(part);
+    let (mut keep, mut old_files): (Vec<Got>, Vec<(Got, Vec<PathBuf>)>) = (vec![], vec![]);
+    for o in list {
+        let same_file = o.file.eq_ignore_ascii_case(&got.file);
+        if !same_repo(&o, got) {
+            if !same_file {
+                keep.push(o); // 같은 이름이면 그 파일은 이제 새 파일이다
+            }
+            continue;
+        }
+        let files = files_of(&mods, &o);
+        if same_file || files.iter().any(|f| same_mod(&ids(f), &new_ids, &o.asset, &got.asset)) {
+            let files = files.into_iter().filter(|f| !(same_file && shown_name(f).eq_ignore_ascii_case(&got.file))).collect();
+            old_files.push((o, files));
+        } else if !files.is_empty() {
+            keep.push(o); // 같은 저장소의 다른 모드 (파일이 이미 없는 기록은 버린다)
+        }
+    }
+    place(part, &target, trash)?;
+    let mut left: Vec<String> = vec![];
+    for (o, files) in old_files {
+        let failed: Vec<String> = files.iter().filter(|f| trash(f).is_err() || f.is_file()).map(|f| shown_name(f)).collect();
+        if !failed.is_empty() && !o.file.eq_ignore_ascii_case(&got.file) {
+            keep.push(o);
+        }
+        left.extend(failed);
+    }
+    keep.push(got.clone());
+    write_record(dir, &keep)?;
+    // 같은 모드가 켜진 채로 또 있는지 (휴지통으로 못 보낸 옛 파일, 다른 곳에서 받아 둔 같은 모드)
+    let others: Vec<PathBuf> = std::fs::read_dir(&mods)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_file() && shown_name(p).to_lowercase().ends_with(".jar") && !shown_name(p).eq_ignore_ascii_case(&got.file))
+        .collect();
+    let main = new_ids.map(|i| i.0);
+    let twice = crate::core::system::par_map(&others, |p| left.contains(&shown_name(p)) || main.is_some() && ids(p).map(|i| i.0) == main);
+    let twice: Vec<String> = others.iter().zip(twice).filter(|(_, t)| *t).map(|(p, _)| shown_name(p)).collect();
+    let warning = if !twice.is_empty() {
+        Some(format!("{} 파일을 넣었지만 같은 모드가 또 켜져 있어요: {}. 그대로 켜면 튕길 수 있으니 모드 목록에서 하나를 빼 주세요.", got.file, twice.join(", ")))
+    } else if !left.is_empty() {
+        Some(format!("{} 파일을 넣었지만 옛 파일을 휴지통으로 보내지 못했어요: {}. 직접 지워 주세요.", got.file, left.join(", ")))
+    } else {
+        None
+    };
+    Ok(Placed { changed, warning })
+}
+
+// 넣기: 받기 → 모드인지 확인 → 악성코드 흔적 검사 → 새 jar 놓기 → 같은 저장소에서 받았던 같은 모드의 옛 jar는 휴지통 → 기록
 async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Value) -> Result<Value, String> {
     // 받기가 끝날 때까지 이 인스턴스를 잡는다 (그 사이 [플레이]가 눌리지 않게)
     let _lock = crate::game::lock_instance(id).map_err(|_| "게임이 켜져 있거나 받는 중이에요.".to_string())?;
@@ -236,30 +380,12 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
     }
     let got =
         Got { owner: owner.into(), repo: repo.into(), release: release["id"].as_u64().unwrap_or(0), tag: release["tag"].as_str().unwrap_or("").into(), asset: name.clone(), file: name.clone(), sha1 };
-    let mut list = read_record_checked(&dir).inspect_err(|_| {
+    let (g, p4) = (got.clone(), part.clone());
+    let placed = tauri::async_runtime::spawn_blocking(move || put_jar(&dir, &inst.mc_version, &inst.loader, &p4, &g, &crate::core::system::move_to_trash)).await;
+    let placed = placed.unwrap_or_else(|_| Err("모드를 넣는 중 멈췄어요.".into())).inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
     })?;
-    let changed = changed_since(&list, &got);
-    // 같은 저장소에서 받았던 예전 파일은 휴지통으로 (이름이 같으면 덮어쓴다)
-    for old in list.iter().filter(|o| o.owner.eq_ignore_ascii_case(owner) && o.repo.eq_ignore_ascii_case(repo) && o.file != name) {
-        for f in [mods.join(&old.file), mods.join(format!("{}.disabled", old.file))] {
-            if f.is_file() {
-                let _ = crate::core::system::move_to_trash(&f);
-            }
-        }
-    }
-    let target = mods.join(&name);
-    if target.is_file() {
-        crate::core::system::move_to_trash(&target)?;
-    }
-    std::fs::rename(&part, &target).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        e.to_string()
-    })?;
-    list.retain(|o| !(o.owner.eq_ignore_ascii_case(owner) && o.repo.eq_ignore_ascii_case(repo)));
-    list.push(got.clone());
-    write_record(&dir, &list)?;
-    Ok(json!({ "ok": true, "id": id, "file": name, "sha1": got.sha1, "changed": changed }))
+    Ok(json!({ "ok": true, "id": id, "file": name, "sha1": got.sha1, "changed": placed.changed, "warning": placed.warning }))
 }
 
 // 방금 만든 시험 복제본을 휴지통으로 보낸다. 이름이 [시험]으로 시작하는 인스턴스만 (다른 인스턴스는 건드리지 않는다). 치웠으면 true.
@@ -359,20 +485,20 @@ pub async fn gh_install(id: String, repo: String, release: u64, asset: String, t
     }
 }
 
-// 이 인스턴스에 GitHub에서 넣은 모드마다 새 릴리스가 있는지
+// 이 인스턴스에 GitHub에서 넣은 모드마다 새 릴리스가 있는지 (한 저장소에서 여러 모드를 넣었으면 모드마다 한 줄)
 #[tauri::command]
 pub async fn gh_check(id: String) -> Value {
     if !instance::safe_id(&id) {
         return fail("인스턴스를 찾지 못했어요.");
     }
-    let got = read_record(&instance::dir_of(&id));
+    let dir = instance::dir_of(&id);
+    let mut got = read_record(&dir);
+    got.retain(|g| !files_of(&dir.join("mods"), g).is_empty()); // 모드 목록에서 지운 것은 보이지 않는다
     let mut out = vec![];
     for g in &got {
-        let newest = releases(&g.owner, &g.repo).await.ok().and_then(|l| l.into_iter().find(|r| r["prerelease"] != true));
-        out.push(json!({
-            "repo": format!("{}/{}", g.owner, g.repo), "tag": g.tag, "file": g.file,
-            "newer": newest.as_ref().filter(|n| n["id"].as_u64() != Some(g.release)).map(|n| json!({ "id": n["id"], "tag": n["tag"], "name": n["name"] })),
-        }));
+        let alone = got.iter().filter(|o| same_repo(o, g)).count() == 1;
+        let newer = releases(&g.owner, &g.repo).await.ok().and_then(|l| newer_for(g, alone, &l));
+        out.push(json!({ "repo": format!("{}/{}", g.owner, g.repo), "tag": g.tag, "file": g.file, "newer": newer }));
     }
     json!({ "ok": true, "mods": out })
 }
@@ -467,6 +593,142 @@ mod tests {
         assert!(!changed_since(&[g.clone()], &Got { release: 2, sha1: "b".into(), ..g.clone() }));
         assert!(!changed_since(&[g.clone()], &g));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn mod_jar(path: &Path, id: &str) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        z.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(format!("{{\"id\":\"{id}\",\"version\":\"1\"}}").as_bytes()).unwrap();
+        z.finish().unwrap();
+    }
+
+    fn got(release: u64, file: &str) -> Got {
+        Got { owner: "o".into(), repo: "r".into(), release, tag: format!("v{release}"), asset: file.into(), file: file.into(), sha1: format!("{release}{file}") }
+    }
+
+    fn fake_trash(p: &Path) -> Result<(), String> {
+        std::fs::remove_file(p).map_err(|e| e.to_string())
+    }
+
+    // 시험용 인스턴스 폴더 (끝나면 지운다)
+    struct Inst(PathBuf);
+    impl Drop for Inst {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    impl Inst {
+        fn new(tag: &str) -> Inst {
+            let d = std::env::temp_dir().join(format!("mlw-ghput-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(d.join("mods")).unwrap();
+            Inst(d)
+        }
+        // 받은 것처럼 .part를 만들고 넣는다. id가 없으면 읽을 수 없는 jar
+        fn put(&self, g: &Got, id: Option<&str>, trash: &Trash) -> Result<Placed, String> {
+            let part = self.0.join("mods").join(format!("{}.part", g.file));
+            match id {
+                Some(id) => mod_jar(&part, id),
+                None => std::fs::write(&part, "not a zip").unwrap(),
+            }
+            put_jar(&self.0, "1.20.1", "fabric", &part, g, trash)
+        }
+        fn files(&self) -> Vec<String> {
+            let mut v: Vec<String> = std::fs::read_dir(self.0.join("mods")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            v.sort();
+            v
+        }
+        fn record(&self) -> Vec<String> {
+            let mut v: Vec<String> = read_record(&self.0).into_iter().map(|g| format!("{}@{}", g.file, g.tag)).collect();
+            v.sort();
+            v
+        }
+    }
+    const FINE: Result<Placed, String> = Ok(Placed { changed: false, warning: None });
+
+    // 한 저장소에서 본체와 API를 차례로 넣으면 둘 다 남고, 하나를 업데이트해도 다른 것은 그대로다
+    #[test]
+    fn two_mods_of_one_repo_live_together() {
+        let t = Inst::new("two");
+        assert_eq!(t.put(&got(1, "cool-1.0.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!(t.put(&got(1, "cool-api-1.0.jar"), Some("cool_api"), &fake_trash), FINE);
+        assert_eq!(t.files(), ["cool-1.0.jar", "cool-api-1.0.jar"]);
+        assert_eq!(t.record(), ["cool-1.0.jar@v1", "cool-api-1.0.jar@v1"]);
+        assert_eq!(t.put(&got(2, "cool-2.0.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!(t.files(), ["cool-2.0.jar", "cool-api-1.0.jar"]);
+        assert_eq!(t.record(), ["cool-2.0.jar@v2", "cool-api-1.0.jar@v1"]);
+        // 같은 이름으로 다시 넣어도 하나, 바뀐 지문은 알린다
+        let swapped = Got { sha1: "x".into(), ..got(2, "cool-2.0.jar") };
+        assert_eq!(t.put(&swapped, Some("cool"), &fake_trash), Ok(Placed { changed: true, warning: None }));
+        assert_eq!(t.files(), ["cool-2.0.jar", "cool-api-1.0.jar"]);
+        // 파일 이름이 완전히 바뀌어도 modId가 같으면 같은 모드
+        assert_eq!(t.put(&got(3, "renamed.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!(t.files(), ["cool-api-1.0.jar", "renamed.jar"]);
+    }
+
+    // 꺼 둔 옛 파일도 바꾸고, 파일이 없어진 기록은 버린다 (저장소마다 하나만 적던 옛 기록 파일에서 시작)
+    #[test]
+    fn disabled_old_file_and_gone_entries() {
+        let t = Inst::new("off");
+        mod_jar(&t.0.join("mods").join("cool-1.0.jar.disabled"), "cool");
+        mod_jar(&t.0.join("mods").join("other.jar"), "other");
+        let old = r#"{"mods":[{"owner":"O","repo":"R","release":1,"tag":"v1","asset":"cool-1.0.jar","file":"cool-1.0.jar","sha1":"a"},
+            {"owner":"o","repo":"r","release":1,"tag":"v1","asset":"gone-1.0.jar","file":"gone-1.0.jar","sha1":"b"},
+            {"owner":"x","repo":"other","release":1,"tag":"v1","asset":"other.jar","file":"other.jar","sha1":"c"}]}"#;
+        std::fs::write(t.0.join(RECORD), old).unwrap();
+        assert_eq!(t.put(&got(2, "cool-2.0.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!(t.files(), ["cool-2.0.jar", "other.jar"]);
+        assert_eq!(t.record(), ["cool-2.0.jar@v2", "other.jar@v1"]);
+    }
+
+    // modId를 못 읽으면 버전을 뺀 파일 이름으로, 애매하면 둔다
+    #[test]
+    fn unreadable_old_jar_falls_back_to_names() {
+        let t = Inst::new("names");
+        std::fs::write(t.0.join("mods").join("cool-1.20.1-1.0.jar"), "broken").unwrap();
+        std::fs::write(t.0.join("mods").join("cool-1.20.1-1.0-api.jar"), "broken").unwrap();
+        write_record(&t.0, &[got(1, "cool-1.20.1-1.0.jar"), got(1, "cool-1.20.1-1.0-api.jar")]).unwrap();
+        assert_eq!(t.put(&got(2, "cool-1.20.1-2.0-beta.3.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!(t.files(), ["cool-1.20.1-1.0-api.jar", "cool-1.20.1-2.0-beta.3.jar"]);
+        assert!(same_name("Mod_Forge-1.20.1-v2.jar", "mod-forge-mc1.21-3.0.1.jar.disabled"));
+        assert!(!same_name("mod-forge-1.0.jar", "mod-fabric-1.0.jar") && !same_name("3d-skins-1.0.jar", "skins-1.0.jar"));
+        assert!(!same_name("1.0.jar", "2.0.jar"), "이름이 버전뿐이면 알 수 없다");
+    }
+
+    // 옛 파일을 휴지통으로 못 보내면: 새 파일은 들어가고, 옛것은 기록에 남고, 그냥 성공으로 말하지 않는다. 다음에 다시 치운다
+    #[test]
+    fn failed_trash_is_told_and_remembered() {
+        let t = Inst::new("trash");
+        t.put(&got(1, "cool-1.0.jar"), Some("cool"), &fake_trash).unwrap();
+        let r = t.put(&got(2, "cool-2.0.jar"), Some("cool"), &|_| Err("잠김".into())).unwrap();
+        assert!(r.warning.is_some_and(|w| w.contains("또 켜져") && w.contains("cool-1.0.jar")));
+        assert_eq!(t.record(), ["cool-1.0.jar@v1", "cool-2.0.jar@v2"]);
+        assert_eq!(t.put(&got(3, "cool-3.0.jar"), Some("cool"), &fake_trash), FINE);
+        assert_eq!((t.files(), t.record()), (vec!["cool-3.0.jar".to_string()], vec!["cool-3.0.jar@v3".to_string()]));
+        // 이름이 같은 파일을 못 비키면 넣지 않고 옛 파일·기록은 그대로
+        assert!(t.put(&Got { sha1: "y".into(), ..got(3, "cool-3.0.jar") }, Some("cool"), &|_| Err("잠김".into())).is_err());
+        assert_eq!(read_record(&t.0)[0].sha1, got(3, "cool-3.0.jar").sha1);
+        assert!(t.files().contains(&"cool-3.0.jar".to_string()) && !t.files().iter().any(|f| f.ends_with(".old")));
+        // 다른 곳에서 받아 둔 같은 모드가 켜져 있어도 알린다 (그 파일은 건드리지 않는다)
+        mod_jar(&t.0.join("mods").join("from-modrinth.jar"), "cool");
+        let r = t.put(&got(4, "cool-4.0.jar"), Some("cool"), &fake_trash).unwrap();
+        assert!(r.warning.is_some_and(|w| w.contains("from-modrinth.jar")) && t.files().contains(&"from-modrinth.jar".to_string()));
+    }
+
+    // 새 릴리스 확인: 한 저장소에 모드가 여럿이면 자기 파일이 있는 릴리스만 보고, 받을 파일도 자기 것을 고른다
+    #[test]
+    fn newer_release_per_mod() {
+        let rel = |id: u64, names: &[&str]| json!({ "id": id, "tag": format!("v{id}"), "name": "", "prerelease": id == 9, "assets": names.iter().map(|n| json!({ "name": n })).collect::<Vec<_>>() });
+        let list = [rel(9, &["cool-9.jar"]), rel(3, &["cool-3.0.jar"]), rel(2, &["cool-1.20.1-2.0.jar", "cool-api-1.21-2.0.jar", "cool-api-1.20.1-2.0.jar"])];
+        let main = newer_for(&got(1, "cool-1.0.jar"), false, &list).unwrap();
+        assert_eq!((main["id"].as_u64(), main["asset"].as_str()), (Some(3), Some("cool-3.0.jar")));
+        let api = newer_for(&got(1, "cool-api-1.20.1-1.0.jar"), false, &list).unwrap();
+        assert_eq!((api["id"].as_u64(), api["asset"].as_str()), (Some(2), Some("cool-api-1.20.1-2.0.jar")));
+        assert_eq!(newer_for(&got(2, "cool-api-1.20.1-2.0.jar"), false, &list), None);
+        // 하나만 넣었으면 예전처럼 가장 새 릴리스 (이름이 달라졌어도 알린다)
+        let one = newer_for(&got(1, "old-name.jar"), true, &list).unwrap();
+        assert_eq!((one["id"].as_u64(), one["asset"].is_null()), (Some(3), true));
     }
 }
 

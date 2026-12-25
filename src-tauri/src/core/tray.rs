@@ -23,8 +23,11 @@ struct State {
 #[derive(Default)]
 pub struct TrayHider(Mutex<State>);
 
+// 열린 창 전부. 메인 창은 늘 맨 뒤: 차례로 앞으로 꺼낼 때 마지막 것이 맨 앞에 남는다 (card-duel 창에 런처가 가려지지 않게)
 fn windows(app: &AppHandle) -> Vec<WebviewWindow> {
-    app.webview_windows().into_values().collect()
+    let mut list: Vec<_> = app.webview_windows().into_values().collect();
+    list.sort_by_key(|w| w.label() == "main");
+    list
 }
 fn minimized(w: &WebviewWindow) -> bool {
     w.is_minimized().unwrap_or(false)
