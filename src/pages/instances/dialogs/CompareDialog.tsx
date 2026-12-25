@@ -1,9 +1,10 @@
 // 두 인스턴스 비교 창 (AF): 버전·로더·메모리·Java, 모드(modId 기준: 한쪽에만 있음 / 버전 다름 / 같음), 리소스 팩·셰이더 팩.
-// 한쪽에만 있는 모드는 [이쪽으로 복사]로 다른 인스턴스에 넣을 수 있다 (버전·로더가 안 맞으면 한 번 더 묻는다).
+// 한쪽에만 있는 모드는 [복사]로 다른 인스턴스에 넣을 수 있다 (버전·로더가 안 맞으면 한 번 더 묻는다).
 import { useCallback, useEffect, useState } from 'react';
 import { Dropdown } from '../../../components/Dropdown';
 import { useInstances } from '../../../lib/instances/instancesStore';
 import { formatRam } from '../../../lib/format';
+import { josa } from '../../../lib/josa';
 import { invoke } from '../../../lib/tauri';
 import { showToast } from '../../../lib/toast';
 import { useDialog } from '../parts';
@@ -36,12 +37,13 @@ export default function CompareDialog({ inst, open, onClose }: { inst: Instance;
   const ref = useDialog(open);
   const { list } = useInstances();
   const others = list.filter((i) => i.id !== inst.id);
+  const first = others.find((i) => i.mcVersion === inst.mcVersion && i.loader === inst.loader) ?? others[0]; // 모드를 옮겨 쓸 수 있는 것(같은 버전·로더)부터
   const [other, setOther] = useState('');
   const [res, setRes] = useState<CompareResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (open) setOther((o) => (others.some((i) => i.id === o) ? o : (others[0]?.id ?? '')));
+    if (open) setOther((o) => (others.some((i) => i.id === o) ? o : (first?.id ?? '')));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, inst.id]);
 
@@ -95,21 +97,25 @@ export default function CompareDialog({ inst, open, onClose }: { inst: Instance;
 
   // 한쪽에만 있는 모드 목록. 받는 쪽이 서버 인스턴스면 복사 버튼을 보이지 않는다 (서버 모드로 관리)
   const modList = (mods: CompareMod[], from: CompareSide, to: CompareSide) => (
-    <ul className="cmp-list">
-      {mods.map((m) => (
-        <li key={m.file}>
-          <span title={m.file}>
-            {modLabel(m)}
-            {!m.enabled && <small> · 꺼짐</small>}
-          </span>
-          {m.enabled && !to.server && (
-            <button type="button" className="link-button" disabled={busy} title={`${to.name}에 이 모드를 복사해요`} onClick={() => copy(from.id, to.id, [m.file])}>
-              {to.name}에 복사
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      {!to.server && mods.some((m) => m.enabled) && <p className="versions">[복사]를 누르면 '{to.name}'에 넣어요.</p>}
+      <ul className="cmp-list">
+        {mods.map((m) => (
+          <li key={m.file}>
+            <span title={m.file}>{modLabel(m)}</span>
+            {!m.enabled ? (
+              <small title={to.server ? undefined : '꺼 둔 모드는 복사하지 않아요'}>{to.server ? '꺼짐' : '꺼짐 · 켜면 복사돼요'}</small>
+            ) : (
+              !to.server && (
+                <button type="button" className="link-button" disabled={busy} aria-label={`${josa(m.name, '을/를')} ${to.name}에 복사`} onClick={() => copy(from.id, to.id, [m.file])}>
+                  복사
+                </button>
+              )
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
   );
 
   return (

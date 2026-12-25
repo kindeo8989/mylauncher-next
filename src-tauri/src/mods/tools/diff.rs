@@ -70,6 +70,20 @@ fn by_key(list: &[ModEntry]) -> BTreeMap<String, &ModEntry> {
     m
 }
 
+// jar 정보를 못 읽어 modId가 빈 모드(켜고 끄는 순간에 기록하면 생긴다)는 다른 쪽의 같은 파일에서 modId와 이름을 빌려 온다.
+// 안 그러면 한쪽은 파일 이름, 다른 쪽은 modId로 짝지어 같은 모드가 "생김"과 "빠짐"에 둘 다 나온다.
+fn fill(list: &[ModEntry], other: &[ModEntry]) -> Vec<ModEntry> {
+    let known: BTreeMap<String, &ModEntry> = other.iter().filter(|e| e.mod_id.is_some()).map(|e| (base_file(&e.file).to_lowercase(), e)).collect();
+    let mut out = list.to_vec();
+    for e in out.iter_mut().filter(|e| e.mod_id.is_none()) {
+        // 이 쪽에 같은 modId의 다른 파일이 있으면 그대로 둔다 (하나가 가려진다)
+        if let Some(k) = known.get(&base_file(&e.file).to_lowercase()).filter(|k| !list.iter().any(|x| x.mod_id == k.mod_id)) {
+            (e.mod_id, e.name) = (k.mod_id.clone(), k.name.clone());
+        }
+    }
+    out
+}
+
 fn differs(a: &ModEntry, b: &ModEntry) -> bool {
     match (&a.version, &b.version) {
         (Some(x), Some(y)) => x != y,
@@ -79,7 +93,8 @@ fn differs(a: &ModEntry, b: &ModEntry) -> bool {
 }
 
 pub fn diff(before: &[ModEntry], after: &[ModEntry]) -> Changes {
-    let (a, b) = (by_key(before), by_key(after));
+    let (before, after) = (fill(before, after), fill(after, before));
+    let (a, b) = (by_key(&before), by_key(&after));
     let mut out = Changes::default();
     for (k, x) in &a {
         match b.get(k) {
@@ -98,7 +113,8 @@ pub fn diff(before: &[ModEntry], after: &[ModEntry]) -> Changes {
 
 // 둘 다 있는 모드 중 켜짐·꺼짐만 다른 것 (타임머신 "다른 점"에 이름을 보이려고). diff는 이것을 같은 것으로 센다.
 pub fn toggled(before: &[ModEntry], after: &[ModEntry]) -> Vec<Updated> {
-    let (a, b) = (by_key(before), by_key(after));
+    let (before, after) = (fill(before, after), fill(after, before));
+    let (a, b) = (by_key(&before), by_key(&after));
     let mut out: Vec<Updated> =
         a.iter().filter_map(|(k, x)| b.get(k).filter(|y| y.enabled != x.enabled).map(|y| Updated { key: k.clone(), name: y.name.clone(), before: (*x).clone(), after: (*y).clone() })).collect();
     out.sort_by(|x, y| x.name.to_lowercase().cmp(&y.name.to_lowercase()));
@@ -125,6 +141,23 @@ mod tests {
         assert_eq!((c.updated[0].before.version.as_deref(), c.updated[0].after.version.as_deref()), (Some("15.2.0"), Some("15.3.0")));
         assert_eq!(c.same, 1); // 끈 것은 같은 모드
         assert!(!after[1].enabled);
+    }
+
+    // 켜고 끄는 순간에 기록해 modId를 못 읽은 모드: 같은 파일이면 같은 모드로 본다 (켜짐·꺼짐만 다름)
+    #[test]
+    fn unread_mod_is_paired_by_file() {
+        let now = vec![e("jei-15.jar.disabled", Some("jei"), Some("15"))];
+        let rec = vec![e("JEI-15.jar", None, None)];
+        for (x, y) in [(&now, &rec), (&rec, &now)] {
+            let c = diff(x, y);
+            assert_eq!((c.same, c.added.len(), c.removed.len(), c.updated.len()), (1, 0, 0, 0));
+            let t = toggled(x, y);
+            assert_eq!((t.len(), t[0].after.name.as_str()), (1, "JEI"));
+        }
+        // 다른 파일이면 짝짓지 않는다. 같은 modId가 이미 있으면 빌려 오지 않는다
+        assert_eq!(diff(&now, &[e("other.jar", None, None)]).added.len(), 1);
+        let two = vec![e("jei-14.jar", Some("jei"), Some("14")), e("jei-15.jar", None, None)];
+        assert_eq!(diff(&two, &now).removed.len(), 1);
     }
 
     #[test]

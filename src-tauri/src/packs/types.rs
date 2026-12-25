@@ -309,10 +309,11 @@ pub const KEPT_NOTE: &str = "미리 기록하지 못해서 되돌리지 못한 �
 // 되돌리기에 실패하면 아무것도 더 건드리지 않는다(`pending` 기록이 남아 다음 업데이트가 받다 만 파일을 치운다). 오류 글은 되돌리기 화면을 안내한다.
 // 돌려주는 것: 기록할 때 담지 못해서 되돌리지 않고 그대로 둔 파일
 pub(super) fn rollback_update(root: &Path, dir: &Path, time: i64, track: Option<&[u8]>) -> Result<Vec<String>, String> {
-    let done = crate::game::timemachine::rollback_to(root, dir, time).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '되돌리기'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?;
+    let done =
+        crate::game::timemachine::rollback_to(root, dir, time).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '예전 상태로'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?;
     let file = dir.join(TRACK_FILE);
     match track {
-        Some(b) => std::fs::write(&file, b).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '되돌리기'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?,
+        Some(b) => std::fs::write(&file, b).map_err(|e| format!("{ROLLBACK_FAILED}. ({e}) 인스턴스의 '예전 상태로'에서 \"모드팩 업데이트 전\" 기록을 골라 되돌려 주세요."))?,
         None => {
             let _ = std::fs::remove_file(&file); // 원래 목록이 없던 인스턴스
         }

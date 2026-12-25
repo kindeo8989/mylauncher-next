@@ -505,7 +505,8 @@
   height: var(--btn-h);
   min-height: 0;
 }
-.cv-tool .dd {
+/* 바로 안의 것만: 도구 줄 단추가 띄우는 창(GitHub·비교·섞기)도 이 줄 안에 그려진다 */
+.cv-tool > .dd {
   width: 128px;
   flex: none;
 }
@@ -515,10 +516,10 @@
     flex-basis: 112px;
     padding: 0 8px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) .dd {
+  .ip-body.fill .cv-tool:has(.cv-word) > .dd {
     width: 112px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) .dd-button {
+  .ip-body.fill .cv-tool:has(.cv-word) > .dd .dd-button {
     padding: 0 8px;
     gap: 8px;
   }
@@ -1640,6 +1641,7 @@
   flex: none;
 }
 .tm-list {
+  flex: none; /* 아래의 다른 점이 길어도 눌려 사라지지 않게 (창이 스크롤된다) */
   display: grid;
   gap: 4px;
   max-height: 280px;

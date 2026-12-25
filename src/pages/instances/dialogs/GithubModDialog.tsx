@@ -117,6 +117,7 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
         void reloadInstances();
         showToast(`시험 인스턴스를 만들고 ${josa(r.file ?? '', '을/를')} 넣었어요. 인스턴스 목록에서 [시험]으로 시작하는 이름을 찾아 주세요.`);
       } else if (!r.warning) showToast(`${josa(r.file ?? '', '을/를')} 넣었어요.`);
+      if (!r.created) window.dispatchEvent(new CustomEvent<string>('mylauncher:inst-files', { detail: inst.id })); // 뒤의 모드 목록을 다시 읽는다
       onClose();
     } finally {
       setBusy(false);
