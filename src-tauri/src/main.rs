@@ -10,6 +10,7 @@ mod mods;
 mod packs;
 mod update;
 
+use crate::core::second_start::{self, SecondStart};
 use crate::core::{crash_log, logbus, tray};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
@@ -28,6 +29,8 @@ pub struct Flags {
     pub library_moving: AtomicBool,   // 게임 폴더를 옮기는 중
     pub close_after_move: AtomicBool, // 옮기는 중에 "취소하고 닫기"를 골랐다
     pub asking_close: AtomicBool,     // 그 물음 창이 떠 있다
+    pub main_opened: AtomicBool,      // 이번에 켠 뒤 메인 창을 만든 적이 있다 (아니면 아직 켜는 중)
+    pub main_opening: AtomicBool,     // 닫힌 메인 창을 다시 만드는 중 (reopen_main_window)
 }
 
 // 런처를 끄면 안 되는 때: 게임을 받거나 하는 중, 또는 모드·팩을 받는 중(인스턴스 잡기 locks는 Flags.busy에 안 들어간다), 서버 파일을 받는 중
@@ -82,6 +85,7 @@ fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .center()
         .on_navigation(is_app_url)
         .build()?;
+    app.state::<Flags>().main_opened.store(true, Ordering::SeqCst);
 
     let handle = app.clone();
     win.on_window_event(move |event| {
@@ -140,6 +144,41 @@ fn fail_startup(app: &AppHandle, splash: Option<tauri::WebviewWindow>, detail: &
     });
 }
 
+// 런처가 켜져 있는데 또 켰을 때 (초대 링크를 누른 것 포함). 보통은 있는 창을 앞으로, 메인 창이 닫혀 없으면(card-duel 창만 남음) 새로 만든다.
+fn on_second_start(app: &AppHandle) {
+    let flags = app.state::<Flags>();
+    let closing = flags.quitting.load(Ordering::SeqCst) || game::server::sleep::is_closing();
+    match second_start::decide(app.get_webview_window("main").is_some(), flags.main_opened.load(Ordering::SeqCst), flags.main_opening.load(Ordering::SeqCst), closing) {
+        SecondStart::ShowWindows => {
+            let hider = app.state::<TrayHider>();
+            if !hider.show(app) {
+                hider.reveal(app);
+            }
+        }
+        SecondStart::OpenMain => reopen_main_window(app),
+        SecondStart::Wait => {}
+    }
+}
+
+// 닫힌 메인 창을 다시 만든다. 이 콜백은 창을 다루는 스레드에서 불려서, 여기서 바로 만들면 윈도우에서 멈출 수 있다 → async에서 만든다.
+// 켤 때 한 번 하는 일(설정 적용·업데이트 확인·계정 준비)은 런처가 계속 켜져 있었으니 다시 하지 않는다.
+fn reopen_main_window(app: &AppHandle) {
+    app.state::<Flags>().main_opening.store(true, Ordering::SeqCst);
+    let h = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match create_main_window(&h) {
+            Ok(w) => bring_to_front(&w),
+            Err(e) => {
+                // card-duel 창은 그대로 둔다 (켤 때와 달리 런처를 끄지 않는다). 다시 켜면 또 해 본다
+                use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+                crash_log::write(&h, "main-window", &e.to_string());
+                h.dialog().message("런처 창을 열지 못했어요.\n\n잠시 뒤 런처를 다시 켜 주세요.").title("MyLauncher").kind(MessageDialogKind::Error).show(|_| {});
+            }
+        }
+        h.state::<Flags>().main_opening.store(false, Ordering::SeqCst); // 창 목록에 들어간 뒤에 푼다 (그 사이 또 켜도 하나만)
+    });
+}
+
 fn open_splash(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
     WebviewWindowBuilder::new(app, "splash", WebviewUrl::App("splash.html".into()))
         .title("MyLauncher")
@@ -163,10 +202,7 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             // 이미 켜져 있을 때 초대 링크(mylauncher://…)를 누르면 그 링크가 이쪽으로 넘어온다
             packs::invite::receive(Some(app), args);
-            let hider = app.state::<TrayHider>();
-            if !hider.show(app) {
-                hider.reveal(app);
-            }
+            on_second_start(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())

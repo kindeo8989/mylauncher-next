@@ -37,7 +37,7 @@ interface Installed {
   repo: string; // 주인/저장소
   tag: string;
   file: string;
-  newer: { id: number; tag: string; name: string } | null;
+  newer: { id: number; tag: string; name: string; asset: string | null } | null; // asset: 그 릴리스에서 같은 모드로 보이는 파일
 }
 interface InstallResult {
   ok: boolean;
@@ -45,6 +45,7 @@ interface InstallResult {
   id?: string;
   file?: string;
   changed?: boolean; // 같은 릴리스·파일인데 지문이 바뀜
+  warning?: string | null; // 넣었지만 알릴 말 (같은 모드가 두 개 켜져 있음·옛 파일을 못 치움)
   created?: boolean;
 }
 
@@ -74,14 +75,14 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
     };
   }, [open, inst.id]);
 
-  const load = async (repo = url, pickRelease?: number) => {
+  const load = async (repo = url, pickRelease?: number, pickAsset?: string | null) => {
     setBusy(true);
     try {
       const r = await invoke<ReleasesResult>('gh_releases', { repo }).catch(() => ({ ok: false, error: '목록을 받지 못했어요.' }) as ReleasesResult);
       setRes(r);
       const first = r.releases?.find((x) => x.id === pickRelease) ?? r.releases?.[0];
       setRel(first?.id ?? null);
-      setAsset(first?.assets[0]?.name ?? '');
+      setAsset((first?.assets.find((a) => a.name === pickAsset) ?? first?.assets[0])?.name ?? '');
     } finally {
       setBusy(false);
     }
@@ -111,10 +112,11 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
       const r = await invoke<InstallResult>('gh_install', { id: inst.id, repo: repoName, release: release.id, asset, target }).catch(() => ({ ok: false, error: '넣지 못했어요.' }) as InstallResult);
       if (!r.ok) return showToast(r.error ?? '넣지 못했어요.', true);
       if (r.changed) showToast('주의: 전에 받은 같은 릴리스 파일과 내용이 달라요. 올린 사람이 파일을 바꿨어요.', true);
+      if (r.warning) showToast(r.warning, true);
       if (r.created) {
         void reloadInstances();
         showToast(`시험 인스턴스를 만들고 ${josa(r.file ?? '', '을/를')} 넣었어요. 인스턴스 목록에서 [시험]으로 시작하는 이름을 찾아 주세요.`);
-      } else showToast(`${josa(r.file ?? '', '을/를')} 넣었어요.`);
+      } else if (!r.warning) showToast(`${josa(r.file ?? '', '을/를')} 넣었어요.`);
       onClose();
     } finally {
       setBusy(false);
@@ -131,9 +133,11 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
             <small>이 인스턴스에 GitHub에서 넣은 모드</small>
             <ul className="cmp-list">
               {installed.map((m) => (
-                <li key={m.repo}>
+                <li key={`${m.repo}/${m.file}`}>
                   <span title={m.file}>
                     {m.repo} · {m.tag}
+                    {/* 한 저장소에서 여러 모드를 넣었으면 어느 것인지 파일 이름으로 */}
+                    {installed.some((o) => o !== m && o.repo.toLowerCase() === m.repo.toLowerCase()) && ` · ${m.file}`}
                   </span>
                   {m.newer ? (
                     <button
@@ -142,7 +146,7 @@ export default function GithubModDialog({ inst, open, onClose, askUser }: { inst
                       disabled={busy}
                       onClick={() => {
                         setUrl(`https://github.com/${m.repo}`);
-                        void load(`https://github.com/${m.repo}`, m.newer!.id);
+                        void load(`https://github.com/${m.repo}`, m.newer!.id, m.newer!.asset);
                       }}
                     >
                       새 릴리스 {m.newer.tag}

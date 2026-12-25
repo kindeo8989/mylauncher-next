@@ -246,7 +246,7 @@ pub async fn settings_pick_java(app: AppHandle, slot: u32) -> Value {
 pub async fn settings_java_info() -> Value {
     let (component, need) = java::active_requirement();
     let jp = settings::JavaPrefs::new(&settings::load(), crate::game::instance::active().settings.java_path).for_need(need);
-    if jp.is_none() && !java::bundled_exe(&component).exists() {
+    if jp.is_none() && !java::bundled_complete(&component) {
         return json!({ "ok": true, "pending": true, "custom": false });
     }
     let exe = jp.as_deref().map(java::resolve_java).unwrap_or_else(|| java::bundled_exe(&component));
