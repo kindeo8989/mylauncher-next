@@ -8,7 +8,8 @@ import { InstIcon } from '../instances/parts';
 import { ProviderIcon } from '../../components/ProviderIcon';
 import { EmptyState } from '../../components/EmptyState';
 import { sortsFor, categoryLabel, hitTags } from './labels';
-import { PROVIDER_NAME, keyOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
+import { settleChild } from '../../lib/animOnce';
+import { PROVIDER_NAME, keyOf, makerOf, toggleCat, type CatProvider, type Cats, type FindSearch, type Found } from './useFindSearch';
 
 const MAX_TAGS = 3;
 const MARK_NAME = { sponsored: 'Sponsored', gem: 'Hidden Gem', popular: 'Popular' };
@@ -241,7 +242,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
           )}
         </EmptyState>
       )}
-      <ul className={`${grid ? 'fd-grid' : 'fr-list'}${refreshing ? ' refreshing' : ''}`} key={grid ? 'g' : 'r'}>
+      <ul className={`${grid ? 'fd-grid' : 'fr-list'}${refreshing ? ' refreshing' : ''}`} key={grid ? 'g' : 'r'} onAnimationEnd={settleChild}>
         {hits.map((h, n) => {
           const enter = n < 8 ? 'm-stagger' : 'm-swap'; // 처음 8개만 차례로, 이어 받은 것은 흐림만
           const at = { '--i': n } as CSSProperties;
@@ -261,9 +262,9 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
                     {art(h)}
                   </span>
                   <strong>{h.title}</strong>
-                  {h.author && (
+                  {makerOf(h) && (
                     <span className="fd-by">
-                      <ByAuthor name={h.author} go={authorLink?.(h)} />
+                      <ByAuthor name={makerOf(h)!} go={authorLink?.(h)} />
                     </span>
                   )}
                   <span className="fd-desc">{h.description}</span>
@@ -296,7 +297,7 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
                 <span className="fr-text">
                   <span className="fr-name">
                     <strong>{h.title}</strong>
-                    {h.author && <ByAuthor name={h.author} go={authorLink?.(h)} />}
+                    {makerOf(h) && <ByAuthor name={makerOf(h)!} go={authorLink?.(h)} />}
                   </span>
                   <span className="fr-desc">{h.description}</span>
                   <span className="fr-tags">

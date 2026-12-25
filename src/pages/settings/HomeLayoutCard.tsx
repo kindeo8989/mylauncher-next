@@ -46,6 +46,8 @@ const SPECS: Spec[] = [
   { name: 'launcherHomeManage', k: '관리 버튼 인스턴스 설정', title: '관리 버튼', desc: '플레이 옆의 [관리] 버튼이에요', options: SHOW },
 ];
 
+const TOPIC = ['card:layout']; // 옛 되돌리기는 배치를 통째로 되살리므로 새 안내가 오면 버린다
+
 // seq: 다른 곳(테마 코드 적용·홈 기본값으로)에서 배치를 바꿨을 때 올라간다
 export default function HomeLayoutCard({ seq }: { seq: number }) {
   const read = () => Object.fromEntries(SPECS.map((s) => [s.name, window[s.name].get()])) as Record<LayoutName, string>;
@@ -61,9 +63,9 @@ export default function HomeLayoutCard({ seq }: { seq: number }) {
       run: () => {
         window.launcherLookChoices.setAll(before);
         setValues(read());
-            showToast('되돌렸어요');
+        showToast('되돌렸어요', false, undefined, TOPIC);
       },
-    });
+    }, TOPIC);
   };
   const isDefault = window.launcherLookChoices.isLayoutDefault();
   const reset = () => {
@@ -75,9 +77,9 @@ export default function HomeLayoutCard({ seq }: { seq: number }) {
       run: () => {
         window.launcherLookChoices.setAll(before);
         setValues(read());
-            showToast('되돌렸어요');
+        showToast('되돌렸어요', false, undefined, TOPIC);
       },
-    });
+    }, TOPIC);
   };
   return (
     <>

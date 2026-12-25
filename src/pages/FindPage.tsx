@@ -19,12 +19,15 @@ import { ProviderIcon } from '../components/ProviderIcon';
 import { G, Ico } from '../components/Ico';
 import { josa } from '../lib/josa';
 import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus, type RowGet } from './find/list';
+import { settleChild } from '../lib/animOnce';
+import { useApp } from '../app/AppContext';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 import AuthorPage, { type AuthorRef } from './find/AuthorPage';
 import TargetDialog from './find/TargetDialog';
 import VersionPickDialog, { type PickQuery, type PickSite } from './find/VersionPickDialog';
 import type { FindKind } from './instances/content';
+import { fitVersions } from './instances/packButton';
 
 type Source = 'all' | Provider;
 type Cat = { id: string; name: string };
@@ -58,6 +61,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [chosen, setChosen] = useState<Found | null>(null);
   const [author, setAuthor] = useState<AuthorRef | null>(null); // 상세의 [만든 사람]을 눌러 연 제작자 페이지 (그 위에 상세를 또 열 수 있다)
   const [startTab, setStartTab] = useState<DetailTab>('intro');
+  const [fromList, setFromList] = useState(false); // 상세를 찾기 목록에서 열었다 (제작자 화면·인스턴스 개요에서 연 것은 필터를 넘기지 않는다)
   const [starting, setStarting] = useState(''); // [설치]를 눌러 시작하는 중인 모드팩
   const [target, setTarget] = useState<{ hit: Found; version?: PackVersion } | null>(null); // 넣을 곳 고르기 창 (모드·팩·월드)
   const [picker, setPicker] = useState<Found | null>(null); // 두 사이트에 같이 있는 것의 버전 고르기 창
@@ -128,12 +132,19 @@ export default function FindPage({ active }: { active: boolean }) {
       fromInstance.current = true;
       setKind('modpacks'); // 인스턴스 개요의 [보기]는 모드팩 상세다
       setStartTab('intro');
+      setFromList(false);
       setAuthor(null);
       setChosen((e as CustomEvent<Found>).detail);
     };
     window.addEventListener('mylauncher:find-pack', onPack);
     return () => window.removeEventListener('mylauncher:find-pack', onPack);
   }, []);
+
+  // F5: 목록을 처음부터 다시 찾는다. 상세·제작자 페이지를 보는 중이면 다시 확인할 것이 없다(false)
+  const { registerRefresh } = useApp();
+  const inDetail = Boolean(chosen || author);
+  const { search } = find;
+  useEffect(() => registerRefresh('find', () => (inDetail ? false : search(true))), [registerRefresh, inDetail, search]);
 
   // 다른 탭으로 나가면 열려 있던 상세·제작자 페이지는 닫는다 (돌아오면 찾기 목록이 보인다. 필터·검색은 그대로)
   useEffect(() => {
@@ -205,8 +216,9 @@ export default function FindPage({ active }: { active: boolean }) {
     setLoaderFilter('');
     setCats(NO_CATS);
   };
-  const choose = (h: Found, tab: DetailTab = 'intro') => {
+  const choose = (h: Found, tab: DetailTab = 'intro', list = true) => {
     setStartTab(tab);
+    setFromList(list);
     setChosen(h);
   };
 
@@ -230,6 +242,7 @@ export default function FindPage({ active }: { active: boolean }) {
   };
   // 제작자 페이지로 갈 수 있는 모드팩인지 (Modrinth는 이름, CurseForge는 검색 결과의 제작자 id가 있어야 한다. FTB는 없다)
   const authorOf = (h: Found): AuthorRef | null => {
+    if (h.provider === 'modrinth' && h.org) return { provider: 'modrinth', who: h.org.id, name: h.org.name, org: true }; // 단체 것은 올린 사람의 목록에 없다
     if (!h.author) return null;
     if (h.provider === 'modrinth') return /^[A-Za-z0-9_-]{1,40}$/.test(h.author) ? { provider: 'modrinth', who: h.author, name: h.author } : null;
     if (h.provider === 'curseforge') return h.authorId && /^\d{1,12}$/.test(h.authorId) ? { provider: 'curseforge', who: h.authorId, name: h.author } : null;
@@ -238,7 +251,7 @@ export default function FindPage({ active }: { active: boolean }) {
   // 제작자 페이지의 카드: 다른 종류(모드 등)면 찾기 화면의 종류도 그것으로 바꿔서 연다 (받기 방식이 종류마다 달라서)
   const openFromAuthor = (h: Found) => {
     if (h.kind && h.kind !== kind) pickKind(kindOf(h.kind));
-    choose(h);
+    choose(h, 'intro', false);
   };
   const openAuthor = (h: Found) => {
     const a = authorOf(h);
@@ -255,7 +268,7 @@ export default function FindPage({ active }: { active: boolean }) {
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
       // 필터에서 고른 버전·모드 로더에 맞는 것 중에서 고른다
-      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!modLoader || !x.loaders?.length || x.loaders.includes(modLoader)));
+      const fits = fitVersions(v.versions ?? [], mcFilter, modLoader);
       const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
       // 같은 마인크래프트 버전에 모드 로더가 여럿이면 저절로 고르지 않고 물어본다
@@ -359,7 +372,7 @@ export default function FindPage({ active }: { active: boolean }) {
   return (
     <>
       {author && (
-        <AuthorPage key={`${author.provider}:${author.who}`} active={active} hidden={Boolean(chosen)} author={author} onOpen={openFromAuthor} />
+        <AuthorPage key={`${author.provider}:${author.org ? 'org:' : ''}${author.who}`} active={active} hidden={Boolean(chosen)} author={author} onOpen={openFromAuthor} />
       )}
       {chosen && (
         <PackDetail
@@ -368,6 +381,7 @@ export default function FindPage({ active }: { active: boolean }) {
           hit={chosen}
           start={startTab}
           find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }}
+          want={packs && fromList ? { mc: mcFilter, loader: modLoader } : undefined}
           jump={{ tag: { can: (t) => catOf(chosen, t) !== null, pick: (t) => pickTag(chosen, t) }, author: authorOf(chosen) ? () => openAuthor(chosen) : undefined }}
         />
       )}
@@ -386,7 +400,7 @@ export default function FindPage({ active }: { active: boolean }) {
       {target && packs === false && <TargetDialog hit={target.hit} kind={rustKind as FindKind} plugin={plugins} version={target.version} onClose={() => setTarget(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page="find" hidden={!active || Boolean(chosen || author)}>
         {side && (
-          <aside className="fs" aria-label="필터">
+          <aside className="fs" aria-label="필터" onAnimationEnd={settleChild}>
             <FilterHead count={filterCount} onReset={reset} />
             <div className="fs-scroll">
               {kind === 'worlds' ? (

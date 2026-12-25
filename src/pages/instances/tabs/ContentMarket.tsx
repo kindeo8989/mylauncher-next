@@ -12,6 +12,7 @@ import PackDetail, { type DetailTab } from '../../find/PackDetail';
 import VersionPickDialog, { type PickQuery, type PickSite } from '../../find/VersionPickDialog';
 import { ProviderIcon } from '../../../components/ProviderIcon';
 import { CategoryGroups, FilterHead, FindBar, FindResults, RadioGroup, keep, saved, useFindLayout, usePageBack, useReturnFocus } from '../../find/list';
+import { settleChild } from '../../../lib/animOnce';
 import { sortFrom, sortOk } from '../../find/labels';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type SearchResult } from '../../find/useFindSearch';
 import { wordOf, fitLine, marketOk, modName, alreadyHave, onlineOf, type FindKind, type MarketKind } from '../content';
@@ -227,7 +228,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
       {picker && <VersionPickDialog<ModVersion> key={keyOf(picker)} hit={picker} verb="받기" load={pickLoad} onPick={(s, v) => install(picker, v.id, s)} onClose={() => setPicker(null)} />}
       <section className={`page fp${side ? '' : ' wide'}`} data-page={page} hidden={!active || Boolean(chosen)} ref={root}>
         {side && (
-          <aside className="fs" aria-label="받을 것 고르기">
+          <aside className="fs" aria-label="받을 것 고르기" onAnimationEnd={settleChild}>
             <div className="fs-inst">
               <BackButton className="back-sq" />
               <InstArt inst={inst} />

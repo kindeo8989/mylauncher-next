@@ -12,7 +12,7 @@ import InstanceMenu from './InstanceMenu';
 import InstanceSettings from './InstanceSettings';
 import { InstanceTabBody, tabsFor, type AskUser, type ManageTab } from './tabs/InstanceTabs';
 import Overview from './tabs/Overview';
-import type { Instance, ListResult, UpdateInfo } from './types';
+import type { Instance, ListResult, PackVersion, UpdateInfo } from './types';
 import { swapDone } from '../../lib/animOnce';
 
 interface Props {
@@ -30,7 +30,7 @@ interface Props {
   onRename: () => void;
   onRemove: () => void;
   onManual: () => void;
-  onUpdatePack: (versionId: string) => void;
+  onUpdatePack: (versionId: string, picked?: PackVersion) => void;
 }
 
 export default function InstancePane({ inst, selected, active, busy, update, tab, tabSeq, onTab, onMarket, askUser, onChanged, onRename, onRemove, onManual, onUpdatePack }: Props) {

@@ -295,10 +295,14 @@
 }
 .sp-side a.dim {
   opacity: 0.4;
-  pointer-events: none;
+}
+.sp-side a.dim:hover,
+.sp-side a.dim:focus-visible {
+  opacity: 1; /* 눌러도 된다: 찾기를 풀고 그 묶음으로 간다 */
 }
 /* 설정 목차의 알림 점. 첫 설정 화면의 단계 점(.sp-dot, setup.css)과 이름이 같아서 목차 안으로 좁혀 둔다 */
 .sp-side .sp-dot {
+  position: static; /* setup.css의 absolute를 되돌린다 (안 되돌리면 화면 맨 위 구석에 숨는다) */
   width: 8px;
   height: 8px;
   border-radius: 999px;
@@ -1107,8 +1111,8 @@ textarea.sp-field {
 }
 
 /* ---- 화면 아래 안내의 [되돌리기] (components/Toast) ---- */
-.toast.has-action {
-  pointer-events: auto;
+.toast.has-action,
+.toast-ghost.has-action {
   display: flex;
   align-items: center;
   gap: 12px;

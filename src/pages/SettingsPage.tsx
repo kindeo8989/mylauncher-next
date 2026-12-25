@@ -404,6 +404,16 @@ export default function SettingsPage({ active }: { active: boolean }) {
     const el = document.getElementById(id);
     return !el || Boolean(el.closest('[data-off]'));
   };
+  // 목차 누르기. 찾는 중에 맞는 줄이 없어 흐린 것을 누르면 찾기를 풀고 그 묶음으로 간다
+  const pick = (id: string) => {
+    if (!dimmed(id)) return go(id);
+    setQuery('');
+    requestAnimationFrame(() => go(id, false)); // 찾기가 풀린 뒤에
+  };
+  // 화면을 떠나면 찾기를 지운다 (다음에 열었을 때 "맞는 설정이 없어요"만 보이지 않게)
+  useEffect(() => {
+    if (!active) setQuery('');
+  }, [active]);
   const clearQuery = () => {
     setQuery('');
     search.current?.focus();
@@ -515,13 +525,13 @@ export default function SettingsPage({ active }: { active: boolean }) {
           <span className="sp-brk" />
           {TOC.filter((t) => !t.sub).map((t) => (
             <Fragment key={t.id}>
-              <TocLink t={t} on={spot.sec === t.id} dim={dimmed(t.id)} onGo={go} dot={t.id === 's-account' && !accountName} mark={t.id === 's-storage' && Boolean(library?.missing)} />
+              <TocLink t={t} on={spot.sec === t.id} dim={dimmed(t.id)} onGo={pick} dot={t.id === 's-account' && !accountName} mark={t.id === 's-storage' && Boolean(library?.missing)} />
               {/* 작은 항목: 지금 묶음이면 부드럽게 펼쳐진다 (칸 높이만 바뀌고 위치는 안 튄다) */}
               {TOC.some((x) => x.of === t.id) && (
                 <div className={`sp-subs${spot.sec === t.id ? ' open' : ''}`}>
                   <div className="sp-subs-in">
                     {TOC.filter((x) => x.of === t.id).map((x) => (
-                      <TocLink key={x.id} t={x} on={spot.sub === x.id} dim={dimmed(x.id)} onGo={go} dot={false} mark={false} />
+                      <TocLink key={x.id} t={x} on={spot.sub === x.id} dim={dimmed(x.id)} onGo={pick} dot={false} mark={false} />
                     ))}
                   </div>
                 </div>
@@ -537,7 +547,7 @@ export default function SettingsPage({ active }: { active: boolean }) {
             aria-label="정보"
             onClick={(e) => {
               e.preventDefault();
-              go('s-info');
+              pick('s-info');
             }}
           >
             <span>{version ? `MyLauncher v${version}` : 'MyLauncher'}</span>
@@ -560,11 +570,11 @@ export default function SettingsPage({ active }: { active: boolean }) {
             <GameSection settings={settings} data={data} inst={inst} loadSeq={loadSeq} loadFailed={loadFailed} />
             <BehaveSection settings={settings} />
             <BackupSection settings={settings} data={data} inst={inst} folderMissing={Boolean(library?.missing)} backupRoot={backupRoot} visible={backupSeen || searching} />
-            <DecorSection settings={settings} active={active} loadSeq={loadSeq} layoutSeq={layoutSeq} onLayoutChanged={bumpLayout} />
+            <DecorSection settings={settings} inst={inst} active={active} loadSeq={loadSeq} layoutSeq={layoutSeq} onLayoutChanged={bumpLayout} />
             <StorageSection data={data} library={library} inst={inst} visible={storageSeen || searching} />
             <UpdateSection settings={settings} version={version} />
             <NetSection settings={settings} />
-            <AdvSection settings={settings} inst={inst} folderMissing={Boolean(library?.missing)} />
+            <AdvSection settings={settings} inst={inst} />
             <Sec id="s-info" title="정보" desc="런처와 지금 고른 인스턴스예요">
               <div className="sp-card">
                 <div className="sp-facts" data-k="버전 정보">
@@ -615,7 +625,6 @@ function TocLink({ t, on, dim, dot, mark, onGo }: { t: (typeof TOC)[number]; on:
         href={`#${t.id}`}
         className={`${t.sub ? 'sub' : ''}${on ? ' on' : ''}${dim ? ' dim' : ''}`}
         aria-current={on ? 'location' : undefined}
-        tabIndex={dim ? -1 : undefined}
         onClick={(e) => {
           e.preventDefault();
           onGo(t.id);

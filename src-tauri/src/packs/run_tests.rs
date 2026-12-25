@@ -636,7 +636,7 @@ async fn failed_new_install_leaves_nothing() {
 // 다른 프로그램이 잡고 있어 지우지 못한 옛 모드는 잊지 않고 알리고, 다음 업데이트가 치운다
 #[tokio::test]
 async fn locked_old_mod_is_removed_next_time() {
-    let p = Pack::new("locked", "47.2.0");
+    let p = Pack::new("lockedold", "47.2.0");
     p.set_track(json!({ "files": ["mods/a-1.jar"], "checker": [], "overrides": [] }));
     let held = hold(&p.dir().join("mods/a-1.jar"));
     let r = p.update(&Arc::new(RunControl::default()), false, &|_, _, _| Box::pin(async { Ok(OLD_ID.to_string()) })).await.unwrap();

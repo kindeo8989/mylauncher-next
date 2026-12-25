@@ -5,13 +5,14 @@ import ImportLocal, { importable, scanLocal } from '../components/ImportLocal';
 import { openNewInstance } from '../lib/play/navigate';
 import { inTauri, invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
-import { closeDialog } from '../lib/ui';
+import { afterFade, closeDialog } from '../lib/ui';
 import type { ImportCandidate } from '../pages/instances/types';
 
 // ready: 설정 화면이 이미 끝난 상태에서 켜졌는지 (설정 화면이 떠 있던 켜기에는 묻지 않는다)
 export default function ImportDialog({ ready }: { ready: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
+  const [drawn, setDrawn] = useState(false); // 닫히며 흐려지는 동안에는 내용을 남겨 둔다 (바로 빼면 창이 쪼그라든다)
   const [seq, setSeq] = useState(0); // 열 때마다 새로 찾게 한다
   const [fromCreate, setFromCreate] = useState(false); // 새 인스턴스 창에서 열었다 → [뒤로]
   const [initial, setInitial] = useState<ImportCandidate[] | undefined>();
@@ -21,6 +22,12 @@ export default function ImportDialog({ ready }: { ready: boolean }) {
     setFromCreate(viaCreate);
     setSeq((n) => n + 1);
     setOpen(true);
+    setDrawn(true);
+  };
+  const closed = () => {
+    setOpen(false);
+    const d = dialog.current;
+    afterFade(d, () => !d?.open && setDrawn(false)); // 그 사이 다시 열렸으면 그대로
   };
 
   useEffect(() => {
@@ -54,11 +61,11 @@ export default function ImportDialog({ ready }: { ready: boolean }) {
   }, [ready]);
 
   return (
-    <dialog ref={dialog} className="notice-dialog inst-dialog imp-dialog" aria-labelledby="imp-title" onClose={() => setOpen(false)}>
+    <dialog ref={dialog} className="notice-dialog inst-dialog imp-dialog" aria-labelledby="imp-title" onClose={closed}>
       <div className="notice-dialog-body">
         <h2 id="imp-title">다른 런처에서 가져오기</h2>
         <p className="versions">CurseForge 앱·Modrinth 앱·프리즘 런처에서 쓰던 인스턴스를 복사해서 가져와요.</p>
-        {open && (
+        {drawn && (
           <ImportLocal
             key={seq}
             initial={initial}

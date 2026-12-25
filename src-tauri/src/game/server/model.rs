@@ -148,6 +148,7 @@ pub fn read(id: &str) -> Option<ServerInfo> {
     }
     let mut s: ServerInfo = serde_json::from_value(jsonfile::read_json_protected(&dir_of(id).join(INFO_FILE))?).ok()?;
     s.id = id.to_string(); // 폴더 이름이 기준이다
+    s.loader_version = instance::clean_loader_version(&s.loader, &s.mc_version, s.loader_version);
     if !loader_known(&s.loader) || !instance::safe_version(&s.mc_version) || (s.loader != "vanilla" && !instance::safe_version(&s.loader_version)) {
         return None;
     }
@@ -330,6 +331,10 @@ mod tests {
         let raw = json!({ "name": "old", "mcVersion": "1.20.1", "loader": "fabric", "loaderVersion": "0.16.14", "port": 25565 });
         std::fs::write(dir_of(&s.id).join(INFO_FILE), raw.to_string()).unwrap();
         assert_eq!(read(&s.id).unwrap().pack_pending, None);
+        // 앞에 마인크래프트 버전이 붙어 저장된 NeoForge 버전은 고쳐 읽는다
+        let raw = json!({ "name": "neo", "mcVersion": "1.20.1", "loader": "neoforge", "loaderVersion": "1.20.1-47.1.106", "port": 25565 });
+        std::fs::write(dir_of(&s.id).join(INFO_FILE), raw.to_string()).unwrap();
+        assert_eq!(read(&s.id).unwrap().loader_version, "47.1.106");
         let _ = std::fs::remove_dir_all(dir_of(&s.id));
     }
 

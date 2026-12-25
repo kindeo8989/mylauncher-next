@@ -1190,8 +1190,11 @@ mod tests {
         let (prog, cancel) = (Progress::default(), CancellationToken::new());
         let c2 = cancel.clone();
         let (op, pc) = (s.opener(), pace());
-        let (r, _) = tokio::join!(fetch_core(&op, &pc, &f, &prog, &cancel, 1, 0, &|_| {}), async move {
-            tokio::time::sleep(Duration::from_millis(200)).await;
+        let (r, _) = tokio::join!(fetch_core(&op, &pc, &f, &prog, &cancel, 1, 0, &|_| {}), async {
+            // 300바이트를 다 받은 뒤에 취소한다 (시간만 재면 PC가 바쁠 때 받기 전에 취소된다)
+            while prog.done.load(Ordering::Relaxed) < 300 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
             c2.cancel();
         });
         assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));

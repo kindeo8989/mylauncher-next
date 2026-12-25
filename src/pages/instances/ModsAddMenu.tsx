@@ -1,4 +1,4 @@
-// 모드 칸 도구 줄의 [+]: 파일에서 추가 · GitHub 릴리스에서 넣기 · 다른 인스턴스와 비교(한쪽에만 있는 모드 가져오기) · 섞기(MergeDialog) · 악성코드 검사(dialogs/MalwareDialog). 옆의 타임머신 버튼도 여기서 그린다.
+// 모드 칸 도구 줄의 [추가·도구]: 파일에서 추가 · GitHub 릴리스에서 넣기 · 다른 인스턴스와 비교(한쪽에만 있는 모드 가져오기) · 섞기(MergeDialog) · 악성코드 검사(dialogs/MalwareDialog). 옆의 타임머신 버튼도 여기서 그린다.
 // (예전엔 둘 다 인스턴스 ⋯ 메뉴에 있었다. 모드를 바꾸는 일이라 모드 칸으로 옮김)
 import { useEffect, useRef, useState } from 'react';
 import { G, Ico } from '../../components/Ico';
@@ -29,16 +29,18 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
 
   return (
     <>
-      <button type="button" className="fm-sq" title="되돌리기: 모드·설정을 바꾸기 전 상태로 되돌려요" aria-label="되돌리기" onClick={() => setTimeTravel(true)}>
+      <button type="button" className="outline-button cv-folder cv-word" title="모드·설정을 바꾸기 전 상태로 되돌려요" onClick={() => setTimeTravel(true)}>
         <Ico g={''} />
+        되돌리기
       </button>
       <span className="top-wrap" ref={d.wrap}>
-        <button type="button" className="fm-sq" title="모드 추가" aria-label="모드 추가" aria-haspopup="menu" aria-expanded={d.open} disabled={locked} onClick={d.toggle}>
+        <button type="button" className="outline-button cv-folder cv-word" title="모드 추가 · 비교 · 섞기 · 악성코드 검사" aria-haspopup="menu" aria-expanded={d.open} disabled={locked} onClick={d.toggle}>
           <Ico g={G.plus} />
+          추가·도구
         </button>
         {!d.hidden && (
           <div
-            className={`drop drop-menu m-drop${d.closing ? ' closing' : ''}`}
+            className={`drop drop-menu mods-menu m-drop${d.closing ? ' closing' : ''}`}
             role="menu"
             ref={(el) => {
               menu.current = el;
@@ -48,23 +50,38 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
           >
             <button type="button" role="menuitem" title="이 창으로 끌어다 놓아도 돼요. 같은 이름은 덮어쓰지 않아요" onClick={go(onFile)}>
               <Ico g={G.file} />
-              파일에서 추가
+              <span className="play2-label">
+                파일에서 추가
+                <small>이 창으로 끌어다 놓아도 돼요</small>
+              </span>
             </button>
             <button type="button" role="menuitem" onClick={go(() => setGithub(true))}>
               <Ico g={G.down} />
-              GitHub 릴리스에서 넣기
+              <span className="play2-label">
+                GitHub 릴리스에서 넣기
+                <small>GitHub에 올라온 모드 파일을 받아요</small>
+              </span>
             </button>
             <button type="button" role="menuitem" onClick={go(() => setComparing(true))}>
               <Ico g={''} />
-              다른 인스턴스와 비교
+              <span className="play2-label">
+                다른 인스턴스와 비교
+                <small>한쪽에만 있는 모드를 가져올 수 있어요</small>
+              </span>
             </button>
             <button type="button" role="menuitem" title="두 인스턴스의 모드를 합친 새 인스턴스를 만들어요. 원래 둘은 그대로 둬요" onClick={go(() => setMerging(true))}>
               <Ico g={''} />
-              다른 인스턴스와 섞기
+              <span className="play2-label">
+                다른 인스턴스와 섞기
+                <small>둘의 모드를 합친 새 인스턴스를 만들어요</small>
+              </span>
             </button>
             <button type="button" role="menuitem" title="알려진 악성코드(2023 fractureiser 등) 흔적이 있는지 이 인스턴스의 모드를 살펴봐요" onClick={go(() => void scanMalware(inst.id, inst.name))}>
               <Ico g={''} />
-              악성코드 검사
+              <span className="play2-label">
+                악성코드 검사
+                <small>모드에 알려진 악성코드 흔적이 있는지 봐요</small>
+              </span>
             </button>
           </div>
         )}

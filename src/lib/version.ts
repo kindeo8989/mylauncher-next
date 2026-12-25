@@ -8,30 +8,38 @@ export function parseVersionText(text: unknown): string | null {
   return match ? match[1] : null;
 }
 
+// 점 사이 한 칸을 [숫자, 글자] 짝으로 쪼갠다: "3a" → [3,"a"], "beta10" → [0,"beta"][10,""]. 숫자 없이 시작하면 0으로 본다.
+const partKey = (part: string) => [...(part || '0').matchAll(/(\d*)(\D*)/g)].filter((m) => m[0]).map((m) => [Number(m[1]), m[2]] as const);
+
+function compareParts(a: string, b: string): number {
+  const x = partKey(a);
+  const y = partKey(b);
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) {
+    if (x[i][0] !== y[i][0]) return x[i][0] < y[i][0] ? -1 : 1;
+    if (x[i][1] !== y[i][1]) return x[i][1] < y[i][1] ? -1 : 1;
+  }
+  return Math.sign(x.length - y.length);
+}
+
 // 버전 두 개를 비교한다: 앞이 더 낮으면 음수, 같으면 0, 더 높으면 양수.
 // 숫자 부분은 숫자로 견준다 (0.23.1 > 0.9.0, 모자란 자리는 0: 1.0 = 1.0.0).
 // 같은 숫자면 정식 버전이 시험판보다 새 버전이다 (0.1.0 > 0.1.0-beta.3). 시험판끼리는 "." 단위로 견준다 (숫자는 숫자로, beta.10 > beta.9).
+// 모드 버전도 견준다: 글자가 섞인 칸은 partKey로(0.5.1.f > 0.5.1.b), "+" 뒤("0.5.3+1.20.1"의 마인크래프트 버전 등)는 보지 않는다.
 export function compareVersions(a: unknown, b: unknown): number {
   const split = (v: unknown) => {
-    const text = String(v).trim().replace(/^v/i, '');
+    const text = String(v).trim().replace(/^v+/i, '').toLowerCase().split('+')[0];
     const dash = text.indexOf('-');
-    const core = (dash === -1 ? text : text.slice(0, dash)).split('.').map(Number);
+    const core = (dash === -1 ? text : text.slice(0, dash)).split('.');
     return {
       core,
-      pre:
-        dash === -1
-          ? null
-          : text
-              .slice(dash + 1)
-              .toLowerCase()
-              .split('.'),
+      pre: dash === -1 ? null : text.slice(dash + 1).split('.'),
     };
   };
   const x = split(a);
   const y = split(b);
   for (let i = 0; i < Math.max(x.core.length, y.core.length); i += 1) {
-    const diff = (x.core[i] || 0) - (y.core[i] || 0);
-    if (diff !== 0) return diff < 0 ? -1 : 1;
+    const diff = compareParts(x.core[i] ?? '0', y.core[i] ?? '0');
+    if (diff !== 0) return diff;
   }
   if (x.pre === null && y.pre === null) return 0;
   if (x.pre === null) return 1;
@@ -43,14 +51,9 @@ export function compareVersions(a: unknown, b: unknown): number {
     if (q === undefined) return 1;
     const pn = /^\d+$/.test(p);
     const qn = /^\d+$/.test(q);
-    if (pn && qn) {
-      if (Number(p) !== Number(q)) return Number(p) < Number(q) ? -1 : 1;
-    } else if (pn !== qn) {
-      return pn ? -1 : 1;
-    } else if (p !== q) {
-      return p < q ? -1 : 1;
-    }
+    if (pn !== qn) return pn ? -1 : 1;
+    const diff = compareParts(p, q);
+    if (diff !== 0) return diff;
   }
   return 0;
 }
-

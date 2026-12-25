@@ -5,8 +5,8 @@ import type { PageName } from './pages';
 export interface AppApi {
   showPage: (name: PageName) => void;
   goBack: () => void;
-  // 제목 줄 새로고침(F5)을 눌렀을 때 그 페이지가 할 일. 페이지 컴포넌트가 등록한다.
-  registerRefresh: (name: PageName, fn: () => Promise<unknown> | void) => () => void;
+  // 제목 줄 새로고침(F5)을 눌렀을 때 그 페이지가 할 일. 페이지 컴포넌트가 등록한다. false를 돌려주면 지금은 새로고침할 것이 없다는 뜻.
+  registerRefresh: (name: PageName, fn: () => Promise<unknown> | false | void) => () => void;
 }
 
 export const AppContext = createContext<AppApi | null>(null);

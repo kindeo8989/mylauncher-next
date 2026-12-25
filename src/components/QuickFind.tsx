@@ -8,6 +8,7 @@ import { isComposingKey, noteDialogClosed } from '../lib/escGuard';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/play/playFlow';
 import { serversShown } from '../lib/play/serverStore';
+import { rankByName } from '../lib/quickRank';
 import { setStartFilter } from '../lib/searchJump';
 import { searchSettings, showSettingsTab } from '../lib/settings/settingsStore';
 import type { ListResult } from '../pages/instances/types';
@@ -25,8 +26,8 @@ interface SearchRow {
   kind: ContentKind;
   id: string; // 인스턴스 id
   inst: string; // 인스턴스 이름
-  title: string; // 모드 이름(없으면 파일 이름)·월드·팩 이름
-  sub: string; // 모드: 파일 이름 · modId
+  title: string; // 모드 이름(없으면 파일 이름)·월드의 게임 속 이름·팩 이름
+  sub: string; // 모드: 파일 이름 · modId / 월드: 폴더 이름(다를 때만)
   key: string; // 그 칸에서 거를 글자
 }
 interface SearchIndex {
@@ -53,10 +54,10 @@ const SETTING_SPOTS: [string, string, string][] = [
   ['backup', '월드 백업', '세계 저장 세이브 복원'],
   ['timemachine', '되돌리기 기록', '타임머신 스냅샷'],
   ['look', '꾸미기', '화면 외관 색 밝기 테마 공유 홈 배경 배치 시간대 월페이퍼 계절 시작 화면'],
-  ['storage', '저장 공간', '폴더 용량 캐시 정리'],
+  ['storage', '저장 공간', '폴더 용량 캐시 정리 다른 런처 가져오기'],
   ['update', '업데이트', '시험판 새 버전'],
   ['network', '네트워크', '속도 프록시 받기 제한 시간'],
-  ['advanced', '고급', '훅 명령 번역 deepl 가져오기'],
+  ['advanced', '고급', '훅 명령 번역 deepl'],
 ];
 
 interface Item {
@@ -229,7 +230,8 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
     if (cur?.mods) found.push({ id: 'more-mods', group: '더 찾기', label: `'${cur.name}'에 넣을 모드 찾기: '${typed}'`, sub: 'Modrinth · CurseForge', run: () => openFind({ kind: 'mods', id: cur.id, query: typed }) });
     found.push({ id: 'more-packs', group: '더 찾기', label: `모드팩 찾기: '${typed}'`, sub: 'Modrinth · CurseForge · FTB', run: () => openFind({ kind: 'modpacks', query: typed }) });
   }
-  const shown = q ? [...items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)), ...found] : items;
+  // 이름이 맞는 것이 먼저 ("메모리" → Enter가 숨은 낱말로 걸린 "설정"이 아니라 메모리 칸을 열게)
+  const shown = q ? [...rankByName(items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)), q), ...found] : items;
   const at = Math.min(index, Math.max(shown.length - 1, 0));
 
   const run = async (item: Item | undefined) => {

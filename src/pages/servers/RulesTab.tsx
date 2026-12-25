@@ -6,7 +6,7 @@ import { Switch } from '../../components/Switch';
 import { invoke } from '../../lib/tauri';
 import { showToast } from '../../lib/toast';
 import { Row, Sec } from '../instances/settingsParts';
-import { GROUPS, HIDDEN, KNOWN, availableFor, checkValue, type Rule } from './propsSchema';
+import { GROUPS, HIDDEN, KNOWN, availableFor, checkValue, typedInt, type Rule } from './propsSchema';
 import type { Reply, Server } from './types';
 
 // 묶음 제목 앞의 아이콘 (윈도우 아이콘 글꼴)
@@ -29,8 +29,8 @@ function TextField({ rule, value, onSave }: { rule: Rule; value: string; onSave:
       inputMode={rule.kind === 'int' ? 'numeric' : undefined}
       aria-label={rule.label}
       title={bad ?? undefined}
-      maxLength={rule.kind === 'int' ? 8 : 500}
-      onChange={(e) => setText(rule.kind === 'int' ? e.target.value.replace(/\D/g, '') : e.target.value)}
+      maxLength={rule.kind === 'int' ? 11 : 500} // 11: -2147483648까지
+      onChange={(e) => setText(rule.kind === 'int' ? typedInt(rule, e.target.value) : e.target.value)}
       onBlur={() => {
         if (text === value) return;
         if (bad) {

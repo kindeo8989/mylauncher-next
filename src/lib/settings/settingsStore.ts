@@ -1,6 +1,6 @@
 // 런처 설정을 모아 두는 곳. 설정 화면(React)과 옛 화면 코드(src/lib/play/playFlow.ts 등)가 같이 쓴다.
 // 저장은 saveSettings 한 곳으로만 한다: 메인 프로세스가 값을 검사해 돌려주면 그 값으로 화면을 다시 채운다.
-import { showToast } from '../toast';
+import { dropToasts, showToast } from '../toast';
 import type { LookTimes } from './lookTime';
 
 export interface Settings {
@@ -133,7 +133,8 @@ const SWITCH_NAMES: Record<string, string> = { closeOnLaunch: '런처 닫기', h
 
 export interface SaveOptions {
   /** 저장한 뒤 화면 아래에 보일 말 ("전체 화면으로 실행: 켬"). 주지 않으면 조용히 저장한다 (실패는 늘 알린다) */
-  label?: string;
+  /** 저장된 값을 보고 말이 달라지면 함수로 준다 (null이면 말하지 않는다: 그 칸이 직접 알릴 때) */
+  label?: string | ((saved: Settings) => string | null);
   /** false면 [되돌리기]를 붙이지 않는다 (되돌리기 자체를 저장할 때) */
   undo?: boolean;
 }
@@ -144,15 +145,16 @@ export async function saveSettings(changes: Record<string, unknown>, opts: SaveO
   try {
     const saved: Settings = await window.launcher.setSettings(changes);
     fillSettings(saved);
-    if (opts.label) {
+    const label = typeof opts.label === 'function' ? opts.label(saved) : opts.label;
+    if (label) {
       const flipped = before ? Object.keys(SWITCH_NAMES).find((key) => !(key in changes) && before[key] && !saved[key]) : null;
-      const text = flipped ? `${opts.label} · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : opts.label;
+      const text = flipped ? `${label} · '${SWITCH_NAMES[flipped]}'는 같이 켤 수 없어서 껐어요` : label;
       // 되돌리기: 바꾼 칸(과 저절로 꺼진 칸)을 바꾸기 전 값으로 다시 저장한다
       const keys = [...Object.keys(changes), ...(flipped ? [flipped] : [])];
       const back = before ? Object.fromEntries(keys.filter((k) => k in before).map((k) => [k, before[k]])) : null;
       const undo = opts.undo !== false && back && Object.keys(back).length ? { label: '되돌리기', run: () => void saveSettings(back, { label: '되돌렸어요', undo: false }) } : undefined;
-      showToast(text, false, undo);
-    }
+      showToast(text, false, undo, keys);
+    } else if (opts.label) dropToasts(Object.keys(changes));
     return saved;
   } catch {
     // 저장에 실패해도 화면이 멈추지 않게, 저장되어 있는 값으로 되돌려 보여 준다.

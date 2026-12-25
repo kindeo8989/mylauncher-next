@@ -14,6 +14,8 @@ import { josa } from '../../../lib/josa';
 import { byName } from '../../../lib/order';
 import { focusLost, giveFocus, holdFocus, rowAfter } from '../../../lib/focusKeeper';
 import { takeStartFilter } from '../../../lib/searchJump';
+import { settleSelf } from '../../../lib/animOnce';
+import { useSettled } from '../../../lib/useSettled';
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
 import { EmptyState } from '../../../components/EmptyState';
@@ -382,12 +384,19 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   };
 
   // ---- 그리기 ----
+  useSettled(box, Boolean(items?.length) && !(needShader && shader.found === undefined)); // 처음 차례 나타남이 끝나면 다시 돌지 않게
   const isMods = kind === 'mods';
   const isWorlds = kind === 'worlds';
   const hasAuthor = isMods && (items ?? []).some((it) => it.author);
   const head = (id: SortKey, label: string, className?: string) => (
     <th className={className} aria-sort={sort.key === id ? (sort.desc ? 'descending' : 'ascending') : undefined}>
-      <button type="button" onClick={() => setSort((s) => (s.key === id ? { key: id, desc: !s.desc } : { key: id, desc: id === 'size' || id === 'when' }))}>
+      <button
+        type="button"
+        onClick={() => {
+          box.current?.setAttribute('data-settled', ''); // 나타나는 중에 정렬해도 표가 비지 않게
+          setSort((s) => (s.key === id ? { key: id, desc: !s.desc } : { key: id, desc: id === 'size' || id === 'when' }));
+        }}
+      >
         {label}
         <Ico g={sort.key !== id ? '' : sort.desc ? G.chevDown : G.chevUp} />
       </button>
@@ -465,8 +474,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
                 </button>
               )}
               {isWorlds && (
-                <button type="button" className="fm-sq" title="백업" aria-label={`${worldLabel(it.name, it.key)} 백업`} disabled={locked} onClick={() => backup(it)}>
-                  <Ico g={'\uE74E'} />
+                <button type="button" className="outline-button" title="이 월드를 복사해 백업해 둬요" aria-label={`${worldLabel(it.name, it.key)} 백업`} disabled={locked} onClick={() => backup(it)}>
+                  백업
                 </button>
               )}
               <button type="button" className="fm-sq ct-del" title={it.locked || '휴지통으로 보내기'} aria-label={`${isWorlds ? worldLabel(it.name, it.key) : it.name} 지우기`} disabled={locked || Boolean(it.locked)} onClick={() => remove(it)}>
@@ -478,7 +487,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
         {open && (
           <tr className="ct-more">
             <td colSpan={9}>
-              <div>
+              <div onAnimationEnd={settleSelf}>
                 {text && <p className="cv-desc">{text}</p>}
                 <dl className="cv-info">
                   <dt>파일</dt>

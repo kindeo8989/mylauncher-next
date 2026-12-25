@@ -61,6 +61,11 @@ pub fn installer_path(version: &str) -> Option<PathBuf> {
     installer_path_in(&installer_dir(), version)
 }
 
+// 이 버전의 설치 프로그램이 지금 돌고 있는가 (설치하는 도중에 런처를 다시 켰을 때 알아본다)
+pub fn installer_running(version: &str) -> bool {
+    installer_path(version).and_then(|p| std::fs::canonicalize(p).ok()).is_some_and(|p| lock::image_running(&p))
+}
+
 // 서명할(확인할) 글: "MyLauncher-Web update\n<버전>\n<설치 파일의 SHA-512(16진수)>"
 pub fn signed_message(version: &str, sha512_hex: &str) -> Option<Vec<u8>> {
     let hex_ok = sha512_hex.len() == 128 && sha512_hex.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c));
@@ -416,9 +421,12 @@ async fn launch_locked(app: &AppHandle, file: &Path, to_version: &str, proof: &P
 }
 
 fn spawn_installer_and_quit(app: &AppHandle, file: &Path, to_version: &str, held: std::fs::File, exact: PathBuf) -> Result<(), String> {
-    pending::mark_installing(paths::app_version(), to_version);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    installer_command(file, "/P", &exe).spawn().map_err(|e| format!("설치 프로그램을 실행하지 못했어요. ({e})"))?;
+    pending::mark_installing(paths::app_version(), to_version);
+    installer_command(file, "/P", &exe).spawn().map_err(|e| {
+        pending::mark_healthy(); // 설치를 시작하지 못했다: 지켜볼 것이 없다
+        format!("설치 프로그램을 실행하지 못했어요. ({e})")
+    })?;
     let a = app.clone();
     tauri::async_runtime::spawn(async move {
         // 잡은 파일은 설치 프로그램이 뜬 것을 본 뒤에야 놓는다 (설치 프로그램은 뜨자마자 자기 파일을 스스로 쥔다). 런처가 끝나면 저절로 놓인다.
@@ -460,6 +468,15 @@ fn set(app: &AppHandle, changes: Value) -> Value {
 
 fn state(app: &AppHandle) -> Value {
     app.state::<Updater>().state.lock().unwrap().clone()
+}
+
+// 켤 때 자동 설치를 멈춘 버전이면 준비됨(ready) 상태의 error 칸에 싣는 안내. 상태에 남아 있어서 화면이 늦게 떠도 보인다.
+fn held_note(version: &str) -> &'static str {
+    if pending::is_held(version) {
+        "새 버전이 설치되지 않아서 자동 설치를 멈췄어요. [다시 시작]으로 직접 설치해 보고, 또 안 되면 백신이 막는지 확인해 주세요."
+    } else {
+        ""
+    }
 }
 
 fn friendly(e: &str) -> String {
@@ -516,6 +533,14 @@ pub async fn check(app: &AppHandle) -> Value {
     let Some((v, entry)) = latest.filter(|(v, _)| crate::core::version::compare_versions(v, paths::app_version()).is_gt() && !pending::is_blocked(v)) else {
         return set(app, json!({ "status": "none", "version": null }));
     };
+    // 자동 설치를 멈춘 버전: 지난번에 받아 둔 파일이 온전하면 켤 때마다 다시 받지 않는다
+    if let Some(r) = pending::peek_ready().filter(|r| r.version == v && pending::is_held(&v)) {
+        let file = PathBuf::from(&r.file);
+        if recheck_before_install(&file, &v).await.is_ok() {
+            *app.state::<Updater>().file.lock().unwrap() = Some(file);
+            return set(app, json!({ "status": "ready", "version": v, "percent": 100, "error": held_note(&v) }));
+        }
+    }
     set(app, json!({ "status": "downloading", "version": v, "percent": 0 }));
     let Some(file) = installer_path(&v) else { return set(app, json!({ "status": "error", "error": friendly("업데이트 버전 모양이 올바르지 않아요.") })) };
     let a = app.clone();
@@ -539,7 +564,7 @@ pub async fn check(app: &AppHandle) -> Value {
     }
     remember_ready(&file, &v, entry.as_ref()).await;
     *app.state::<Updater>().file.lock().unwrap() = Some(file);
-    set(app, json!({ "status": "ready", "version": v, "percent": 100 }))
+    set(app, json!({ "status": "ready", "version": v, "percent": 100, "error": held_note(&v) }))
 }
 
 // 받아 둔 업데이트를 기록한다 (다음에 켤 때 바로 설치). 서명을 못 구하면 기록하지 않는다 (그때는 다음에 다시 받는다).
@@ -557,7 +582,7 @@ async fn remember_ready(file: &Path, version: &str, entry: Option<&manifest::Ent
 
 // 켤 때: 지난번에 뒤에서 받아 둔 업데이트가 있으면 파일 지문과 서명을 다시 확인하고 바로 설치한다. 설치를 시작했으면 true.
 pub async fn install_ready_at_startup(app: &AppHandle) -> bool {
-    let Some(r) = pending::take_ready(paths::app_version()) else { return false };
+    let Some(r) = pending::take_ready(paths::app_version()).filter(|r| !installer_running(&r.version)) else { return false };
     let f = PathBuf::from(&r.file);
     let f2 = f.clone();
     let sha = tauri::async_runtime::spawn_blocking(move || sha512_file(&f2)).await.ok().and_then(|x| x.ok());
@@ -700,6 +725,7 @@ pub fn start_background(app: AppHandle, checked_at_startup: bool) {
 //  1) 새 버전이 연속으로 켜지지 않았으면 되돌리기를 묻고,
 //  2) 지난번에 뒤에서 받아 둔 새 버전이 있으면 바로 설치하고 다시 켠다 (받는 시간을 기다리지 않는다),
 //  3) 없으면 새 버전이 있는지 확인하고(최대 6초), 있으면 시작 창에서 받아(최대 2분) 바로 설치하고 다시 켠다. 오래 걸리거나 실패하면 그냥 켠다 (받기는 뒤에서 계속되고 다음에 켤 때 설치한다).
+// 설치가 두 번 실패한 버전(pending::is_held)과 지금 설치 프로그램이 돌고 있는 버전은 설치하지 않고 그냥 켠다 (받기는 뒤에서 하고, 설치는 사용자가 누른다).
 // 설치를 시작했으면 true.
 pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, rollback: Option<pending::Pending>) -> bool {
     let status = |text: String, percent: Option<u8>| {
@@ -730,10 +756,14 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, 
     //    확인이 안 되거나 받기가 오래 걸리거나 실패하면 기다리지 않고 켠다 (받기는 뒤에서 계속되고 다음에 켤 때 설치한다).
     let begun = tokio::time::Instant::now();
     let mut download_since: Option<tokio::time::Instant> = None;
+    let can_install = |s: &Value| s["version"].as_str().is_some_and(|v| !pending::is_held(v) && !installer_running(v));
     while !done.load(Ordering::SeqCst) {
         let s = state(app);
         let now = tokio::time::Instant::now();
         if s["status"].as_str() == Some("downloading") {
+            if download_since.is_none() && !can_install(&s) {
+                break; // 받아도 지금 설치하지 않을 버전이라 기다리지 않는다
+            }
             let since = *download_since.get_or_insert(now);
             if now.duration_since(since) > Duration::from_secs(120) {
                 break;
@@ -749,7 +779,7 @@ pub async fn run_startup_update(app: &AppHandle, splash: &tauri::WebviewWindow, 
         }
         tokio::time::sleep(Duration::from_millis(50)).await; // 확인이 끝나면 곧바로 메인 창을 띄우려고 자주 본다 (가벼운 상태 읽기)
     }
-    if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") {
+    if done.load(Ordering::SeqCst) && state(app)["status"].as_str() == Some("ready") && can_install(&state(app)) {
         status("새 버전을 설치하는 중... 끝나면 자동으로 다시 켜져요.".into(), Some(100));
         if install(app).await {
             return true;

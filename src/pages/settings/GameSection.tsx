@@ -1,13 +1,13 @@
 // 전체 설정 › 게임 기본값: 메모리 · 게임 창 · 게임 옵션 · Java(+JVM 옵션). 모든 인스턴스가 이 값으로 켜진다 (인스턴스가 따로 정한 값은 그쪽이 이긴다).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { jvmLabel } from '../../lib/settings/jvmLabel';
-import RamSlider, { ramHalf } from '../../components/RamSlider';
+import { jvmDropped } from '../../lib/settings/dropped';
+import RamSlider, { ramAdvice } from '../../components/RamSlider';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
 import { formatRam, gbNumber } from '../../lib/format';
 import { pickJosa } from '../../lib/josa';
 import { fillSettings, saveSettings, type Settings, type SettingsData } from '../../lib/settings/settingsStore';
-import { showToast } from '../../lib/toast';
 import { inTauri, invoke } from '../../lib/tauri';
 import type { JavaInfo } from '../../bridge/types';
 import { Fold, I, NumField, OwnTag, ResetButton, Row, ScopeTag, Sec, Seg, Slider, TextField, eul, onOff, resetKeys, sameAsDefault, type ActiveInst } from './sheet';
@@ -64,7 +64,6 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
   useEffect(() => setDraft(null), [s]);
   const maxRam = draft ?? s?.maxRam ?? 0;
   const range = m ? { totalRam: m.totalRam, ramStep: m.ramStep, floor: m.maxRamFloor, ceiling: m.ramCeiling, recommendedRam: m.recommendedRam } : null;
-  const half = range ? ramHalf(range) : 0;
 
   // 최소 메모리: 맨 위는 "자동"(최대와 같게), 그 아래는 1GB씩 최대 메모리(그리고 8GB)를 넘지 않는 값까지. 직접 고른 값이 목록에 없으면 같이 넣는다
   const minOptions = (() => {
@@ -78,12 +77,8 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
   const jvmDefault = m?.defaultJvmArgs ?? '';
   const [jvmKey, setJvmKey] = useState(0);
   const saveJvm = async (typed: string) => {
-    const saved = await saveSettings({ jvmArgs: typed }, { label: 'JVM 옵션을 저장했어요' });
-    if (!saved || saved.jvmArgs === typed) return;
-    const kept = new Set(String(saved.jvmArgs).split(/\s+/));
-    const dropped = typed.split(/\s+/).filter((a) => a && !kept.has(a));
-    setJvmKey((k) => k + 1);
-    if (dropped.length) showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
+    const saved = await saveSettings({ jvmArgs: typed }, { label: (v) => jvmDropped(typed, v.jvmArgs) ?? 'JVM 옵션을 저장했어요' });
+    if (saved && saved.jvmArgs !== typed) setJvmKey((k) => k + 1);
   };
 
   // ---- 창 크기 ----
@@ -173,7 +168,7 @@ export default function GameSection({ settings: s, data: m, inst, loadSeq, loadF
           k="램 ram 메모리 렉 끊김 버벅"
           title="게임에 줄 메모리"
           tags={<OwnTag inst={inst} keys={['maxRam', 'minRam']} what="메모리" tab="settings:memory" />}
-          desc={m ? `모드를 쓰면 ${gbNumber(m.recommendedRam)}GB 이상, PC 메모리(${formatRam(m.totalRam)})의 절반(${gbNumber(half)}GB) 이하가 알맞아요` : loadFailed ? '설정을 불러오지 못했어요' : ''}
+          desc={m ? ramAdvice(m) : loadFailed ? '설정을 불러오지 못했어요' : ''}
           side={
             <span className="sp-val big" aria-hidden="true">
               {m ? `${gbNumber(maxRam)}GB` : ''}

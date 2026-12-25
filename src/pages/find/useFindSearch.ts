@@ -12,6 +12,7 @@ export const PROVIDER_NAME: Record<Provider, string> = { modrinth: 'Modrinth', c
 export const NO_CATS: Cats = { modrinth: [], curseforge: [] };
 // alt: 두 사이트에 같이 있어서 하나로 합쳤을 때 다른 쪽 (find/merge.ts). 남는 쪽(provider)은 Modrinth
 export type Found = Hit & { provider: Provider; alt?: { provider: CatProvider; id: string; downloads: number } };
+export const makerOf = (h: Hit) => h.org?.name ?? h.author; // 화면에 보일 만든 사람 (단체가 올린 것이면 단체 이름)
 export const keyOf = (h: Found) => `${h.provider}:${h.id}`;
 export interface SearchResult {
   ok: boolean;

@@ -12,9 +12,12 @@ export interface RamRange {
   recommendedRam: number;
 }
 
-export function ramHalf(r: RamRange) {
+export function ramHalf(r: Pick<RamRange, 'totalRam' | 'ramStep'>) {
   return Math.floor(r.totalRam / 2 / r.ramStep) * r.ramStep;
 }
+
+// 알맞은 메모리 한 줄 안내 (전체 설정·인스턴스 설정이 같이 쓴다)
+export const ramAdvice = (r: Pick<RamRange, 'totalRam' | 'ramStep' | 'recommendedRam'>) => `모드를 쓰면 ${gbNumber(r.recommendedRam)}GB 이상, PC 메모리(${formatRam(r.totalRam)})의 절반(${gbNumber(ramHalf(r))}GB) 이하가 알맞아요`;
 
 export default function RamSlider({ range: r, value, onInput, onCommit, label, id }: { range: RamRange | null; value: number; onInput: (mb: number) => void; onCommit?: (mb: number) => void; label: string; id?: string }) {
   const input = useRef<HTMLInputElement>(null);

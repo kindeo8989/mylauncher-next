@@ -1,6 +1,6 @@
 // 제작자 페이지: 상세의 [만든 사람]을 누르면 열리는 화면 (CurseForge의 제작자 화면처럼).
 // 위에 사진·이름·받은 수·가입한 때, 아래에 그 제작자의 프로젝트 카드(모드팩·모드·…). 정렬·종류 거르기가 있고, 카드를 누르면 그 상세.
-// Modrinth는 제작자 이름, CurseForge는 숫자 id로 찾는다 (Rust packs_by_author, 모든 종류 최대 100개를 한 번에).
+// Modrinth는 제작자 이름(단체가 올린 것은 단체 id), CurseForge는 숫자 id로 찾는다 (Rust packs_by_author, 모든 종류 최대 100개를 한 번에).
 // 가입일은 Modrinth만 준다. 사진은 둘 다 (CurseForge는 Rust가 받아 data: 주소로 넘긴다).
 import { useEffect, useMemo, useState } from 'react';
 import NetImg from '../../components/NetImg';
@@ -9,6 +9,7 @@ import { Dropdown } from '../../components/Dropdown';
 import { G, Ico } from '../../components/Ico';
 import { invoke } from '../../lib/tauri';
 import { josa } from '../../lib/josa';
+import { settleSelf } from '../../lib/animOnce';
 import { InstIcon } from '../instances/parts';
 import { count, type Hit } from '../instances/types';
 import { PROVIDER_NAME, type CatProvider, type Found } from './useFindSearch';
@@ -17,6 +18,7 @@ export interface AuthorRef {
   provider: CatProvider;
   who: string; // Modrinth는 이름, CurseForge는 숫자 id
   name: string; // 화면에 보일 이름
+  org?: boolean; // Modrinth 단체 (who는 단체 id)
 }
 
 interface AuthorResult {
@@ -51,13 +53,13 @@ export default function AuthorPage({ active, hidden, author, onOpen }: { active:
   const [picked, setPicked] = useState<string[]>([]); // 보일 종류 (비면 모두)
   useEffect(() => {
     let stale = false;
-    invoke<AuthorResult>('packs_by_author', { provider: author.provider, who: author.who })
+    invoke<AuthorResult>('packs_by_author', { provider: author.provider, who: author.who, org: author.org ?? false })
       .then((r) => !stale && setResult(r))
       .catch((e) => !stale && setResult({ ok: false, error: String(e) }));
     return () => {
       stale = true;
     };
-  }, [author.provider, author.who]);
+  }, [author.provider, author.who, author.org]);
 
   const all = useMemo(() => (result?.hits ?? []).map((h): Found => ({ ...h, provider: author.provider })), [result, author.provider]);
   const kinds = useMemo(() => Object.keys(KIND_NAME).map((k) => ({ id: k, n: all.filter((h) => h.kind === k).length })).filter((k) => k.n > 0), [all]);
@@ -82,7 +84,7 @@ export default function AuthorPage({ active, hidden, author, onOpen }: { active:
     });
 
   return (
-    <section className="page pd fa" data-page="find" hidden={!active || hidden} aria-label={`${author.name}의 프로젝트`}>
+    <section className="page pd fa" data-page="find" hidden={!active || hidden} aria-label={`${author.name}의 프로젝트`} onAnimationEnd={settleSelf}>
       <header className="pd-head">
         {banner && <NetImg className="pd-banner blur" src={banner} alt="" draggable={false} />}
         <BackButton className="back-sq pd-back" />
@@ -91,7 +93,7 @@ export default function AuthorPage({ active, hidden, author, onOpen }: { active:
           <div className="pd-who">
             <h1 title={author.name}>
               {author.name}
-              <span className="fa-badge">제작자</span>
+              <span className="fa-badge">{author.org ? '단체' : '제작자'}</span>
             </h1>
             <p>
               {facts.map((f, n) => (

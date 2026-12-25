@@ -1,11 +1,12 @@
-// 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"변경내역" 칸.
+// 인스턴스 화면의 "버전"(모드팩 버전 고르기)·"바뀐 점" 칸.
 import { useEffect, useState } from 'react';
+import { TranslatableNotes } from '../../../components/TranslatableText';
 import { invoke } from '../../../lib/tauri';
 import { recall, remember } from '../../../lib/lastSeen';
 import { josa } from '../../../lib/josa';
 import { newsDate } from '../../../lib/news/newsFeed';
 import { TYPE_LABEL } from '../../find/labels';
-import { packButton } from '../packButton';
+import { otherGame, packButton } from '../packButton';
 import { PROVIDER_LABEL, loaderLabel, type Instance, type PackVersion } from '../types';
 
 interface Log {
@@ -16,10 +17,11 @@ interface Log {
 
 // 모드팩의 모든 버전을 표로 보여 주고, 눌러서 그 버전으로 바꾼다.
 // 마인크래프트 버전·모드 로더는 모드팩이 정하므로 바꿀 수 없다 (직접 만든 인스턴스만 설정에서 고른다).
-export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instance; latest?: string; busy: boolean; mcLine: string; onUpdate: (versionId: string) => void }) {
+export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instance; latest?: string; busy: boolean; mcLine: string; onUpdate: (versionId: string, picked?: PackVersion) => void }) {
   const src = inst.source!;
   const [versions, setVersions] = useState<PackVersion[] | null>(null);
   const [error, setError] = useState('');
+  const [showAll, setShowAll] = useState(false); // 다른 게임 버전용도 본다
 
   useEffect(() => {
     let stale = false;
@@ -37,6 +39,12 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
     };
   }, [inst.id, src.provider, src.projectId]);
 
+  // 처음에는 지금 게임 버전용만. 설치된 줄과 게임 버전이 안 적힌 줄은 늘 보인다
+  const other = (v: PackVersion) => v.id !== src.versionId && otherGame(v.mc, inst.mcVersion);
+  const hasOther = Boolean(versions?.some(other));
+  const hasMine = Boolean(versions?.some((v) => !otherGame(v.mc, inst.mcVersion)));
+  const anyShown = Boolean(versions?.some((v) => showAll || !other(v)));
+
   return (
     <div className="settings-panel">
       <div className="card">
@@ -52,7 +60,15 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
         {error && <p className="versions bad" role="alert">{error}</p>}
         {!versions && !error && <p className="versions">버전을 확인하는 중…</p>}
       </div>
-      {versions && (
+      {versions && !hasMine && !showAll && <p className="versions">마인크래프트 {inst.mcVersion}용 버전이 목록에 없어요.</p>}
+      {hasOther && (
+        <p className="versions">
+          <button type="button" className="link-button" onClick={() => setShowAll(!showAll)}>
+            {showAll ? '내 게임 버전만 보기' : '다른 게임 버전도 보기'}
+          </button>
+        </p>
+      )}
+      {versions && anyShown && (
         <div className="pv-table" role="table" aria-label="모드팩 버전">
           <div className="pv-row pv-head" role="row">
             <span role="columnheader">이름</span>
@@ -62,8 +78,9 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
             <span role="columnheader"></span>
           </div>
           {versions.map((v, n) => {
+            if (!showAll && other(v)) return null; // 번호(n)는 전체 목록 기준이라 map 안에서 거른다
             const now = v.id === src.versionId;
-            const otherMc = !v.mc.includes(inst.mcVersion);
+            const otherMc = otherGame(v.mc, inst.mcVersion);
             return (
               <div key={v.id} className={`pv-row${now ? ' now' : ''}`} role="row">
                 <span className="pv-name" role="cell">
@@ -80,8 +97,8 @@ export function PackVersionTab({ inst, latest, busy, onUpdate }: { inst: Instanc
                   {now ? (
                     <em>설치됨</em>
                   ) : (
-                    <button type="button" className="outline-button" disabled={busy} onClick={() => onUpdate(v.id)}>
-                      {packButton(versions, n, src.versionId, latest)}
+                    <button type="button" className="outline-button" disabled={busy} onClick={() => onUpdate(v.id, v)}>
+                      {packButton(versions, n, src.versionId, latest, inst.mcVersion)}
                     </button>
                   )}
                 </span>
@@ -139,13 +156,7 @@ export function PackChangesTab({ inst }: { inst: Instance }) {
                   {l.date && <small>{newsDate(l.date.slice(0, 10))}</small>}
                 </h3>
                 {l.notes.length ? (
-                  <ul>
-                    {l.notes.map((n, i) => (
-                      <li key={i} className={/[:：]$/.test(n.trim()) ? 'head' : undefined}>
-                        {n}
-                      </li>
-                    ))}
-                  </ul>
+                  <TranslatableNotes notes={l.notes} />
                 ) : (
                   <p className="versions">바뀐 내용이 따로 적혀 있지 않아요.</p>
                 )}

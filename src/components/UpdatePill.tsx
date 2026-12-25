@@ -9,12 +9,13 @@ export default function UpdatePill() {
   const ready = state.status === 'ready';
   const version = state.version && state.version !== 'null' ? `${state.version} ` : '';
   const reason = ready ? blocked : '';
+  const held = ready && state.error; // 설치가 거듭 안 돼서 켤 때 자동 설치를 멈춘 버전 (직접 설치할 수는 있다)
   const percent = state.percent || 0;
   return (
-    <div className={`update-pill${ready ? ' ready' : ''}`} id="update-pill" aria-live="polite" hidden={!downloading && !ready}>
+    <div className={`update-pill${ready ? ' ready' : ''}`} id="update-pill" title={held || undefined} aria-live="polite" hidden={!downloading && !ready}>
       {/* 준비 완료: 업데이트 모양, 받는 중: 내려받기 모양 */}
       <span className="icon" id="update-pill-icon" aria-hidden="true">{ready ? '' : ''}</span>
-      <span key={ready ? 'ready' : 'down'} id="update-pill-text" className="m-swap">{ready ? `새 런처 ${version}준비 완료` : `새 런처 ${version}받는 중 ${percent}%`}</span>
+      <span key={ready ? 'ready' : 'down'} id="update-pill-text" className="m-swap">{ready ? `새 런처 ${version}${held ? '자동 설치 실패' : '준비 완료'}` : `새 런처 ${version}받는 중 ${percent}%`}</span>
       <span className="update-pill-bar" id="update-pill-bar" aria-hidden="true" hidden={!downloading}>
         <span id="update-pill-fill" style={{ transform: `scaleX(${percent / 100})` }}></span>
       </span>

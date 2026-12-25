@@ -253,24 +253,32 @@ mod tests {
 
     #[test]
     fn sorts_mods_into_rows() {
-        let a = vec![e("jei-15.2.jar", Some("jei"), Some("15.2")), e("create-0.5.jar", Some("create"), Some("0.5")), e("onlya.jar", None, None), e("sodium-0.6.jar", Some("sodium"), Some("0.6"))];
+        let a = vec![
+            e("jei-15.2.jar", Some("jei"), Some("15.2")),
+            e("create-0.5.jar", Some("create"), Some("0.5")),
+            e("onlya.jar", None, None),
+            e("sodium-0.6.jar", Some("sodium"), Some("0.6")),
+            e("iris-1.7.2.jar", Some("iris"), Some("1.7.2+1.20.1")),
+        ];
         let b = vec![
             e("jei-15.10.jar", Some("jei"), Some("15.10")),
             e("create-0.5.jar", Some("create"), Some("0.5")),
             e("waystones.jar.disabled", Some("waystones"), Some("1")),
             e("sodium-0.5.jar", Some("sodium"), Some("0.5")),
+            e("iris-1.7.10.jar", Some("iris"), Some("1.7.10+1.20.1")),
         ];
         let r = rows(&a, &b);
         let get = |k: &str| r.iter().find(|x| x.key == k).unwrap();
         assert_eq!((get("id:create").kind, get("id:create").pick), ("same", "a"));
         assert_eq!((get("id:jei").kind, get("id:jei").pick), ("differ", "b")); // 15.10 > 15.2
+        assert_eq!((get("id:iris").kind, get("id:iris").pick), ("differ", "b"));
         assert_eq!((get("id:sodium").kind, get("id:sodium").pick), ("differ", "a"));
         assert_eq!(get("file:onlya.jar").kind, "onlyA");
         assert_eq!((get("id:waystones").kind, get("id:waystones").pick), ("onlyB", "b"));
         // 기본 고르기: 꺼 둔 모드는 꺼진 채로
         let (files, clash) = chosen(&r, &[]);
         assert!(files.contains(&('b', "jei-15.10.jar".to_string())) && files.contains(&('b', "waystones.jar.disabled".to_string())));
-        assert_eq!(files.len(), 5);
+        assert_eq!(files.len(), 6);
         assert!(clash.is_empty());
         // 사람이 바꾼 고르기
         let (files, _) = chosen(&r, &[Pick { key: "id:jei".into(), pick: "a".into() }, Pick { key: "file:onlya.jar".into(), pick: "none".into() }]);

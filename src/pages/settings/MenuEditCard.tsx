@@ -16,7 +16,8 @@ export default function MenuEditCard() {
   const change = (next: NavLayout, label: string) => {
     const before = nav;
     setNav(next);
-    showToast(label, false, { label: '되돌리기', run: () => (setNav(before), showToast('되돌렸어요')) });
+    const topic = ['card:nav']; // 옛 되돌리기는 이 카드를 통째로 되살리므로 새 안내가 오면 버린다
+    showToast(label, false, { label: '되돌리기', run: () => (setNav(before), showToast('되돌렸어요', false, undefined, topic)) }, topic);
   };
   const shown = rows.filter((p) => !nav.hidden.includes(p));
   return (

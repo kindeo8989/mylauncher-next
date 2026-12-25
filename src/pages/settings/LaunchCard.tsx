@@ -9,7 +9,8 @@ export default function LaunchCard() {
   const change = (patch: Parameters<typeof setLaunch>[0], label: string) => {
     const before = s;
     setLaunch(patch);
-    showToast(label, false, { label: '되돌리기', run: () => (setLaunch(before), showToast('되돌렸어요')) });
+    const topic = ['card:launch']; // 옛 되돌리기는 이 카드를 통째로 되살리므로 새 안내가 오면 버린다
+    showToast(label, false, { label: '되돌리기', run: () => (setLaunch(before), showToast('되돌렸어요', false, undefined, topic)) }, topic);
   };
   return (
     <>

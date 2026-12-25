@@ -1,5 +1,6 @@
 // 전체 검색 (AG): 빠른 찾기(Ctrl+K)가 쓰는 목록. 모든 인스턴스의 모드·월드·리소스 팩·셰이더 팩 이름을 모은다.
-// 디스크를 새로 훑지 않는다: 모드는 모드 칸이 기억해 둔 정보(mod-meta)만 쓰고, 없으면 파일 이름으로. 월드·팩은 폴더의 이름만 본다.
+// 디스크를 새로 훑지 않는다: 모드는 모드 칸이 기억해 둔 정보(mod-meta)만 쓰고, 없으면 파일 이름으로. 팩은 폴더의 이름만 본다.
+// 월드는 게임 속 이름(level.dat, 크기·시각이 그대로면 기억해 둔 것)으로 보이고 폴더 이름은 옆에 적는다.
 // 아무것도 바꾸지 않는다.
 use crate::core::paths;
 use crate::game::instance;
@@ -28,6 +29,14 @@ fn is_pack(name: &str, is_dir: bool) -> bool {
     is_dir || name.to_lowercase().ends_with(".zip") || name.to_lowercase().ends_with(".zip.disabled")
 }
 
+// 월드 줄의 (이름, 옆에 적을 글자): 게임 속 이름과, 그것이 폴더 이름과 다를 때만 폴더 이름. 둘 다 찾기에 걸린다
+fn world_words(saves: &Path, folder: &str) -> (String, String) {
+    match crate::game::world_check::level_name(&saves.join(folder)) {
+        Some(title) if title != folder => (title, format!("폴더 {folder}")),
+        _ => (folder.to_string(), String::new()),
+    }
+}
+
 // 인스턴스 하나의 줄들: { kind, id, inst, title, sub, key }. key는 그 칸에서 거를 글자(파일·폴더 이름).
 fn rows_of(inst: &instance::Instance, meta: &Value, out: &mut Vec<Value>) {
     let dir = instance::dir_of(&inst.id);
@@ -44,7 +53,8 @@ fn rows_of(inst: &instance::Instance, meta: &Value, out: &mut Vec<Value>) {
         push("mods", name.unwrap_or(&file), sub, &file);
     }
     for w in names_in(&dir.join("saves"), |_, d| d) {
-        push("worlds", &w, String::new(), &w);
+        let (title, sub) = world_words(&dir.join("saves"), &w);
+        push("worlds", &title, sub, &w);
     }
     for p in names_in(&dir.join("resourcepacks"), is_pack) {
         push("resourcepacks", &p, String::new(), &p);
@@ -100,6 +110,32 @@ mod tests {
         let named = rows.iter().filter(|r| r["kind"] == "mods" && r["sub"].as_str().unwrap_or("").contains(" · ")).count();
         println!("mods with name+modId: {named}, more: {}", v["more"]);
         println!("example: {}", rows.iter().find(|r| r["kind"] == "mods").map(|r| r.to_string()).unwrap_or_default());
+    }
+
+    // 월드는 게임 속 이름으로, 이름을 못 읽으면 폴더 이름으로
+    #[test]
+    fn worlds_by_game_name() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("mlw-search-world-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let put = |folder: &str, name: &str| {
+            std::fs::create_dir_all(d.join(folder)).unwrap();
+            let mut b = vec![10, 0, 0, 10, 0, 4]; // 이름 없는 묶음 > "Data" 묶음
+            b.extend(b"Data\x08\x00\x09LevelName");
+            b.extend((name.len() as u16).to_be_bytes());
+            b.extend(name.as_bytes());
+            b.extend([0, 0]);
+            let mut z = flate2::write::GzEncoder::new(vec![], flate2::Compression::fast());
+            z.write_all(&b).unwrap();
+            std::fs::write(d.join(folder).join("level.dat"), z.finish().unwrap()).unwrap();
+        };
+        put("New World", "우리 마을");
+        put("같은 이름", "같은 이름");
+        std::fs::create_dir_all(d.join("깨진 월드")).unwrap();
+        assert_eq!(world_words(&d, "New World"), ("우리 마을".into(), "폴더 New World".into()));
+        assert_eq!(world_words(&d, "같은 이름"), ("같은 이름".into(), String::new()));
+        assert_eq!(world_words(&d, "깨진 월드"), ("깨진 월드".into(), String::new()));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

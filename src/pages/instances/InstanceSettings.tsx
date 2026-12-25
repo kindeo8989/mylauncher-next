@@ -10,8 +10,9 @@ import { useBackgrounds } from '../../lib/settings/backgroundStore';
 import { getPlayActions, getPlayView, subscribePlay } from '../../lib/play/playStore';
 import { getSettings, getSettingsData, getSettingsNow, subscribeSettings } from '../../lib/settings/settingsStore';
 import { showToast } from '../../lib/toast';
-import RamSlider from '../../components/RamSlider';
+import RamSlider, { ramAdvice } from '../../components/RamSlider';
 import { jvmLabel } from '../../lib/settings/jvmLabel';
+import { SIZE_LIMITS, hookDropped, jvmDropped, windowSize } from '../../lib/settings/dropped';
 import { Dropdown } from '../../components/Dropdown';
 import { HOOK_FIELDS, HOOK_WARNING, InstanceHookField, type HookKey } from '../settings/HooksCard';
 import { Switch } from '../settings/parts';
@@ -132,8 +133,10 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
       .catch(() => {});
   }, [globalNow, inst.id]);
 
+  const [hookSeq, setHookSeq] = useState<Record<string, number>>({}); // 직접 적는 네 칸마다: 오르면 그 칸을 저장된 글로 맞춘다
   // 바꾸면 바로 저장한다 (Rust가 이상한 값은 고치거나 버린다)
   const save = async (next: Overrides, done = '저장했어요. 다음에 게임을 켤 때부터 적용돼요.') => {
+    const before = ov;
     setOv(next);
     const res = await saves.current.run(next, async (v) => {
       const r = await invoke<{ ok: boolean; error?: string; overrides?: Overrides }>('instance_settings_set', { id: inst.id, overrides: v });
@@ -147,12 +150,19 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     const saved = res.saved;
     setOv(saved);
     if (next.autoConnect && !saved.autoConnect) return showToast('서버 주소 모양이 올바르지 않아요. 예: play.example.com 또는 play.example.com:25565', true);
-    if (next.jvmArgs !== undefined && saved.jvmArgs !== next.jvmArgs) {
-      // Rust가 안전하지 않은 옵션(-D…·메모리 등)을 빼고 저장했다: 칸도 저장된 글로 맞추고 무엇이 빠졌는지 알린다
+    // Rust가 쓸 수 없는 것을 빼고 저장했다: 칸도 저장된 글로 맞추고 무엇이 빠졌는지 알린다 (이번에 바꾼 칸만 본다)
+    if (next.jvmArgs !== undefined && next.jvmArgs !== before.jvmArgs) {
       setJvm(saved.jvmArgs ?? g?.jvmArgs ?? '');
-      const kept = new Set((saved.jvmArgs ?? '').split(/\s+/));
-      const dropped = next.jvmArgs.split(/\s+/).filter((a) => a && !kept.has(a));
-      if (dropped.length) return showToast(`안전하지 않거나 쓸 수 없는 옵션은 빼고 저장했어요: ${dropped.slice(0, 3).join(' ')}${dropped.length > 3 ? ' 외' : ''}`, true);
+      const dropped = jvmDropped(next.jvmArgs, saved.jvmArgs ?? '');
+      if (dropped) return showToast(dropped, true);
+    }
+    for (const f of HOOK_FIELDS) {
+      const typed = next[f.key];
+      if (typed === undefined || typed === before[f.key]) continue;
+      const dropped = hookDropped(f.key, f.title, typed, saved[f.key] ?? '');
+      if (!dropped) continue;
+      setHookSeq((n) => ({ ...n, [f.key]: (n[f.key] ?? 0) + 1 }));
+      return showToast(dropped, true);
     }
     showToast(done);
   };
@@ -163,11 +173,24 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   };
   const follow = (...keys: (keyof Overrides)[]) => save(without(...keys), '전체 설정을 따라요. 다음에 게임을 켤 때부터 적용돼요.');
 
-  // 처음 열 때 가려던 묶음으로 내려간다
+  // 처음 열 때 가려던 묶음으로 내려간다. 값을 읽어 칸들이 다 그려지고 화면이 보인 뒤에 한 번만 (먼저 내려가면 맨 위에 머문다)
+  const loaded = info !== null;
+  const gone = useRef(''); // 이미 내려간 묶음
   useEffect(() => {
     const id = START_SECTION[start ?? ''];
-    if (id && id !== 'is-info') wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ block: 'start' });
-  }, [start]);
+    if (!loaded || !id || id === 'is-info' || gone.current === id) return;
+    let frame = 0;
+    let tries = 0;
+    const down = () => {
+      const el = wrap.current?.querySelector(`#${id}`);
+      if (!el) return;
+      if (!el.getClientRects().length && (tries += 1) < 120) return void (frame = requestAnimationFrame(down)); // 아직 숨은 화면
+      gone.current = id;
+      el.scrollIntoView({ block: 'start' });
+    };
+    frame = requestAnimationFrame(down);
+    return () => cancelAnimationFrame(frame);
+  }, [start, loaded]);
 
   // 모드 수로 어림한 권장 메모리 (서버 인스턴스는 서버가 정한 값을 쓴다)
   const [modCount, setModCount] = useState(0);
@@ -217,6 +240,18 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   const sizeKey = `${w}x${h}`;
   const custom = customOpen || !SIZE_PRESETS.includes(sizeKey);
   const saveSize = (nw: number, nh: number) => save({ ...ov, width: nw, height: nh });
+  // 직접 적은 크기: 쓸 수 없는 값이면 저장하지 않고 원래 값으로 돌린다
+  const commitSize = (key: 'width' | 'height') => {
+    const [text, now, setText] = key === 'width' ? ([wText, w, setWText] as const) : ([hText, h, setHText] as const);
+    const n = windowSize(key, text);
+    if (n === null) {
+      setText(String(now));
+      const { name, min, max } = SIZE_LIMITS[key];
+      return showToast(`${name}는 ${min}~${max} 사이의 숫자만 돼요. 원래 값(${now})으로 돌려놨어요.`, true);
+    }
+    setText(String(n));
+    if (n !== now) void saveSize(key === 'width' ? n : w, key === 'height' ? n : h);
+  };
 
   const pickJava = async () => {
     const r = await invoke<{ ok: boolean; error?: string; canceled?: boolean; path?: string; major?: number }>('instance_pick_java');
@@ -414,6 +449,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
             <>
               <Row
                 title="메모리 설정"
+                desc={all && ram ? ramAdvice(ram) : undefined}
                 own={own.ram}
                 onFollow={() => follow('maxRam', 'minRam')}
                 below={<RamSlider label="이 인스턴스에 줄 메모리" range={ram} value={ramLive ?? ramValue} onInput={setRamLive} onCommit={(mb) => save({ ...ov, maxRam: mb })} />}
@@ -451,8 +487,8 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
               </div>
               <div className="is-field">
                 <div className="is-field-top">
-                  <span id="is-jvm-label">추가 인자 (JVM){own.jvm && <OwnDot />}</span>
-                  <FollowButton own={own.jvm} what="추가 인자" onClick={() => follow('jvmArgs')} />
+                  <span id="is-jvm-label">JVM 옵션{own.jvm && <OwnDot />}</span>
+                  <FollowButton own={own.jvm} what="JVM 옵션" onClick={() => follow('jvmArgs')} />
                 </div>
                 <textarea
                   className="text-input mono is-jvm"
@@ -474,6 +510,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                 <InstanceHookField
                   key={f.key}
                   field={f}
+                  seq={hookSeq[f.key]}
                   value={ov[f.key] ?? g[f.key] ?? ''}
                   own={ov[f.key] !== undefined}
                   ownDot={<OwnDot />}
@@ -536,9 +573,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                             max="7680"
                             value={wText}
                             onChange={(e) => setWText(e.target.value)}
-                            onBlur={() => {
-                              if (Number(wText) !== w) saveSize(Number(wText) || w, h);
-                            }}
+                            onBlur={() => commitSize('width')}
                             onKeyDown={enterToBlur}
                           />
                         </label>
@@ -552,9 +587,7 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
                             max="4320"
                             value={hText}
                             onChange={(e) => setHText(e.target.value)}
-                            onBlur={() => {
-                              if (Number(hText) !== h) saveSize(w, Number(hText) || h);
-                            }}
+                            onBlur={() => commitSize('height')}
                             onKeyDown={enterToBlur}
                           />
                         </label>

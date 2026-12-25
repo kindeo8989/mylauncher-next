@@ -86,6 +86,7 @@ export function CreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     <dialog ref={ref} className="notice-dialog inst-dialog" aria-labelledby="inst-create-title" onClose={onClose}>
       <form className="notice-dialog-body" onSubmit={submit} onKeyDown={(e) => e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type === 'search' && e.preventDefault()}>
         <h2 id="inst-create-title">새 인스턴스</h2>
+        <p className="versions">인스턴스는 버전과 모드를 따로 담아 두는 게임 하나예요. 여러 개를 만들어도 서로 섞이지 않아요.</p>
         {/* 만드는 방법: 직접 만들기(이 창) / 모드팩 찾기 / 파일 불러오기 */}
         <div className="new-ways" role="group" aria-label="만드는 방법">
           <button type="button" className="on" aria-pressed="true">

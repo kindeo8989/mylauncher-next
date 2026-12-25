@@ -11,6 +11,9 @@ import HomeLayoutCard from './HomeLayoutCard';
 import MenuEditCard from './MenuEditCard';
 import SeasonCard from './SeasonCard';
 import LaunchCard from './LaunchCard';
+import { useInstances } from '../../lib/instances/instancesStore';
+import { PERIOD_NAMES } from '../../lib/settings/lookTime';
+import { usePeriod, useTimeLook } from '../../lib/settings/timeStore';
 import { getLaunch, isLaunchDefault, resetLaunch, setLaunch } from '../../lib/settings/launchStore';
 import { isSeasonDefault } from '../../lib/settings/season';
 import { getSeasonSettings, resetSeasonSettings, setSeasonSettings } from '../../lib/settings/seasonStore';
@@ -18,7 +21,7 @@ import { isDefaultNav } from '../../lib/navLayout';
 import { getNav, resetNav, setNav } from '../../lib/settings/navStore';
 import ThemeShareCard from './ThemeShareCard';
 import { PALETTES, THEMES } from './LookPanel';
-import { Fold, I, NumField, ResetButton, Row, Sec, Seg, TextField, onOff, resetKeys, sameAsDefault, sameValue, saveNumber } from './sheet';
+import { Fold, I, NumField, ResetButton, Row, Sec, Seg, TextField, onOff, resetKeys, sameAsDefault, sameValue, saveNumber, type ActiveInst } from './sheet';
 import { VersionInstallList } from './VersionInstallCard';
 
 // ---------------- 게임 실행 ----------------
@@ -155,8 +158,14 @@ const readLook = () => ({ theme: window.launcherTheme.get(), palette: window.lau
 
 // loadSeq: 화면을 열 때마다 다시 읽는다 (처음 설정 화면 등 다른 곳에서 바꿨을 수 있다)
 // 꾸미기 = 예전 "화면"(밝기·색·모양) + "홈"(배경·배치·계절·시작 화면)을 한 묶음으로 합친 것
-export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutChanged }: { settings: Settings | null; active: boolean; loadSeq: number; layoutSeq: number; onLayoutChanged: () => void }) {
+export function DecorSection({ settings, inst, active, loadSeq, layoutSeq, onLayoutChanged }: { settings: Settings | null; inst: ActiveInst | null; active: boolean; loadSeq: number; layoutSeq: number; onLayoutChanged: () => void }) {
   const [look, setLook] = useState(readLook);
+  // 밝기를 다른 곳이 정하고 있으면 여기서 골라도 화면이 그대로다: 누가 정하는지 적는다 (순서는 lookSync와 같다: 인스턴스 > 시간대 > 전체)
+  const time = useTimeLook();
+  const period = usePeriod();
+  const instTheme = useInstances().list.find((i) => i.id === inst?.id)?.look?.theme;
+  const forced = instTheme ?? time.theme;
+  const forcedBy = !forced ? '' : `지금은 ${instTheme ? `고른 인스턴스 '${inst?.name}'의 설정` : `시간대별 분위기(${PERIOD_NAMES[period]})`}에 따라 ${forced === 'light' ? '밝게' : '어둡게'} 보여요`;
   useEffect(() => setLook(readLook()), [loadSeq]);
   const apply = (next: typeof look) => {
     window.launcherTheme.set(next.theme);
@@ -171,7 +180,9 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
   const change = (patch: Partial<typeof look>, label: string) => {
     const before = look;
     apply({ ...look, ...patch });
-    showToast(label, false, { label: '되돌리기', run: () => (apply(before), showToast('되돌렸어요')) });
+    // 모서리·유리 세기는 홈 배치의 되돌리기(배치 설정 모두를 되살림)에도 들어 있다
+    const topic = 'radius' in patch || 'glass' in patch ? ['card:look', 'card:layout'] : ['card:look'];
+    showToast(label, false, { label: '되돌리기', run: () => (apply(before), showToast('되돌렸어요', false, undefined, topic)) }, topic);
   };
   const same = () =>
     (Object.keys(LOOK_DEFAULT) as (keyof typeof LOOK_DEFAULT)[]).every((k) => look[k] === LOOK_DEFAULT[k]) &&
@@ -198,6 +209,7 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
     resetLaunch();
     onLayoutChanged();
     if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, d![k]])));
+    const topic = ['card:look', 'card:nav', 'card:layout', 'card:season', 'card:launch', ...changed];
     showToast('꾸미기를 기본값으로 돌렸어요', false, {
       label: '되돌리기',
       run: () => {
@@ -208,9 +220,9 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
         setLaunch(launchBefore);
         onLayoutChanged();
         if (changed.length) void saveSettings(bgBefore);
-        showToast('되돌렸어요');
+        showToast('되돌렸어요', false, undefined, topic);
       },
-    });
+    }, topic);
   };
   return (
     <Sec
@@ -221,7 +233,7 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
     >
       <h3 id="g-look">색·모양</h3>
       <div className="sp-card">
-        <Row k="다크 다크모드 라이트 테마 어둡게 밝게" title="밝기">
+        <Row k="다크 다크모드 라이트 테마 어둡게 밝게" title="밝기" desc={forcedBy ? `${forcedBy}. 여기서 고른 밝기는 그 설정이 없을 때 써요` : undefined}>
           <Seg
             label="밝기"
             value={look.theme}
@@ -234,7 +246,7 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
                 </>
               ),
             }))}
-            onPick={(v) => change({ theme: v }, `밝기: ${THEMES.find((t) => t.value === v)?.name}`)}
+            onPick={(v) => change({ theme: v }, `밝기: ${THEMES.find((t) => t.value === v)?.name}${forcedBy ? ` · ${forcedBy}` : ''}`)}
           />
         </Row>
         <Row col k="테마 색상 컬러 색깔 오버월드 네더 엔드 하늘 용암 차원" title="포인트 색" desc="플레이 버튼과 고른 것의 색이에요. 배경·스킨에서 뽑을 색이 없으면(로그인 안 함 등) 횃불을 써요">
@@ -320,7 +332,7 @@ export function UpdateSection({ settings: s, version }: { settings: Settings | n
       break;
     case 'ready':
       [icon, kind, title, button, install] = ['', 'new', `새 버전 ${state.version} 준비가 끝났어요`, '다시 시작하고 설치', true];
-      sub = blocked || '다시 시작하면 바로 설치돼요';
+      sub = blocked || state.error || '다시 시작하면 바로 설치돼요'; // error: 설치가 거듭 안 돼서 자동 설치를 멈춘 버전
       disabled = Boolean(blocked);
       break;
     case 'error':
@@ -389,7 +401,8 @@ function LimitField({ label, value, min, max, unit, fallback, onSave }: { label:
 
 export function NetSection({ settings: s }: { settings: Settings | null }) {
   const { result, checking } = useSyncExternalStore(subscribeNet, getNet);
-  const [proxyError, setProxyError] = useState('');
+  const [badProxy, setBadProxy] = useState(''); // 모양이 맞지 않아 저장되지 않은 주소. 고쳐 쓸 수 있게 칸에 그대로 둔다
+  const proxyError = badProxy && !s?.proxyAddress ? '주소 모양이 맞지 않아서 저장하지 않았어요. 지금은 프록시 없이 연결해요. 예: 127.0.0.1:7890' : '';
   const bad = result?.items.filter((i) => !i.ok) ?? [];
   const at = result ? new Date(result.checkedAt).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' }) : '';
   const netText = checking ? '확인하는 중…' : !result ? '런처가 쓰는 곳에 접속해 볼 수 있어요' : bad.length ? `마지막 확인 ${at}` : `마지막 확인 ${at} · 모두 잘 돼요`;
@@ -398,15 +411,15 @@ export function NetSection({ settings: s }: { settings: Settings | null }) {
   // 주소를 적고 칸을 벗어나면 저장한다. 맞지 않는 주소는 Rust가 비워서 돌려준다
   const commitProxy = async (text: string) => {
     const typed = text.trim();
-    setProxyError('');
-    const saved = await saveSettings({ proxyAddress: typed }, { label: typed ? '프록시 주소를 저장했어요' : '프록시 주소를 비웠어요' });
-    if (typed && saved && !saved.proxyAddress) setProxyError('주소 모양이 맞지 않아서 지금은 프록시 없이 연결해요. 예: 127.0.0.1:7890');
+    // 맞지 않으면 "저장했어요" 대신 칸 아래의 빨간 글로만 알린다
+    const saved = await saveSettings({ proxyAddress: typed }, { label: (v) => (!typed ? '프록시 주소를 비웠어요' : v.proxyAddress ? '프록시 주소를 저장했어요' : null) });
+    if (saved) setBadProxy(typed && !saved.proxyAddress ? typed : '');
   };
   const proxyOn = s?.proxyEnabled ?? false;
   const missing = proxyOn && !s?.proxyAddress && !proxyError;
 
   return (
-    <Sec id="s-net" title="네트워크" desc="게임과 모드를 받는 방식이에요" reset={<ResetButton name="네트워크" isDefault={() => sameAsDefault(NET_KEYS)} onReset={() => (setProxyError(''), resetKeys('네트워크', NET_KEYS))} />}>
+    <Sec id="s-net" title="네트워크" desc="게임과 모드를 받는 방식이에요" reset={<ResetButton name="네트워크" isDefault={() => sameAsDefault(NET_KEYS)} onReset={() => (setBadProxy(''), resetKeys('네트워크', NET_KEYS))} />}>
       <div className="sp-card">
         <Row
           k="인터넷 연결 서버 상태"
@@ -432,7 +445,7 @@ export function NetSection({ settings: s }: { settings: Settings | null }) {
           desc="회사·학교처럼 중간 서버를 거쳐야 인터넷이 될 때만 켜요"
           side={<Switch id="set-proxy-enabled" label="프록시 사용" checked={proxyOn} onChange={(v) => saveSettings({ proxyEnabled: v }, { label: `프록시 사용: ${onOff(v)}` })} />}
         >
-          <TextField label="프록시 주소" mono placeholder="예: 127.0.0.1:7890" describedBy="sp-proxy-hint" disabled={!proxyOn} invalid={Boolean(proxyError)} value={s?.proxyAddress ?? ''} onSave={commitProxy} />
+          <TextField label="프록시 주소" mono placeholder="예: 127.0.0.1:7890" describedBy="sp-proxy-hint" disabled={!proxyOn} invalid={Boolean(proxyError)} value={s?.proxyAddress || badProxy} onSave={commitProxy} />
           <p className="sp-m" id="sp-proxy-hint">
             http·https 주소만 돼요 · 아이디·비밀번호는 넣을 수 없어요 · 게임 안 접속에는 안 써요
           </p>

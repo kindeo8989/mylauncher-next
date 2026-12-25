@@ -1,5 +1,5 @@
 // 인스턴스 머리의 ⋯ 메뉴: 이름 바꾸기 · 폴더 열기 · 내보내기 · 다시 설치 | 공유·멀티플레이(ShareDialog: 공유 코드·초대 링크·친구와 같이 하기·서버 만들기) | 되돌리기(타임머신) · (모드 칸이 없을 때만) 비교 | 지우기.
-// 모드 칸이 있으면 GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있고, 되돌리기는 거기 시계 버튼에도 있다.
+// 모드 칸이 있으면 GitHub 모드·비교는 모드 칸 도구 줄(ModsAddMenu)에 있고, 되돌리기는 거기 [되돌리기] 버튼에도 있다.
 // 머리는 사진 밖으로 넘치는 것을 자르므로 메뉴는 PlayButton처럼 맨 위 층(body)에 띄운다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
