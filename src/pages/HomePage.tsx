@@ -261,13 +261,14 @@ export default function HomePage({ active }: { active: boolean }) {
       <div className="hm-bg" aria-hidden="true">
         {/* 두 겹을 계속 켜 두고 서로 흐려지게 바꾼다 (통째로 갈아 끼우면 어두운 바탕이 번쩍인다) */}
         {hasServer && (
-          <div className={`hm-layer${!custom && inst.managed ? ' on' : ''}`}>
+          <div className={`hm-layer${inst.managed ? ' on' : ''}`}>
             <HeroSlides />
           </div>
         )}
-        <div className={`hm-layer${custom || inst.managed ? '' : ' on'}`}>
+        <div className={`hm-layer${inst.managed ? '' : ' on'}`}>
           <PhotoFade src={shown} />
         </div>
+        {/* 직접 고른 배경이 다 덮으면 위의 두 겹은 CSS가 쉬게 한다 (02-home.css) */}
         <HomeBackdrop item={custom} active={active} />
       </div>
       <div className="hm-shade" aria-hidden="true"></div>

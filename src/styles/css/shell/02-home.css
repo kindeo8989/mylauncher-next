@@ -20,7 +20,9 @@
 .hm-shade,
 .hm-layer,
 .hm-layer > img,
-.hm-layer > video {
+.bg-slot,
+.bg-slot > img,
+.bg-slot > video {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -55,12 +57,32 @@
   }
 }
 /* 직접 고른 배경 (components/HomeBackdrop.tsx) */
-.hm-custom.contain {
-  background: var(--bg-dim);
+.hm-custom.contain .bg-slot {
+  background: var(--bg-dim); /* 배경마다 여백도 같이 가져서, 바뀔 때 여백까지 함께 흐려진다 */
 }
-.hm-custom.contain > img,
-.hm-custom.contain > video {
+.hm-custom.contain .bg-slot > img,
+.hm-custom.contain .bg-slot > video {
   object-fit: contain;
+}
+/* 배경 하나: 준비되면 아래 것 위로 나타난다. 맨 아래(처음) 것은 겹 전체(.hm-layer)가 나타나게 한다 */
+.bg-slot {
+  opacity: 0;
+}
+.bg-slot.in {
+  opacity: 1;
+  transition: opacity var(--motion-normal) ease-in-out;
+}
+.bg-slot:first-child {
+  opacity: 1;
+  transition: none;
+}
+.bg-slot > .photo-fade.fresh {
+  animation: none;
+}
+/* 아래 두 겹은 직접 고른 배경이 다 덮을 때까지 그대로 있다가 숨는다 (같이 흐려지면 가운데에서 어두워진다) */
+.hm-bg:has(> .hm-custom.on) > .hm-layer:not(.hm-custom) {
+  visibility: hidden;
+  transition: visibility 0s linear var(--motion-normal);
 }
 .hm-dim {
   position: absolute;
@@ -144,8 +166,12 @@
 .hm-new {
   margin-top: 8px;
   min-height: 32px;
+  overflow: hidden;
+  interpolate-size: allow-keywords; /* 높이를 0에서 원래 높이까지 넓히며 나타난다 (motion.css hm-new-in) */
   padding: 0;
-  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  display: flex;
   align-items: center;
   gap: 8px;
   background: none;
@@ -675,6 +701,9 @@
 }
 .home-play-left .hm-text {
   text-align: right;
+}
+.home-play-left .hm-new {
+  margin-left: auto;
 }
 .home-play-left .hm-pills,
 .home-play-left .hm-status {

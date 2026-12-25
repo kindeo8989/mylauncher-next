@@ -16,6 +16,7 @@ import { splitNews } from '../lib/news/newsSplit';
 import { loadMinecraft, mcOpenLink, mcPatchBody, useMinecraft, type McNews, type McPatch } from '../lib/news/minecraftNews';
 import { josa } from '../lib/josa';
 import { showToast } from '../lib/toast';
+import { useFadeStack } from '../lib/useFadeStack';
 import { usePageBack } from './find/list';
 
 const TABS: { id: Tab; label: string }[] = [
@@ -130,13 +131,7 @@ function Hero({ slides }: { slides: CardData[] }) {
   const c = slides[at];
   const go = (d: number) => setN((at + d + slides.length) % slides.length);
   // 넘길 때 이전 배너를 잠깐 아래에 남기고 새 배너가 위에서 흐려지며 덮는다 (교차 흐림)
-  const [shown, setShown] = useState<{ cur: CardData; prev: CardData | null }>({ cur: c, prev: null });
-  if (shown.cur.key !== c.key) setShown({ cur: c, prev: shown.cur });
-  useEffect(() => {
-    if (!shown.prev) return;
-    const t = window.setTimeout(() => setShown((s) => ({ ...s, prev: null })), 950);
-    return () => window.clearTimeout(t);
-  }, [shown.cur.key, shown.prev]);
+  const { layers, done } = useFadeStack(c.key, c);
   const inner = (s: CardData) => (
     <>
       <NetImg src={s.image} fallback={<img src="images/home/6.webp" alt="" draggable={false} />} alt="" draggable={false} referrerPolicy="no-referrer" />
@@ -154,14 +149,22 @@ function Hero({ slides }: { slides: CardData[] }) {
   );
   return (
     <div className="nw-hero" role="group" aria-roledescription="배너" aria-label="주요 소식">
-      {shown.prev && (
-        <div className="nw-slide prev" aria-hidden="true">
-          {inner(shown.prev)}
-        </div>
-      )}
-      <button type="button" className={`nw-slide${shown.prev ? ' swap' : ''}`} key={c.key} data-news={c.key} onClick={c.onOpen}>
-        {inner(c)}
-      </button>
+      {layers.map((l, i) => {
+        const old = i < layers.length - 1; // 아래에 남은 이전 배너: 누를 수 없다
+        return (
+          <button
+            type="button"
+            className={`nw-slide${i > 0 ? ' swap' : ''}${old ? ' prev' : ''}`}
+            key={l.n}
+            data-news={old ? undefined : l.key}
+            inert={old}
+            onAnimationEnd={(e) => e.target === e.currentTarget && done(l.n)}
+            onClick={l.value.onOpen}
+          >
+            {inner(l.value)}
+          </button>
+        );
+      })}
       {slides.length > 1 && (
         <>
           <button type="button" className="nw-arrow prev" aria-label="이전 소식" onClick={() => go(-1)}>
