@@ -5,6 +5,7 @@
 use super::list::local_mod_name;
 use super::modrinth_find::{self as mr, fail, Kind};
 use crate::core::paths;
+use crate::core::version::compare_versions;
 use crate::game::download;
 use crate::game::instance;
 use serde_json::{json, Value};
@@ -13,6 +14,7 @@ use tauri::{AppHandle, Emitter};
 
 const PROJECT: &str = "qANg5Jrr"; // Modrinth의 e4mc
 const MOD_ID: &str = "e4mc";
+const OLD_MOD_ID: &str = "e4mc_minecraft"; // 옛 e4mc (1.20.1용 4.x 등)
 const DOMAIN_MARK: &str = "Domain assigned: ";
 
 fn mods_dir(id: &str) -> Result<PathBuf, String> {
@@ -32,10 +34,26 @@ fn e4mc_files(id: &str, dir: &Path) -> Vec<String> {
         .flatten()
         .map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| local_mod_name(n).is_some())
-        .filter(|n| meta[n.as_str()]["modId"].as_str().map_or_else(|| is_e4mc_name(n), |m| m == MOD_ID))
+        .filter(|n| meta[n.as_str()]["modId"].as_str().map_or_else(|| is_e4mc_name(n), |m| m == MOD_ID || m == OLD_MOD_ID))
         .collect();
     out.sort();
     out
+}
+
+// 모두 꺼져 있을 때 켤 하나: 새 modId가 옛 것보다 새것이고, 같은 modId면 버전이 높은 것. 여러 개일 때만 jar를 열어 본다.
+fn newest<'a>(dir: &Path, files: &'a [String]) -> Option<&'a String> {
+    if files.len() < 2 {
+        return files.first();
+    }
+    let mut keyed: Vec<(bool, String, &String)> = files
+        .iter()
+        .map(|f| {
+            let m = crate::mods::meta::read_jar_meta(&dir.join(f)).unwrap_or_default();
+            (m["modId"] == MOD_ID, m["version"].as_str().unwrap_or_default().to_string(), f)
+        })
+        .collect();
+    keyed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| compare_versions(&a.1, &b.1)));
+    keyed.pop().map(|k| k.2)
 }
 
 fn is_e4mc_name(file: &str) -> bool {
@@ -71,16 +89,18 @@ pub async fn inst_e4mc_enable(id: String) -> Value {
     let Some(inst) = instance::read(&id) else { return fail("인스턴스를 찾지 못했어요.") };
     let (id2, dir2) = (id.clone(), dir.clone());
     let files = tauri::async_runtime::spawn_blocking(move || e4mc_files(&id2, &dir2)).await.unwrap_or_default();
-    if files.iter().any(|f| !f.ends_with(".disabled")) {
-        return json!({ "ok": true, "file": files[0] });
+    if let Some(on) = files.iter().find(|f| !f.ends_with(".disabled")) {
+        return json!({ "ok": true, "file": on });
     }
-    // 꺼 둔 것이 있으면 이름만 되돌린다
-    if let Some(off) = files.first() {
+    // 꺼 둔 것이 있으면 이름만 되돌린다 (두 벌이면 새것 하나만, 나머지는 그대로 둔다)
+    let dir2 = dir.clone();
+    let off = tauri::async_runtime::spawn_blocking(move || newest(&dir2, &files).cloned()).await.unwrap_or_default();
+    if let Some(off) = off {
         let on = off.trim_end_matches(".disabled").to_string();
         if dir.join(&on).exists() {
             return fail("같은 이름의 파일이 이미 있어요.");
         }
-        return match std::fs::rename(dir.join(off), dir.join(&on)) {
+        return match std::fs::rename(dir.join(&off), dir.join(&on)) {
             Ok(()) => json!({ "ok": true, "file": on }),
             Err(e) => fail(format!("켜지 못했어요. ({e})")),
         };
@@ -188,6 +208,63 @@ mod tests {
         println!("받은 파일: {name}");
         assert!(is_e4mc_name(&name));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 작은 가짜 모드 jar. forge면 mods.toml, 아니면 fabric.mod.json
+    fn jar(dir: &Path, name: &str, forge: bool, id: &str, version: &str) {
+        use std::io::Write;
+        let (entry, text) =
+            if forge { ("META-INF/mods.toml", format!("[[mods]]\nmodId=\"{id}\"\nversion=\"{version}\"\n")) } else { ("fabric.mod.json", json!({ "id": id, "version": version }).to_string()) };
+        let mut z = zip::ZipWriter::new(std::fs::File::create(dir.join(name)).unwrap());
+        z.start_file(entry, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(text.as_bytes()).unwrap();
+        z.finish().unwrap();
+    }
+
+    fn temp_mods(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mlw-e4mc-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn old_and_new_mod_id_are_both_e4mc() {
+        for forge in [false, true] {
+            let key = format!("e4mc-test-{}-{forge}", std::process::id());
+            let dir = temp_mods(&format!("files-{forge}"));
+            jar(&dir, "old.jar", forge, "e4mc_minecraft", "4.0.1");
+            jar(&dir, "new.jar.disabled", forge, "e4mc", "6.2.3");
+            jar(&dir, "e4mc-addon.jar", forge, "other", "1.0"); // 이름만 비슷한 다른 모드
+            let cache = paths::user_data().join("mod-meta").join(format!("{key}.json"));
+            crate::mods::meta::load_mod_meta(&dir, &cache);
+            std::fs::write(dir.join("e4mc-unread.jar"), "x").unwrap(); // 아직 안 읽은 파일은 이름으로
+            assert_eq!(e4mc_files(&key, &dir), ["e4mc-unread.jar", "new.jar.disabled", "old.jar"], "forge={forge}");
+            let _ = std::fs::remove_dir_all(&dir);
+            let _ = std::fs::remove_file(&cache);
+        }
+    }
+
+    #[test]
+    fn turns_on_the_newest_one() {
+        for forge in [false, true] {
+            let dir = temp_mods(&format!("pick-{forge}"));
+            // 이름순 첫 번째가 옛 것
+            jar(&dir, "a.jar.disabled", forge, "e4mc_minecraft", "4.0.1");
+            jar(&dir, "b.jar.disabled", forge, "e4mc", "6.2.3");
+            jar(&dir, "c.jar.disabled", forge, "e4mc", "6.10.0");
+            jar(&dir, "d.jar.disabled", forge, "e4mc", "6.9.0");
+            // Forge jar는 버전 칸이 자리표시(${file.jarVersion})인 일이 있다: 그래도 새 modId가 이긴다
+            jar(&dir, "e.jar.disabled", forge, "e4mc_minecraft", "9.0");
+            jar(&dir, "f.jar.disabled", forge, "e4mc", "${file.jarVersion}");
+            let pick = |names: &[&str]| newest(&dir, &names.iter().map(|n| n.to_string()).collect::<Vec<_>>()).cloned();
+            assert_eq!(pick(&["a.jar.disabled", "b.jar.disabled"]).as_deref(), Some("b.jar.disabled"), "forge={forge}");
+            assert_eq!(pick(&["b.jar.disabled", "c.jar.disabled", "d.jar.disabled"]).as_deref(), Some("c.jar.disabled"), "forge={forge}");
+            assert_eq!(pick(&["e.jar.disabled", "f.jar.disabled"]).as_deref(), Some("f.jar.disabled"), "forge={forge}");
+            assert_eq!(pick(&["a.jar.disabled"]).as_deref(), Some("a.jar.disabled"));
+            assert_eq!(pick(&[]), None);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

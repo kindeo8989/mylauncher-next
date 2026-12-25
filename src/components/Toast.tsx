@@ -42,8 +42,8 @@ export default function Toast() {
 
   useEffect(() => {
     const on = (e: Event) => {
-      const d = (e as CustomEvent<{ text: string; bad: boolean; action?: ToastAction }>).detail;
-      const item: ToastItem = { key: (seq.current += 1), text: d.text, bad: d.bad, action: d.action };
+      const d = (e as CustomEvent<{ text: string; bad: boolean; action?: ToastAction; topic?: string[] }>).detail;
+      const item: ToastItem = { key: (seq.current += 1), text: d.text, bad: d.bad, action: d.action, topic: d.topic };
       const next = pushToast(cur.current, item);
       cur.current = next; // 다시 그리기 전에 안내가 또 와도 앞의 것을 잃지 않게 바로 적는다
       setList(next);

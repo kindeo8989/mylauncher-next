@@ -25,6 +25,7 @@ import AuthorPage, { type AuthorRef } from './find/AuthorPage';
 import TargetDialog from './find/TargetDialog';
 import VersionPickDialog, { type PickQuery, type PickSite } from './find/VersionPickDialog';
 import type { FindKind } from './instances/content';
+import { fitVersions } from './instances/packButton';
 
 type Source = 'all' | Provider;
 type Cat = { id: string; name: string };
@@ -58,6 +59,7 @@ export default function FindPage({ active }: { active: boolean }) {
   const [chosen, setChosen] = useState<Found | null>(null);
   const [author, setAuthor] = useState<AuthorRef | null>(null); // 상세의 [만든 사람]을 눌러 연 제작자 페이지 (그 위에 상세를 또 열 수 있다)
   const [startTab, setStartTab] = useState<DetailTab>('intro');
+  const [fromList, setFromList] = useState(false); // 상세를 찾기 목록에서 열었다 (제작자 화면·인스턴스 개요에서 연 것은 필터를 넘기지 않는다)
   const [starting, setStarting] = useState(''); // [설치]를 눌러 시작하는 중인 모드팩
   const [target, setTarget] = useState<{ hit: Found; version?: PackVersion } | null>(null); // 넣을 곳 고르기 창 (모드·팩·월드)
   const [picker, setPicker] = useState<Found | null>(null); // 두 사이트에 같이 있는 것의 버전 고르기 창
@@ -128,6 +130,7 @@ export default function FindPage({ active }: { active: boolean }) {
       fromInstance.current = true;
       setKind('modpacks'); // 인스턴스 개요의 [보기]는 모드팩 상세다
       setStartTab('intro');
+      setFromList(false);
       setAuthor(null);
       setChosen((e as CustomEvent<Found>).detail);
     };
@@ -205,8 +208,9 @@ export default function FindPage({ active }: { active: boolean }) {
     setLoaderFilter('');
     setCats(NO_CATS);
   };
-  const choose = (h: Found, tab: DetailTab = 'intro') => {
+  const choose = (h: Found, tab: DetailTab = 'intro', list = true) => {
     setStartTab(tab);
+    setFromList(list);
     setChosen(h);
   };
 
@@ -238,7 +242,7 @@ export default function FindPage({ active }: { active: boolean }) {
   // 제작자 페이지의 카드: 다른 종류(모드 등)면 찾기 화면의 종류도 그것으로 바꿔서 연다 (받기 방식이 종류마다 달라서)
   const openFromAuthor = (h: Found) => {
     if (h.kind && h.kind !== kind) pickKind(kindOf(h.kind));
-    choose(h);
+    choose(h, 'intro', false);
   };
   const openAuthor = (h: Found) => {
     const a = authorOf(h);
@@ -255,7 +259,7 @@ export default function FindPage({ active }: { active: boolean }) {
     try {
       const v = await invoke<{ ok: boolean; error?: string; versions?: PackVersion[] }>('packs_versions', { provider: h.provider, projectId: h.id });
       // 필터에서 고른 버전·모드 로더에 맞는 것 중에서 고른다
-      const fits = (v.versions ?? []).filter((x) => (!mcFilter || x.mc.includes(mcFilter)) && (!modLoader || !x.loaders?.length || x.loaders.includes(modLoader)));
+      const fits = fitVersions(v.versions ?? [], mcFilter, modLoader);
       const pickVersion = fits.find((x) => x.type === 'release') ?? fits[0];
       if (!v.ok || !pickVersion) return showToast(v.error ?? '받을 수 있는 버전이 없어요.', true);
       // 같은 마인크래프트 버전에 모드 로더가 여럿이면 저절로 고르지 않고 물어본다
@@ -368,6 +372,7 @@ export default function FindPage({ active }: { active: boolean }) {
           hit={chosen}
           start={startTab}
           find={packs ? undefined : { kind: rustKind as FindKind, mc: mcFilter, loader: loaderValue, pick: (v) => getInto(chosen, v) }}
+          want={packs && fromList ? { mc: mcFilter, loader: modLoader } : undefined}
           jump={{ tag: { can: (t) => catOf(chosen, t) !== null, pick: (t) => pickTag(chosen, t) }, author: authorOf(chosen) ? () => openAuthor(chosen) : undefined }}
         />
       )}

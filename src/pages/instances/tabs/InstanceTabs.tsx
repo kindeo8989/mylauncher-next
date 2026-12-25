@@ -1,7 +1,7 @@
 // 인스턴스 화면의 칸: 개요·설정 말고 나머지 칸의 내용. 모든 탭이 인스턴스 id로 동작한다.
 import { useState } from 'react';
 import { invoke } from '../../../lib/tauri';
-import { loaderLabel, type Instance, type ListResult } from '../types';
+import { loaderLabel, type Instance, type ListResult, type PackVersion } from '../types';
 import type { Ask } from '../parts';
 import ModsPage from '../../ModsPage';
 import { EmptyState } from '../../../components/EmptyState';
@@ -129,7 +129,7 @@ function VanillaMods({ onChangeVersion }: { onChangeVersion?: () => void }) {
 }
 
 // 탭 내용. key: 다른 인스턴스로 바꾸면 탭 안의 입력을 새로 시작한다
-export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onMarket, latest, onUpdatePack, onTab }: { onTab?: (tab: string) => void; inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void; latest?: string; onUpdatePack: (versionId: string) => void }) {
+export function InstanceTabBody({ inst, tab, inner, active, busy, askUser, onMarket, latest, onUpdatePack, onTab }: { onTab?: (tab: string) => void; inst: Instance; tab: ManageTab; inner: string; active: boolean; busy: boolean; askUser: AskUser; onChanged: (r: ListResult) => void; onMarket: (kind: string, query: string) => void; latest?: string; onUpdatePack: (versionId: string, picked?: PackVersion) => void }) {
   // 서버 인스턴스의 모드는 서버 모드 화면 (콘텐츠 틀과 같은 도구 줄. 홈은 고른 인스턴스만 보여 주므로 켜기·끄기·받기가 바로 된다)
   if (tab === 'mods' && inst.managed) return <ModsPage inst={inst} active={active} />;
   // 모드팩은 모드팩 버전만 고른다 (마인크래프트 버전·모드 로더는 모드팩이 정한다). 직접 만든 것은 마인크래프트 버전·모드 로더를 고른다.

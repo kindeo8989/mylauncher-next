@@ -56,6 +56,7 @@ before(async () => {
 });
 beforeEach(async () => {
   installed = ['a', 'b'];
+  flow.play.account = '시험';
   for (const id of ['a', 'b']) await run(id); // 앞 시험의 실패를 지운다
   started = [];
 });
@@ -124,4 +125,70 @@ test('고른 인스턴스가 없으면 실패를 보이지 않는다', async () 
   await flow.instanceChanged();
   assert.equal(store.getPlayView()!.errorLink, false);
   assert.notEqual(store.getPlayView()!.mark, 'error');
+});
+
+// 로그인 전에 [로그인 없이 먼저 받기]를 눌러 실패한 상황
+async function prefetchFails(error: string, gameInstalled = false) {
+  assert.equal(await flow.selectInstance('a'), null);
+  await wait();
+  flow.play.account = null;
+  flow.play.installed = gameInstalled;
+  await flow.startGame('update');
+  emit('game:runs', runs('a'));
+  emit('game:log', `오류: ${error}`);
+  emit('game:runs', runs(null));
+  await wait();
+  flow.play.installed = gameInstalled; // 끝나면 설치 여부를 다시 물어 오므로 이 상황의 값으로 맞춘다
+  flow.renderPlay();
+  return store.getPlayView()!;
+}
+
+test('로그인 전에 받기가 실패해도 이유가 보이고, 큰 버튼은 그대로 로그인이다', async () => {
+  const v = await prefetchFails('x 받기 실패: 연결');
+  assert.deepEqual(failedView(), { mark: 'error', label: 'Microsoft로 로그인', log: true });
+  assert.equal(v.title, '받는 중에 멈췄어요 · 인터넷이 끊겼거나 느려요');
+  assert.equal(v.sub, "플레이 버튼 옆 메뉴의 '로그인 없이 먼저 받기'를 누르면 나머지만 받아요");
+  assert.equal(v.prefetch, true, '말한 메뉴가 실제로 있다');
+});
+
+test('로그인 전 파일 고치기가 실패하면 있는 메뉴를 알려 준다', async () => {
+  const v = await prefetchFails('x 받기 실패: 연결', true);
+  assert.equal(v.prefetch, false);
+  assert.equal(v.sub, "플레이 버튼 옆 메뉴의 '게임 파일 고치기'를 누르면 나머지만 받아요");
+});
+
+test('로그인 전 실패: 다시 받아도 안 되는 이유는 로그를 알려 주고, 다른 인스턴스에는 안 보이며, 다시 받아 성공하면 지워진다', async () => {
+  const v = await prefetchFails('os error 112) 디스크');
+  assert.equal(v.title, '받기가 끝까지 가지 못했어요 · 디스크 공간이 모자라요');
+  assert.equal(v.sub, '자세한 이유는 로그에서 볼 수 있어요');
+  await flow.selectInstance('b');
+  assert.equal(store.getPlayView()!.errorLink, false);
+  assert.notEqual(store.getPlayView()!.mark, 'error');
+  await flow.selectInstance('a');
+  assert.equal(store.getPlayView()!.mark, 'error');
+  await flow.startGame('update');
+  emit('game:runs', runs('a'));
+  emit('game:runs', runs(null));
+  await wait();
+  assert.notEqual(store.getPlayView()!.mark, 'error');
+  assert.equal(store.getPlayView()!.errorLink, false);
+});
+
+test('로그인 전 실패는 빨간 안내로도 알린다 (인스턴스 화면에는 이유를 보일 자리가 없다). 로그인했으면 띄우지 않는다', async () => {
+  const seen: { text: string; bad: boolean }[] = [];
+  const on = (e: Event) => void seen.push((e as CustomEvent<{ text: string; bad: boolean }>).detail);
+  window.addEventListener('mylauncher:toast', on);
+  try {
+    await prefetchFails('x 받기 실패: 연결');
+    assert.deepEqual(
+      seen.map((t) => [t.text, t.bad]),
+      [["받는 중에 멈췄어요 · 인터넷이 끊겼거나 느려요. 플레이 버튼 옆 메뉴의 '로그인 없이 먼저 받기'를 누르면 나머지만 받아요", true]],
+    );
+    seen.length = 0;
+    flow.play.account = '시험';
+    await run('a', 'x 받기 실패: 연결');
+    assert.deepEqual(seen, []);
+  } finally {
+    window.removeEventListener('mylauncher:toast', on);
+  }
 });

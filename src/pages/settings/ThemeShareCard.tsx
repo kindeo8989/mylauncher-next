@@ -48,6 +48,7 @@ export default function ThemeShareCard({ onApplied }: { onApplied: () => void })
     setText('');
     setOpen(false);
     onApplied();
+    const topic = ['card:look', 'card:layout', ...(v.season ? ['card:season'] : []), ...(v.dim !== undefined ? ['homeBgDim'] : [])];
     showToast('테마 코드를 적용했어요', false, {
       label: '되돌리기',
       run: () => {
@@ -59,9 +60,9 @@ export default function ThemeShareCard({ onApplied }: { onApplied: () => void })
         if (v.season) setSeasonSettings(seasonBefore);
         if (v.dim !== undefined && dimBefore !== undefined) void saveSettings({ homeBgDim: dimBefore });
         onApplied();
-        showToast('되돌렸어요');
+        showToast('되돌렸어요', false, undefined, topic);
       },
-    });
+    }, topic);
   };
 
   const summary = decoded?.ok ? describe(decoded.value) : [];

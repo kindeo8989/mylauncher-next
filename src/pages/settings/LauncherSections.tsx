@@ -171,7 +171,9 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
   const change = (patch: Partial<typeof look>, label: string) => {
     const before = look;
     apply({ ...look, ...patch });
-    showToast(label, false, { label: '되돌리기', run: () => (apply(before), showToast('되돌렸어요')) });
+    // 모서리·유리 세기는 홈 배치의 되돌리기(배치 설정 모두를 되살림)에도 들어 있다
+    const topic = 'radius' in patch || 'glass' in patch ? ['card:look', 'card:layout'] : ['card:look'];
+    showToast(label, false, { label: '되돌리기', run: () => (apply(before), showToast('되돌렸어요', false, undefined, topic)) }, topic);
   };
   const same = () =>
     (Object.keys(LOOK_DEFAULT) as (keyof typeof LOOK_DEFAULT)[]).every((k) => look[k] === LOOK_DEFAULT[k]) &&
@@ -198,6 +200,7 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
     resetLaunch();
     onLayoutChanged();
     if (changed.length) await saveSettings(Object.fromEntries(changed.map((k) => [k, d![k]])));
+    const topic = ['card:look', 'card:nav', 'card:layout', 'card:season', 'card:launch', ...changed];
     showToast('꾸미기를 기본값으로 돌렸어요', false, {
       label: '되돌리기',
       run: () => {
@@ -208,9 +211,9 @@ export function DecorSection({ settings, active, loadSeq, layoutSeq, onLayoutCha
         setLaunch(launchBefore);
         onLayoutChanged();
         if (changed.length) void saveSettings(bgBefore);
-        showToast('되돌렸어요');
+        showToast('되돌렸어요', false, undefined, topic);
       },
-    });
+    }, topic);
   };
   return (
     <Sec

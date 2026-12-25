@@ -15,6 +15,7 @@ import TranslatableText from '../../components/TranslatableText';
 import SocialRow from './SocialRow';
 import { showToast } from '../../lib/toast';
 import { confirmPackInstall, confirmPackServer } from './confirmInstall';
+import { fitVersions } from '../instances/packButton';
 import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
@@ -41,7 +42,7 @@ export interface Jump {
   author?: () => void;
 }
 
-export default function PackDetail({ active, hit, start, content, find, jump }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget; find?: FindTarget; jump?: Jump }) {
+export default function PackDetail({ active, hit, start, content, find, jump, want }: { active: boolean; hit: Found; start: DetailTab; content?: ContentTarget; find?: FindTarget; jump?: Jump; want?: { mc: string; loader: string } }) {
   const word = content || find ? '받기' : '설치';
   const [relax, setRelax] = useState(false); // 필터에 맞는 것만 보이다가 모든 버전을 본다 (찾기 화면)
   const [tab, setTab] = useState<DetailTab>(start);
@@ -50,8 +51,9 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   const [versions, setVersions] = useState<PackVersion[] | null>(null);
   const [version, setVersion] = useState(''); // 들어 있는 것·바뀐 점에서 보는 버전
   const [all, setAll] = useState(false);
-  const [vMc, setVMc] = useState(''); // 버전 칸에서 고른 마인크래프트 버전·로더·종류 ('' = 전체)
-  const [vLoader, setVLoader] = useState('');
+  // want: 모드팩을 찾기 필터에 맞춰 연다. [설치]는 맞는 버전을 고르고 버전 칸도 처음에 걸러 둔다 (칸에서 '전체'로 풀 수 있다)
+  const [vMc, setVMc] = useState(want?.mc ?? ''); // 버전 칸에서 고른 마인크래프트 버전·로더·종류 ('' = 전체)
+  const [vLoader, setVLoader] = useState(want?.loader ?? '');
   const [vType, setVType] = useState('');
   const [vSort, setVSort] = useState<{ key: VerSort; desc: boolean }>({ key: 'date', desc: true });
   const [vPage, setVPage] = useState(0); // 버전 칸의 쪽 (0부터)
@@ -101,7 +103,10 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
         if (stale) return;
         setVersions(r.versions ?? []);
         if (!r.ok) return showToast(r.error ?? '버전 목록을 받지 못했어요.', true);
-        setVersion((r.versions?.find((v) => v.type === 'release') ?? r.versions?.[0])?.id ?? '');
+        const all = r.versions ?? [];
+        const fits = want ? fitVersions(all, want.mc, want.loader) : all;
+        const from = fits.length ? fits : all; // 맞는 것이 없어도 '들어 있는 것'·'바뀐 점'은 볼 수 있게
+        setVersion((from.find((v) => v.type === 'release') ?? from[0])?.id ?? '');
       })
       .catch((e) => !stale && (setVersions([]), showToast(String(e), true)));
     return () => {
@@ -160,8 +165,9 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
   };
 
   const list = versions ?? [];
-  const releases = list.filter((v) => v.type === 'release');
-  const latest = releases[0] ?? list[0];
+  const fits = want ? fitVersions(list, want.mc, want.loader) : list;
+  const latest = fits.find((v) => v.type === 'release') ?? fits[0];
+  const noFit = list.length > 0 && !latest; // 버전은 있는데 필터에 맞는 것이 없다
   const shown = pageList ?? [];
   // 고르기 칸: 마인크래프트 버전은 정식 버전 전체(받지 못했으면 받은 목록에 있는 것), 로더는 모드·모드팩만, 종류는 이 쪽에 있는 것만.
   // 인스턴스에 넣을 때는 그 인스턴스에 맞는 것만 오니 마인크래프트 버전·로더 칸이 없다
@@ -303,6 +309,11 @@ export default function PackDetail({ active, hit, start, content, find, jump }: 
               ))}
             </p>
             {tagsEl}
+            {noFit && want && (
+              <p role="status">
+                {[want.mc, want.loader && loaderLabel(want.loader)].filter(Boolean).join(' · ')}에 맞는 버전을 찾지 못했어요. 버전 칸에서 골라 주세요.
+              </p>
+            )}
           </div>
           {content?.have && !content.state ? (
             <span className="pd-have">

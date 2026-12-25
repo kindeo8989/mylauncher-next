@@ -167,6 +167,15 @@ function updateFromModList(result: ModListResult) {
   renderPlay();
 }
 
+// 로그인 전 받기 실패를 알리는 말: [무슨 일인지와 이유, 다시 하는 법]
+function loggedOutFail(text: string): [string, string] {
+  const why = explainStartError(text);
+  return [
+    `${why.retry ? '받는 중에 멈췄어요' : '받기가 끝까지 가지 못했어요'} · ${why.reason}`,
+    why.retry ? `플레이 버튼 옆 메뉴의 '${needsDownload() ? '로그인 없이 먼저 받기' : '게임 파일 고치기'}'를 누르면 나머지만 받아요` : '자세한 이유는 로그에서 볼 수 있어요',
+  ];
+}
+
 export function renderPlay() {
   const loggedIn = Boolean(play.account);
   const minecraft = settingsMeta ? settingsMeta.info.minecraft : '1.20.1';
@@ -237,6 +246,12 @@ export function renderPlay() {
     label = '다른 게임 실행 중';
     busy = true;
     playing = true; // 받는 중이 아니라서 받기 목록(TasksButton)에 넣지 않는다
+  } else if (!loggedIn && failure !== undefined) {
+    // 로그인 전에 받기(로그인 없이 먼저 받기·파일 고치기)가 실패했다. 큰 버튼은 로그인이므로 다시 받는 메뉴는 글로 알려 준다
+    mark = 'error';
+    [title, sub] = loggedOutFail(failure); // 홈은 제목만 보여 줘서 이유를 제목에 넣는다
+    label = 'Microsoft로 로그인';
+    icon = '';
   } else if (!loggedIn && needsDownload()) {
     // 차례대로: 먼저 로그인 → 받기 → 플레이. 큰 버튼은 늘 지금 할 일 하나만 말한다.
     // (로그인 없이 먼저 받고 싶으면 플레이 메뉴의 '로그인 없이 먼저 받기')
@@ -533,8 +548,11 @@ function readPlayLog(text: string) {
     play.progress = Math.min(100, Number(percent[2]));
     play.speed = percent[3] || null;
   } else if (text.startsWith('게임 프로세스 시작')) play.phase = 'playing';
-  else if (text.startsWith('오류:')) failures.fail(getGameRuns().prepId, text.slice(3).trim());
-  else return;
+  else if (text.startsWith('오류:')) {
+    failures.fail(getGameRuns().prepId, text.slice(3).trim());
+    // 로그인 전에는 큰 버튼이 "다시 받기"로 바뀌지 않고 인스턴스 화면에는 이유를 보일 자리가 없어서, 어느 화면에서든 보이게 알린다
+    if (!play.account) showToast(loggedOutFail(text.slice(3).trim()).join('. '), true);
+  } else return;
   renderPlay();
 }
 

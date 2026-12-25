@@ -13,7 +13,7 @@ import { gameOn, getGameRuns, instanceBusy, useGameRuns } from '../lib/play/game
 import InstArt from '../components/InstArt';
 import { checkUpdates, useUpdates } from '../lib/updateStore';
 import { ago, reloadInstances, useInstances } from '../lib/instances/instancesStore';
-import { loaderLabel, type InstModsResult, type Instance, type Installing, type ListResult, type Manual, type ManualAccept, type ManualBlocked, type ManualCandidate, type ManualResult, type PackState } from './instances/types';
+import { loaderLabel, type InstModsResult, type Instance, type Installing, type ListResult, type Manual, type ManualAccept, type ManualBlocked, type ManualCandidate, type ManualResult, type PackState, type PackVersion } from './instances/types';
 import { formatSize } from '../lib/format';
 import { AskDialog, InstallProgress, type Ask } from './instances/parts';
 import { CreateDialog } from './instances/dialogs/CreateDialog';
@@ -22,7 +22,8 @@ import InstancePane from './instances/InstancePane';
 import SortButtons, { type Sort } from './instances/SortButtons';
 import ContentMarket from './instances/tabs/ContentMarket';
 import { marketKind, marketOk } from './instances/content';
-import { pinnedNote } from './instances/packButton';
+import { packChangeText, pinnedNote } from './instances/packButton';
+import { josa } from '../lib/josa';
 import { useFileDrop } from './instances/useFileDrop';
 import { clearPackFailed, getPackFailed, getPackTask, getPackTrack, markPackUpdate, packJustEnded, preparePackRetry, subscribePackTask } from '../lib/instances/packTaskStore';
 import { instanceGroups, PIN_LABEL } from '../lib/news/featuredPack';
@@ -256,9 +257,12 @@ export default function InstancesPage({ active }: { active: boolean }) {
     const error = await playInstance(id);
     if (error) setNote(error, true);
   };
-  const updatePack = async (i: Instance, versionId: string) => {
+  const updatePack = async (i: Instance, versionId: string, picked?: PackVersion) => {
     // 물음 창은 바로 띄우고, 버전을 고정한 모드(U)가 있으면 읽히는 대로 같은 창의 글에 덧붙인다. 새 버전을 미리 받아 보지는 않는다.
-    const base = '모드팩의 모드와 설정 파일이 고른 버전으로 바뀌어요. 월드는 그대로 둬요.';
+    // picked는 버전 표에서 온다. 개요의 [업데이트]는 새 버전 알림의 이름을 쓴다 (알림은 게임 버전·로더가 같은 것만 권한다)
+    const latest = updates[i.id]?.latest;
+    const to = picked ?? (latest?.id === versionId ? latest : undefined);
+    const base = packChangeText({ from: i.source?.versionName, to: to?.number || to?.name, mcNow: i.mcVersion, mc: picked?.mc, loaderNow: i.loader, loaders: picked?.loaders }, josa);
     let mine: (v: string | null) => void = () => {};
     const answer = new Promise<string | null>((resolve) => {
       mine = resolve;
@@ -268,7 +272,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
       .then((r) => {
         const note = pinnedNote((r.mods ?? []).filter((m) => m.pinned).map((m) => m.name || m.file));
         // 아직 이 창이 열려 있을 때만 (닫혔거나 다른 창이 떴으면 건드리지 않는다)
-        if (note) setAsk((cur) => (cur && cur.resolve === mine ? { ...cur, text: `${base} ${note}` } : cur));
+        if (note) setAsk((cur) => (cur && cur.resolve === mine ? { ...cur, text: `${base}\n${note}` } : cur));
       })
       .catch(() => {});
     if ((await answer) === null) return;
@@ -666,7 +670,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
             onRename={() => askRename(paneInst)}
             onRemove={() => askRemove(paneInst)}
             onManual={() => openManual(paneInst)}
-            onUpdatePack={(v) => updatePack(paneInst, v)}
+            onUpdatePack={(v: string, picked?: PackVersion) => updatePack(paneInst, v, picked)}
           />
         ) : (
           <div className="ip-empty">

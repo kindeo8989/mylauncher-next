@@ -5,8 +5,9 @@ export interface ToastAction {
   run: () => void;
 }
 
-export function showToast(text: string, bad = false, action?: ToastAction) {
-  window.dispatchEvent(new CustomEvent('mylauncher:toast', { detail: { text, bad, action } }));
+// topic: 무엇에 대한 안내인지 (설정 칸 이름, 카드 이름). 겹치는 새 안내가 오면 옛 안내는 버린다.
+export function showToast(text: string, bad = false, action?: ToastAction, topic?: string[]) {
+  window.dispatchEvent(new CustomEvent('mylauncher:toast', { detail: { text, bad, action, topic } }));
 }
 
 // ---- 쌓기 규칙 (순수 함수, 시험이 본다) ----
@@ -17,6 +18,7 @@ export interface ToastItem {
   text: string;
   bad: boolean;
   action?: ToastAction;
+  topic?: string[];
   leaving?: boolean;
 }
 
@@ -32,8 +34,10 @@ export function toastLife(t: Pick<ToastItem, 'bad' | 'action'>): number {
 
 // 새 안내를 더한다. 화면에는 하나만 보이므로(shownToast) 가려진 일반 안내는 버리고,
 // 오류와 버튼 있는 안내는 뒤에서 기다리게 둔다 (새 안내가 사라지면 다시 나온다). 모두 3개까지, 넘으면 가장 오래된 것을 뺀다
+// 다만 같은 topic의 옛 안내는 지금과 반대인 말·옛 [되돌리기]라서 버린다 (오류 안내는 버리지도, 버리게 하지도 않는다)
 export function pushToast(list: ToastItem[], item: ToastItem): ToastItem[] {
-  const kept = list.filter((t) => t.bad || t.action).map((t) => (t.leaving ? { ...t, leaving: false } : t));
+  const stale = (t: ToastItem) => !t.bad && !item.bad && Boolean(t.topic?.some((k) => item.topic?.includes(k)));
+  const kept = list.filter((t) => (t.bad || t.action) && !stale(t)).map((t) => (t.leaving ? { ...t, leaving: false } : t));
   return [...kept, item].slice(-TOAST_MAX);
 }
 

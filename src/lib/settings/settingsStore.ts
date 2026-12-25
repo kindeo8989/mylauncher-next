@@ -151,7 +151,7 @@ export async function saveSettings(changes: Record<string, unknown>, opts: SaveO
       const keys = [...Object.keys(changes), ...(flipped ? [flipped] : [])];
       const back = before ? Object.fromEntries(keys.filter((k) => k in before).map((k) => [k, before[k]])) : null;
       const undo = opts.undo !== false && back && Object.keys(back).length ? { label: '되돌리기', run: () => void saveSettings(back, { label: '되돌렸어요', undo: false }) } : undefined;
-      showToast(text, false, undo);
+      showToast(text, false, undo, keys);
     }
     return saved;
   } catch {
