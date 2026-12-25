@@ -20,6 +20,7 @@ import { G, Ico } from '../components/Ico';
 import { josa } from '../lib/josa';
 import { CategoryGroups, FilterHead, FindBar, FindResults, Group, RadioGroup, useFindLayout, usePageBack, useReturnFocus, type RowGet } from './find/list';
 import { settleChild } from '../lib/animOnce';
+import { useApp } from '../app/AppContext';
 import { NO_CATS, keyOf, sourcesFor, useFindSearch, type CatProvider, type Found, type Provider, type SearchResult } from './find/useFindSearch';
 import PackDetail, { type DetailTab } from './find/PackDetail';
 import AuthorPage, { type AuthorRef } from './find/AuthorPage';
@@ -139,6 +140,12 @@ export default function FindPage({ active }: { active: boolean }) {
     return () => window.removeEventListener('mylauncher:find-pack', onPack);
   }, []);
 
+  // F5: 목록을 처음부터 다시 찾는다. 상세·제작자 페이지를 보는 중이면 다시 확인할 것이 없다(false)
+  const { registerRefresh } = useApp();
+  const inDetail = Boolean(chosen || author);
+  const { search } = find;
+  useEffect(() => registerRefresh('find', () => (inDetail ? false : search(true))), [registerRefresh, inDetail, search]);
+
   // 다른 탭으로 나가면 열려 있던 상세·제작자 페이지는 닫는다 (돌아오면 찾기 목록이 보인다. 필터·검색은 그대로)
   useEffect(() => {
     if (active) return;
@@ -235,6 +242,7 @@ export default function FindPage({ active }: { active: boolean }) {
   };
   // 제작자 페이지로 갈 수 있는 모드팩인지 (Modrinth는 이름, CurseForge는 검색 결과의 제작자 id가 있어야 한다. FTB는 없다)
   const authorOf = (h: Found): AuthorRef | null => {
+    if (h.provider === 'modrinth' && h.org) return { provider: 'modrinth', who: h.org.id, name: h.org.name, org: true }; // 단체 것은 올린 사람의 목록에 없다
     if (!h.author) return null;
     if (h.provider === 'modrinth') return /^[A-Za-z0-9_-]{1,40}$/.test(h.author) ? { provider: 'modrinth', who: h.author, name: h.author } : null;
     if (h.provider === 'curseforge') return h.authorId && /^\d{1,12}$/.test(h.authorId) ? { provider: 'curseforge', who: h.authorId, name: h.author } : null;
@@ -364,7 +372,7 @@ export default function FindPage({ active }: { active: boolean }) {
   return (
     <>
       {author && (
-        <AuthorPage key={`${author.provider}:${author.who}`} active={active} hidden={Boolean(chosen)} author={author} onOpen={openFromAuthor} />
+        <AuthorPage key={`${author.provider}:${author.org ? 'org:' : ''}${author.who}`} active={active} hidden={Boolean(chosen)} author={author} onOpen={openFromAuthor} />
       )}
       {chosen && (
         <PackDetail

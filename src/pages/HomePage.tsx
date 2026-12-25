@@ -31,7 +31,7 @@ import { useTimeLook } from '../lib/settings/timeStore';
 import { useBackgrounds } from '../lib/settings/backgroundStore';
 import InstArt from '../components/InstArt';
 import EmptyHome from './EmptyHome';
-import { kindLabel, openNews, relevant, useNewsFeed, type NewsItem } from '../lib/news/newsFeed';
+import { kindLabel, markRead, openNews, relevant, useNewsFeed, type NewsItem } from '../lib/news/newsFeed';
 import { useWorlds, worldMenu } from '../lib/instances/worlds';
 import { byRecent } from '../lib/order';
 import { showToast } from '../lib/toast';
@@ -82,6 +82,13 @@ function NewsBox({ server }: { server: boolean }) {
         {unread > 0 && <span className="un" aria-hidden="true"></span>}
       </button>
     );
+  // 모드팩 소식은 소식 화면에 없다: 그 인스턴스의 "바뀐 점"을 연다 (여러 버전이 한 장에 있으므로 그 모드팩 것은 모두 읽은 것으로)
+  const openItem = async (i: NewsItem) => {
+    if (i.kind !== 'pack' || !i.instId) return openNews({ id: i.id });
+    markRead(items.filter((x) => x.kind === 'pack' && x.instId === i.instId).map((x) => x.id));
+    const err = await openInstanceManage(i.instId, 'changes');
+    if (err) showToast(err, true);
+  };
   const first = (k: NewsItem['kind']) => items.find((i) => i.kind === k);
   const big = first('notice') ?? items[0];
   const rows = [first('server'), first('launcher'), ...(server ? [] : [first('pack')])].filter((i): i is NewsItem => Boolean(i && i !== big));
@@ -97,7 +104,7 @@ function NewsBox({ server }: { server: boolean }) {
         </button>
       </header>
       {big ? (
-        <button type="button" className="np-big" onClick={() => openNews({ id: big.id })}>
+        <button type="button" className="np-big" onClick={() => void openItem(big)}>
           <NetImg src={big.image ?? 'images/home/6.webp'} fallback={<img src="images/home/6.webp" alt="" draggable={false} />} alt="" draggable={false} />
           <span>
             <small>
@@ -111,7 +118,7 @@ function NewsBox({ server }: { server: boolean }) {
         <p className="np-empty">{loading ? '불러오는 중…' : '지금은 소식이 없어요.'}</p>
       )}
       {rows.map((i, n) => (
-        <button key={i.id} type="button" className="np-row m-stagger" style={{ '--i': n + 1 } as CSSProperties} onClick={() => openNews({ id: i.id })}>
+        <button key={i.id} type="button" className="np-row m-stagger" style={{ '--i': n + 1 } as CSSProperties} onClick={() => void openItem(i)}>
           <small>{kindLabel(i.kind)}</small>
           <span>{i.title}</span>
           {!i.read && <span className="un" role="img" aria-label="안 읽음"></span>}

@@ -8,6 +8,7 @@ import { isComposingKey, noteDialogClosed } from '../lib/escGuard';
 import { inTauri, invoke } from '../lib/tauri';
 import { openFind, openImportLocal, openInstance, openInstanceManage, openNewInstance } from '../lib/play/playFlow';
 import { serversShown } from '../lib/play/serverStore';
+import { rankByName } from '../lib/quickRank';
 import { setStartFilter } from '../lib/searchJump';
 import { searchSettings, showSettingsTab } from '../lib/settings/settingsStore';
 import type { ListResult } from '../pages/instances/types';
@@ -25,8 +26,8 @@ interface SearchRow {
   kind: ContentKind;
   id: string; // 인스턴스 id
   inst: string; // 인스턴스 이름
-  title: string; // 모드 이름(없으면 파일 이름)·월드·팩 이름
-  sub: string; // 모드: 파일 이름 · modId
+  title: string; // 모드 이름(없으면 파일 이름)·월드의 게임 속 이름·팩 이름
+  sub: string; // 모드: 파일 이름 · modId / 월드: 폴더 이름(다를 때만)
   key: string; // 그 칸에서 거를 글자
 }
 interface SearchIndex {
@@ -229,7 +230,8 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
     if (cur?.mods) found.push({ id: 'more-mods', group: '더 찾기', label: `'${cur.name}'에 넣을 모드 찾기: '${typed}'`, sub: 'Modrinth · CurseForge', run: () => openFind({ kind: 'mods', id: cur.id, query: typed }) });
     found.push({ id: 'more-packs', group: '더 찾기', label: `모드팩 찾기: '${typed}'`, sub: 'Modrinth · CurseForge · FTB', run: () => openFind({ kind: 'modpacks', query: typed }) });
   }
-  const shown = q ? [...items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)), ...found] : items;
+  // 이름이 맞는 것이 먼저 ("메모리" → Enter가 숨은 낱말로 걸린 "설정"이 아니라 메모리 칸을 열게)
+  const shown = q ? [...rankByName(items.filter((i) => `${i.label} ${i.sub ?? ''} ${i.group} ${i.keys ?? ''}`.toLowerCase().includes(q)), q), ...found] : items;
   const at = Math.min(index, Math.max(shown.length - 1, 0));
 
   const run = async (item: Item | undefined) => {

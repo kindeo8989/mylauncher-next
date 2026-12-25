@@ -6,6 +6,7 @@ import { PAGES, pushPage, type PageHistory, type PageName } from './app/pages';
 import { startPlay, refreshHome, setSetupShowing } from './lib/play/playFlow';
 import { emit } from '@tauri-apps/api/event';
 import { inTauri } from './lib/tauri';
+import { showToast } from './lib/toast';
 import { closeDialog, guardBusyDialogs, isTyping, topDialog } from './lib/ui';
 import TopBar from './layout/TopBar';
 import HomePageBody from './pages/HomePage';
@@ -70,7 +71,7 @@ export default function App() {
   const page = history.list[history.index];
   const pageRef = useRef(page);
   pageRef.current = page;
-  const refreshers = useRef(new Map<PageName, () => Promise<unknown> | void>());
+  const refreshers = useRef(new Map<PageName, () => Promise<unknown> | false | void>());
   const refreshing = useRef(false);
 
   const showPage = useCallback((name: PageName) => {
@@ -180,13 +181,17 @@ export default function App() {
   // 새로고침: 창을 통째로 다시 열지 않고(게임 받는 중인 진행과 로그가 사라지므로), 지금 보는 화면의 정보를 다시 불러온다.
   const refreshCurrentPage = useCallback(async () => {
     if (refreshing.current) return; // 이미 하는 중
+    const page = pageRef.current;
+    const fn = page === 'home' ? refreshHome : refreshers.current.get(page);
     refreshing.current = true;
+    const slow = window.setTimeout(() => showToast('새로고침하는 중…'), 600); // 금방 끝나면 결과만 알린다
     try {
-      await refreshers.current.get(pageRef.current)?.();
-      if (pageRef.current === 'home') await refreshHome();
+      const done = fn && (await fn()) !== false;
+      showToast(done ? '새로고침했어요.' : '이 화면에는 새로고침할 것이 없어요.');
     } catch {
-      // 각 화면이 오류를 직접 보여 준다
+      showToast('새로고침하지 못했어요. 인터넷 연결을 확인해 주세요.', true);
     } finally {
+      window.clearTimeout(slow);
       refreshing.current = false;
     }
   }, []);

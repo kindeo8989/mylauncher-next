@@ -97,13 +97,15 @@ pub(super) fn safe_author(provider: &str, who: &str) -> bool {
     }
 }
 
-// 제작자 페이지: 그 제작자의 모든 종류(모드팩·모드·…, 각 줄의 kind) 전부(최대 100). { ok, hits, total, profile: { icon, created } }. who는 Modrinth는 이름, CurseForge는 숫자 id. FTB는 없다.
+// 제작자 페이지: 그 제작자의 모든 종류(모드팩·모드·…, 각 줄의 kind) 전부(최대 100). { ok, hits, total, profile: { icon, created } }. who는 Modrinth는 이름, CurseForge는 숫자 id. org가 true면 who는 Modrinth 단체의 id. FTB는 없다.
 #[tauri::command]
-pub async fn packs_by_author(provider: String, who: String) -> Value {
-    if !safe_author(&provider, &who) {
+pub async fn packs_by_author(provider: String, who: String, org: Option<bool>) -> Value {
+    let org = org == Some(true);
+    if !safe_author(&provider, &who) || (org && provider != "modrinth") {
         return fail("제작자를 다시 골라 주세요.");
     }
     let r = match provider.as_str() {
+        "modrinth" if org => modrinth::by_org(&who).await,
         "modrinth" => modrinth::by_author(&who).await,
         _ => curseforge::by_author(&who).await,
     };

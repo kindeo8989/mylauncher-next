@@ -20,7 +20,7 @@ import { InstIcon } from '../instances/parts';
 import { LOADERS, count, isPluginLoader, loaderLabel, type McVersion, type PackVersion } from '../instances/types';
 import { TYPE_LABEL, categoryLabel, rawTags, hitVersionLine } from './labels';
 import { Pager } from './list';
-import { PROVIDER_NAME, type Found } from './useFindSearch';
+import { PROVIDER_NAME, makerOf, type Found } from './useFindSearch';
 import TabIndicator from '../../components/TabIndicator';
 import { settleDetail } from '../../lib/animOnce';
 import { useLast } from '../../lib/useLast';
@@ -276,17 +276,18 @@ export default function PackDetail({ active, hit, start, content, find, jump, wa
   };
   const step = (n: number) => setBig((b) => (b === null ? b : (b + n + gallery.length) % gallery.length));
 
+  const maker = makerOf(hit);
   const meta = [
-    hit.author &&
+    maker &&
       (jump?.author ? (
         <>
           만든 사람{' '}
-          <button type="button" className="pd-author" title={`${hit.author}의 모드팩 보기`} onClick={jump.author}>
-            {hit.author}
+          <button type="button" className="pd-author" title={`${maker}의 다른 작품 보기`} onClick={jump.author}>
+            {maker}
           </button>
         </>
       ) : (
-        `만든 사람 ${hit.author}`
+        `만든 사람 ${maker}`
       )),
     PROVIDER_NAME[hit.provider],
     hit.downloads ? `받은 수 ${count(hit.downloads)}` : '',

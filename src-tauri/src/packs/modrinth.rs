@@ -9,7 +9,8 @@ use std::path::Path;
 use std::time::Duration;
 
 pub const API: &str = "https://api.modrinth.com/v2";
-// 규격이 허용하는 받기 서버
+const API_V3: &str = "https://api.modrinth.com/v3"; // 단체(organization)는 v2에 없다
+                                                    // 규격이 허용하는 받기 서버
 pub const DOWNLOAD_HOSTS: [&str; 4] = ["cdn.modrinth.com", "github.com", "raw.githubusercontent.com", "gitlab.com"];
 
 pub async fn get(url: &str) -> Result<Value, String> {
@@ -41,7 +42,7 @@ pub async fn search(query: &str, offset: u32, f: &super::Filters) -> Result<Valu
         .as_array()
         .into_iter()
         .flatten()
-        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "loaders": h["categories"], "tags": h["display_categories"], "mc": h["versions"] }))
+        .map(|h| json!({ "id": h["project_id"], "title": h["title"], "description": h["description"], "icon": h["icon_url"], "downloads": h["downloads"], "author": h["author"], "org": org_of(h), "loaders": h["categories"], "tags": h["display_categories"], "mc": h["versions"] }))
         .collect();
     Ok(json!({ "hits": hits, "total": v["total_hits"] }))
 }
@@ -59,21 +60,53 @@ fn kind_of_type(t: &str) -> Option<&'static str> {
     }
 }
 
-// 이 제작자(Modrinth 이름)의 모든 종류 목록. 많이 받은 순, 최대 100개
-pub async fn by_author(name: &str) -> Result<Value, String> {
-    let v = get(&format!("{API}/user/{name}/projects")).await?;
+// 검색 결과 한 줄이 단체의 것이면 { id, name }, 아니면 null. 단체 것은 올린 사람의 목록에 없어서 단체 목록을 따로 봐야 한다
+pub fn org_of(h: &Value) -> Value {
+    match (h["organization_id"].as_str(), h["organization"].as_str().map(str::trim)) {
+        (Some(id), Some(name)) if super::safe_api_id(id) && !name.is_empty() => json!({ "id": id, "name": name }),
+        _ => Value::Null,
+    }
+}
+
+// 제작자 페이지의 카드들: 아는 종류만, 많이 받은 순, 최대 100개
+fn author_hits(v: &Value, author: &str, org: &Value) -> Vec<Value> {
     let mut list: Vec<&Value> = v.as_array().into_iter().flatten().filter(|p| p["project_type"].as_str().and_then(kind_of_type).is_some()).collect();
     list.sort_by_key(|p| std::cmp::Reverse(p["downloads"].as_u64().unwrap_or(0)));
-    let hits: Vec<Value> = list
-        .into_iter()
+    list.into_iter()
         .take(100)
-        .map(|p| json!({ "id": p["id"], "title": p["title"], "description": p["description"], "icon": p["icon_url"], "downloads": p["downloads"], "author": name, "loaders": p["categories"], "tags": p["display_categories"], "kind": p["project_type"].as_str().and_then(kind_of_type), "updated": p["updated"], "mc": p["game_versions"] }))
-        .collect();
+        .map(|p| json!({ "id": p["id"], "title": p["title"], "description": p["description"], "icon": p["icon_url"], "downloads": p["downloads"], "author": author, "org": org, "loaders": p["categories"], "tags": p["display_categories"], "kind": p["project_type"].as_str().and_then(kind_of_type), "updated": p["updated"], "mc": p["game_versions"] }))
+        .collect()
+}
+
+// 이 제작자(Modrinth 이름)의 모든 종류 목록
+pub async fn by_author(name: &str) -> Result<Value, String> {
+    let v = get(&format!("{API}/user/{name}/projects")).await?;
+    let hits = author_hits(&v, name, &Value::Null);
     let total = hits.len();
     // 사진·가입한 날 (못 받아도 목록은 보인다). 사진은 화면이 허용한 주소(cdn.modrinth.com)만
     let user = get(&format!("{API}/user/{name}")).await.unwrap_or(Value::Null);
     let icon = user["avatar_url"].as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com"]));
     Ok(json!({ "hits": hits, "total": total, "profile": { "icon": icon, "created": user["created"] } }))
+}
+
+// 이 단체(Modrinth 숫자·글자 id)의 모든 종류 목록. 단체는 v3 주소에만 있어서 거기서 번호를 받고, 내용은 v2로 받는다 (칸 모양이 제작자 것과 같게)
+pub async fn by_org(id: &str) -> Result<Value, String> {
+    let org = get(&format!("{API_V3}/organization/{id}")).await?;
+    let name = org["name"].as_str().unwrap_or("").to_string();
+    let v = get(&format!("{API_V3}/organization/{id}/projects")).await?;
+    let mut list: Vec<(&str, u64)> = v.as_array().into_iter().flatten().filter_map(|p| Some((p["id"].as_str()?, p["downloads"].as_u64().unwrap_or(0)))).collect();
+    list.sort_by_key(|p| std::cmp::Reverse(p.1));
+    let ids: Vec<&str> = list.into_iter().take(100).map(|p| p.0).collect();
+    let full = if ids.is_empty() {
+        json!([])
+    } else {
+        let url = url::Url::parse_with_params(&format!("{API}/projects"), &[("ids", json!(ids).to_string())]).map_err(|e| e.to_string())?;
+        get(url.as_str()).await?
+    };
+    let hits = author_hits(&full, &name, &json!({ "id": id, "name": name }));
+    let total = hits.len();
+    let icon = org["icon_url"].as_str().filter(|u| https_host_in(u, &["cdn.modrinth.com"]));
+    Ok(json!({ "hits": hits, "total": total, "profile": { "icon": icon, "created": Value::Null } }))
 }
 
 // 모드팩 분류 목록 (이름만)
@@ -268,6 +301,32 @@ mod tests {
         let a = archive(vs[0]["id"].as_str().unwrap(), Path::new("x")).await.unwrap();
         println!("archive {} size {:?} sha1 {}", a.file.url, a.file.size, a.file.sha1.is_some());
         assert!(a.file.sha1.is_some());
+    }
+
+    #[test]
+    fn org_comes_only_when_whole() {
+        assert_eq!(org_of(&json!({ "organization": "Cobbled Studios", "organization_id": "xDVugH2u" })), json!({ "id": "xDVugH2u", "name": "Cobbled Studios" }));
+        assert_eq!(org_of(&json!({ "organization": null, "organization_id": null })), Value::Null);
+        assert_eq!(org_of(&json!({ "organization": "x", "organization_id": "../user" })), Value::Null);
+        let org = json!({ "id": "o", "name": "O" });
+        let hits = author_hits(
+            &json!([{ "id": "a", "project_type": "mod", "downloads": 1 }, { "id": "b", "project_type": "modpack", "downloads": 9 }, { "id": "c", "project_type": "minecraft_java_server", "downloads": 99 }]),
+            "O",
+            &org,
+        );
+        assert_eq!(hits.iter().map(|h| h["id"].as_str().unwrap()).collect::<Vec<_>>(), ["b", "a"]); // 모르는 종류는 빼고 많이 받은 순
+        assert_eq!((&hits[0]["org"], &hits[0]["author"], &hits[0]["kind"]), (&org, &json!("O"), &json!("modpacks")));
+    }
+
+    // 실제 서버 확인: 단체가 올린 모드팩은 단체 목록에 있다. cargo test live_modrinth_org -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn live_modrinth_org() {
+        let r = search("Cobblemon Official", 0, &crate::packs::Filters::default()).await.unwrap();
+        let hit = r["hits"].as_array().unwrap().iter().find(|h| h["org"].is_object()).expect("단체 모드팩이 없어요");
+        let a = by_org(hit["org"]["id"].as_str().unwrap()).await.unwrap();
+        println!("{} / {}: {}", hit["title"], hit["org"]["name"], a["total"]);
+        assert!(a["hits"].as_array().unwrap().iter().any(|h| h["id"] == hit["id"]));
     }
 
     // 실제 서버 확인: 제작자의 모드팩 목록. cargo test live_modrinth_author -- --ignored --nocapture
