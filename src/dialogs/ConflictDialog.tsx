@@ -12,6 +12,7 @@ import { closeDialog } from '../lib/ui';
 
 const FIX_LABEL: Record<NonNullable<ModProblem['fix']>, string> = {
   trashOlder: '오래된 것 빼기',
+  trashUnfit: '맞는 것만 남기기',
   disable: '끄기',
   enable: '켜기',
   findMissing: '찾기',
@@ -58,13 +59,14 @@ export default function ConflictDialog() {
     }
     setBusy(p.key);
     try {
-      const r = await invoke<{ ok: boolean; message?: string; error?: string }>('mods_fix_conflict', { id, key: p.key });
+      const r = await invoke<{ ok: boolean; message?: string; error?: string; gone?: string[] }>('mods_fix_conflict', { id, key: p.key });
       if (!r.ok) return showToast(r.error ?? '고치지 못했어요.', true);
       showToast(r.message ?? '고쳤어요.');
       window.dispatchEvent(new CustomEvent('mylauncher:inst-files', { detail: id }));
-      // 모드를 끈 경우: 그 파일 때문에 뜬 다른 줄("필요한 모드가 없어요" 등)도 더는 해당 없다
-      const off = p.fix === 'disable' ? new Set(p.files) : null;
-      setRows((list) => list.filter((x) => x.key !== p.key && !(off && x.files.length > 0 && x.files.every((f) => off.has(f)))));
+      // 빠지거나 꺼진 파일 때문에 뜬 다른 줄("필요한 모드가 없어요" 등)도 더는 해당 없다. "같은 모드"는 하나만 남으면 해당 없다
+      const gone = new Set(r.gone ?? []);
+      const left = (x: ModProblem) => x.files.filter((f) => !gone.has(f)).length;
+      setRows((list) => list.filter((x) => x.key !== p.key && left(x) >= (x.kind === 'duplicate' ? 2 : 1)));
     } catch {
       showToast('고치지 못했어요.', true);
     } finally {

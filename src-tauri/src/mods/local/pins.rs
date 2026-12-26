@@ -96,10 +96,14 @@ pub fn mark_list(dir: &Path, list: &mut [Value], mod_id_of: impl Fn(&str) -> Opt
         return;
     }
     let mut seen: HashSet<String> = HashSet::new();
+    let mut nameless = vec![]; // modId를 모르는 파일
     for item in list.iter_mut() {
         let Some(file) = item["file"].as_str() else { continue };
         let e = ModEntry { file: file.to_string(), mod_id: mod_id_of(file).filter(|s| crate::mods::meta::safe_mod_id(s)).map(|s| s.to_lowercase()), name: String::new(), version: None, enabled: true };
         let k = key_of(&e);
+        if e.mod_id.is_none() {
+            nameless.push(e.file);
+        }
         let on = pins.iter().any(|p| p.key == k);
         if on {
             seen.insert(k);
@@ -109,6 +113,15 @@ pub fn mark_list(dir: &Path, list: &mut [Value], mod_id_of: impl Fn(&str) -> Opt
     // jar 정보를 다 읽은 목록일 때만 정리한다 (빠른 목록은 modId를 아직 못 읽은 줄이 있어 잘못 지울 수 있다)
     if complete {
         if pins.iter().any(|p| !seen.contains(&p.key)) {
+            // modId를 모르는 파일이 잠겨서 못 읽은 것이면 그것이 고정한 모드일 수 있다: 다시 읽어 보고, 그래도 못 읽으면 이번에는 정리하지 않는다
+            for file in nameless {
+                let jar = dir.join("mods").join(&file);
+                if crate::mods::meta::open_jar(&jar).is_err() {
+                    return;
+                }
+                let meta = crate::mods::meta::read_jar_meta(&jar).unwrap_or_default();
+                seen.insert(key_of(&crate::mods::diff::entry(&file, &meta)));
+            }
             // 지금 파일을 다시 읽어서 정리한다 (그 사이 새로 건 고정을 지우지 않게). 못 읽으면 정리하지 않는다.
             let _ = update(dir, |cur| cur.retain(|p| seen.contains(&p.key)));
         }
@@ -157,6 +170,10 @@ pub async fn inst_mod_pin(id: String, file_name: String, pinned: bool) -> Value 
         let dir = instance::dir_of(&id);
         let mods = entries(&id);
         let e = mods.iter().find(|m| m.file == file_name).ok_or("모드를 찾지 못했어요.")?;
+        // 못 읽은 채로 걸면 파일 이름으로 적혀서, 다음에 modId를 읽었을 때 고정이 풀린다
+        if e.mod_id.is_none() && crate::mods::meta::open_jar(&dir.join("mods").join(&e.file)).is_err() {
+            return Err("다른 프로그램이 쓰고 있어서 모드 파일을 읽지 못했어요. 잠시 뒤에 다시 해 주세요.".to_string());
+        }
         let key = key_of(e);
         let name = e.name.clone();
         update(&dir, |pins| {
@@ -278,6 +295,36 @@ mod tests {
         std::fs::create_dir_all(file_of(&other)).unwrap();
         assert!(update(&other, |p| p.push(Pin { key: "id:z".into(), name: "Z".into() })).is_err());
         assert!(file_of(&other).is_dir());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 고정한 모드의 jar가 잠겨서 modId를 못 읽었으면 고정을 지우지 않는다. 읽을 수 있는데 그 모드가 아니면 전처럼 지운다
+    #[test]
+    fn locked_jar_keeps_its_pin() {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("mlw-pins-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("mods")).unwrap();
+        let jar = dir.join("mods/jei-15.jar");
+        let write = |id: &str| {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&jar).unwrap());
+            z.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(json!({ "id": id }).to_string().as_bytes()).unwrap();
+            z.finish().unwrap();
+        };
+        write("jei");
+        save(&dir, &[Pin { key: "id:jei".into(), name: "JEI".into() }]).unwrap();
+        let unread = || mark_list(&dir, &mut [json!({ "file": "jei-15.jar" })], |_| None, true);
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&jar).unwrap();
+        unread();
+        assert_eq!(load(&dir).len(), 1);
+        drop(held);
+        unread(); // 목록을 읽은 뒤 잠금이 풀려도
+        assert_eq!(load(&dir).len(), 1);
+        write("other");
+        unread();
+        assert!(load(&dir).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

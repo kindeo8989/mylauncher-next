@@ -79,6 +79,15 @@ button:active:not(:disabled) {
   animation: menu-out var(--motion-fast) ease-in forwards;
 }
 
+/* 버튼 아래로 열리는 ⋯·▾ 메뉴는 위쪽 줄 메뉴처럼 버튼 쪽에서 내려온다 (위로 열리는 .up은 그대로 올라온다) */
+.play2-menu:not(.up):not([hidden]) {
+  animation-name: m-drop-in;
+}
+
+.play2-menu.closing:not(.up):not([hidden]) {
+  animation-name: m-drop-out;
+}
+
 /* 연결 상태 메뉴(아래로 펼쳐지는 메뉴): 배경 판(::before)이 위에서 아래로 일정한 속도로 늘어나고, 줄은 그 아래 끝이 지나가는 순서에 맞춰 하나씩 내려온다 (둘의 속도를 맞췄다).
    닫을 때는 반대로 배경 판이 아래에서 위로 접히고, 줄은 아래 끝이 지나가는 순서에 맞춰 아래 줄부터 하나씩 사라진다.
    메뉴 자신의 애니메이션(menu-hold)은 눈에 보이는 변화가 없지만, 닫는 동안 메뉴를 숨기지 않고 기다리게 하려고 줄·배경이 끝나는 시간만큼 이어 둔다 (play.ts의 hidePopup이 이 끝을 기다린다).
@@ -893,6 +902,11 @@ button:active:not(:disabled) {
 /* 안 읽음 점이 생길 때 (위쪽 메뉴·소식 판·소식 화면 모두) */
 .un {
   animation: dot-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 소식은 앱을 켜고 처음 들어왔을 때만 떠오른다 (NewsPage useSettled) */
+.nw-main[data-settled] :is(.nw-grid > *, .nw-pn, .un) {
+  animation: none;
 }
 
 /* 위쪽 줄: 홈의 사진 위로 올라올 때 글자 색이 서서히 바뀐다 */

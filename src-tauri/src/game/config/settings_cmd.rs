@@ -158,12 +158,15 @@ pub fn settings_ram_for_mods(count: usize) -> i64 {
     settings::ram_for_mods(count)
 }
 
-// 설정을 저장한다. 저장하지 못하면 (디스크 가득 참·권한 등) 오류 기록과 게임 로그에 남겨서 된 것처럼 보이지 않게 한다.
-fn save_or_report(app: &AppHandle, s: &Value) {
-    if let Err(e) = settings::save(s) {
+const SAVE_FAILED: &str = "설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.";
+
+// 설정을 저장한다. 저장하지 못하면 (디스크 가득 참·권한 등) 오류 기록과 게임 로그에 남기고 Err: 화면이 된 것처럼 말하지 않게 한다.
+fn save_or_report(app: &AppHandle, s: &Value) -> Result<(), String> {
+    settings::save(s).map_err(|e| {
         crate::core::crash_log::write(app, "settings-save", &e);
-        crate::core::logbus::log(app, format!("경고: 설정을 저장하지 못했어요. ({e}) 다음에 켜면 이전 설정으로 돌아갈 수 있어요."));
-    }
+        crate::core::logbus::log(app, format!("경고: 설정을 저장하지 못했어요. ({e}) 바꾸기 전 설정을 그대로 써요."));
+        SAVE_FAILED.to_string()
+    })
 }
 
 // 바꿔서 저장할 설정을 읽는다. 파일이 있는데 못 읽었으면 저장을 거부한다(기본값에 합쳐 저장하면 설정이 다 날아간다): 기록·로그를 남기고 None.
@@ -179,31 +182,37 @@ fn load_for_change(app: &AppHandle) -> Option<Value> {
 }
 
 // 바뀐 항목만 받아서 합친 뒤 검사하고 저장한다. 모르는 항목은 버려진다.
+// 저장하지 못했으면 Err: 화면(settingsStore.ts saveSettings)이 저장된 값을 다시 읽어 보이고 알린다. 트레이 등에도 반영하지 않는다.
 #[tauri::command]
-pub fn settings_set(app: AppHandle, changes: Value) -> Value {
-    let Some(cur) = load_for_change(&app) else { return settings::load() }; // 못 읽었으면 저장하지 않고 지금 값을 돌려준다
+pub fn settings_set(app: AppHandle, changes: Value) -> Result<Value, String> {
+    let cur = load_for_change(&app).ok_or(SAVE_FAILED)?;
     let merged = settings::apply_changes(&cur, &changes, settings::total_ram());
-    save_or_report(&app, &merged);
+    save_or_report(&app, &merged)?;
     apply_live(&app, &merged);
-    merged
+    Ok(merged)
 }
 
 // Java 되돌리기: slot(8·17·21·25)을 주면 그 칸만 비우고(런처 기본으로), 안 주면 예전에 고른 Java(모든 버전용)를 지운다.
 #[tauri::command]
-pub fn settings_reset_java(app: AppHandle, slot: Option<u32>) -> Value {
-    let Some(mut cur) = load_for_change(&app) else { return settings::load() };
+pub fn settings_reset_java(app: AppHandle, slot: Option<u32>) -> Result<Value, String> {
+    // 이 버튼은 실패하면 화면이 원래 값만 다시 보이고 말이 없어서, 알림은 여기서 띄운다
+    let fail = |e: String| {
+        crate::core::logbus::log(&app, format!("알림! {e}"));
+        e
+    };
+    let mut cur = load_for_change(&app).ok_or_else(|| fail(SAVE_FAILED.into()))?;
     match slot {
         Some(s) if settings::JAVA_SLOTS.contains(&s) => {
             if let Some(o) = cur["javaPaths"].as_object_mut() {
                 o.remove(&s.to_string());
             }
         }
-        Some(_) => return cur,
+        Some(_) => return Ok(cur),
         None => cur["javaPath"] = Value::Null,
     }
     let merged = settings::normalize(&cur, settings::total_ram());
-    save_or_report(&app, &merged);
-    merged
+    save_or_report(&app, &merged).map_err(fail)?;
+    Ok(merged)
 }
 
 // Java 실행 파일 고르기(칸 하나): 고른 파일을 실제로 실행해 그 칸의 Java 버전과 같은지 확인한 뒤에만 저장한다.
@@ -235,7 +244,9 @@ pub async fn settings_pick_java(app: AppHandle, slot: u32) -> Value {
             };
             cur["javaPaths"][slot.to_string()] = Value::String(norm);
             let merged = settings::normalize(&cur, settings::total_ram());
-            save_or_report(&app, &merged);
+            if let Err(e) = save_or_report(&app, &merged) {
+                return json!({ "ok": false, "error": e, "settings": settings::load() });
+            }
             json!({ "ok": true, "settings": merged })
         }
     }

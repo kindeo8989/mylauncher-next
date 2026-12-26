@@ -65,11 +65,14 @@ pub fn desktop_dir() -> Option<PathBuf> {
     Some(PathBuf::from(s))
 }
 
+const MAX_DIR_CHARS: usize = 200;
+
 /// 설치 폴더로 써도 되는지: 전체 경로, 드라이브 맨 위가 아님, 쓸 수 있는 곳.
 /// NSIS의 /D= 값으로 넘기므로 따옴표는 받지 않는다.
 pub fn check_install_dir(dir: &std::path::Path) -> Result<(), String> {
     let s = dir.to_string_lossy();
-    if !dir.is_absolute() || s.contains('"') || s.len() > 200 {
+    // 윈도우 경로 제한(260)은 UTF-16 글자 수로 센다. 200은 그 안에 깔릴 파일 이름 자리를 남긴 것이다.
+    if !dir.is_absolute() || s.contains('"') || s.encode_utf16().count() > MAX_DIR_CHARS {
         return Err("설치 폴더 경로가 올바르지 않아요.".into());
     }
     if dir.parent().is_none() || dir.components().count() < 3 {
@@ -107,5 +110,17 @@ mod tests {
         assert!(check_install_dir(std::path::Path::new(r"C:\")).is_err());
         assert!(check_install_dir(std::path::Path::new(r"relative\dir")).is_err());
         assert!(check_install_dir(std::path::Path::new("C:\\a\"b\\c")).is_err());
+    }
+
+    // 길이는 바이트가 아니라 글자 수로 센다 (한글 한 글자는 3바이트라 짧은 경로도 거부됐다)
+    #[test]
+    fn korean_path_is_counted_in_characters() {
+        let base = std::env::temp_dir().join(format!("mlsetup-{}", std::process::id()));
+        let left = MAX_DIR_CHARS - base.to_string_lossy().encode_utf16().count() - 1;
+        let fits = base.join("가".repeat(left));
+        assert!(fits.to_string_lossy().len() > MAX_DIR_CHARS);
+        assert_eq!(check_install_dir(&fits), Ok(()));
+        assert!(check_install_dir(&base.join("가".repeat(left + 1))).is_err());
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

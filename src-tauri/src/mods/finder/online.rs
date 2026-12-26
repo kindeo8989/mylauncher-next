@@ -188,18 +188,25 @@ async fn from_modrinth(jars: &[Jar]) -> Option<HashMap<String, Value>> {
     Some(project_of.into_iter().filter_map(|(h, p)| Some((h, info.get(&p)?.clone()))).collect())
 }
 
+// 지문이 똑같은 CurseForge 파일들: (지문, 모드 번호, 파일 번호). 물어보지 못했으면 None.
+pub(in crate::mods) async fn curse_files(prints: &[u32]) -> Option<Vec<(u32, u64, u64)>> {
+    let mut out = vec![];
+    for part in prints.chunks(CHUNK) {
+        let v = curseforge::request(&format!("{}/fingerprints/432", curseforge::API), Some(&json!({ "fingerprints": part }))).await.ok()?;
+        out.extend(matches_of(&v));
+    }
+    Some(out)
+}
+
+fn matches_of(v: &Value) -> Vec<(u32, u64, u64)> {
+    let one = |m: &Value| Some((m["file"]["fileFingerprint"].as_u64()? as u32, m["id"].as_u64()?, m["file"]["id"].as_u64().unwrap_or(0)));
+    v["data"]["exactMatches"].as_array().into_iter().flatten().filter_map(one).collect()
+}
+
 // CurseForge 지문 → { name, text, icon, author, url }. 물어보지 못했으면 None.
 async fn from_curseforge(jars: &[&Jar]) -> Option<HashMap<u32, Value>> {
-    let mut mod_of: HashMap<u32, u64> = HashMap::new();
-    for part in jars.chunks(CHUNK) {
-        let prints: Vec<u32> = part.iter().map(|j| j.print).collect();
-        let v = curseforge::request(&format!("{}/fingerprints/432", curseforge::API), Some(&json!({ "fingerprints": prints }))).await.ok()?;
-        for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
-            if let (Some(print), Some(id)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64()) {
-                mod_of.insert(print as u32, id);
-            }
-        }
-    }
+    let prints: Vec<u32> = jars.iter().map(|j| j.print).collect();
+    let mod_of: HashMap<u32, u64> = curse_files(&prints).await?.into_iter().map(|(print, id, _)| (print, id)).collect();
     let mut ids: Vec<u64> = mod_of.values().copied().collect();
     ids.sort();
     ids.dedup();
@@ -324,6 +331,13 @@ pub(in crate::mods) fn remember(id: &str, kind: &str, dir: &Path, site: &str, go
     if !got.is_empty() {
         remember_at(&got_file(id, kind), dir, site, got);
     }
+}
+
+// 이 런처가 그 사이트에서 받아 넣었고 지금도 그대로 있는(꺼 둔 것 포함) 것의 프로젝트 번호들
+pub(in crate::mods) fn got_ids(id: &str, kind: &str, dir: &Path, site: &str) -> Vec<String> {
+    let got = jsonfile::read_json_value(&got_file(id, kind)).unwrap_or_default();
+    let same = |(name, g): (&String, &Value)| (g["site"] == site && size_of(dir, name).is_some_and(|s| g["size"] == s)).then(|| g["id"].as_str().map(String::from)).flatten();
+    got.as_object().into_iter().flatten().filter_map(same).collect()
 }
 
 // 인터넷에서 찾은 정보에 받기 기록의 번호를 더한다. 지문으로 못 찾은 파일도 번호만 담아 넣는다.

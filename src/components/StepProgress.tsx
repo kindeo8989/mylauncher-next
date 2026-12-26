@@ -2,9 +2,10 @@
 //  - 초록(여기서는 포인트 색) 줄이 지금 단계까지 스프링으로 차오른다.
 //  - 끝낸 단계는 포인트 색으로 채워지고 체크가 스스로 그려진다.
 //  - 지금 단계는 밝은 색으로 톡 튀어 오른다.
+//  - 움직임 줄이기면 모두 바로 바뀐다.
 // 스프링 값(강성·감쇠)은 원본 steps.js와 같다: 줄 160/22, 채움 260/24, 체크 140/20, 튀기 500/14, 지금 단계 300/26.
 import { useEffect, useRef } from 'react';
-import { clamp, createLoop, spring, type Spring } from '../lib/spring';
+import { clamp, createLoop, reducedMotion, spring, type Spring } from '../lib/spring';
 
 interface Sim {
   line: Spring;
@@ -75,6 +76,22 @@ export default function StepProgress({ names, current }: { names: string[]; curr
       }, 120));
       else d.check.t = 0;
     });
+    // 움직임 줄이기: 차오르거나 튀지 않고 바로 다음 단계 모습이 된다
+    if (reducedMotion()) {
+      timers.forEach(window.clearTimeout);
+      s.line.x = s.line.t;
+      s.line.v = 0;
+      s.dots.forEach((d, k) => {
+        d.check.t = k < current ? 1 : 0;
+        for (const p of [d.fill, d.check, d.on, d.pop]) {
+          p.x = p.t;
+          p.v = 0;
+        }
+      });
+      loop.current?.stop();
+      render();
+      return;
+    }
     const now = s.dots[current];
     if (now) {
       now.pop.x = 0.7;

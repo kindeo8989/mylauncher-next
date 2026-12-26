@@ -1,5 +1,6 @@
 import type { UpdateState } from '../../bridge/types';
 import type { SettingsData } from '../settings/settingsStore';
+import { showToast } from '../toast';
 import { installBlockText } from './installBlock';
 // 홈 플레이 바와 런처 업데이트 알약이 보여 주는 정보를 모아 두는 곳.
 // 게임 시작·받기·안내 창 같은 "하는 일"은 아직 옛 코드(src/lib/play/playFlow.ts)가 맡고, 그 결과로 정해진 "보여 줄 모양"(PlayView)만 여기로 보낸다.
@@ -80,6 +81,18 @@ export function setServersRunning(n: number) {
   if (n === serversRunning) return;
   serversRunning = n;
   emit();
+}
+
+// 받아 둔 새 런처를 설치한다 ([다시 시작하고 설치] 버튼들이 같이 쓴다). 시작하면 런처가 곧 꺼진다.
+// 못 하면 이유를 알린다. 안 그러면 버튼을 눌러도 아무 일이 없는 것처럼 보인다.
+let installing = false; // 꺼지기 전에 또 눌러도 설치 프로그램이 두 번 뜨지 않게
+export async function installLauncherUpdate() {
+  if (installing || installBlockedReason()) return;
+  installing = true;
+  const r = await window.launcher.installUpdate().catch((e) => ({ ok: false as const, error: String(e) }));
+  if (r.ok) return;
+  installing = false;
+  showToast(r.error, true);
 }
 
 // 런처 업데이트 상태를 받기 시작한다. 돌려주는 함수를 부르면 멈춘다.

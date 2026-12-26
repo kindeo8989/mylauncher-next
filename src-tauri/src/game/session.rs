@@ -247,7 +247,8 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
     // 튕기는 모드를 찾는 중이면 모드 파일을 기록대로 맞춘다 (어긋난 채 켜면 엉뚱한 모드가 범인이 된다)
     system::blocking(|| crate::mods::bisect::prepare_start(&inst.id))?;
     log("다 받았어요. 게임을 켜요.");
-    ensure_default_options(&game, &s, log);
+    let lang = launcher_lang(&inst.mc_version);
+    ensure_default_options(&game, &s, lang, log);
     // 새로 만든 인스턴스는 처음 한 번만 감도·FOV 등을 넣고 표시를 지운다 (그다음부터 게임 안에서 바꾼 값을 건드리지 않는다)
     if inst.first_options {
         apply_first_options(&game, &s, log);
@@ -255,7 +256,7 @@ pub(super) async fn start(app: &AppHandle, mode: &str, world: Option<String>, co
         let _ = instance::modify(&inst.id, |i| i.first_options = false);
     }
     if s["syncGameLanguage"] == true {
-        sync_language(&game, LAUNCHER_LANG, log);
+        sync_language(&game, lang, log);
     }
     let account = account.unwrap();
     let mut extra = settings::parse_jvm_args(s["jvmArgs"].as_str().unwrap_or(""));

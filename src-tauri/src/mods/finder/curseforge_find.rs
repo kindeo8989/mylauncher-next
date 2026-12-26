@@ -1,13 +1,13 @@
 // 인스턴스 관리 화면의 "찾아서 받기" (CurseForge): 이 인스턴스에 맞는 모드·리소스 팩·셰이더 팩을 CurseForge에서 찾아 받는다.
 // API 열쇠가 필요하다 (packs/curseforge.rs의 열쇠를 같이 쓴다. 열쇠가 없으면 안내만 한다). 받는 주소는 forgecdn(https)만, 지문(sha1)을 확인한다.
 // 만든 사람이 외부 받기를 막은 파일은 Modrinth → 내 PC → CDN(packs/blocked.rs) 순서로 받아 보고, 안 되면 사이트 페이지를 열어 직접 받도록 안내한다. 모드는 꼭 필요한 의존 모드도 같이 받는다.
-// 이미 들어 있는지는 파일 이름으로만 본다 (CurseForge에는 Modrinth 같은 지문 조회를 쓰지 않는다).
+// 의존 모드가 이미 들어 있으면(꺼 둔 것·이름이 다른 것 포함) 받지 않는다: 파일 지문으로 CurseForge에 묻고, 그래도 모르는 것은 받은 뒤 modId로 본다. 고른 모드 자신은 파일 이름으로만 본다.
 use crate::game::download::{self, DlFile};
 use crate::game::instance::Instance;
 use crate::mods::instance_mods::view_async;
-use crate::mods::modrinth_find::{datapack_dir, editable, fail, file_name_ok, safe_category, target, Kind};
+use crate::mods::modrinth_find::{datapack_dir, editable, fail, file_name_ok, hash_jars, safe_category, step_for, target, Installed, Kind, Step};
 use crate::packs::curseforge::{hash_of, logo_url, request, API, DOWNLOAD_HOSTS};
-use crate::packs::https_host_in;
+use crate::packs::{https_host_in, same};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::Path;
@@ -401,6 +401,27 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
     }
 }
 
+// 들어 있는 모드(켜 둔 것·꺼 둔 것): 모드 번호 → 파일 번호들. 못 알아내면 받기 기록만 (그러면 받은 뒤 modId로 한 번 더 본다)
+async fn installed_mods(id: &str, dir: &Path) -> Installed {
+    let names: Vec<String> = hash_jars(dir.to_path_buf()).await.into_iter().map(|h| h.0).collect();
+    let d = dir.to_path_buf();
+    let prints = tauri::async_runtime::spawn_blocking(move || crate::mods::online::prints(&d, &names)).await.unwrap_or_default();
+    let prints: Vec<u32> = prints.into_values().collect();
+    let found = if prints.is_empty() { None } else { crate::mods::online::curse_files(&prints).await };
+    installed_from(&found.unwrap_or_default(), &crate::mods::online::got_ids(id, Kind::Mod.dir_name(), dir, "curseforge"))
+}
+
+fn installed_from(found: &[(u32, u64, u64)], got: &[String]) -> Installed {
+    let mut out = Installed::new();
+    for (_, project, file) in found {
+        out.entry(project.to_string()).or_default().push(file.to_string());
+    }
+    for project in got {
+        out.entry(project.clone()).or_insert_with(|| vec![String::new()]); // 파일 번호는 모른다
+    }
+    out
+}
+
 pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, file_id: &str, world: Option<&str>) -> Value {
     if let Some(e) = need_key() {
         return e;
@@ -428,9 +449,30 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     let mut notes: Vec<String> = vec![];
     let mut seen: HashSet<String> = HashSet::new();
     let mut queue: Vec<(String, Option<String>)> = vec![(project_id.to_string(), Some(file_id.to_string()))];
+    let here = |name: &str| dir.join(name).exists() || dir.join(format!("{name}.disabled")).exists();
+    // 이 파일의 필수 의존 모드들
+    let needed = |file: &Value| -> Vec<(String, Option<String>)> {
+        let deps = file["dependencies"].as_array().into_iter().flatten().filter(|d| d["relationType"] == 3);
+        deps.filter_map(|d| d["modId"].as_u64()).map(|m| (m.to_string(), None)).collect()
+    };
+    let mut installed: Option<Installed> = None; // 의존 모드가 있을 때만 알아본다
+    let mut repair = false; // 고른 파일은 이미 있어서 빠진 의존 모드만 채우는 중
     while let Some((pid, fid)) = queue.pop() {
         if !seen.insert(pid.clone()) {
             continue;
+        }
+        if pid != project_id && installed.is_none() {
+            installed = Some(installed_mods(id, &dir).await);
+        }
+        // have: 이미 들어 있어 받지 않고, 그 모드의 필수 의존 모드만 살핀다
+        let (have, fid) = match installed.as_ref().filter(|_| pid != project_id).map(|i| step_for(i, &pid, repair)) {
+            None | Some(Step::Download) => (false, fid),
+            Some(Step::Follow(f)) => (true, Some(f).filter(|f| safe_num(f) && f != "0")),
+            Some(Step::Skip) => continue,
+        };
+        if seen.len() > MAX_MODS_PER_INSTALL * 4 {
+            notes.push("의존 모드가 너무 많아 일부는 받지 않았어요".into());
+            break;
         }
         if plan.len() + extra.len() >= MAX_MODS_PER_INSTALL {
             notes.push("의존 모드가 너무 많아 일부는 받지 않았어요".into());
@@ -448,11 +490,15 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
             notes.push(format!("의존 모드 {pid}: 이 인스턴스에 맞는 파일을 찾지 못했어요"));
             continue;
         };
-        if !file_compatible(&file, &inst, kind) {
+        if !have && !file_compatible(&file, &inst, kind) {
             if main {
                 return fail("이 인스턴스의 마인크래프트 버전·모드 로더와 맞지 않는 파일이에요.");
             }
             notes.push(format!("의존 모드 {pid}: 이 인스턴스와 맞지 않아요"));
+            continue;
+        }
+        if have {
+            queue.extend(needed(&file));
             continue;
         }
         // 받기가 막힌 파일은 Modrinth에 지문이 똑같은 파일이 있으면 그쪽에서 받는다
@@ -467,12 +513,14 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
             Ok((name, f)) => {
                 if main {
                     main_url = f.url.clone();
+                    repair = here(&name);
                 }
                 from.push((name.clone(), pid.clone()));
                 plan.push((name, f));
             }
             Err(Pick::Blocked) => match blocked_file(&file, &dir, kind) {
                 Some((name, f)) => {
+                    repair |= main && here(&name);
                     from.push((name.clone(), pid.clone()));
                     extra.push((pid.clone(), name, f));
                 }
@@ -484,15 +532,11 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
         }
         // 꼭 필요한 의존 모드(relationType 3)는 모드일 때만 따라간다
         if kind == Kind::Mod {
-            for d in file["dependencies"].as_array().into_iter().flatten() {
-                if d["relationType"] == 3 {
-                    if let Some(m) = d["modId"].as_u64().map(|m| m.to_string()).filter(|m| safe_num(m)) {
-                        queue.push((m, None));
-                    }
-                }
-            }
+            queue.extend(needed(&file));
         }
     }
+    // 받기 전에 들어 있던 모드들의 이름표: 지문으로 못 알아본 의존 모드를 받은 뒤 한 번 더 본다
+    let before = if kind == Kind::Mod && plan.len() + extra.len() > 1 { same::scan(&dir, &inst.mc_version, &inst.loader, &|_| false, &|_| false) } else { vec![] };
     // 같은 이름의 파일이 이미 있으면 받지 않는다 (모드는 꺼 둔 파일 포함)
     let mut files = vec![];
     let mut names = vec![];
@@ -544,6 +588,10 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
     let got = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await;
     // 일부만 받고 실패해도 받은 모드는 검사한다
     notes.extend(check_mods(id, kind, &dir, &mut names).await);
+    let deps: Vec<String> = names.iter().filter(|n| from.iter().any(|(f, pid)| f == *n && pid != project_id)).cloned().collect();
+    let twice = same::drop_added(&dir, &before, &deps, &inst.mc_version, &inst.loader);
+    names.retain(|n| !twice.contains(n));
+    notes.extend(twice.iter().map(|n| format!("{n}: 같은 모드가 이미 들어 있어요")));
     if let Err(e) = got {
         return fail(e);
     }
@@ -588,6 +636,52 @@ mod tests {
         assert!(matches!(pick_file(&file("../a.jar", json!("https://edge.forgecdn.net/a.jar")), dir, Kind::Mod), Err(Pick::Bad(_))));
         assert!(matches!(pick_file(&file("a.zip", json!("https://edge.forgecdn.net/a.zip")), dir, Kind::Mod), Err(Pick::Bad(_))));
         assert!(pick_file(&file("Pack.zip", json!("https://mediafilez.forgecdn.net/a.zip")), dir, Kind::Resource).is_ok());
+    }
+
+    // B1: 이미 들어 있는 의존 모드(파일 이름이 달라도, 꺼 두었어도)는 받지 않는다. 빠진 것을 채우는 중이면 그 뒤의 의존 모드만 살핀다
+    #[test]
+    fn installed_dependencies_are_not_downloaded_again() {
+        let installed = installed_from(&[(11, 306612, 77), (12, 306612, 78)], &["238222".into(), "306612".into()]);
+        assert_eq!(step_for(&installed, "999", false), Step::Download);
+        assert_eq!(step_for(&installed, "306612", false), Step::Skip);
+        assert_eq!(step_for(&installed, "238222", false), Step::Skip);
+        assert_eq!(step_for(&installed, "306612", true), Step::Follow("77".into()));
+        assert_eq!(step_for(&Installed::new(), "306612", false), Step::Download);
+        // 못 알아냈으면 받는다
+    }
+
+    // B1: 지문으로 못 알아본 것(다른 사이트에서 받은 파일)은 받은 뒤 modId로 알아보고 방금 받은 쪽만 지운다
+    #[test]
+    fn downloaded_dependency_with_a_known_mod_id_is_dropped() {
+        use std::io::Write;
+        let d = std::env::temp_dir().join(format!("mlw-cfdep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        let put = |name: &str, id: &str, nested: bool| {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(d.join("mods").join(name)).unwrap());
+            let opt = zip::write::SimpleFileOptions::default();
+            if !id.is_empty() {
+                z.start_file("fabric.mod.json", opt).unwrap();
+                z.write_all(json!({ "id": id, "version": "1" }).to_string().as_bytes()).unwrap();
+            }
+            if nested {
+                z.start_file("META-INF/jars/lib2.jar", opt).unwrap();
+                z.write_all(b"x").unwrap();
+            }
+            z.finish().unwrap();
+        };
+        put("lib-modrinth.jar.disabled", "lib", false);
+        put("noid.jar", "", false);
+        let before = same::scan(&d.join("mods"), "1.20.1", "fabric", &|_| false, &|_| false);
+        for (n, id) in [("lib-cf.jar", "lib"), ("other.jar", "other"), ("noid-2.jar", "")] {
+            put(n, id, n == "lib-cf.jar");
+        }
+        let got = ["lib-cf.jar", "other.jar", "noid-2.jar"].map(String::from);
+        assert_eq!(same::drop_added(&d.join("mods"), &before, &got, "1.20.1", "fabric"), ["lib-cf.jar"]);
+        let mut left: Vec<String> = std::fs::read_dir(d.join("mods")).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, ["lib-modrinth.jar.disabled", "noid-2.jar", "noid.jar", "other.jar"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

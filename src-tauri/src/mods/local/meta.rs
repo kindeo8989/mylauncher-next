@@ -317,9 +317,26 @@ pub fn safe_mod_id(id: &str) -> bool {
     crate::re!(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$").is_match(id)
 }
 
+pub struct Unread; // 지금은 읽지 못했다 (다른 프로그램이 잠갔을 때 등). "정보가 없는 jar"와 달리 기억해 두지 않는다
+
+// jar를 연다. zip이 아니거나 파일이 없으면 Ok(None)
+pub fn open_jar(jar: &Path) -> Result<Option<zip::ZipArchive<std::fs::File>>, Unread> {
+    use std::io::ErrorKind::{NotFound, UnexpectedEof};
+    let f = match std::fs::File::open(jar) {
+        Err(e) if e.kind() == NotFound => return Ok(None),
+        f => f.map_err(|_| Unread)?,
+    };
+    match zip::ZipArchive::new(f) {
+        Err(zip::result::ZipError::Io(e)) if e.kind() != UnexpectedEof => Err(Unread),
+        zip => Ok(zip.ok()),
+    }
+}
+
 pub fn read_jar_meta(jar: &Path) -> Option<Value> {
-    let f = std::fs::File::open(jar).ok()?;
-    let mut zip = zip::ZipArchive::new(f).ok()?;
+    open_jar(jar).ok().flatten().and_then(jar_meta)
+}
+
+fn jar_meta(mut zip: zip::ZipArchive<std::fs::File>) -> Option<Value> {
     // Forge → NeoForge → Fabric → Quilt → 옛 Forge 순서로 정보 파일을 찾는다
     let t = if let Some(b) = read_entry(&mut zip, MODS_TOML, MAX_TOML_BYTES).or_else(|| read_entry(&mut zip, NEOFORGE_TOML, MAX_TOML_BYTES)) {
         parse_mods_toml(&String::from_utf8_lossy(&b))
@@ -349,7 +366,7 @@ fn mtime_ms(m: &std::fs::Metadata) -> f64 {
     // 정수로: 소수는 JSON에 적었다 읽으면 끝자리가 달라져서 기억해 둔 것을 못 찾는다
 }
 
-// 새로 읽을 jar들을 여러 개 같이 읽는다 (모드팩은 수백 개라 하나씩 읽으면 오래 걸린다)
+// 새로 읽을 jar들을 여러 개 같이 읽는다 (모드팩은 수백 개라 하나씩 읽으면 오래 걸린다). 지금 못 읽은 파일은 결과에 없다
 fn read_many(mods_dir: &Path, names: &[String]) -> HashMap<String, Value> {
     let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 8);
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -360,7 +377,9 @@ fn read_many(mods_dir: &Path, names: &[String]) -> HashMap<String, Value> {
                     let mut out = vec![];
                     // 큰 jar와 작은 jar가 섞여 있어, 먼저 끝난 쪽이 다음 것을 가져간다
                     while let Some(name) = names.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                        out.push((name.clone(), read_jar_meta(&mods_dir.join(name)).unwrap_or(Value::Null)));
+                        if let Ok(zip) = open_jar(&mods_dir.join(name)) {
+                            out.push((name.clone(), zip.and_then(jar_meta).unwrap_or(Value::Null)));
+                        }
                     }
                     out
                 })
@@ -408,7 +427,10 @@ pub fn load_mod_meta(mods_dir: &Path, cache_file: &Path) -> Value {
     for (name, size, mt) in stats {
         let meta = match same(name, size, mt) {
             Some(o) => o["meta"].clone(),
-            None => fresh.remove(name).unwrap_or(Value::Null),
+            None => match fresh.remove(name) {
+                Some(m) => m,
+                None => continue, // 지금 못 읽었다: 적어 두지 않고 다음에 다시 읽는다
+            },
         };
         next.insert(name.clone(), json!({ "size": size, "mtimeMs": mt, "meta": meta }));
         if meta.as_object().is_some_and(|o| o.values().any(|v| !v.is_null())) {
@@ -435,6 +457,34 @@ pub async fn mods_meta() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 다른 프로그램이 잠근 jar를 "정보 없음"으로 기억하지 않는다. zip이 아닌 파일은 기억한다
+    #[test]
+    fn locked_jar_is_read_again_later() {
+        use std::io::Write;
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = std::env::temp_dir().join(format!("mlw-meta-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        let (mods, cache, jar) = (d.join("mods"), d.join("cache.json"), d.join("mods/a.jar"));
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&jar).unwrap());
+        z.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(br#"{"id":"cool","version":"1"}"#).unwrap();
+        z.finish().unwrap();
+        std::fs::write(mods.join("broken.jar"), "not a zip").unwrap();
+        std::fs::write(mods.join("empty.jar"), "").unwrap();
+        let no_share = std::fs::OpenOptions::new().read(true).share_mode(0).open(&jar).unwrap(); // 열리지도 않음
+        assert!(load_mod_meta(&mods, &cache)["a.jar"].is_null());
+        drop(no_share);
+        let range = std::fs::OpenOptions::new().read(true).write(true).open(&jar).unwrap(); // 열리지만 읽지 못함
+        range.lock().unwrap();
+        assert!(load_mod_meta(&mods, &cache)["a.jar"].is_null());
+        assert!(cached_mod_meta(&mods, &cache).1, "아직 안 읽은 파일이 있어야 한다");
+        drop(range);
+        assert_eq!(load_mod_meta(&mods, &cache)["a.jar"]["modId"], "cool");
+        assert!(!cached_mod_meta(&mods, &cache).1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn toml_header_with_comment() {

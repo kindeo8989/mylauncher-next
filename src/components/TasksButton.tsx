@@ -2,7 +2,7 @@
 // 받는 중이면 개수와 움직이는 아이콘, 받을 게 있으면 빨간 점.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { invoke } from '../lib/tauri';
-import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
+import { getPlayActions, getPlayView, getUpdateState, installBlockedReason, installLauncherUpdate, subscribePlay } from '../lib/play/playStore';
 import { onlyGameFailed, packDoneNow, resumeLabel, updateWait } from '../lib/instances/packResult';
 import { getPackDone, getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
 import { getExportDone, getExportTask, subscribeExport } from '../lib/instances/exportStore';
@@ -200,7 +200,7 @@ export default function TasksButton() {
               <span className="versions">{launcherLine}</span>
             </div>
             {launcher.status === 'ready' && (
-              <button type="button" className="outline-button inst-primary" disabled={Boolean(blocked)} title={blocked} onClick={() => window.launcher.installUpdate()}>
+              <button type="button" className="outline-button inst-primary" disabled={Boolean(blocked)} title={blocked} onClick={installLauncherUpdate}>
                 다시 시작
               </button>
             )}

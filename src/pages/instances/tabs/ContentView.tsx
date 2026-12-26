@@ -22,7 +22,7 @@ import { EmptyState } from '../../../components/EmptyState';
 import { GLYPH, Icon, RowSwitch } from '../../mods/helpers';
 import { MOD_LINK_LABEL, type InstMod, type InstModsResult, type InstPack, type InstPacksResult, type InstWorld, type InstWorldsResult, type Instance, type ModLinkKind, type ModOnline, type ModUpdate, type OpenLinkResult } from '../types';
 import { showToast } from '../../../lib/toast';
-import { wordOf, marketOk as canMarket, modName, onlineOf, sameFile, type ContentKind } from '../content';
+import { wordOf, marketOk as canMarket, modName, onlineOf, sameFile, updatesByFile, type ContentKind } from '../content';
 import type { AskUser } from './InstanceTabs';
 import { ItemIcon } from '../ItemIcon';
 import { useFileDrop } from '../useFileDrop';
@@ -82,7 +82,8 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
   const [viewPick, setView] = useState<'all' | 'on' | 'off' | 'upd'>('all');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false });
   const [selKey, setSelKey] = useState<string | null>(null);
-  const [updates, setUpdates] = useState<Record<string, ModUpdate>>({});
+  const [found, setFound] = useState<ModUpdate[]>([]); // 업데이트 확인에서 찾은 새 버전
+  const updates = useMemo(() => updatesByFile(found, (local ?? []).map((it) => it.key)), [found, local]); // 지금 파일 이름 → 새 버전
   const [checking, setChecking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set()); // 여러 개 고르기 (모드)
   const [limit, setLimit] = useState(ROWS); // 아래로 내리면 이어서 그린다 (수백 줄을 한꺼번에 그리지 않게)
@@ -229,7 +230,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
       const r = await invoke<{ ok: boolean; error?: string; updates?: ModUpdate[] }>('inst_mods_check_updates', { id });
       if (!r.ok) return setNote(r.error ?? '확인하지 못했어요.');
       const list = r.updates ?? [];
-      setUpdates(Object.fromEntries(list.map((u) => [u.file, u])));
+      setFound(list);
       const free = list.filter((u) => !u.pinned).length;
       const pinNote = list.length > free ? ` (버전을 고정한 ${list.length - free}개는 빼고)` : '';
       setNote(free ? `${free}개 모드에 새 버전이 있어요.${pinNote}` : list.length ? '버전을 고정한 모드에만 새 버전이 있어요.' : '모두 최신이에요. (Modrinth에 없는 모드는 확인하지 못해요)');
@@ -244,27 +245,21 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
     const u = updates[file];
     if (!u) return;
     if (await run('inst_mod_update', { fileName: file, versionId: u.versionId }, '새 버전으로 바꿨어요. 옛 파일은 휴지통에 있어요.'))
-      setUpdates((cur) => {
-        const { [file]: _gone, ...rest } = cur;
-        return rest;
-      });
+      setFound((cur) => cur.filter((x) => x !== u));
   };
   // 하나가 실패해도 나머지를 계속하고, 끝에 실패한 이름을 알려 준다
   const updateAll = async () => {
-    const todo = Object.values(updates).filter((x) => !x.pinned);
+    const todo = Object.entries(updates).filter(([, x]) => !x.pinned);
     let done = 0;
     const bad: string[] = [];
     setBulk(true);
     try {
-      for (const [n, u] of todo.entries()) {
+      for (const [n, [file, u]] of todo.entries()) {
         setNote(`업데이트하는 중… ${n}/${todo.length} 완료${bad.length ? `, 실패 ${bad.length}` : ''}`);
-        if (await run('inst_mod_update', { fileName: u.file, versionId: u.versionId })) {
-          setUpdates((cur) => {
-            const { [u.file]: _gone, ...rest } = cur;
-            return rest;
-          });
+        if (await run('inst_mod_update', { fileName: file, versionId: u.versionId })) {
+          setFound((cur) => cur.filter((x) => x !== u));
           done++;
-        } else bad.push(u.file);
+        } else bad.push(file);
       }
     } finally {
       setBulk(false);

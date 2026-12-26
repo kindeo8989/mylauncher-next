@@ -1,11 +1,20 @@
 use super::*;
 
+pub(super) fn game_log_of(game: &Path) -> PathBuf {
+    game.join("logs").join("latest.log")
+}
+
+// 마지막 튕김이 이 인스턴스의 것일 때만 (다른 인스턴스의 보고에 섞이지 않게)
+fn crash_of(last: Option<(report::CrashFiles, PathBuf)>, game_log: &Path) -> Option<report::CrashFiles> {
+    last.filter(|(_, log)| log == game_log).map(|(c, _)| c)
+}
+
 pub(super) fn crash_causes() -> Vec<Value> {
     let Some((crash, game_log)) = with_state(|s| s.last_crash.clone()) else { return vec![] };
     let s = instance::effective_settings(&settings::load(), &last_instance().settings); // 튕긴 인스턴스에 실제로 쓰인 메모리
     let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
     let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
-    let gl = report::read_tail(&game_log, report::GAME_LOG_BYTES);
+    let gl = crash.read_log(&game_log);
     report::diagnose(&report::CrashInfo {
         crash_report: cr.as_deref(),
         jvm_crash: jv.as_deref(),
@@ -28,7 +37,9 @@ pub fn write_problem_report(app: &AppHandle) -> Option<PathBuf> {
         std::fs::read_dir(game.join("mods")).map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.to_lowercase().ends_with(".jar")).collect()).unwrap_or_default();
     mods.sort();
     let (crash, last_exit) = with_state(|st| (st.last_crash.clone(), st.last_exit.clone()));
-    let crash_files = crash.as_ref().map(|c| c.0.clone()).unwrap_or_default();
+    let game_log = game_log_of(&game);
+    let crash = crash_of(crash, &game_log);
+    let crash_files = crash.clone().unwrap_or_default();
     let info = report::ReportInfo {
         created_at: system::now_ko(),
         launcher_version: paths::app_version().into(),
@@ -51,7 +62,7 @@ pub fn write_problem_report(app: &AppHandle) -> Option<PathBuf> {
         crash_report: crash_files.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES)),
         crash_report_name: crash_files.crash_report.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().to_string()),
         jvm_crash: crash_files.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES)),
-        game_log: report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES),
+        game_log: crash_files.read_log(&game_log),
         launcher_errors: report::read_tail(&paths::user_data().join("logs").join("launcher.log"), report::LAUNCHER_ERROR_BYTES),
     };
     let text = report::build_report(&info, home_dir().as_deref());
@@ -65,14 +76,15 @@ pub fn write_problem_report(app: &AppHandle) -> Option<PathBuf> {
 }
 
 pub(super) fn crash_file_to_show() -> Option<PathBuf> {
-    with_state(|s| s.last_crash.as_ref().map(|(c, log)| c.crash_report.clone().unwrap_or_else(|| log.clone())))
+    let (crash, log) = with_state(|s| s.last_crash.clone())?;
+    crash.crash_report.clone().or_else(|| crash.owns_log(&log).then_some(log))
 }
 
 #[tauri::command]
 pub fn problem_open_crash(app: AppHandle) -> String {
     match crash_file_to_show() {
         Some(f) if f.exists() => system::open_path(&app, &f),
-        _ => "열 수 있는 오류 보고서가 없어요.".into(),
+        _ => "열 수 있는 기록이 없어요. 런처의 로그 화면을 봐 주세요.".into(),
     }
 }
 
@@ -122,6 +134,36 @@ pub fn clipboard_copy_log(app: AppHandle, text: String) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 로그를 쓰기 전에 꺼진 게임: 지난번 게임의 latest.log를 원인으로 보지 않는다
+    #[test]
+    fn log_from_before_this_start_is_ignored() {
+        let game = std::env::temp_dir().join(format!("mlw-stale-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        std::fs::create_dir_all(game.join("logs")).unwrap();
+        let log = game_log_of(&game);
+        std::fs::write(&log, "java.lang.OutOfMemoryError: Java heap space\n").unwrap();
+        let started = std::fs::metadata(&log).unwrap().modified().unwrap() + Duration::from_secs(60); // 지난번 로그는 1분 전 것
+        let crash = report::find_crash_files(&game, started);
+        assert_eq!(crash.read_log(&log), None);
+        // 이번에 쓴 로그는 본다 (파일 시각이 2초까지 이르게 적혀도)
+        for early in [0, 2] {
+            std::fs::File::options().write(true).open(&log).unwrap().set_modified(started - Duration::from_secs(early)).unwrap();
+            assert!(crash.read_log(&log).unwrap().contains("OutOfMemoryError"), "{early}");
+        }
+        // 튕긴 적이 없으면(직접 만드는 보고) 있는 로그를 그대로 넣는다
+        assert!(report::CrashFiles::default().read_log(&log).is_some());
+        let _ = std::fs::remove_dir_all(&game);
+    }
+
+    #[test]
+    fn crash_goes_only_into_its_own_instance_report() {
+        let (a, b) = (game_log_of(Path::new("C:/g/instances/a")), game_log_of(Path::new("C:/g/instances/b")));
+        let crash = report::CrashFiles { crash_report: Some("crash-1.txt".into()), ..Default::default() };
+        assert!(crash_of(Some((crash.clone(), a.clone())), &a).is_some_and(|c| c.crash_report.is_some()));
+        assert!(crash_of(Some((crash, a)), &b).is_none());
+        assert!(crash_of(None, &b).is_none());
+    }
 
     // 가짜 토큰·가짜 사용자 폴더만 쓴다
     const FAKE_JWT: &str = "eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl";

@@ -24,6 +24,10 @@ pub(super) fn walk(root: &Path, with_saves: bool, cap: usize, mut each: impl FnM
             if is_reparse(&m) {
                 continue;
             }
+            // 그 런처의 게임이 월드를 열어 두면 session.lock은 잠겨 있어 복사하지 못한다 (게임이 켤 때 새로 만드니 없어도 된다)
+            if name == "session.lock" {
+                continue;
+            }
             let child = rel.join(&name);
             if m.is_dir() {
                 stack.push(child);

@@ -770,6 +770,57 @@ fn blocked_files_are_marked_pending() {
     assert_eq!(mark_pending(&p.dir(), &rels).unwrap(), ["mods/n.jar", "mods/x-2.jar"]);
 }
 
+// 빈 공간: 모두 받을 자리가 없으면 정말로 새로 쓸 것만 센다. 크기만 같은 파일은 다시 받으니 세고, 압축에서 풀 것도 센다.
+#[test]
+fn space_check_counts_only_what_is_written() {
+    let p = Pack::new("space", "47.2.0");
+    p.put("mods/have.jar", b"12345");
+    p.put("mods/other.jar", b"xxxxx");
+    p.put("mods/blocked.jar", b"1234567");
+    p.put("mods/off.jar.disabled", b"12");
+    let file = |rel: &str, body: &[u8]| PackFile { rel: rel.into(), url: String::new(), sha1: Some(sha(body)), size: Some(body.len() as u64) };
+    let plan = Plan {
+        files: vec![file("mods/have.jar", b"12345"), file("mods/other.jar", b"abcde"), file("mods/new.jar", &[7; 100]), file("mods/off.jar", b"12")],
+        extra: vec![blocked::Extra { file: file("mods/blocked.jar", b"1234567"), manual: json!({}) }],
+        overrides: vec!["overrides/".into()],
+        ..Default::default()
+    };
+    let unpack = || run::override_bytes(&p.zip, &plan.overrides, &HashSet::from(["config/z.toml".to_string()]));
+    assert_eq!(unpack(), 5 + 4); // mods/a-2.jar, config/a.toml
+    let asked = Mutex::new(vec![]);
+    let check = |free: u64| {
+        asked.lock().unwrap().clear();
+        let r = run::check_space(&plan, &p.dir(), unpack, &|need| {
+            asked.lock().unwrap().push(need - SPACE_MARGIN);
+            (need - SPACE_MARGIN <= free).then_some(()).ok_or_else(|| "부족".into())
+        });
+        (r.is_ok(), asked.lock().unwrap().clone())
+    };
+    assert_eq!(check(119), (true, vec![119])); // 넉넉하면 지문을 계산하지 않는다
+    assert_eq!(check(118), (true, vec![119, 5 + 100 + 2 + 9]));
+    assert!(!check(115).0);
+}
+
+// 뒤에서 만들던 처음 기록이 있으면 기다린다고 알리고, 끝나면 이어서 업데이트한다. 기다리는 동안 취소하면 바로 멈추고 아무것도 바꾸지 않는다.
+#[tokio::test]
+async fn update_waits_for_the_first_record() {
+    const WAITING: &str = "끝나기를 기다리는 중...";
+    let p = Pack::new("waitrec", "47.4.0");
+    let before = p.info();
+    let turn = crate::game::timemachine::hold_for_test(&p.id);
+    let began = std::time::Instant::now();
+    let e = p.cancelled_at(WAITING).await;
+    assert_eq!(e, control::CANCELLED);
+    assert!(began.elapsed() < Duration::from_secs(20), "취소해도 계속 기다렸어요");
+    p.assert_untouched(&before);
+    assert_eq!(p.mark(), None);
+    p.lines.lock().unwrap().clear();
+    let turn = Mutex::new(Some(turn));
+    p.update_when(&Arc::new(RunControl::default()), WAITING, &|| drop(turn.lock().unwrap().take())).await.unwrap();
+    assert!(p.line(WAITING).is_some());
+    p.assert_new_mods();
+}
+
 // 기록을 남기는 동안(오래 걸릴 수 있다) 취소하면 아무것도 바꾸지 않고 멈춘다: 되돌릴 것도 표시도 없다
 #[tokio::test]
 async fn cancel_while_recording_changes_nothing() {
@@ -815,4 +866,289 @@ async fn old_files_beyond_a_link_are_left_alone() {
     assert_eq!(std::fs::read_to_string(real.join("x.zs")).unwrap(), "바깥");
     std::fs::remove_dir(p.dir().join("scripts")).unwrap();
     let _ = std::fs::remove_dir_all(&real);
+}
+
+// ---- 꺼 둔 모드·사용자가 따로 올린 모드·직접 받은 모드 (same.rs) ----
+
+// 버전이 적힌 모드 jar. mc: 마인크래프트 버전 조건 (""이면 적지 않는다)
+fn jar_v(fabric: bool, ids: &[&str], version: &str, mc: &str) -> Vec<u8> {
+    let (file, text) = if fabric {
+        let depends = if mc.is_empty() { json!({}) } else { json!({ "minecraft": mc }) };
+        ("fabric.mod.json", json!({ "schemaVersion": 1, "id": ids[0], "provides": ids[1..], "version": version, "depends": depends }).to_string())
+    } else {
+        let mut t: String = ids.iter().map(|i| format!("[[mods]]\nmodId=\"{i}\"\nversion=\"{version}\"\n")).collect();
+        if !mc.is_empty() {
+            t += &format!("[[dependencies.{}]]\nmodId=\"minecraft\"\nmandatory=true\nversionRange=\"{mc}\"\n", ids[0]);
+        }
+        ("META-INF/mods.toml", t)
+    };
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+    z.start_file(file, zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(text.as_bytes()).unwrap();
+    z.finish().unwrap().into_inner()
+}
+
+impl Pack {
+    // 새 버전 zip: fabric이면 Fabric 모드팩, files는 받을 목록(시험에서는 PC에 있는 같은 파일을 가져온다), mods는 압축 파일에 든 모드
+    fn repack_v(&self, fabric: bool, files: &[(&str, &[u8])], mods: &[(&str, Vec<u8>)]) {
+        let deps = if fabric { json!({ "minecraft": "1.20.1", "fabric-loader": "0.15.0" }) } else { json!({ "minecraft": "1.20.1", "forge": "47.2.0" }) };
+        let list: Vec<Value> = files
+            .iter()
+            .map(|(f, b)| json!({ "path": format!("mods/{f}"), "hashes": { "sha1": sha(b) }, "downloads": [format!("https://cdn.modrinth.com/data/x/versions/y/{f}")], "fileSize": b.len() }))
+            .collect();
+        let index = json!({ "formatVersion": 1, "game": "minecraft", "name": "새 버전", "files": list, "dependencies": deps }).to_string();
+        let mods: Vec<(String, Vec<u8>)> = mods.iter().map(|(f, b)| (format!("overrides/mods/{f}"), b.clone())).collect();
+        let mut all = vec![("modrinth.index.json", index.into_bytes()), ("overrides/config/z.toml", b"z".to_vec())];
+        all.extend(mods.iter().map(|(f, b)| (f.as_str(), b.clone())));
+        write_zip(&self.zip, &all);
+    }
+    // 지난 버전이 이 모드들을 넣은 인스턴스 (a-1.jar·mine.jar는 치운다)
+    fn with_old(name: &str, files: &[&str], over: &[&str]) -> Pack {
+        let p = Pack::new(name, "47.2.0");
+        for f in ["mods/a-1.jar", MINE] {
+            std::fs::remove_file(p.dir().join(f)).unwrap();
+        }
+        let rels = |l: &[&str]| l.iter().map(|f| format!("mods/{f}")).collect::<Vec<_>>();
+        p.set_track(json!({ "files": rels(files), "checker": [], "overrides": rels(over) }));
+        p
+    }
+    fn body(&self, rel: &str) -> Vec<u8> {
+        std::fs::read(self.dir().join(rel)).unwrap()
+    }
+}
+
+// A1: 꺼 둔 모드팩 모드는 업데이트·다시 설치 뒤에도 꺼져 있고, 켠 것과 끈 것이 둘 다 남지 않는다
+#[tokio::test]
+async fn switched_off_mods_stay_off() {
+    for fabric in [false, true] {
+        let v = |id: &str, n: &str| jar_v(fabric, &[id], n, "");
+        let p = Pack::with_old(if fabric { "offfab" } else { "offforge" }, &["f-1.jar", "g.jar"], &["x-1.jar", "same.jar", "on-1.jar", "noid-1.jar"]);
+        p.put("mods/x-1.jar.disabled", &v("xmod", "1.0"));
+        p.put("mods/same.jar.disabled", b"no id, old");
+        p.put("mods/noid-1.jar.disabled", b"no id 1");
+        p.put("mods/on-1.jar", &v("onmod", "1.0"));
+        p.put("mods/f-1.jar.disabled", &v("fmod", "1.0"));
+        p.put("mods/g.jar.disabled", &v("gmod", "1.0"));
+        p.put("mods/user.jar.disabled", &v("usermod", "1.0"));
+        let other = Pack::new(if fabric { "offfab2" } else { "offforge2" }, "47.2.0"); // f-2.jar는 다른 인스턴스에서 가져온다
+        let f2 = v("fmod", "2.0");
+        other.put("mods/f-2.jar", &f2);
+        p.repack_v(
+            fabric,
+            &[("f-2.jar", &f2), ("g.jar", &v("gmod", "1.0"))],
+            &[("x-2.jar", v("xmod", "2.0")), ("same.jar", b"no id, new".to_vec()), ("on-2.jar", v("onmod", "2.0")), ("noid-2.jar", b"no id 2".to_vec())],
+        );
+        for round in ["업데이트", "다시 설치"] {
+            p.update_ok().await;
+            // 이름표(modId)가 없고 파일 이름도 바뀐 noid는 같은 모드인지 알 수 없어서 전처럼 새 파일을 켠 채로 넣는다
+            let want = ["f-2.jar.disabled", "g.jar.disabled", "noid-1.jar.disabled", "noid-2.jar", "on-2.jar", "same.jar.disabled", "user.jar.disabled", "x-2.jar.disabled"];
+            assert_eq!(p.names("mods"), want, "{round}");
+            assert_eq!(p.body("mods/same.jar.disabled"), b"no id, new");
+            assert_eq!(p.body("mods/x-2.jar.disabled"), v("xmod", "2.0"));
+        }
+        assert_eq!(p.track()["overrides"], json!(["mods/noid-2.jar", "mods/on-2.jar", "mods/same.jar", "mods/x-2.jar"]));
+        // 다음 버전에서 다시 켜 두면 켠 채로 바뀐다
+        std::fs::rename(p.dir().join("mods/x-2.jar.disabled"), p.dir().join("mods/x-2.jar")).unwrap();
+        p.repack_v(fabric, &[], &[("x-3.jar", v("xmod", "3.0"))]);
+        p.update_ok().await;
+        assert!(p.names("mods").contains(&"x-3.jar".to_string()) && !p.names("mods").iter().any(|n| n.starts_with("x-2")), "{:?}", p.names("mods"));
+    }
+}
+
+// A2: 사용자가 모드팩의 모드를 따로 새 버전으로 올려 두었으면 둘이 되지 않는다. 사용자 것이 더 새것이고 맞으면 그것을, 아니면 모드팩 것을 쓴다.
+#[tokio::test]
+async fn user_upgraded_mod_is_never_doubled() {
+    for fabric in [false, true] {
+        let v = |id: &str, n: &str| jar_v(fabric, &[id], n, "");
+        let wrong_mc = if fabric { "1.19.2" } else { "[1.19.2]" };
+        let p = Pack::with_old(if fabric { "upfab" } else { "upforge" }, &[], &["new-1.jar", "old-1.jar", "misfit-1.jar", "off-1.jar", "eq-1.jar"]);
+        p.put("mods/new-9.jar", &v("newmod", "9.0"));
+        p.put("mods/old-2.jar", &v("oldmod", "2.0"));
+        p.put("mods/misfit-9.jar", &jar_v(fabric, &["misfit"], "9.0", wrong_mc));
+        p.put("mods/off-9.jar.disabled", &v("offmod", "9.0"));
+        p.put("mods/eq-user.jar", &v("eqmod", "1.0"));
+        p.put("mods/noid-user.jar", b"user, no id");
+        let pack = |n: &str| {
+            let j = |f: &'static str, id: &str| (f, v(id, n));
+            vec![j("new-1.jar", "newmod"), j("old-1.jar", "oldmod"), j("misfit-1.jar", "misfit"), j("off-1.jar", "offmod"), j("eq-1.jar", "eqmod"), ("noid.jar", b"no id".to_vec())]
+        };
+        // 같은 버전 다시 설치: old는 사용자 것(2.0)이 새것이다
+        p.repack_v(fabric, &[], &pack("1.0"));
+        p.update_ok().await;
+        assert_eq!(p.names("mods"), ["eq-1.jar", "misfit-1.jar", "new-9.jar", "noid-user.jar", "noid.jar", "off-9.jar.disabled", "old-2.jar"]);
+        assert_eq!(p.names("trashed"), ["eq-user.jar", "misfit-9.jar"]);
+        assert!(p.line("그대로 뒀어요: new-9.jar, off-9.jar.disabled, old-2.jar").is_some() || p.line("3개는 모드팩 것보다 새 버전").is_some());
+        assert!(p.line("2개는 모드팩에 든 같은 모드로 바꾸고 휴지통으로 옮겼어요").is_some());
+        // 새 버전(3.0): old는 이제 모드팩 것이 새것이다. new·off는 여전히 사용자 것
+        p.repack_v(fabric, &[], &pack("3.0"));
+        p.update_ok().await;
+        assert_eq!(p.names("mods"), ["eq-1.jar", "misfit-1.jar", "new-9.jar", "noid-user.jar", "noid.jar", "off-9.jar.disabled", "old-1.jar"]);
+        assert_eq!(p.names("trashed"), ["eq-user.jar", "misfit-9.jar", "old-2.jar"]);
+        // 그 모드가 모드팩에서 빠지면 모드팩 것만 없어지고, 사용자 것은 남는다
+        p.repack_v(fabric, &[], &[("noid.jar", b"no id".to_vec())]);
+        p.update_ok().await;
+        assert_eq!(p.names("mods"), ["new-9.jar", "noid-user.jar", "noid.jar", "off-9.jar.disabled"]);
+    }
+}
+
+// 마인크래프트 버전이 바뀌는 업데이트에서는 옛 버전용 사용자 모드가 더 새 버전이어도 남기지 않는다
+#[tokio::test]
+async fn user_mod_for_the_old_minecraft_is_replaced() {
+    let p = Pack::with_old("upmc", &[], &["x-1.jar", "y-1.jar"]);
+    instance::update(&mut p.saved(), |i| i.mc_version = "1.19.2".into()).unwrap();
+    p.put("mods/x-9.jar", &jar_v(false, &["xmod"], "9.0", "[1.19.2,1.20)"));
+    p.put("mods/y-9.jar", &jar_v(false, &["ymod"], "9.0", "[1.19,1.21)"));
+    p.repack_v(false, &[], &[("x-2.jar", jar_v(false, &["xmod"], "2.0", "[1.20.1]")), ("y-2.jar", jar_v(false, &["ymod"], "2.0", "[1.20.1]"))]);
+    p.update_ok().await;
+    assert_eq!((p.names("mods"), p.names("trashed")), (vec!["x-2.jar".to_string(), "y-9.jar".into()], vec!["x-9.jar".to_string()]));
+}
+
+// A2: 고정한 사용자 모드는 옛 버전이어도 건드리지 않고, 모드 구성이 서로 다른 파일은 전처럼 둘 다 둔다
+#[tokio::test]
+async fn pinned_and_different_mods_are_left_alone() {
+    let v = |ids: &[&str], n: &str| jar_v(false, ids, n, "");
+    let p = Pack::with_old("uppin", &[], &["pin-pack-1.jar", "many-1.jar"]);
+    p.put("mods/mypin-1.jar", &v(&["pinmod"], "1.0"));
+    p.put("mods/many-user.jar", &v(&["many", "userextra"], "1.0"));
+    jsonfile::write_json(&p.dir().join(".mylauncher-pins.json"), &json!({ "pins": [{ "key": "id:pinmod", "name": "P" }] }), false).unwrap();
+    p.repack_v(false, &[], &[("pin-pack-2.jar", v(&["pinmod"], "2.0")), ("many-2.jar", v(&["many"], "2.0"))]);
+    p.update_ok().await;
+    assert_eq!(p.names("mods"), ["many-2.jar", "many-user.jar", "mypin-1.jar"]);
+    assert!(p.names("trashed").is_empty());
+}
+
+// 옛 형식 기록(overrides 칸 없음)에서도 꺼 둔 모드는 꺼진 채로 바뀐다
+#[tokio::test]
+async fn switched_off_mod_stays_off_with_an_old_record() {
+    let p = Pack::with_old("offold", &[], &[]);
+    p.set_track(json!({ "files": [], "checker": [] }));
+    p.put("mods/x-1.jar.disabled", &jar_v(false, &["xmod"], "1.0", ""));
+    p.repack_v(false, &[], &[("x-2.jar", jar_v(false, &["xmod"], "2.0", ""))]);
+    p.update_ok().await;
+    assert_eq!((p.names("mods"), p.names("trashed")), (vec!["x-2.jar.disabled".to_string()], vec!["x-1.jar.disabled".to_string()]));
+}
+
+// 바꿔야 할 사용자 모드를 다른 프로그램이 잡고 있으면 알린다. 사용자 파일이라 다음 업데이트가 지울 목록(pending)에는 적지 않는다
+#[tokio::test]
+async fn locked_user_mod_is_reported() {
+    let p = Pack::with_old("userlock", &[], &["x-1.jar"]);
+    p.put("mods/x-2.jar", &jar_v(false, &["xmod"], "2.0", ""));
+    p.repack_v(false, &[], &[("x-3.jar", jar_v(false, &["xmod"], "3.0", ""))]);
+    let held = hold(&p.dir().join("mods/x-2.jar"));
+    let r = p.update(&Arc::new(RunControl::default()), false, &|_, _, _| Box::pin(async { Ok(OLD_ID.to_string()) })).await.unwrap();
+    drop(held);
+    assert!(r["note"].as_str().unwrap().contains("치우지 못했어요") && r["note"].as_str().unwrap().contains("x-2.jar"), "{r}");
+    assert_eq!((p.names("mods"), p.track().get("pending").is_some()), (vec!["x-2.jar".to_string(), "x-3.jar".into()], false));
+}
+
+// 옮기고 이름을 바꾼 뒤에 취소되거나 꺼져도 업데이트 전 그대로 돌아온다
+#[tokio::test]
+async fn settled_mods_are_rolled_back() {
+    let v = |id: &str, n: &str| jar_v(false, &[id], n, "");
+    let p = Pack::with_old("settleback", &[], &["x-1.jar", "u-1.jar", "k-1.jar"]);
+    p.put("mods/x-1.jar.disabled", &v("xmod", "1.0"));
+    p.put("mods/u-2.jar", &v("umod", "2.0"));
+    p.put("mods/k-9.jar", &v("kmod", "9.0"));
+    let (names, track) = (p.names("mods"), p.track());
+    let same = || {
+        assert_eq!((p.names("mods"), p.track()), (names.clone(), track.clone()));
+        assert_eq!((p.body("mods/x-1.jar.disabled"), p.body("mods/u-2.jar")), (v("xmod", "1.0"), v("umod", "2.0")));
+    };
+    p.repack_v(false, &[], &[("x-3.jar", v("xmod", "3.0")), ("u-3.jar", v("umod", "3.0")), ("k-3.jar", v("kmod", "3.0"))]);
+    write_zip_more(&p.zip, OVER_CHECKER, checker_list());
+    let e = p.cancelled_at(FETCHING).await; // 다 바꾼 뒤
+    assert!(e.contains("되돌려 놓았어요"), "{e}");
+    assert_eq!(p.names("trashed"), ["u-2.jar", "x-1.jar.disabled"]);
+    same();
+    std::fs::remove_dir_all(p.dir().join("trashed")).unwrap();
+    p.killed_at("시간: 설정 파일 풀기").await;
+    p.recover().unwrap();
+    same();
+    p.update_ok().await;
+    assert_eq!(p.names("mods"), ["k-9.jar", "u-3.jar", "x-3.jar.disabled"]);
+}
+
+// 이미 있는 zip에 파일 하나를 더한다
+fn write_zip_more(path: &Path, rel: &str, body: Vec<u8>) {
+    let mut z = zip::ZipWriter::new_append(std::fs::OpenOptions::new().read(true).write(true).open(path).unwrap()).unwrap();
+    z.start_file(rel, zip::write::SimpleFileOptions::default()).unwrap();
+    z.write_all(&body).unwrap();
+    z.finish().unwrap();
+}
+
+// 모드팩이 따로 받으라고 적은 파일(checker)도 꺼 두었으면 다시 받지 않는다
+#[tokio::test]
+async fn switched_off_checker_file_is_not_fetched_again() {
+    let p = Pack::with_old("offchk", &[], &[]);
+    p.set_track(json!({ "files": [], "checker": ["mods/c-2.jar"], "overrides": [] }));
+    p.put("mods/c-2.jar.disabled", b"c");
+    p.repack_v(false, &[], &[]);
+    write_zip_more(&p.zip, OVER_CHECKER, checker_list());
+    p.update_ok().await;
+    assert!(p.line(FETCHING).is_none(), "꺼 둔 파일을 다시 받으려고 해요");
+    assert_eq!((p.names("mods"), p.track()["checker"].clone()), (vec!["c-2.jar.disabled".to_string()], json!(["mods/c-2.jar"])));
+    assert!(manual::pending(&p.dir()).is_empty());
+}
+
+// A3: 직접 받아 넣은 모드를 끄거나, 지우거나, 새 버전으로 바꾸면 다운로드 폴더에 옛 파일이 있어도 다시 넣지 않는다
+#[tokio::test]
+async fn hand_downloaded_mod_does_not_come_back() {
+    let p = Pack::with_old("handback", &[], &[]);
+    let dl = p.dir().with_file_name(format!("{}-dl", p.id));
+    std::fs::create_dir_all(&dl).unwrap();
+    let old = |id: &str| jar_v(false, &[id], "1.0", "");
+    let item = |name: &str, body: &[u8]| json!({ "name": name, "folder": "mods", "url": "https://www.curseforge.com/x/files/1", "sha1": sha(body), "size": body.len() });
+    let ids = ["offm", "gone", "raised"];
+    let list: Vec<Value> = ids.iter().map(|i| item(&format!("{i}-1.jar"), &old(i))).collect();
+    for i in ids {
+        std::fs::write(dl.join(format!("{i}-1.jar")), old(i)).unwrap();
+    }
+    let import = || manual::import_from(&p.dir(), &dl, true, Some(&p.id));
+    let mods = |f: &str| p.dir().join("mods").join(f);
+    // before: 이 칸(done)이 생기기 전의 목록. 넣은 파일이 이미 폴더에 있고, 사용자가 모드를 바꾸는 명령이 인스턴스를 잡을 때 기억한다
+    for before in [false, true] {
+        for n in p.names("mods") {
+            std::fs::remove_file(mods(&n)).unwrap();
+        }
+        manual::save(&p.dir(), &[]);
+        if before {
+            for i in ids {
+                std::fs::write(mods(&format!("{i}-1.jar")), old(i)).unwrap();
+            }
+            jsonfile::write_json(&p.dir().join(".mylauncher-manual.json"), &list, true).unwrap();
+            drop(crate::game::server::content::lock_for_edit(&p.id).unwrap());
+        } else {
+            manual::save(&p.dir(), &list);
+            assert_eq!(import().imported.len(), 3);
+        }
+        std::fs::rename(mods("offm-1.jar"), mods("offm-1.jar.disabled")).unwrap();
+        std::fs::remove_file(mods("gone-1.jar")).unwrap();
+        std::fs::remove_file(mods("raised-1.jar")).unwrap();
+        std::fs::write(mods("raised-2.jar"), jar_v(false, &["raised"], "2.0", "")).unwrap();
+        assert!(manual::pending(&p.dir()).is_empty(), "before={before}: {:?}", manual::pending(&p.dir()));
+        assert!(import().imported.is_empty());
+        assert_eq!(p.names("mods"), ["offm-1.jar.disabled", "raised-2.jar"]);
+    }
+    let _ = std::fs::remove_dir_all(&dl);
+}
+
+// A3: 모드팩 업데이트 뒤 새 버전을 직접 받아 넣을 때도, 꺼 둔 모드는 꺼진 채로, 사용자가 올려 둔 모드는 둘이 되지 않게
+#[tokio::test]
+async fn new_hand_file_respects_the_users_copy() {
+    let p = Pack::with_old("handnew", &[], &[]);
+    let dl = p.dir().with_file_name(format!("{}-dl", p.id));
+    std::fs::create_dir_all(&dl).unwrap();
+    let v = |id: &str, n: &str| jar_v(false, &[id], n, "");
+    let item = |name: &str, body: &[u8]| json!({ "name": name, "folder": "mods", "sha1": sha(body), "size": body.len() });
+    p.put("mods/off-1.jar.disabled", &v("offm", "1.0"));
+    p.put("mods/raised-9.jar", &v("raised", "9.0"));
+    for (f, id) in [("off-2.jar", "offm"), ("raised-2.jar", "raised")] {
+        std::fs::write(dl.join(f), v(id, "2.0")).unwrap();
+    }
+    manual::save(&p.dir(), &[item("off-2.jar", &v("offm", "2.0")), item("raised-2.jar", &v("raised", "2.0"))]);
+    let o = manual::import_with(&p.dir(), &dl, true, Some(&p.id), fake_trash);
+    assert_eq!((o.imported, o.skipped, p.names("trashed")), (vec!["off-2.jar".to_string()], vec!["raised-2.jar".to_string()], vec!["off-1.jar.disabled".to_string()]));
+    assert_eq!(p.names("mods"), ["off-2.jar.disabled", "raised-9.jar"]);
+    assert!(manual::pending(&p.dir()).is_empty());
+    let _ = std::fs::remove_dir_all(&dl);
 }

@@ -7,9 +7,12 @@
 //    사용자가 [넣기]를 누르면 (packs_manual_accept) 그때 후보의 지문이 그대로인지 다시 확인하고 가져온다.
 //  - 가져올 때는 .part로 복사한 뒤 그 .part의 지문을 확인하고, .jar는 악성코드 검사(mods/check/malware.rs)를 한 다음에 이름을 바꾼다.
 //    흔적이 있으면 넣지 않고 .part를 지우고 알린다. 같은 파일을 3초마다 다시 시도하지 않게 이번 실행 동안 기억한다.
+//  - 한 번 넣은 것은 기억한다(done). 그 뒤에 사용자가 그 모드를 끄거나 지우거나 새 버전으로 바꾸면 이름이 없어지지만, 다시 받을 파일로 보지 않는다.
+//  - 넣은 모드와 같은 모드가 이미 있으면(꺼 둔 것, 사용자가 올려 둔 것) 둘이 되지 않게 정리한다 (same.rs).
 //  - 다운로드 폴더의 원본은 지우지 않고 복사한다. 게임이 켜져 있거나 받는 중이면 아무것도 넣지 않는다 (목록만 보인다).
-use super::{is_sha1, safe_rel};
-use crate::core::jsonfile;
+use super::same::Settle;
+use super::{is_sha1, safe_rel, Trash};
+use crate::core::{jsonfile, system};
 use crate::game::download::{sha1_file, sha1_file_cached};
 use crate::game::instance;
 use crate::mods::malware::{check_jar, Verdict};
@@ -54,6 +57,7 @@ pub struct Blocked {
 #[derive(Debug, Default, PartialEq)]
 pub struct Outcome {
     pub imported: Vec<String>,
+    pub skipped: Vec<String>, // 사용자가 넣어 둔 같은 모드가 더 새 버전이라 넣지 않은 것
     pub candidates: Vec<Candidate>,
     pub blocked: Vec<Blocked>,
 }
@@ -72,6 +76,9 @@ pub struct Item {
     // 지난 버전의 파일인데 버전을 고정해서 남긴 것: 받을 것이 아니라 "모드팩 파일"이라는 기억이다 (고정을 풀면 다음 업데이트가 치운다)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub kept: bool,
+    // 한 번 넣은 적이 있다: 지금 없으면 사용자가 지웠거나 다른 파일로 바꾼 것이다
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub done: bool,
 }
 
 impl Item {
@@ -86,6 +93,16 @@ impl Item {
         format!("{}/{}", self.folder, self.name)
     }
 
+    // 인스턴스에 있다 (꺼 둔 것 포함)
+    fn present(&self, dir: &Path) -> bool {
+        self.target(dir).is_some_and(|t| t.exists() || off_name(&t).exists())
+    }
+
+    // 아직 받아야 한다
+    pub(super) fn waiting(&self, dir: &Path) -> bool {
+        !self.kept && !self.done && !self.present(dir)
+    }
+
     // 목록에 적힌 것과 다른 파일인가 (사용자가 같은 이름의 다른 파일로 바꿨다). 지문도 크기도 모르면 이름을 믿는다.
     pub(super) fn differs(&self, file: &Path) -> bool {
         match known_sha1(self) {
@@ -95,6 +112,12 @@ impl Item {
     }
 }
 
+fn off_name(target: &Path) -> PathBuf {
+    let mut p = target.as_os_str().to_owned();
+    p.push(".disabled");
+    p.into()
+}
+
 // 목록에 적힌 것 전부 (이미 넣은 것도). 안전하지 않은 이름은 뺀다.
 pub(super) fn listed(dir: &Path) -> Vec<Item> {
     let list: Vec<Item> = jsonfile::read_json(&dir.join(FILE)).unwrap_or_default();
@@ -102,7 +125,30 @@ pub(super) fn listed(dir: &Path) -> Vec<Item> {
 }
 
 pub fn save(dir: &Path, items: &[Value]) {
-    let list: Vec<Item> = items.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
+    write(dir, items.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect());
+}
+
+// 지금 인스턴스에 있는 파일을 "넣은 적 있음"으로 적는다. 사용자가 모드를 바꾸는 명령이 인스턴스를 잡을 때(content::lock_for_edit) 부른다: 바꾼 뒤에는 이름이 달라져서 알 수 없다.
+pub fn note_present(dir: &Path) {
+    mark_done(dir, &[]);
+}
+
+// names: 방금 넣은 (폴더, 이름). 이미 다른 것으로 정리되어 없을 수도 있다
+fn mark_done(dir: &Path, names: &[(&str, &str)]) {
+    static ONE: Mutex<()> = Mutex::new(()); // 모드 명령끼리는 서로 막지 않아서, 읽고 다시 쓰는 사이에 겹치지 않게
+    let _g = ONE.lock().unwrap_or_else(|p| p.into_inner());
+    let mut list = listed(dir);
+    let mut changed = false;
+    for i in list.iter_mut().filter(|i| !i.done && !i.kept) {
+        i.done = names.contains(&(i.folder.as_str(), i.name.as_str())) || i.present(dir);
+        changed |= i.done;
+    }
+    if changed {
+        write(dir, list);
+    }
+}
+
+fn write(dir: &Path, list: Vec<Item>) {
     if list.is_empty() {
         let _ = std::fs::remove_file(dir.join(FILE));
     } else {
@@ -114,7 +160,7 @@ pub fn save(dir: &Path, items: &[Value]) {
 pub fn pending(dir: &Path) -> Vec<Item> {
     listed(dir)
         .into_iter()
-        .filter(|i| !i.kept && i.target(dir).is_some_and(|t| !t.exists()))
+        .filter(|i| i.waiting(dir))
         .map(|mut i| {
             i.url = i.url.map(|u| download_page(&u));
             // 파일에 적힌 소스 주소는 믿지 않고, GitHub 저장소 주소만 다시 만들어 쓴다
@@ -206,6 +252,32 @@ fn put(item: &Item, target: &Path, src: &Path, expect: &str) -> Result<Put, Stri
     Ok(Put::Done)
 }
 
+// 넣고, 같은 모드가 이미 있으면 정리하고(same.rs), 넣은 적 있다고 적는다. 거짓이면 사용자가 넣어 둔 더 새 버전을 남기고 이 파일은 넣지 않았다.
+fn put_settled(dir: &Path, item: &Item, target: &Path, src: &Path, expect: &str, id: Option<&str>, trash: Trash) -> Result<(Put, bool), String> {
+    let inst = id.and_then(instance::read).unwrap_or_default();
+    let is_mod = item.folder == "mods";
+    let before = if is_mod { super::before_mods(dir, &inst.mc_version, &inst.loader) } else { vec![] };
+    let done = put(item, target, src, expect)?;
+    if matches!(done, Put::Blocked(_)) {
+        return Ok((done, false));
+    }
+    let mut used = true;
+    if is_mod {
+        let pins = id.map(crate::mods::pins::pack_guard);
+        let pinned = |r: &str| pins.as_ref().is_some_and(|p| p.covers(r));
+        let settle = Settle { dir, mc: &inst.mc_version, loader: &inst.loader, before: &before, pinned: &pinned, known: &|_| true, new_mc: false, trash };
+        match settle.run(&[item.rel()]) {
+            Ok(s) => used = s.unused.is_empty(),
+            Err(e) => {
+                let _ = std::fs::remove_file(target); // 켜진 채로 둘이 남지 않게. 다음에 다시 해 본다
+                return Err(e);
+            }
+        }
+    }
+    mark_done(dir, &[(&item.folder, &item.name)]);
+    Ok((done, used))
+}
+
 fn on_blocked(item: &Item, sha1: &str, why: &str, id: Option<&str>) {
     reject(sha1, &item.name, why);
     if let Some(id) = id {
@@ -216,6 +288,10 @@ fn on_blocked(item: &Item, sha1: &str, why: &str, id: Option<&str>) {
 // 다운로드 폴더에서 찾아 인스턴스로 복사한다. write가 거짓이면(게임이 켜져 있는 등) 아무것도 넣지 않고 후보만 알린다.
 // id는 악성코드를 찾았을 때 알릴 인스턴스 (시험에서는 없음).
 pub fn import_from(dir: &Path, downloads: &Path, write: bool, id: Option<&str>) -> Outcome {
+    import_with(dir, downloads, write, id, system::move_to_trash)
+}
+
+pub(super) fn import_with(dir: &Path, downloads: &Path, write: bool, id: Option<&str>, trash: Trash) -> Outcome {
     let files = scan(downloads);
     let mut out = Outcome::default();
     let list = pending(dir);
@@ -226,9 +302,10 @@ pub fn import_from(dir: &Path, downloads: &Path, write: bool, id: Option<&str>) 
                 continue;
             }
             let Some(src) = find(item, want, &files) else { continue };
-            match put(item, &target, &src, want) {
-                Ok(Put::Done) => out.imported.push(item.name.clone()),
-                Ok(Put::Blocked(why)) => on_blocked(item, want, &why, id),
+            match put_settled(dir, item, &target, &src, want, id, trash) {
+                Ok((Put::Done, true)) => out.imported.push(item.name.clone()),
+                Ok((Put::Done, false)) => out.skipped.push(item.name.clone()),
+                Ok((Put::Blocked(why), _)) => on_blocked(item, want, &why, id),
                 Err(_) => {}
             }
         } else if let Some((src, size)) = find_candidate(item, &files) {
@@ -259,9 +336,10 @@ pub fn accept(dir: &Path, downloads: &Path, name: &str, folder: &str, sha1: &str
     if !sha1_file(&src).is_some_and(|got| got.eq_ignore_ascii_case(sha1)) {
         return Err("다운로드 폴더의 파일이 바뀌었어요. 다시 확인해 주세요.".into());
     }
-    match put(&item, &target, &src, sha1)? {
-        Put::Done => Ok(None),
-        Put::Blocked(why) => {
+    match put_settled(dir, &item, &target, &src, sha1, id, system::move_to_trash)? {
+        (Put::Done, true) => Ok(None),
+        (Put::Done, false) => Err("이미 더 새 버전이 들어 있어서 넣지 않았어요.".into()),
+        (Put::Blocked(why), _) => {
             on_blocked(&item, sha1, &why, id);
             Ok(Some(why))
         }
@@ -269,7 +347,7 @@ pub fn accept(dir: &Path, downloads: &Path, name: &str, folder: &str, sha1: &str
 }
 
 fn view(dir: &Path, o: Outcome) -> Value {
-    json!({ "ok": true, "imported": o.imported, "remaining": pending(dir), "candidates": o.candidates, "blocked": o.blocked })
+    json!({ "ok": true, "imported": o.imported, "skipped": o.skipped, "remaining": pending(dir), "candidates": o.candidates, "blocked": o.blocked })
 }
 
 fn dir_for(id: &str) -> Option<PathBuf> {

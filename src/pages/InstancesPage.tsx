@@ -220,13 +220,14 @@ export default function InstancesPage({ active }: { active: boolean }) {
       if (!r.ok) return setManual((m) => (m && m.id === id ? { ...m, note: r.error ?? '가져오지 못했어요.' } : m));
       const got = r.imported ?? [];
       const left = r.remaining ?? [];
-      if (got.length) reload();
+      const skip = r.skipped?.length ? ` 이미 더 새 버전이 있어서 넣지 않은 것: ${r.skipped.join(', ')}` : '';
+      if (got.length || skip) reload();
       if (!left.length) {
         setManual((m) => (m && m.id === id ? null : m));
-        setNote('직접 받을 파일을 모두 가져왔어요.');
+        setNote(`직접 받을 파일을 모두 가져왔어요.${skip}`);
         return;
       }
-      setManual((m) => (m && m.id === id ? { ...m, items: left, candidates: r.candidates ?? [], blocked: r.blocked ?? [], busy: !!r.busy, note: got.length ? `가져옴: ${got.join(', ')}` : m.note } : m));
+      setManual((m) => (m && m.id === id ? { ...m, items: left, candidates: r.candidates ?? [], blocked: r.blocked ?? [], busy: !!r.busy, note: got.length || skip ? `${got.length ? `가져옴: ${got.join(', ')}` : ''}${skip}`.trim() : m.note } : m));
     },
     [reload, setNote],
   );

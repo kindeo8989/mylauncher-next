@@ -196,7 +196,9 @@ pub async fn inst_world_delete(id: String, name: String) -> Value {
     worlds_view(saves).await
 }
 
-// 폴더 통째로 복사 (바로가기는 건너뛴다). budget은 남은 복사 허용 바이트.
+pub(crate) const TOO_BIG: &str = "세계가 너무 커서 백업할 수 없어요.";
+
+// 폴더 통째로 복사 (바로가기는 건너뛴다). budget은 남은 복사 허용 바이트 (넘으면 TOO_BIG).
 pub(crate) fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), String> {
     std::fs::create_dir_all(to).map_err(|e| e.to_string())?;
     for e in std::fs::read_dir(from).map_err(|e| e.to_string())?.flatten() {
@@ -205,8 +207,8 @@ pub(crate) fn copy_dir(from: &Path, to: &Path, budget: &mut u64) -> Result<(), S
         if m.file_type().is_dir() {
             copy_dir(&src, &dst, budget)?;
         } else if m.is_file() {
-            *budget = budget.checked_sub(m.len()).ok_or("세계가 너무 커서 백업할 수 없어요.")?;
-            std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+            *budget = budget.checked_sub(m.len()).ok_or(TOO_BIG)?;
+            std::fs::copy(&src, &dst).map_err(|why| format!("{}: {why}", e.file_name().to_string_lossy()))?;
         }
     }
     Ok(())

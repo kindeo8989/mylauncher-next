@@ -1,6 +1,6 @@
 // 홈 왼쪽 위의 런처 업데이트 알약: 새 런처를 받는 중(진행률)이거나 설치 준비가 끝났을 때(설치 버튼)만 보인다. 최신·확인 실패면 숨긴다.
 import { useSyncExternalStore } from 'react';
-import { getUpdateState, installBlockedReason, subscribePlay } from '../lib/play/playStore';
+import { getUpdateState, installBlockedReason, installLauncherUpdate, subscribePlay } from '../lib/play/playStore';
 
 export default function UpdatePill() {
   const state = useSyncExternalStore(subscribePlay, getUpdateState);
@@ -19,7 +19,7 @@ export default function UpdatePill() {
       <span className="update-pill-bar" id="update-pill-bar" aria-hidden="true" hidden={!downloading}>
         <span id="update-pill-fill" style={{ transform: `scaleX(${percent / 100})` }}></span>
       </span>
-      <button type="button" className="update-pill-install" id="update-pill-install" hidden={!ready || Boolean(reason)} onClick={() => !installBlockedReason() && window.launcher.installUpdate()}>다시 시작하고 설치</button>
+      <button type="button" className="update-pill-install" id="update-pill-install" hidden={!ready || Boolean(reason)} onClick={installLauncherUpdate}>다시 시작하고 설치</button>
       <span className="update-pill-note" id="update-pill-note" hidden={!reason}>{reason}</span>
     </div>
   );

@@ -52,9 +52,9 @@ fn safe_rel(rel: &str) -> bool {
     rel.is_empty() || (!rel.starts_with('/') && !rel.contains(['\\', ':']) && rel.split('/').all(|p| !p.is_empty() && p != "." && p != ".."))
 }
 
-// 런처가 만든 정보 파일은 담지 않는다
+// 런처가 만든 정보 파일과 월드의 session.lock은 담지 않는다 (게임이 월드를 열어 두면 잠겨 있어 읽지 못하고, 게임이 켤 때 새로 만든다)
 fn hidden(rel: &str, name: &str) -> bool {
-    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || (rel.is_empty() && name.starts_with("instance.json"))
+    name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") || name == "session.lock" || (rel.is_empty() && name.starts_with("instance.json"))
     // .bak·.broken 포함
 }
 
@@ -242,7 +242,7 @@ fn expand(dir: &Path, paths: &[String]) -> Result<BTreeMap<String, PathBuf>, Str
                 for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
                     let name = e.file_name().to_string_lossy().to_string();
                     let Ok(t) = e.file_type() else { continue };
-                    if name.starts_with(".mylauncher") || name.starts_with("hs_err_pid") {
+                    if hidden(&rel, &name) {
                         continue;
                     }
                     if t.is_dir() {
@@ -586,6 +586,7 @@ mod tests {
             ("config/a.toml", "x = 1"),
             ("options.txt", "fov:70"),
             ("saves/World/level.dat", "w"),
+            ("saves/World/session.lock", "s"),
             ("logs/latest.log", "l"),
             ("instance.json", "{}"),
             (".mylauncher-pack.json", "{}"),
@@ -605,7 +606,8 @@ mod tests {
         let all = expand(&d, &["mods".into(), "config".into(), "options.txt".into(), "instance.json".into(), "config/a.toml".into(), ".mylauncher-pack.json".into()]).unwrap();
         assert_eq!(all.keys().map(String::as_str).collect::<Vec<_>>(), ["config/a.toml", "mods/a.jar", "options.txt"]); // 겹친 선택은 한 번, 정보 파일은 뺀다
         let worlds = expand(&d, &["saves".into()]).unwrap();
-        assert_eq!(worlds.keys().next().map(String::as_str), Some("saves/World/level.dat")); // 고르면 월드도 담는다
+        assert_eq!(worlds.keys().map(String::as_str).collect::<Vec<_>>(), ["saves/World/level.dat"]); // 고르면 월드도 담는다 (게임이 잠그는 session.lock은 뺀다)
+        assert!(expand(&d, &["saves/World/session.lock".into()]).unwrap().is_empty());
         assert!(expand(&d, &["../x".into()]).is_err() && expand(&d, &["/etc".into()]).is_err() && expand(&d, &["a\\b".into()]).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }

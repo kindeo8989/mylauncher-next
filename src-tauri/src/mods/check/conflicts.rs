@@ -46,7 +46,7 @@ pub struct Problem {
     pub key: String,               // 같은 문제를 알아보는 이름 (화면이 "다시 보지 않기"에 쓴다)
     pub title: String,             // 쉬운 말
     pub files: Vec<String>,        // 관련 파일 이름 (목록에 있는 것만)
-    pub fix: Option<&'static str>, // trashOlder | disable | enable | findMissing
+    pub fix: Option<&'static str>, // trashOlder | trashUnfit | disable | enable | findMissing
     pub mod_id: Option<String>,
 }
 
@@ -357,19 +357,38 @@ fn reader_for(mc: &str, loader: &str) -> Reader {
     }
 }
 
-// jar 자신의 (첫 modId, modId 전부). 첫 modId는 "같은 모드 두 개"를 찾는 main과 같고, jar 안 jar의 것은 넣지 않는다. 못 읽으면 None.
-pub fn own_ids(jar: &Path, mc: &str, loader: &str) -> Option<(String, Vec<String>)> {
+// jar 자신의 이름표. main(첫 modId)은 "같은 모드 두 개"를 찾는 것과 같고, ids에 jar 안 jar의 것은 넣지 않는다.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Own {
+    pub main: String,
+    pub ids: Vec<String>,
+    pub version: Option<String>,
+}
+
+// 못 읽으면 None
+pub fn own_info(jar: &Path, mc: &str, loader: &str) -> Option<Own> {
     let mut zip = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok())?;
     let mut info = JarInfo::default();
     // 깊이 2: jar 안 jar는 열지 않는다
     read_zip(&mut zip, reader_for(mc, loader), 2, true, &mut info, &mut Budget { count: 0, bytes: 0 });
-    info.main.map(|m| (m, info.provides))
+    let (ids, version) = (info.provides, info.version);
+    info.main.map(|main| Own { main, ids, version })
+}
+
+// (첫 modId, modId 전부)
+pub fn own_ids(jar: &Path, mc: &str, loader: &str) -> Option<(String, Vec<String>)> {
+    own_info(jar, mc, loader).map(|o| (o.main, o.ids))
 }
 
 pub fn read_jar(jar: &Path, mc: &str, loader: &str) -> JarInfo {
+    try_read_jar(jar, mc, loader).unwrap_or_default()
+}
+
+// 다른 프로그램이 잠가서 지금 못 읽으면 None (정보가 없는 jar는 빈 JarInfo)
+fn try_read_jar(jar: &Path, mc: &str, loader: &str) -> Option<JarInfo> {
     let mut info = JarInfo::default();
     let reader = reader_for(mc, loader);
-    if let Some(mut zip) = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok()) {
+    if let Some(mut zip) = crate::mods::meta::open_jar(jar).ok()? {
         read_zip(&mut zip, reader, 0, true, &mut info, &mut Budget { count: MAX_NESTED_TOTAL, bytes: MAX_NESTED_BYTES });
     }
     info.compat = compat::check_jar_with(jar, mc, loader, true);
@@ -380,7 +399,7 @@ pub fn read_jar(jar: &Path, mc: &str, loader: &str) -> JarInfo {
         info.compat = None;
         info.loader_issue = false;
     }
-    info
+    Some(info)
 }
 
 const FORGE_SERVICES: [&str; 4] = [
@@ -417,15 +436,18 @@ pub fn scan(dir: &Path, cache: &Path, mc: &str, loader: &str) -> BTreeMap<String
         old.get(n).filter(|o| o["size"].as_u64() == Some(size) && o["mtimeMs"].as_f64() == Some(mt)).and_then(|o| serde_json::from_value(o["info"].clone()).ok())
     };
     let todo: Vec<&(String, u64, f64)> = stats.iter().filter(|s| same(&s.0, s.1, s.2).is_none()).collect();
-    let fresh = crate::core::system::par_map(&todo, |s| read_jar(&dir.join(&s.0), mc, loader));
-    let mut fresh: BTreeMap<String, JarInfo> = todo.iter().map(|s| s.0.clone()).zip(fresh).collect();
+    let fresh = crate::core::system::par_map(&todo, |s| try_read_jar(&dir.join(&s.0), mc, loader));
+    let mut fresh: BTreeMap<String, Option<JarInfo>> = todo.iter().map(|s| s.0.clone()).zip(fresh).collect();
     let changed = !fresh.is_empty() || old.keys().any(|k| !names.contains(k));
     let mut out = BTreeMap::new();
     let mut entries = Map::new();
     for (n, size, mt) in stats {
-        let info = same(&n, size, mt).or_else(|| fresh.remove(&n)).unwrap_or_default();
-        entries.insert(n.clone(), json!({ "size": size, "mtimeMs": mt, "info": info }));
-        out.insert(n, info);
+        let info = same(&n, size, mt).or_else(|| fresh.remove(&n).flatten());
+        // 못 읽은 것은 기억하지 않는다 (다음에 다시 읽는다)
+        if let Some(info) = &info {
+            entries.insert(n.clone(), json!({ "size": size, "mtimeMs": mt, "info": info }));
+        }
+        out.insert(n, info.unwrap_or_default());
     }
     if changed {
         let _ = jsonfile::write_json(cache, &json!({ "version": CACHE_VERSION, "env": env, "entries": entries }), false);
@@ -437,11 +459,23 @@ fn shown(file: &str, i: &JarInfo) -> String {
     i.name.clone().or_else(|| i.main.clone()).unwrap_or_else(|| local_mod_name(file).map(|n| n.0).unwrap_or_else(|| file.to_string()))
 }
 
+// Sinytra Connector가 있으면 Forge·NeoForge에서도 Fabric 모드가 켜진다 (필요한 Fabric API는 Connector 쪽이 준다)
+fn has_connector(jars: &BTreeMap<String, JarInfo>) -> bool {
+    jars.iter().any(|(n, i)| !n.ends_with(".disabled") && i.provides.iter().any(|p| p == "connector" || p == "connectormod"))
+}
+
+// 켜 둔 jar 중 이 인스턴스와 맞지 않는 것 (로더·마인크래프트 버전). 맞는지 알 수 없는 것과 서버 목록 파일은 넣지 않는다.
+fn unfit(jars: &BTreeMap<String, JarInfo>, server: &BTreeSet<String>) -> BTreeSet<String> {
+    let connector = has_connector(jars);
+    let bad = |n: &str, i: &JarInfo| i.compat.is_some() && !n.ends_with(".disabled") && !server.contains(n) && !(i.loader_issue && connector && i.fabric);
+    jars.iter().filter(|(n, i)| bad(n, i)).map(|(n, _)| n.clone()).collect()
+}
+
 // 문제 찾기. server: RPG 서버 목록에 든 파일 (그 파일끼리의 문제는 서버 관리자가 맞춘 것이라 알리지 않는다)
 pub fn find_problems(jars: &BTreeMap<String, JarInfo>, server: &BTreeSet<String>) -> Vec<Problem> {
     let enabled: Vec<(&String, &JarInfo)> = jars.iter().filter(|(n, _)| !n.ends_with(".disabled")).collect();
-    // Sinytra Connector가 있으면 Forge·NeoForge에서도 Fabric 모드가 켜진다 (필요한 Fabric API는 Connector 쪽이 준다)
-    let connector = enabled.iter().any(|(_, i)| i.provides.iter().any(|p| p == "connector" || p == "connectormod"));
+    let connector = has_connector(jars);
+    let bad = unfit(jars, server);
     let fabric_ok = |f: &str| connector && jars.get(f).is_some_and(|i| i.fabric);
     let all_server = |files: &[String]| !server.is_empty() && files.iter().all(|f| server.contains(f));
     let mut out = vec![];
@@ -462,12 +496,15 @@ pub fn find_problems(jars: &BTreeMap<String, JarInfo>, server: &BTreeSet<String>
         }
         let name = shown(&files[0], &jars[&files[0]]);
         let vers: Vec<String> = files.iter().map(|f| jars[f].version.clone().unwrap_or_else(|| f.clone())).collect();
+        // 일부만 맞지 않으면 맞는 것을 남긴다 (그것이 옛 버전일 수도 있어서 "오래된 것을 빼면"이라고 하지 않는다)
+        let mixed = files.iter().any(|f| bad.contains(f)) && !files.iter().all(|f| bad.contains(f));
+        let (how, fix) = if mixed { ("이 인스턴스와 맞지 않는 것이 섞여 있어요. 맞는 것 하나만 남기면", "trashUnfit") } else { ("오래된 것을 빼면", "trashOlder") };
         out.push(Problem {
             kind: "duplicate",
             key: format!("duplicate:{id}"),
-            title: format!("'{name}' 모드가 {}개 들어 있어요 ({}). 오래된 것을 빼면 튕기지 않아요.", files.len(), vers.join(", ")),
+            title: format!("'{name}' 모드가 {}개 들어 있어요 ({}). {how} 튕기지 않아요.", files.len(), vers.join(", ")),
             files,
-            fix: Some("trashOlder"),
+            fix: Some(fix),
             mod_id: Some(id.to_string()),
         });
     }
@@ -497,10 +534,7 @@ pub fn find_problems(jars: &BTreeMap<String, JarInfo>, server: &BTreeSet<String>
     }
     // 로더·버전이 안 맞는 jar
     for (n, i) in &enabled {
-        let Some(why) = &i.compat else { continue };
-        if server.contains(*n) || (i.loader_issue && fabric_ok(n)) {
-            continue;
-        }
+        let Some(why) = i.compat.as_ref().filter(|_| bad.contains(*n)) else { continue };
         let kind = if i.loader_issue { "loader" } else { "version" };
         out.push(Problem { kind, key: format!("{kind}:{n}"), title: format!("'{}': {why}", shown(n, i)), files: vec![n.to_string()], fix: Some("disable"), mod_id: i.main.clone() });
     }
@@ -555,11 +589,13 @@ pub async fn mods_check_conflicts(id: String) -> Value {
     .unwrap_or_else(|e| json!({ "ok": false, "error": e.to_string() }))
 }
 
-// 같은 모드 여러 개 중 남길 것: 버전이 가장 높은 것 (버전을 모르면 가장 최근에 바뀐 파일)
-fn keep_newest(dir: &Path, files: &[String], jars: &BTreeMap<String, JarInfo>) -> Option<String> {
+// 같은 모드 여러 개 중 남길 것: 이 인스턴스와 맞지 않는 것(bad, unfit)은 빼고 그중 버전이 가장 높은 것 (버전을 모르면 가장 최근에 바뀐 파일). 모두 맞지 않으면 모두에서 고른다.
+fn keep_newest(dir: &Path, files: &[String], jars: &BTreeMap<String, JarInfo>, bad: &BTreeSet<String>) -> Option<String> {
+    let all_bad = files.iter().all(|f| bad.contains(f));
     let mt = |f: &str| std::fs::metadata(dir.join(f)).ok().map(|m| mtime_ms(&m)).unwrap_or(0.0);
     files
         .iter()
+        .filter(|f| all_bad || !bad.contains(*f))
         .max_by(|a, b| {
             let by_ver = match (&jars[*a].version, &jars[*b].version) {
                 (Some(x), Some(y)) => compare_versions(x, y),
@@ -570,7 +606,8 @@ fn keep_newest(dir: &Path, files: &[String], jars: &BTreeMap<String, JarInfo>) -
         .cloned()
 }
 
-fn fix_one(id: &str, key: &str) -> Result<String, String> {
+// 돌려주는 값: (알릴 말, mods에서 빠지거나 꺼진 파일)
+fn fix_one(id: &str, key: &str) -> Result<(String, Vec<String>), String> {
     if let Some(why) = content::blocked(id) {
         return Err(why);
     }
@@ -579,12 +616,13 @@ fn fix_one(id: &str, key: &str) -> Result<String, String> {
     let p = problems.into_iter().find(|p| p.key == key).ok_or("이미 고쳐졌거나 찾지 못한 문제예요. 다시 확인해 주세요.")?;
     let dir = &t.dir;
     match p.fix {
-        Some("trashOlder") => {
-            let keep = keep_newest(dir, &p.files, &jars).ok_or("남길 파일을 고르지 못했어요.")?;
-            for f in p.files.iter().filter(|f| **f != keep) {
+        Some("trashOlder" | "trashUnfit") => {
+            let keep = keep_newest(dir, &p.files, &jars, &unfit(&jars, &t.server)).ok_or("남길 파일을 고르지 못했어요.")?;
+            let gone: Vec<String> = p.files.into_iter().filter(|f| *f != keep).collect();
+            for f in &gone {
                 crate::core::system::move_to_trash(&dir.join(f))?;
             }
-            Ok(format!("'{keep}'만 남기고 나머지는 휴지통으로 옮겼어요."))
+            Ok((format!("'{keep}'만 남기고 나머지는 휴지통으로 옮겼어요."), gone))
         }
         Some("disable") => {
             let f = &p.files[0];
@@ -593,7 +631,7 @@ fn fix_one(id: &str, key: &str) -> Result<String, String> {
                 crate::core::system::move_to_trash(&dir.join(&off))?; // 예전에 꺼 둔 같은 파일은 휴지통으로
             }
             std::fs::rename(dir.join(f), dir.join(&off)).map_err(|e| format!("끄지 못했어요. ({e})"))?;
-            Ok(format!("'{f}'을(를) 꺼 두었어요."))
+            Ok((format!("'{f}'을(를) 꺼 두었어요."), vec![f.clone()]))
         }
         Some("enable") => {
             let f = p.files.iter().find(|f| f.ends_with(".disabled")).ok_or("켤 파일을 찾지 못했어요.")?;
@@ -602,13 +640,13 @@ fn fix_one(id: &str, key: &str) -> Result<String, String> {
                 return Err("같은 이름의 파일이 이미 있어요.".into());
             }
             std::fs::rename(dir.join(f), dir.join(on)).map_err(|e| format!("켜지 못했어요. ({e})"))?;
-            Ok(format!("'{on}'을(를) 켰어요."))
+            Ok((format!("'{on}'을(를) 켰어요."), vec![]))
         }
         _ => Err("이 문제는 직접 고쳐야 해요.".into()),
     }
 }
 
-// 고치기: key는 mods_check_conflicts가 돌려준 문제의 key. 돌려주는 값: { ok, message } 또는 { ok: false, error }
+// 고치기: key는 mods_check_conflicts가 돌려준 문제의 key. 돌려주는 값: { ok, message, gone: [빠지거나 꺼진 파일] } 또는 { ok: false, error }
 #[tauri::command]
 pub async fn mods_fix_conflict(id: String, key: String) -> Value {
     let _lock = match content::lock_for_edit(&id) {
@@ -617,7 +655,7 @@ pub async fn mods_fix_conflict(id: String, key: String) -> Value {
     };
     crate::game::timemachine::auto(&id, "모드 문제 고치기 전").await;
     tauri::async_runtime::spawn_blocking(move || match fix_one(&id, &key) {
-        Ok(m) => json!({ "ok": true, "message": m }),
+        Ok((m, gone)) => json!({ "ok": true, "message": m, "gone": gone }),
         Err(e) => json!({ "ok": false, "error": e }),
     })
     .await
@@ -772,7 +810,7 @@ mod tests {
         // 두 번째는 기억해 둔 것으로 같은 결과
         assert_eq!(scan(&d, &cache, "1.20.1", "forge"), jars);
         // 남길 것은 버전이 높은 쪽
-        assert_eq!(keep_newest(&d, &p[0].files, &jars).as_deref(), Some("jei-15.3.0.jar"));
+        assert_eq!(keep_newest(&d, &p[0].files, &jars, &BTreeSet::new()).as_deref(), Some("jei-15.3.0.jar"));
         // "+마인크래프트 버전"이 붙어도 높은 쪽 (옛 파일을 나중에 넣었어도). "+" 뒤만 다르면 나중에 바뀐 파일
         let pick = |files: [(&str, &str); 2]| {
             let mut jars = BTreeMap::new();
@@ -782,13 +820,70 @@ mod tests {
                 std::fs::File::options().write(true).open(d.join(f)).unwrap().set_modified(t).unwrap();
                 jars.insert(f.to_string(), JarInfo { version: Some(v.to_string()), ..Default::default() });
             }
-            keep_newest(&d, &files.map(|(f, _)| f.to_string()), &jars).unwrap()
+            keep_newest(&d, &files.map(|(f, _)| f.to_string()), &jars, &BTreeSet::new()).unwrap()
         };
         assert_eq!(pick([("m-new.jar", "0.5.10+1.20.1"), ("m-old.jar", "0.5.3+1.20.1")]), "m-new.jar");
         assert_eq!(pick([("m-b.jar", "0.5.3+1.20.4"), ("m-a.jar", "0.5.3+1.20.1")]), "m-a.jar");
         // 서버 목록 파일끼리의 중복은 알리지 않는다
         let server: BTreeSet<String> = ["jei-15.2.0.jar".to_string(), "jei-15.3.0.jar".to_string()].into();
         assert!(!find_problems(&jars, &server).iter().any(|p| p.kind == "duplicate"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 필요한 모드의 jar가 잠겨 있던 때의 "없어요" 경고가 잠금이 풀린 뒤에도 남지 않는다
+    #[test]
+    fn locked_jar_is_not_remembered_as_empty() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = temp("locked");
+        let addon = forge_mod("addon", "1.0", "[[dependencies.addon]]\nmodId=\"create\"\nmandatory=true\n");
+        std::fs::write(d.join("addon.jar"), zip_bytes(&[("META-INF/mods.toml", addon.as_bytes())])).unwrap();
+        std::fs::write(d.join("create.jar"), zip_bytes(&[("META-INF/mods.toml", forge_mod("create", "1.0", "").as_bytes())])).unwrap();
+        let problems = || find_problems(&scan(&d, &d.join("cache.json"), "1.20.1", "forge"), &BTreeSet::new()).len();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(d.join("create.jar")).unwrap();
+        assert_eq!(problems(), 1);
+        drop(held);
+        assert_eq!(problems(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 같은 모드 두 개 중 버전 번호가 높은 쪽이 이 인스턴스와 맞지 않으면 맞는 쪽을 남긴다
+    #[test]
+    fn duplicates_keep_the_one_that_fits() {
+        let d = temp("fits");
+        let forge = |ver: &str, range: &str| ("META-INF/mods.toml", forge_mod("jei", ver, "").replace("[1.20.1,1.21)", range));
+        let fabric = |ver: &str| ("fabric.mod.json", format!(r#"{{"id":"jei","version":"{ver}","depends":{{"minecraft":"1.20.1"}}}}"#));
+        let no_range = ("META-INF/mods.toml", "[[mods]]\nmodId=\"jei\"\nversion=\"19.0\"\n".to_string());
+        // 폴더에 이 파일들만 두고, 마인크래프트 1.20.1 Forge에서 남길 파일과 알림 글·고치기 이름
+        let pick = |files: &[(&str, &(&str, String))]| {
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            for (n, (info, text)) in files {
+                std::fs::write(d.join(n), zip_bytes(&[(info, text.as_bytes())])).unwrap();
+            }
+            let jars = scan(&d, &d.join("cache.json"), "1.20.1", "forge");
+            let p = find_problems(&jars, &BTreeSet::new()).into_iter().find(|p| p.key == "duplicate:jei").unwrap();
+            (keep_newest(&d, &p.files, &jars, &unfit(&jars, &BTreeSet::new())).unwrap(), p.title, p.fix.unwrap())
+        };
+        let ok = forge("15.3.0", "[1.20.1,1.21)");
+        let old = forge("15.2.0", "[1.20.1,1.21)");
+        let other_mc = forge("19.0", "[1.21.1,1.22)");
+        let fabric = fabric("16.0");
+        // 다른 마인크래프트 버전용·다른 로더용이 번호는 더 높다
+        let (keep, title, fix) = pick(&[("a.jar", &ok), ("b.jar", &other_mc)]);
+        assert_eq!((keep.as_str(), fix), ("a.jar", "trashUnfit"));
+        assert!(title.contains("맞지 않는") && !title.contains("오래된"), "{title}");
+        assert_eq!(pick(&[("a.jar", &ok), ("b.jar", &fabric)]).0, "a.jar");
+        // 맞는 것이 여러 개면 그중 새것
+        assert_eq!(pick(&[("a.jar", &old), ("b.jar", &ok), ("c.jar", &other_mc)]).0, "b.jar");
+        // 맞는지 알 수 없는 것(마인크래프트 버전을 적지 않음)은 탓하지 않는다, 모두 맞거나 모두 안 맞으면 예전처럼 새것
+        for (files, keep) in [([("a.jar", &ok), ("b.jar", &no_range)], "b.jar"), ([("a.jar", &old), ("b.jar", &ok)], "b.jar"), ([("a.jar", &fabric), ("b.jar", &other_mc)], "b.jar")] {
+            let got = pick(&files);
+            assert_eq!((got.0.as_str(), got.2), (keep, "trashOlder"));
+            assert!(got.1.contains("오래된 것을 빼면"));
+        }
+        // Connector가 있으면 Fabric용도 켜지므로 새것을 남긴다
+        let connector = ("META-INF/mods.toml", forge_mod("connectormod", "1.0", ""));
+        assert_eq!(pick(&[("a.jar", &ok), ("b.jar", &fabric), ("connector.jar", &connector)]).0, "b.jar");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

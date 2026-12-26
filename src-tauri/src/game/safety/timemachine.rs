@@ -29,7 +29,7 @@ const RECORD_V: u32 = 2; // 2: outside·absent·tracks·truncated가 생김 (옛
 // 모드팩이 넣은 파일 목록과 직접 받을 파일 목록 (packs/manual.rs). 모드와 같이 되돌려야 다음 업데이트가 옛 모드를 알고 치운다.
 const TRACKS: [&str; 2] = [crate::packs::TRACK_FILE, ".mylauncher-manual.json"];
 const RETRY_MS: [u64; 4] = [200, 400, 800, 1600]; // take_before: 백신 등이 잠깐 잡은 파일을 기다리는 시간
-const WAIT_OTHER: Duration = Duration::from_secs(180); // take_before: 뒤에서 만들던 "처음 기록"을 기다리는 시간
+const WAIT_OTHER: Duration = Duration::from_secs(600); // take_before: 뒤에서 만들던 "처음 기록"을 기다리는 시간 (느린 디스크의 큰 모드팩도 끝나게 넉넉히. 취소할 수 있다)
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct FileRec {
@@ -795,14 +795,29 @@ static TAKING: std::sync::LazyLock<std::sync::Mutex<HashSet<String>>> = std::syn
 struct Turn(String);
 
 impl Turn {
-    // 이미 기록하는 중이면 wait까지 기다린다
-    fn get(id: &str, wait: Duration) -> Result<Turn, String> {
+    // 이미 기록하는 중이면 기다리지 않는다
+    fn get(id: &str) -> Result<Turn, String> {
+        Turn::wait(id, Duration::ZERO, &|| false, &|_| {})
+    }
+    // 이미 기록하는 중이면 limit까지 기다린다 (stop이 참이 되면 그만둔다). 기다리게 되면 log로 알린다
+    fn wait(id: &str, limit: Duration, stop: &dyn Fn() -> bool, log: &dyn Fn(&str)) -> Result<Turn, String> {
         let began = std::time::Instant::now();
+        let mut told = false;
         while !TAKING.lock().unwrap_or_else(PoisonError::into_inner).insert(id.to_string()) {
-            if began.elapsed() >= wait {
+            if began.elapsed() >= limit {
                 return Err("지금 기록하는 중이에요.".into());
             }
+            if !told {
+                told = true;
+                log("먼저 시작한 되돌리기 기록이 끝나기를 기다리는 중..."); // "..."로 끝나는 줄은 화면의 진행 글자로도 보인다
+            }
+            if stop() {
+                return Err(crate::game::control::CANCELLED.into());
+            }
             std::thread::sleep(Duration::from_millis(50));
+        }
+        if told {
+            log("업데이트 전 상태를 기록하는 중...");
         }
         Ok(Turn(id.to_string()))
     }
@@ -815,14 +830,14 @@ impl Drop for Turn {
 }
 
 fn take_for(id: &str, reason: &str, auto: bool) -> Result<Taken, String> {
-    take_for_how(id, reason, &How::plain(auto))
+    take_for_how(id, reason, &How::plain(auto), || Turn::get(id))
 }
 
-fn take_for_how(id: &str, reason: &str, how: &How) -> Result<Taken, String> {
+fn take_for_how(id: &str, reason: &str, how: &How, turn: impl FnOnce() -> Result<Turn, String>) -> Result<Taken, String> {
     if !instance::safe_id(id) || instance::read(id).is_none() {
         return Err("인스턴스를 찾지 못했어요.".into());
     }
-    let _turn = Turn::get(id, if how.strict { WAIT_OTHER } else { Duration::ZERO })?;
+    let _turn = turn()?;
     let dir = instance::dir_of(id);
     take_how(&library::root(), id, &dir, reason, mods_of(id, &dir), how)
 }
@@ -850,15 +865,23 @@ pub fn auto_blocking(id: &str, reason: &str) {
 
 // 모드팩 업데이트처럼 "실패하면 직전 상태로 돌려야 하는" 일 전용: 기다렸다가 지금 상태를 꼭 기록한다 (뒤에서 만들지 않고, 1분 합치기·같은 기록 건너뛰기도 없다).
 // touch: 이 일이 DIRS·FILES 밖에서 쓰거나 지울 수 있는 파일들 (인스턴스 폴더 기준, '/'로 나눔). 담을 수 없는 경로(월드·런처 파일·이상한 경로)는 무시한다.
+// 뒤에서 만들던 기록이 있으면 끝날 때까지 기다린다 (log로 알리고, cancelled가 참이 되면 그만둔다).
 // Ok(Some(시각)) = 빠짐없이 기록함, Ok(None) = 설정에서 타임머신을 꺼 둠(기록 안 함), Err = 하나라도 기록하지 못함 (기록은 남기지 않는다).
-pub fn take_before(id: &str, reason: &str, touch: &[String]) -> Result<Option<i64>, String> {
+pub fn take_before(id: &str, reason: &str, touch: &[String], cancelled: &dyn Fn() -> bool, log: &dyn Fn(&str)) -> Result<Option<i64>, String> {
     if !enabled() {
         return Ok(None);
     }
-    match take_for_how(id, reason, &How { auto: false, strict: true, touch, limit: MAX_FILES_FULL, keep: None })? {
+    let how = How { auto: false, strict: true, touch, limit: MAX_FILES_FULL, keep: None };
+    match take_for_how(id, reason, &how, || Turn::wait(id, WAIT_OTHER, cancelled, log))? {
         Taken::Made(r) => Ok(Some(r.time)),
         Taken::Skipped(_) => Err("기록을 만들지 못했어요.".into()), // auto=false라 일어나지 않는다
     }
+}
+
+// 시험용: 다른 기록이 진행 중인 것처럼 잡아 둔다 (버리면 풀린다)
+#[cfg(test)]
+pub(crate) fn hold_for_test(id: &str) -> impl Drop + Send {
+    Turn::get(id).unwrap()
 }
 
 // take_before로 남긴 기록(time)으로 dir을 되돌린다. 기록 폴더 이름은 dir의 마지막 이름(인스턴스 id)과 같아야 한다.
@@ -987,7 +1010,7 @@ pub async fn tm_restore(app: tauri::AppHandle, id: String, time: i64, deleted: O
         let rec = read_record(&root, &id2, time).ok_or("기록을 찾지 못했어요.")?;
         // 되돌리기를 되돌릴 수 있게 지금 상태를 먼저 남긴다 (이번에 바뀔 DIRS·FILES 밖의 파일도)
         let touch: Vec<String> = rec.outside.iter().map(|f| &f.path).chain(&rec.absent).cloned().collect();
-        take_for_how(&id2, "되돌리기 전", &How { auto: false, strict: false, touch: &touch, limit: MAX_FILES_FULL, keep: Some(time) })?;
+        take_for_how(&id2, "되돌리기 전", &How { auto: false, strict: false, touch: &touch, limit: MAX_FILES_FULL, keep: Some(time) }, || Turn::get(&id2))?;
         let dir = instance::dir_of(&id2);
         let done = restore_files(&root, &dir, &rec)?;
         crate::packs::unfinished::restored(&dir, time); // 섞이기 전 기록이면 "업데이트 중" 표시를 지운다
@@ -1304,7 +1327,7 @@ mod tests {
         let touch = strings(&["scripts/c.zs", "scripts/new.zs"]);
         let locked = ["mods/a.jar", "config/b.toml", "scripts/c.zs"];
         let held = locked.map(|p| hold(&dir.join(p)));
-        let e = take_before(&id, "모드팩 업데이트 전", &touch).unwrap_err();
+        let e = take_before(&id, "모드팩 업데이트 전", &touch, &|| false, &|_| {}).unwrap_err();
         assert!(locked.iter().all(|p| e.contains(p)) && e.contains("닫고"), "{e}");
         assert!(list_records(&root, &id).is_empty(), "실패한 기록이 남았어요");
         drop(held);
@@ -1313,7 +1336,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(500));
             drop(held);
         });
-        let time = take_before(&id, "모드팩 업데이트 전", &touch).unwrap().unwrap();
+        let time = take_before(&id, "모드팩 업데이트 전", &touch, &|| false, &|_| {}).unwrap().unwrap();
         soon.join().unwrap();
         let r = read_record(&root, &id, time).unwrap();
         assert!(r.skipped.is_empty() && !r.truncated && r.files.len() == 3); // instance.json도 담는다
@@ -1583,20 +1606,20 @@ mod tests {
     // 기록하는 중이면 업데이트 전 기록은 기다린다. 기록이 비정상 종료해도 다음 기록을 막지 않는다
     #[test]
     fn turn_waits_and_is_released_on_panic() {
-        let first = Turn::get("tm-turn", Duration::ZERO).unwrap();
-        assert!(Turn::get("tm-turn", Duration::ZERO).is_err());
-        assert!(Turn::get("tm-turn-other", Duration::ZERO).is_ok());
-        let waiting = std::thread::spawn(|| Turn::get("tm-turn", Duration::from_secs(20)).map(drop));
+        let first = Turn::get("tm-turn").unwrap();
+        assert!(Turn::get("tm-turn").is_err());
+        assert!(Turn::get("tm-turn-other").is_ok());
+        let waiting = std::thread::spawn(|| Turn::wait("tm-turn", Duration::from_secs(20), &|| false, &|_| {}).map(drop));
         std::thread::sleep(Duration::from_millis(150));
         assert!(!waiting.is_finished());
         drop(first);
         waiting.join().unwrap().unwrap();
         let died = std::thread::spawn(|| {
-            let _turn = Turn::get("tm-turn", Duration::ZERO).unwrap();
+            let _turn = Turn::get("tm-turn").unwrap();
             panic!("시험용");
         });
         assert!(died.join().is_err());
-        assert!(Turn::get("tm-turn", Duration::ZERO).is_ok());
+        assert!(Turn::get("tm-turn").is_ok());
     }
 
     // 가장 오래된 기록으로 되돌릴 때, 먼저 남기는 "되돌리기 전" 기록이 그것을 밀어내 지우지 않는다
