@@ -17,6 +17,7 @@ import { loadMinecraft, mcOpenLink, mcPatchBody, useMinecraft, type McNews, type
 import { josa } from '../lib/josa';
 import { showToast } from '../lib/toast';
 import { useFadeStack } from '../lib/useFadeStack';
+import { useSettled } from '../lib/useSettled';
 import { usePageBack } from './find/list';
 
 const TABS: { id: Tab; label: string }[] = [
@@ -443,6 +444,7 @@ export default function NewsPage({ active }: { active: boolean }) {
   slides.sort(byDate); // 배너도 새 소식부터
   // 배너와 그 오른쪽은 탭·찾기와 상관없이 같다. 마인크래프트 소식을 받는 중이면 빈 배너로 자리만 잡아 둔다
   const waiting = !slides.length && !mc.data;
+  useSettled(main, active && !loading && Boolean(mc.data)); // 카드는 처음 들어왔을 때만 떠오른다 (다시 오거나 글을 읽고 돌아오면 바로)
   const place = splitNews(slides, [...ownCards, ...mcCards].sort(byDate), tight ? 3 : 4);
   const hero = slides.length ? place.hero : place.hero.map((c) => ({ ...c, image: c.tag.startsWith('RPG') ? 'images/home/2.webp' : 'images/home/3.webp' }));
   const plain = shownTab === 'all' && !q; // 전체 탭의 기본 모양: 배너·오른쪽에 있는 것은 되풀이하지 않는다
