@@ -86,7 +86,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
           </div>
         )}
       </span>
-      <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} />
+      <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} askUser={askUser} />
       <MergeDialog inst={inst} open={merging} onClose={() => setMerging(false)} />
       <GithubModDialog inst={inst} open={github} onClose={() => setGithub(false)} askUser={askUser} />
       <TimeMachineDialog inst={inst} open={timeTravel} onClose={() => setTimeTravel(false)} askUser={askUser} />

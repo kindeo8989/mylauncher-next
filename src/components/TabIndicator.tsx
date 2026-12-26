@@ -67,6 +67,8 @@ export default function TabIndicator({ bar = false }: { bar?: boolean }) {
       ind.style.opacity = '0';
       return;
     }
+    // 안 보이던 표시가 다시 켜질 때는 옛 자리에서 미끄러져 오지 않고 새 자리에서 나타난다
+    const gone = ind.style.opacity === '0' && Number(getComputedStyle(ind).opacity) < 0.3;
     ind.style.opacity = '1';
     if (!bar) {
       ind.style.top = `${on.offsetTop}px`;
@@ -75,7 +77,7 @@ export default function TabIndicator({ bar = false }: { bar?: boolean }) {
     const left = on.offsetLeft;
     const right = on.offsetLeft + on.offsetWidth;
     const cur = edges.current;
-    if (!cur || !animate || reduced()) {
+    if (!cur || !animate || gone || reduced()) {
       edges.current = { l: { x: left, v: 0, t: left, k: 0, c: 0 }, r: { x: right, v: 0, t: right, k: 0, c: 0 } };
       cancelAnimationFrame(raf.current);
       raf.current = 0;

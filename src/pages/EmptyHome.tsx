@@ -15,9 +15,10 @@ import { useTimeLook } from '../lib/settings/timeStore';
 import { openFind, openImportLocal, openNewInstance } from '../lib/play/playFlow';
 import { showSettingsTab } from '../lib/settings/settingsStore';
 import { useApp } from '../app/AppContext';
+import { settleSelf } from '../lib/animOnce';
 import { importable, scanLocal } from '../components/ImportLocal';
 
-export default function EmptyHome({ active }: { active: boolean }) {
+export default function EmptyHome({ active, early = false }: { active: boolean; early?: boolean }) {
   const { showPage } = useApp();
   const [missing, setMissing] = useState('');
   // 직접 고른 배경이 있으면 기본 사진 위에 얹는다 (시간대 것 > 전체 설정 것. 인스턴스가 없어서 인스턴스 것은 없다)
@@ -46,12 +47,12 @@ export default function EmptyHome({ active }: { active: boolean }) {
   }, [active]);
 
   return (
-    <section className="page hm" data-page="home" hidden={!active}>
+    <section className={`page hm${early ? ' early' : ''}`} data-page="home" hidden={!active && !early}>
       <div className="hm-bg" aria-hidden="true">
         <div className={`hm-layer${custom ? '' : ' on'}`}>
           <PhotoFade src="images/home/4.webp" />
         </div>
-        <HomeBackdrop item={custom} active={active} />
+        <HomeBackdrop item={custom} active={active || early} />
       </div>
       <div className="hm-shade eh-shade" aria-hidden="true"></div>
       <HomeParticles active={active} />
@@ -93,7 +94,7 @@ export default function EmptyHome({ active }: { active: boolean }) {
               </button>
             </div>
             {others > 0 && (
-              <div className="eh-found">
+              <div className="eh-found" onAnimationEnd={settleSelf}>
                 <span>
                   <strong>다른 런처에서 쓰던 모드팩 {others}개를 찾았어요</strong>
                   <small>복사해서 가져와요. 원래 파일은 그대로 둬요</small>

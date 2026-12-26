@@ -57,7 +57,11 @@
   pointer-events: none;
 }
 
-.game-running .hero-slide,
+/* 게임 중에는 그 자리에서 멈춘다 (none으로 끄면 원래 크기로 툭 돌아간다) */
+.game-running .hero-slide {
+  animation-play-state: paused;
+}
+
 .reduce-motion .hero-slide {
   animation: none;
 }
@@ -210,9 +214,12 @@
   pointer-events: none;
 }
 
+/* 흐림도 배경 판에만 둔다: 메뉴 자신에게 남아 있으면 판이 접힌 뒤 흐린 네모만 남는다 */
 .pop-menu.net-menu {
   border-color: transparent;
   background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
   top: calc(100% + var(--space-2));
   bottom: auto;

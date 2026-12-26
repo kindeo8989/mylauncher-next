@@ -26,6 +26,11 @@ export function useSetupGate(load: () => Promise<SetupMode>, waitMs = WAIT_MS) {
       window.clearTimeout(timer);
     };
   }, [load, waitMs]);
-  const finish = useCallback(() => setMode('none'), []);
-  return { mode, known, askImport, showPages: mode === 'none' && (known || waited), finish };
+  const [leaving, setLeaving] = useState(false); // 설정 화면이 사라지는 중: 홈의 배경 사진만 먼저 그린다
+  const leave = useCallback(() => setLeaving(true), []);
+  const finish = useCallback(() => {
+    setMode('none');
+    setLeaving(false);
+  }, []);
+  return { mode, known, askImport, showPages: mode === 'none' && (known || waited), leaving, leave, finish };
 }

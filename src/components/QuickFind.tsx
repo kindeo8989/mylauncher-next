@@ -106,18 +106,17 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
       setIndex(0);
       setError('');
       // 위에서 아래로 내려온다: 열자마자 아래쪽을 다 잘라 두고(보이지 않음), 목록이 오면 위쪽 가장자리에서 아래로 스프링으로 펼친다
-      const hidden = 'inset(0px 0px 100% 0px)';
+      const hidden = 'inset(0px -100px 100% -100px)'; // 바깥 100px은 그림자 자리
       const still = !openMotionOff();
       if (still) d.style.clipPath = hidden;
       build().then((list) => {
         setItems(list);
         if (!still) return;
         requestAnimationFrame(() => {
-          const radius = getComputedStyle(d).borderTopLeftRadius || '12px';
           const a = d.animate(
             [
               { clipPath: hidden, transform: 'translateY(-16px)' },
-              { clipPath: `inset(0px 0px 0px 0px round ${radius})`, transform: 'translateY(0)' },
+              { clipPath: 'inset(-100px)', transform: 'translateY(0)' },
             ],
             { duration: SOFT_MS, easing: SOFT_EASE },
           );

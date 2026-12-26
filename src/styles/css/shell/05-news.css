@@ -302,7 +302,7 @@
   overflow: hidden;
   border-radius: var(--radius-panel);
   background: var(--card-bg);
-  transition: transform 0.15s;
+  transition: transform 0.3s var(--ease-enter);
 }
 .nw-card:hover .nw-pic {
   transform: translateY(-2px);
@@ -317,7 +317,7 @@
   padding: 16px;
   border-radius: var(--radius-panel);
   background: var(--card-bg);
-  transition: background 0.15s;
+  transition: background 0.3s;
 }
 .nw-card.plain:hover {
   background: var(--secondary-bg);

@@ -27,6 +27,7 @@ const calls: [string, Record<string, unknown>][] = [];
 const answers: Record<string, (a: Record<string, unknown>) => unknown> = {
   instances_list: () => ({ ok: true, active: 'a', instances: [me, make('b', '바닐라', '1.21', 'vanilla'), make('c', '짝', '1.20.1', 'fabric')] }),
   inst_compare: () => ({ ok: true, a: side(me), b: side(make('c', '짝', '1.20.1', 'fabric')), mods: { onlyA: [mod('x.jar', '켠 모드'), mod('y.jar.disabled', '끈 모드', false)], onlyB: [], different: [], same: 0 }, resourcepacks: none, shaderpacks: none }),
+  inst_mods_copy_from: (a) => (a.force ? { ok: true, added: ['x.jar'], skipped: [] } : { ok: true, needConfirm: true, warnings: [{ name: 'x.jar', reason: '버전이 달라요' }] }),
   gh_check: () => ({ ok: true, mods: [] }),
   gh_releases: () => ({ ok: true, owner: 'o', repo: 'r', releases: [{ id: 1, tag: 'v1', name: 'v1', date: null, prerelease: false, assets: [{ name: 'a.jar', size: 1, url: '' }] }] }),
   gh_install: () => ({ ok: true, file: 'a.jar' }),
@@ -71,12 +72,30 @@ const yes = async () => '';
 const noop = () => {};
 
 test('비교 창: 버전·로더가 같은 것을 먼저 고르고, 버튼은 "복사"만, 꺼진 모드는 까닭을 적는다', async () => {
-  render(<m.Compare inst={me} open onClose={noop} />);
+  render(<m.Compare inst={me} open onClose={noop} askUser={yes} />);
   await flush();
   assert.equal(calls.filter(([c]) => c === 'inst_compare').at(-1)![1].b, 'c');
   const buttons = [...document.querySelectorAll('.cmp-list button')];
   assert.deepEqual(buttons.map((b) => [b.textContent, b.getAttribute('aria-label')]), [['복사', '켠 모드를 짝에 복사']]);
   assert.match(document.body.textContent!, /'짝'에 넣어요[\s\S]*끈 모드 1꺼짐 · 켜면 복사돼요/);
+});
+
+test('비교 창: 안 맞는 모드는 확인 창으로 묻고, [그래도 복사]를 고른 때만 복사한다', async () => {
+  const asked: string[] = [];
+  let answer: string | null = null;
+  const seen: string[] = [];
+  const on = (e: Event) => seen.push((e as CustomEvent<string>).detail);
+  window.addEventListener('mylauncher:inst-files', on);
+  render(<m.Compare inst={me} open onClose={noop} askUser={async (a) => (asked.push(`${a.title} / ${a.text} / ${a.okLabel}`), answer)} />);
+  await flush();
+  const sent = () => calls.filter(([c]) => c === 'inst_mods_copy_from').map(([, a]) => a.force);
+  await click('켠 모드를 짝에 복사');
+  assert.deepEqual([asked, sent(), seen], [["'짝'과 맞지 않을 수 있어요 / x.jar — 버전이 달라요 / 그래도 복사"], [false], []]);
+  answer = '';
+  await click('켠 모드를 짝에 복사');
+  window.removeEventListener('mylauncher:inst-files', on);
+  assert.deepEqual([sent(), seen], [[false, false, true], ['c']]);
+  assert.equal(document.querySelector('.logout-foot [role="status"]')?.textContent, "모드 1개를 '짝'에 복사했어요.");
 });
 
 test('GitHub에서 넣으면 그 인스턴스의 목록을 다시 읽게 알린다', async () => {

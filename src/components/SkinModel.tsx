@@ -76,15 +76,23 @@ export default function SkinModel({ url, slim, yaw, onYaw }: { url: string; slim
     let live = true;
     const i = new Image();
     i.onload = () => live && setImg(i);
+    i.onerror = () => live && setImg(null);
     i.src = url;
     return () => {
       live = false;
     };
   }, [url]);
 
-  if (!img || img.src !== url) return <div className="sk-stage" />;
+  // 새 그림이 읽힐 때까지 옛 그림을 옛 팔 모양 그대로 둔다 (한순간 비지 않게)
+  const fresh = img?.src === url;
+  const shownSlim = useRef(slim);
+  useEffect(() => {
+    if (fresh) shownSlim.current = slim;
+  }, [fresh, slim]);
+
+  if (!img) return <div className="sk-stage" />;
   const legacy = img.height === 32;
-  const list = parts(slim, legacy, overlayUsable(img));
+  const list = parts(fresh ? slim : shownSlim.current, legacy, overlayUsable(img));
 
   return (
     <div
@@ -114,7 +122,7 @@ export default function SkinModel({ url, slim, yaw, onYaw }: { url: string; slim
     >
       <div className="sk-model" style={{ transform: `scale(${zoom}) rotateX(${pitch}deg) rotateY(${yaw}deg)` }}>
         {list.map((b, i) => (
-          <BoxEl key={i} b={b} url={url} texH={img.height} />
+          <BoxEl key={i} b={b} url={img.src} texH={img.height} />
         ))}
       </div>
     </div>
