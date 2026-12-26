@@ -619,7 +619,7 @@ where
     // 어떤 파일이든 받는 크기에 상한을 둔다 (디스크가 차는 것 방지)
     let cap = max_bytes(f.sha1.is_some(), f.size);
     let name = file_name(f);
-    let mut last_err = String::new();
+    let mut last_err: String;
     let mut range_ignored = false; // 이어받기를 요청했는데 처음부터 보낸 적이 있다 (끊으면 처음부터라 일찍 끊지 않는다)
     let _part_lock = tokio::select! {
         _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
@@ -633,7 +633,11 @@ where
     let unreachable = |host: &str, e: &str| format!("{host}에 {}초 동안 연결되지 않았어요 ({e})", pace.wait.as_secs());
     // cur 다음부터 돌며 아직 해 볼 주소
     let next_of = |cur: usize, used: &[u64], dead: &[bool]| (1..=urls.len()).map(|k| (cur + k) % urls.len()).find(|&i| !dead[i] && used[i] < tries);
-    while tries > 0 {
+    if tries == 0 {
+        return Err(format!("{name} 받기 실패: 시도할 횟수가 0이에요"));
+    }
+    // 늘 끝난다: 보통 실패는 used가, 포기한 서버는 dead가 늘고, 기다림은 서버별 상한(pace.wait)을 넘기면 포기로 바뀐다. 해 볼 주소가 없으면 break
+    loop {
         if cancel.is_cancelled() {
             return Err(crate::game::control::CANCELLED.into());
         }
