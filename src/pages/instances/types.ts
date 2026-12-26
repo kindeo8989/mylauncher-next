@@ -271,6 +271,7 @@ export interface ManualResult {
   ok: boolean;
   error?: string;
   imported?: string[];
+  skipped?: string[]; // 사용자가 넣어 둔 같은 모드가 더 새 버전이라 넣지 않은 것
   remaining?: Manual[];
   candidates?: ManualCandidate[];
   blocked?: ManualBlocked[];

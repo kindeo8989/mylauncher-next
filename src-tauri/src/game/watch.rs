@@ -139,19 +139,20 @@ pub(super) fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: Sys
     }
     let game = instance::dir_of(&id);
     let crash = report::find_crash_files(&game, started);
+    let game_log = game_log_of(&game);
     with_state(|s| s.last_exit = Some((code, system::now_ko())));
     if bisecting {
         let crashed = report::is_abnormal_exit(code, &crash);
         let cause = if crashed {
             let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
             let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
-            let gl = report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES);
+            let gl = crash.read_log(&game_log);
             crash_groups::cause_of(cr.as_deref(), jv.as_deref(), gl.as_deref(), code)
         } else {
             Default::default()
         };
         if crashed {
-            with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
+            with_state(|s| s.last_crash = Some((crash.clone(), game_log.clone())));
         }
         if crate::mods::bisect::on_exit(app, &id, crashed, &cause.fp, &cause.title) {
             if !last {
@@ -171,7 +172,7 @@ pub(super) fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: Sys
         }
         return;
     }
-    with_state(|s| s.last_crash = Some((crash.clone(), game.join("logs").join("latest.log"))));
+    with_state(|s| s.last_crash = Some((crash.clone(), game_log.clone())));
     if !last {
         // 다른 게임이 아직 켜져 있어 창이 숨어 있을 수 있다: 튕김 안내가 보이게 창을 띄운다
         for w in app.webview_windows().into_values() {
@@ -186,7 +187,7 @@ pub(super) fn on_exit(app: &AppHandle, id: &str, code: Option<i32>, started: Sys
     let group = {
         let cr = crash.crash_report.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
         let jv = crash.jvm_crash.as_ref().and_then(|p| report::read_tail(p, report::CRASH_REPORT_BYTES));
-        let gl = report::read_tail(&game.join("logs").join("latest.log"), report::GAME_LOG_BYTES);
+        let gl = crash.read_log(&game_log);
         let name = instance::read(&id).map(|i| i.name).unwrap_or_default();
         crash_groups::on_crash(&id, &name, cr.as_deref(), jv.as_deref(), gl.as_deref(), code)
     };

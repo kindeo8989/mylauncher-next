@@ -50,6 +50,24 @@ pub fn forge_part<'a>(full: &'a str, mc: &str) -> Option<&'a str> {
     full.strip_prefix(mc)?.strip_prefix('-').filter(|s| !s.is_empty())
 }
 
+// 목록에서 이 Forge 버전의 진짜 이름을 찾는다. 1.7.10·1.8.9 등은 "10.13.4.1614-1.7.10"처럼 뒤에 글자가 더 붙은 빌드가 있다.
+// 붙는 빌드와 글자가 들쭉날쭉해서("-1.7.10", "-1710ls", "-mc172", "-1.9.0") 규칙으로 만들지 않고 목록을 본다.
+fn full_forge(list: &Value, mc: &str, lv: &str) -> Option<String> {
+    let all = || list[mc].as_array().into_iter().flatten().filter_map(|v| forge_part(v.as_str()?, mc));
+    let same = all().find(|v| *v == lv);
+    same.or_else(|| all().find(|v| v.strip_prefix(lv).is_some_and(|rest| rest.starts_with('-')))).map(String::from)
+}
+
+// 모드팩과 다른 런처는 뒤에 붙는 글자를 빼고 적는다(forge-10.13.4.1614). 설치 파일 주소를 만들기 전에 진짜 버전으로 바꾼다.
+// 1.13부터는 붙지 않으므로 목록을 받지 않는다. 목록을 받지 못했거나 목록에 없으면 그대로 둔다.
+pub async fn installer_version(loader: &str, mc: &str, lv: &str) -> String {
+    if !crate::mods::compat::is_legacy_forge(loader, mc) {
+        return lv.to_string();
+    }
+    let list = cached(FORGE_LIST).await.unwrap_or(Value::Null);
+    full_forge(&list, mc, lv).filter(|v| crate::game::instance::safe_version(v)).unwrap_or_else(|| lv.to_string())
+}
+
 #[tauri::command]
 pub async fn versions_minecraft() -> Value {
     match cached(crate::game::install::VERSION_MANIFEST).await {
@@ -141,6 +159,28 @@ mod tests {
         assert_eq!(forge_part("1.20.10-1.0", "1.20.1"), None);
         assert_eq!(forge_part("1.7.10-10.13.4.1614-1.7.10", "1.7.10"), Some("10.13.4.1614-1.7.10"));
         assert!(version_key("47.4.26") > version_key("47.4.9"));
+    }
+
+    #[test]
+    fn finds_full_forge_version() {
+        let list = json!({
+            "1.7.10": ["1.7.10-10.13.2.1291", "1.7.10-10.13.3.1401-1710ls", "1.7.10-10.13.4.1614-1.7.10"],
+            "1.9": ["1.9-12.16.1.1934", "1.9-12.16.1.1938-1.9.0"],
+            "1.12.2": ["1.12.2-14.23.5.2860", "1.12.2-14.23.5.2859"],
+        });
+        for (mc, lv, want) in [
+            ("1.7.10", "10.13.4.1614", Some("10.13.4.1614-1.7.10")),
+            ("1.7.10", "10.13.4.1614-1.7.10", Some("10.13.4.1614-1.7.10")), // 런처 목록에서 고른 것은 이미 진짜 이름
+            ("1.7.10", "10.13.2.1291", Some("10.13.2.1291")),
+            ("1.7.10", "10.13.3.1401", Some("10.13.3.1401-1710ls")),
+            ("1.9", "12.16.1.1938", Some("12.16.1.1938-1.9.0")),
+            ("1.12.2", "14.23.5.2860", Some("14.23.5.2860")),
+            ("1.7.10", "10.13.4.161", None), // 앞부분만 같은 다른 빌드
+            ("1.8.9", "11.15.1.2318", None),
+        ] {
+            assert_eq!(full_forge(&list, mc, lv).as_deref(), want, "{mc} {lv}");
+        }
+        assert_eq!(full_forge(&Value::Null, "1.7.10", "10.13.4.1614"), None);
     }
 
     // 실제 서버 확인 (평소엔 건너뜀): cargo test live_versions -- --ignored --nocapture

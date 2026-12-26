@@ -62,12 +62,21 @@ fn validate(id: &str, mc: &str, loader: &str, loader_version: &str) -> Result<(I
     if inst.source.as_ref().is_some_and(|s| s.provider != "file") {
         return Err("모드팩 인스턴스는 옮길 수 없어요. 모드팩의 새 버전을 받아 주세요.".into());
     }
+    not_bisecting(&inst.id)?;
     instance::check_version(mc, loader, loader_version)?;
     let loaders = mr::loaders_of(loader).ok_or("모드 로더가 있는 버전으로만 옮길 수 있어요.")?;
     if inst.mc_version == mc && inst.loader == loader {
         return Err("지금과 같은 버전이에요.".into());
     }
     Ok((inst, loaders))
+}
+
+// 튕기는 모드를 찾는 중에는 멀쩡한 모드도 꺼져 있고 진행 기록이 있어서, 복제하면 모드가 꺼진 채 "찾는 중"인 인스턴스가 생긴다
+pub(crate) fn not_bisecting(id: &str) -> Result<(), String> {
+    if crate::mods::bisect::active(id) {
+        return Err("튕기는 모드를 찾는 중이라 꺼 둔 모드가 섞여 있어요. 찾기를 끝내거나 그만둔 뒤에 다시 해 주세요.".into());
+    }
+    Ok(())
 }
 
 fn fits(v: &Value, mc: &str, loaders: &[&str]) -> bool {
@@ -231,6 +240,15 @@ pub async fn inst_upgrade_check(id: String, mc: String, loader: String, loader_v
     }
 }
 
+// 복사하지 못한 이유: 정말 너무 큰 것과 파일을 못 읽거나 못 쓴 것을 나눠 알린다. what: "인스턴스"·"모드 폴더"
+pub(crate) fn copy_error(what: &str, e: String) -> String {
+    if e == crate::game::instance_files::TOO_BIG {
+        format!("{what}가 너무 커서 복사하지 못했어요.")
+    } else {
+        format!("{what}의 파일을 복사하지 못했어요. 디스크 공간이 남아 있는지, 다른 프로그램이 쓰고 있지 않은지 확인해 주세요. ({e})")
+    }
+}
+
 // 원본 폴더를 새 폴더로 복사한다 (instance.json·mods·로그 빼고)
 pub(crate) fn copy_rest(from: &Path, to: &Path) -> Result<(), String> {
     let mut budget = COPY_BUDGET;
@@ -242,9 +260,9 @@ pub(crate) fn copy_rest(from: &Path, to: &Path) -> Result<(), String> {
         let (src, dst) = (e.path(), to.join(&name));
         let m = src.symlink_metadata().map_err(|e| e.to_string())?;
         if m.file_type().is_dir() {
-            crate::game::instance_files::copy_dir(&src, &dst, &mut budget).map_err(|_| "인스턴스가 너무 커서 복사하지 못했어요.".to_string())?;
+            crate::game::instance_files::copy_dir(&src, &dst, &mut budget).map_err(|e| copy_error("인스턴스", e))?;
         } else if m.is_file() {
-            std::fs::copy(&src, &dst).map_err(|e| e.to_string())?;
+            std::fs::copy(&src, &dst).map_err(|e| copy_error("인스턴스", format!("{name}: {e}")))?;
         }
     }
     Ok(())
@@ -261,7 +279,7 @@ fn copy_mods(from: &Path, to: &Path, rows: &[Row]) -> Result<(), String> {
         let src = e.path();
         let m = src.symlink_metadata().map_err(|e| e.to_string())?;
         if m.file_type().is_dir() {
-            crate::game::instance_files::copy_dir(&src, &to.join(&name), &mut budget).map_err(|_| "모드 폴더가 너무 커서 복사하지 못했어요.".to_string())?;
+            crate::game::instance_files::copy_dir(&src, &to.join(&name), &mut budget).map_err(|e| copy_error("모드 폴더", e))?;
             continue;
         }
         if !m.is_file() {
@@ -282,6 +300,13 @@ fn copy_mods(from: &Path, to: &Path, rows: &[Row]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+// 직접 받을 파일 목록은 옛 마인크래프트 버전의 것이라 가져오지 않는다 (가져오면 다운로드 폴더의 옛 파일이 새 인스턴스에 들어간다)
+fn copy_all(from: &Path, to: &Path, rows: &[Row]) -> Result<(), String> {
+    copy_rest(from, to)?;
+    crate::packs::manual::save(to, &[]);
+    copy_mods(&from.join("mods"), &to.join("mods"), rows)
 }
 
 fn new_name(inst: &Instance, wanted: &str, mc: &str) -> String {
@@ -316,10 +341,8 @@ async fn run(
         }
         progress("파일을 복사하는 중");
         let (from, to) = (instance::dir_of(&inst.id), new_dir.clone());
-        let mods_from = from.join("mods");
         let rows = tauri::async_runtime::spawn_blocking(move || {
-            copy_rest(&from, &to)?;
-            copy_mods(&mods_from, &to.join("mods"), &rows)?;
+            copy_all(&from, &to, &rows)?;
             Ok::<_, String>(rows)
         })
         .await
@@ -460,9 +483,10 @@ mod tests {
         std::fs::create_dir_all(&to).unwrap();
         let mark = crate::packs::unfinished::FILE;
         std::fs::write(from.join(mark), "{}").unwrap();
-        copy_rest(&from, &to).unwrap();
+        std::fs::write(from.join(".mylauncher-manual.json"), r#"[{"name":"new.jar","folder":"mods"}]"#).unwrap();
+        copy_all(&from, &to, &rows).unwrap();
+        assert!(!to.join(".mylauncher-manual.json").exists() && from.join(".mylauncher-manual.json").exists(), "옛 버전의 직접 받을 파일이 따라가면 안 돼요");
         assert!(!to.join(mark).exists(), "원본의 설치 중 표시가 따라가면 안 돼요");
-        copy_mods(&from.join("mods"), &to.join("mods"), &rows).unwrap();
         assert!(to.join("saves/w1/level.dat").exists() && to.join("options.txt").exists());
         assert!(!to.join("instance.json").exists() && !to.join("logs").exists());
         assert!(!to.join("mods/new.jar").exists());
@@ -474,6 +498,37 @@ mod tests {
             assert!(from.join(f).exists(), "{f}");
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 잠긴 파일 때문에 복사하지 못한 것을 "너무 커서"라고 하지 않고, 어느 파일인지 알린다
+    #[test]
+    fn copy_failure_tells_the_real_reason() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let root = temp("why");
+        let (from, to) = (root.join("from"), root.join("to"));
+        std::fs::create_dir_all(from.join("saves/w1")).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        let file = from.join("saves/w1/level.dat");
+        std::fs::write(&file, "w").unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let e = copy_rest(&from, &to).unwrap_err();
+        assert!(e.contains("level.dat") && !e.contains("너무 커서"), "{e}");
+        drop(held);
+        copy_rest(&from, &to).unwrap();
+        let e = crate::game::instance_files::copy_dir(&from, &root.join("small"), &mut 0).unwrap_err();
+        assert_eq!(copy_error("인스턴스", e), "인스턴스가 너무 커서 복사하지 못했어요.");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 튕기는 모드를 찾는 중인 인스턴스는 옮기지 않는다 (확인부터 거절한다)
+    #[test]
+    fn bisecting_instance_is_refused() {
+        let made = instance::create("upg-bisect", "1.20.1", "forge", "47.2.0", None, None).unwrap();
+        let go = || validate(&made.id, "1.21.1", "fabric", "0.16.0").map(|_| ());
+        assert_eq!(go(), Ok(()));
+        std::fs::write(instance::dir_of(&made.id).join(".mylauncher-bisect.json"), "{}").unwrap();
+        assert!(go().unwrap_err().contains("찾는 중"));
+        let _ = std::fs::remove_dir_all(instance::dir_of(&made.id));
     }
 
     #[test]

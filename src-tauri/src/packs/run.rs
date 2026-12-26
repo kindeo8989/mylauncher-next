@@ -115,11 +115,13 @@ pub(super) async fn run_with(
         None => (vec![], vec![]),
     };
     let mut loader_changed = false; // 업데이트로 마인크래프트 버전·모드 로더가 바뀌는가 (끝에서 저장할 때 쓴다)
+    let mut new_mc = false;
     let (mut inst, created) = match &req.target {
         Some(id) => {
             let mut i = instance::read(id).filter(|i| i.managed.is_none()).ok_or("업데이트할 인스턴스를 찾지 못했어요.")?;
             if i.mc_version != plan.mc || i.loader != plan.loader || i.loader_version != plan.loader_version {
                 loader_changed = true;
+                new_mc = i.mc_version != plan.mc;
                 i.mc_version = plan.mc.clone();
                 i.loader = plan.loader.clone();
                 i.loader_version = plan.loader_version.clone();
@@ -180,8 +182,9 @@ pub(super) async fn run_with(
         let new = plan_rels(&plan).chain(over_all.iter().filter(|r| !skip.contains(&rel_key(r)))).chain(&want_rels);
         let gone = old.iter().chain(&old_checker).chain(old_over.iter().flatten()).chain(&pending).filter(|r| can_remove(r) && safe_rel(r).is_some_and(|p| dir.join(p).is_file()));
         let touch = outside_record(new.chain(gone));
-        let taken = crate::core::system::blocking(move || crate::game::timemachine::take_before(&id, "모드팩 업데이트 전", &touch));
+        let taken = crate::core::system::blocking(|| crate::game::timemachine::take_before(&id, "모드팩 업데이트 전", &touch, &|| control.cancelled(), log));
         took("업데이트 전 기록(타임머신)", t);
+        control.check()?; // 다른 기록을 기다리다 취소했으면 "기록하지 못해서"가 아니라 취소로 끝낸다
         match taken {
             Ok(Some(t)) => snapshot = Some(t),
             Ok(None) => log("경고: 타임머신이 꺼져 있어서, 업데이트가 실패해도 자동으로 되돌리지 못해요."),
@@ -275,8 +278,13 @@ pub(super) async fn run_with(
     }
     let result_started = std::time::Instant::now();
     let mods_fut = async {
-        let need: u64 = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
-        system::ensure_free_space(&dir, need)?;
+        system::blocking(|| check_space(&plan, &dir, || zip.as_ref().map_or(0, |z| override_bytes(&z.0, &plan.overrides, &skip)), &|need| system::ensure_free_space(&dir, need)))?;
+        // 바꾸기 전 mods 폴더의 모드들 (꺼 둔 것·사용자가 따로 넣은 것을 알아보려고, same.rs). 지난번에 받다 만 켜진 파일은 있던 것으로 보지 않는다.
+        let (mc, loader) = (inst.mc_version.clone(), inst.loader.clone());
+        let before = if created { vec![] } else { system::blocking(|| before_mods(&dir, &mc, &loader)) };
+        let settle = |new: &[String], known: &dyn Fn(&str) -> bool| {
+            system::blocking(|| same::Settle { dir: &dir, mc: &mc, loader: &loader, before: &before, pinned: &pinned_rel, known, new_mc, trash }.run(new))
+        };
         if !created {
             unfinished::write(&dir, &mark)?; // 여기부터 파일을 바꾼다
         }
@@ -388,11 +396,14 @@ pub(super) async fn run_with(
             }
             left.extend(failed.iter().map(|f| format!("mods/{f}")).filter(|r| !left.contains(r)).collect::<Vec<_>>());
         }
-        let left_note = (!left.is_empty()).then(|| {
+        // 꺼 둔 모드는 꺼 둔 채로, 사용자가 따로 올린 모드는 모드팩 것과 하나만 남긴다
+        let new_mods: Vec<String> = plan.files.iter().map(|f| &f.rel).chain(&over_mods).cloned().collect();
+        let mut notes = settled_notes(settle(&new_mods, &|rel| !same_as.iter().any(|s| rel_key(s) == rel_key(rel)))?, log);
+        notes.extend((!left.is_empty()).then(|| {
             let names: Vec<String> = left.iter().map(|r| name_of(r)).collect();
             log(&format!("경고: 옛 파일 {}개를 치우지 못했어요. 다음 업데이트 때 다시 치워요: {}", left.len(), short_list(&names)));
             format!("다른 프로그램이 쓰고 있어서 옛 파일 {}개를 지우지 못했어요. 게임을 켜기 전에 인스턴스 폴더에서 지워 주세요: {}", names.len(), short_list(&names[..names.len().min(3)]))
-        });
+        }));
         // 고정해서 남긴 모드팩 파일도 계속 모드팩 파일로 적어 둔다 (고정을 풀면 다음 업데이트가 바꾼다)
         let is_kept = |o: &String| !now.contains(&rel_key(o)) && pinned_rel(o);
         let tracked: Vec<&String> = plan.files.iter().map(|f| &f.rel).chain(old.iter().filter(|o| is_kept(o))).collect();
@@ -435,6 +446,7 @@ pub(super) async fn run_with(
         // 모드·파일 목록·인스턴스 정보가 다 새 버전이다: 여기서 꺼져도 켤 수 있다
         unfinished::clear(&dir)?;
         // 모드팩이 "CurseForge에서 따로 받으세요"라고 적어 둔 파일도 받는다. 못 받아도 설치는 계속한다. (받는 중에 꺼지면 화면이 빠진 파일로 알린다: checker::missing)
+        wants.retain(|w| !w.switched_off(&dir)); // 꺼 둔 것은 다시 받지 않는다
         if !wants.is_empty() {
             let t = std::time::Instant::now();
             match checker::fetch(&wants, &dir, control, mods_log).await {
@@ -446,12 +458,14 @@ pub(super) async fn run_with(
                 }
             }
             save_manual(&plan.manual);
+            let got: Vec<String> = wants.iter().map(checker::Want::rel).collect();
+            notes.extend(settled_notes(settle(&got, &|_| true)?, log));
             took("따로 받는 파일", t);
         }
         if together {
             log(&mux.mods(100)); // 작은 파일은 마지막 퍼센트 줄(1초마다)이 오기 전에 끝나서, 게임을 받는 동안 모드팩 막대가 중간에 멈춰 보인다
         }
-        Ok((extracted, left_note))
+        Ok((extracted, (!notes.is_empty()).then(|| notes.join(" "))))
     };
     let game_fut = async {
         let t = std::time::Instant::now();
@@ -463,7 +477,7 @@ pub(super) async fn run_with(
         r
     };
     // 같이 받다가 모드 받기가 실패·취소되면 게임 받기가 완전히 멈춘 뒤에 돌아온다 (아래에서 되돌리거나 지우기 전에). 게임만 실패하면 모드는 계속 받는다.
-    type Mods = (usize, Option<String>); // (푼 설정 파일 수, 치우지 못한 옛 파일 안내)
+    type Mods = (usize, Option<String>); // (푼 설정 파일 수, 모드에 대해 알릴 것: 치우지 못한 옛 파일, 사용자 것과 겹친 모드)
     let result: Result<(Mods, Option<Result<String, String>>), String> =
         if together { control::join_settled(mods_fut, async { Ok(Some(game_fut.await)) }, &game_control.token()).await } else { mods_fut.await.map(|n| (n, None)) };
     log(&format!("시간: 모드팩 받기 전체 {:.1}초", result_started.elapsed().as_secs_f32()));
@@ -520,9 +534,77 @@ impl Drop for TempZip {
     }
 }
 
+// 빈 공간 확인. 모두 새로 받아도 되면 그대로 통과하고, 모자랄 때만 정말로 새로 쓸 양을 센다 (지문을 계산해야 해서 큰 모드팩은 시간이 걸린다).
+// 빼는 것은 내용까지 맞게 이미 있는 파일뿐이다: PC의 같은 파일은 받지 않아도 복사하느라 자리를 쓴다. 압축 파일에서 풀 것(unpack)은 다시 쓰니 모두 센다.
+pub(super) fn check_space(plan: &Plan, dir: &Path, unpack: impl FnOnce() -> u64, enough: &dyn Fn(u64) -> Result<(), String>) -> Result<(), String> {
+    let files: Vec<&PackFile> = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).collect();
+    let size = |f: &PackFile| f.size.unwrap_or(0);
+    if enough(files.iter().map(|f| size(f)).sum::<u64>() + SPACE_MARGIN).is_ok() {
+        return Ok(());
+    }
+    let have = system::par_map(&files, |f| safe_rel(&f.rel).is_some_and(|r| download::is_valid(&DlFile { url: String::new(), path: dir.join(r), sha1: f.sha1.clone(), size: f.size }, true)));
+    let new: u64 = files.iter().zip(have).filter(|(_, have)| !have).map(|(f, _)| size(f)).sum();
+    enough(new + unpack() + SPACE_MARGIN)
+}
+
+// 압축 파일의 prefixes 폴더에서 풀 파일들의 크기 합 (skip은 풀지 않는 것)
+pub(super) fn override_bytes(zip_path: &Path, prefixes: &[String], skip: &HashSet<String>) -> u64 {
+    let Some(mut zip) = std::fs::File::open(zip_path).ok().and_then(|f| zip::ZipArchive::new(f).ok()) else { return 0 };
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let Ok(e) = zip.by_index_raw(i) else { continue };
+        let name = e.name().replace('\\', "/");
+        if prefixes.iter().any(|p| name.strip_prefix(p.as_str()).is_some_and(|rest| !skip.contains(&rel_key(rest)))) {
+            total = total.saturating_add(e.size());
+        }
+    }
+    total
+}
+
 // 받을 파일들의 경로 (막혀서 따로 받아 볼 파일도)
 pub(super) fn plan_rels(plan: &Plan) -> impl Iterator<Item = &String> {
     plan.files.iter().map(|f| &f.rel).chain(plan.extra.iter().map(|e| &e.file.rel))
+}
+
+// 바꾸기 전 mods 폴더의 모드들. 모드팩이 넣은 것: 파일 목록에 있거나, 사용자가 직접 받아 넣은 것 그대로인 것 (manual.rs)
+pub(super) fn before_mods(dir: &Path, mc: &str, loader: &str) -> Vec<same::Have> {
+    let sure: HashSet<String> = read_tracked(dir).iter().chain(&read_tracked_checker(dir)).chain(read_tracked_overrides(dir).iter().flatten()).map(|r| rel_key(r)).collect();
+    let pending: HashSet<String> = read_tracked_pending(dir).iter().map(|r| rel_key(r)).collect();
+    let hand: HashMap<String, manual::Item> = manual::listed(dir).into_iter().map(|i| (rel_key(&i.rel()), i)).collect();
+    let by_hand = |rel: &str| hand.get(&rel_key(rel)).is_some_and(|i| [dir.join(rel), dir.join(format!("{rel}.disabled"))].iter().any(|p| p.is_file() && !i.differs(p)));
+    let ours = |rel: &str| sure.contains(&rel_key(rel)) || pending.contains(&rel_key(rel)) || by_hand(rel);
+    same::scan(&dir.join("mods"), mc, loader, &ours, &|rel| pending.contains(&rel_key(rel)) && !sure.contains(&rel_key(rel)))
+}
+
+// 같은 모드를 정리한 결과를 로그에 적고, 사용자가 알아야 할 것(사용자 파일을 남겼거나 휴지통으로 보냄)을 돌려준다
+pub(super) fn settled_notes(s: same::Settled, log: &(dyn Fn(&str) + Sync)) -> Vec<String> {
+    let mut out = vec![];
+    if !s.off.is_empty() {
+        log(&format!("꺼 둔 모드 {}개는 새 파일도 꺼 두었어요: {}", s.off.len(), short_list(&s.off)));
+    }
+    if !s.kept.is_empty() {
+        log(&format!("모드팩 것을 넣지 않은 모드: {}", short_list(&s.unused)));
+        out.push(format!("직접 넣은 모드 {}개는 모드팩 것보다 새 버전이거나 고정해 둬서 그대로 뒀어요: {}.", s.kept.len(), short_names(&s.kept)));
+    }
+    if !s.moved.is_empty() {
+        out.push(format!("직접 넣은 모드 {}개는 모드팩에 든 같은 모드로 바꾸고 휴지통으로 옮겼어요: {}.", s.moved.len(), short_names(&s.moved)));
+    }
+    if !s.stuck.is_empty() {
+        out.push(format!("다른 프로그램이 쓰고 있어서 같은 모드의 옛 파일 {}개를 치우지 못했어요. 게임을 켜기 전에 인스턴스 폴더에서 지워 주세요: {}.", s.stuck.len(), short_names(&s.stuck)));
+    }
+    out.iter().for_each(|t| log(t));
+    out
+}
+
+// 화면에 보일 파일 이름들 (3개까지만)
+fn short_names(names: &[String]) -> String {
+    let more = names.len().saturating_sub(3);
+    let head = names[..names.len() - more].join(", ");
+    if more > 0 {
+        format!("{head} 외 {more}개")
+    } else {
+        head
+    }
 }
 
 // 로그에 적을 파일 이름들 (많으면 앞의 20개만)

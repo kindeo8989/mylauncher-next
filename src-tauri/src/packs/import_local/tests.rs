@@ -172,6 +172,23 @@ fn copy_skips_launcher_files_and_saves_and_leaves_source_untouched() {
     let _ = std::fs::remove_dir_all(home);
 }
 
+// 다른 런처의 게임이 월드를 열어 두었을 때처럼 session.lock을 잠가 둔다 (열리지만 읽기·복사는 실패한다)
+#[test]
+fn open_world_does_not_stop_the_copy() {
+    let home = temp("lock");
+    let src = fake_cf(&home, "켜 둔 월드", "forge-47.2.0", false);
+    let lock = src.join("saves/World1/session.lock");
+    put(&lock, "lock");
+    let held = std::fs::OpenOptions::new().read(true).write(true).open(&lock).unwrap();
+    held.lock().unwrap();
+    assert!(std::fs::copy(&lock, home.join("x")).is_err(), "이 시험은 복사가 안 되는 파일이 있어야 한다");
+    let dst = home.join("out");
+    copy_game(&src, &dst, true, &|| false, &|_, _| {}).unwrap();
+    assert!(dst.join("saves/World1/level.dat").is_file() && !dst.join("saves/World1/session.lock").exists());
+    drop(held);
+    let _ = std::fs::remove_dir_all(home);
+}
+
 #[test]
 fn copy_can_be_cancelled() {
     let home = temp("cancel");

@@ -61,7 +61,7 @@ export interface ModProblem {
   key: string;
   title: string;
   files: string[];
-  fix: 'trashOlder' | 'disable' | 'enable' | 'findMissing' | null;
+  fix: 'trashOlder' | 'trashUnfit' | 'disable' | 'enable' | 'findMissing' | null;
   modId: string | null;
 }
 export interface ConflictRequest {

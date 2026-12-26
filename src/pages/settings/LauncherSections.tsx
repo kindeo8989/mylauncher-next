@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Dropdown } from '../../components/Dropdown';
 import { Switch } from '../../components/Switch';
-import { getUpdateState, installBlockedReason, subscribePlay } from '../../lib/play/playStore';
+import { getUpdateState, installBlockedReason, installLauncherUpdate, subscribePlay } from '../../lib/play/playStore';
 import { getSettings, getSettingsData, saveSettings, type Settings } from '../../lib/settings/settingsStore';
 import { getNet, runNetCheck, subscribeNet } from '../../lib/statusStores';
 import { showToast } from '../../lib/toast';
@@ -355,7 +355,7 @@ export function UpdateSection({ settings: s, version }: { settings: Settings | n
           <span className="sp-state" aria-hidden="true">
             <I g={icon} className={state.status === 'checking' ? 'spin' : undefined} />
           </span>
-          <button type="button" className={`sp-b${install ? ' strong' : ''}`} disabled={disabled} onClick={() => (install ? !installBlockedReason() && window.launcher.installUpdate() : window.launcher.checkUpdate())}>
+          <button type="button" className={`sp-b${install ? ' strong' : ''}`} disabled={disabled} onClick={() => (install ? installLauncherUpdate() : window.launcher.checkUpdate())}>
             {button}
           </button>
         </Row>

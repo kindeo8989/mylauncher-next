@@ -142,7 +142,7 @@ export const launcher = {
   },
   getUpdateState: () => invoke<UpdateState>('updater_get'),
   checkUpdate: () => invoke<UpdateState>('updater_check'),
-  installUpdate: () => invoke<boolean>('updater_install'),
+  installUpdate: () => invoke<OkResult>('updater_install'),
   onUpdateState: (callback: (v: UpdateState) => void) => subscribe<UpdateState>('updater:state', callback),
   listLauncherVersions: () => invoke<LauncherVersions>('updater_list_versions'),
   installLauncherVersion: (version: unknown) => invoke<OkResult>('updater_install_version', { version: str(version) }),

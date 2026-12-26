@@ -339,7 +339,13 @@ fn installer_docs(jar: &Path) -> Result<(Value, Value), String> {
     let v: Value = serde_json::from_reader(std::io::Read::take(entry, 8 * 1024 * 1024)).map_err(|e| e.to_string())?;
     let version: Value = zip.by_name("version.json").ok().and_then(|e| serde_json::from_reader(std::io::Read::take(e, 8 * 1024 * 1024)).ok()).unwrap_or(Value::Null);
     if v["install"].is_object() {
-        return Err("이 Forge 버전은 너무 오래된 설치 방식이라 아직 지원하지 않아요. 같은 마인크래프트 버전의 더 최신 Forge를 골라 주세요.".into());
+        // 새 방식은 1.12.2의 14.23.5.2851부터 있다. 그보다 옛 마인크래프트는 어느 Forge를 골라도 안 된다.
+        let mc = v["install"]["minecraft"].as_str().unwrap_or("");
+        return Err(if mc == "1.12.2" {
+            "이 Forge 버전은 너무 오래된 설치 방식이라 아직 지원하지 않아요. 같은 마인크래프트 버전의 더 최신 Forge를 골라 주세요.".into()
+        } else {
+            "이 마인크래프트 버전의 Forge는 너무 오래된 설치 방식이라 아직 지원하지 않아요.".to_string()
+        });
     }
     Ok((v, version))
 }
@@ -536,10 +542,14 @@ async fn install_loader(meta: &Path, inst: &Instance, java: &Path, verify: bool,
     match inst.loader.as_str() {
         "vanilla" => Ok(mc.to_string()),
         "forge" | "neoforge" => {
+            let lv = &tokio::select! {
+                _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
+                v = super::versions::installer_version(&inst.loader, mc, lv) => v,
+            };
             // 같은 로더가 이미 끝까지 깔려 있으면 설치 프로그램을 돌리지 않는다 (installed_mark.rs)
             let (_, jar) = installer_url(&inst.loader, mc, lv).ok_or("설치할 수 없는 모드 로더예요.")?;
             let jar = meta.join(".mylauncher").join("installers").join(jar);
-            let key = installed_mark::Key { loader: inst.loader.clone(), mc: mc.into(), lv: lv.into() };
+            let key = installed_mark::Key { loader: inst.loader.clone(), mc: mc.into(), lv: lv.clone() };
             let run = install_with_installer(meta, &inst.loader, mc, lv, java, cancel.clone(), log);
             installed_mark::install_once(meta, key, jar, verify, cancel, log, run).await
         }

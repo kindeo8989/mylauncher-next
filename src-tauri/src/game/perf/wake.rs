@@ -29,6 +29,7 @@ pub enum Probe {
     Online,         // 이미 켜져 있음
     NotSleeping,    // 답은 하는데 우리 런처가 지키는 서버가 아님
     Offline,        // 연결 안 됨 (주인 PC·런처가 꺼져 있음)
+    Unsure,         // 연결 안 됨 + 도메인의 SRV를 확인하지 못해 자리가 맞는지 모름
     Denied(String), // 열쇠가 틀림 등
 }
 
@@ -42,8 +43,9 @@ pub fn may_send(last: Option<Instant>, now: Instant) -> Result<(), u64> {
 
 // 잠자는 서버에 켜 달라고 하기 (한 연결로 상태 → nonce → 답)
 pub async fn probe_wake(host: &str, port: u16, key: &str) -> Probe {
+    let t = crate::home::server::find_target(host, port).await; // 상태 확인과 같은 곳으로 간다 (도메인의 SRV)
     let run = async {
-        let Ok(mut s) = tokio::net::TcpStream::connect((host, port)).await else { return Probe::Offline };
+        let Ok(mut s) = tokio::net::TcpStream::connect((t.host.as_str(), t.port)).await else { return Probe::Offline };
         if s.write_all(&crate::home::server::build_request(host, port)).await.is_err() {
             return Probe::Offline;
         }
@@ -64,7 +66,10 @@ pub async fn probe_wake(host: &str, port: u16, key: &str) -> Probe {
             Probe::Denied(reply["error"].as_str().unwrap_or("서버가 받지 않았어요.").chars().take(200).collect())
         }
     };
-    tokio::time::timeout(Duration::from_secs(8), run).await.unwrap_or(Probe::Offline)
+    match tokio::time::timeout(Duration::from_secs(8), run).await.unwrap_or(Probe::Offline) {
+        Probe::Offline if !t.sure => Probe::Unsure,
+        p => p,
+    }
 }
 
 fn file() -> std::path::PathBuf {
@@ -175,6 +180,7 @@ pub async fn wake_request(app: AppHandle, id: String) -> Value {
         Probe::Online => json!({ "ok": true, "server": addr, "already": true }),
         Probe::NotSleeping => json!({ "ok": false, "error": "이 서버는 런처로 켤 수 있는 상태가 아니에요." }),
         Probe::Offline => json!({ "ok": false, "error": "서버 주인의 PC나 런처가 꺼져 있어서 켤 수 없어요." }),
+        Probe::Unsure => json!({ "ok": false, "error": "서버 주소를 확인하지 못했어요. 잠시 뒤 다시 해 주세요." }),
         Probe::Denied(e) => json!({ "ok": false, "error": e }),
     }
 }

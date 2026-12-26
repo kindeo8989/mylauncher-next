@@ -188,3 +188,28 @@ async fn live_client_loader_cancel() {
     run(go.clone()).await.unwrap();
     assert!(l.snapshot() == before && l.stage_is_empty());
 }
+
+// 옛 Forge는 모드팩이 적은 짧은 버전으로도 설치 파일을 찾는다 (진짜 버전 글자는 뒤에 "-1.7.10" 등이 더 붙기도 한다). 옛 방식이라 설치는 거절된다.
+#[tokio::test]
+#[ignore]
+async fn live_client_loader_old_forge() {
+    let live = Live::new("old-forge");
+    let versions = [
+        ("1.7.10", "10.13.4.1614"),
+        ("1.7.10", "10.13.4.1614-1.7.10"),
+        ("1.7.10", "10.13.2.1291"),
+        ("1.8", "11.14.4.1577"),
+        ("1.8.9", "11.15.1.2318"),
+        ("1.9", "12.16.1.1938"),
+        ("1.9.4", "12.17.0.2317"),
+        ("1.10.2", "12.18.3.2511"),
+        ("1.12.2", "14.23.5.2847"),
+    ];
+    for (mc, lv) in versions {
+        let e = live.install("forge", mc, lv, Path::new("java"), false, &CancellationToken::new()).await.unwrap_err();
+        println!("  -> {e}");
+        assert!(e.contains("아직 지원하지 않아요"), "{mc} {lv}: {e}");
+        // 다른 Forge를 고르라는 말은 되는 버전이 있을 때만 (1.12.2의 14.23.5.2851부터)
+        assert_eq!(e.contains("더 최신 Forge"), mc == "1.12.2", "{e}");
+    }
+}

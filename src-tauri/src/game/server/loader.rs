@@ -145,6 +145,10 @@ pub async fn install_forge_like(info: &ServerInfo, dir: &Path, cancel: &Cancella
     if lv.is_empty() || !crate::game::instance::safe_version(lv) {
         return Err(format!("{label} 버전을 골라 주세요."));
     }
+    let lv = &tokio::select! {
+        _ = cancel.cancelled() => return Err(control::CANCELLED.into()),
+        v = crate::game::versions::installer_version(loader, mc, lv) => v,
+    };
     let (url, file_name) = client_install::installer_url(loader, mc, lv).ok_or("설치할 수 없는 모드 로더예요.")?;
     let installer = cache_dir().join(file_name);
     let sha1 = expected_sha1(&url, cancel).await;
