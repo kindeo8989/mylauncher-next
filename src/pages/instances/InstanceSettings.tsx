@@ -335,23 +335,37 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
     { id: 'is-manage', label: '관리', dot: false },
   ];
   const [current, setCurrent] = useState('is-info');
+  const held = useRef(false); // 목차를 눌러 스크롤이 가는 동안은 누른 것을 켜 둔다
   useEffect(() => {
     const scroller = wrap.current?.closest('.ip-body');
     if (!scroller) return;
     const onScroll = () => {
+      if (held.current) return;
       const top = scroller.getBoundingClientRect().top;
       let cur = sections[0].id;
       for (const s of sections) {
         const el = wrap.current?.querySelector(`#${s.id}`);
         if (el && el.getBoundingClientRect().top - top < 120) cur = s.id;
       }
+      // 맨 아래까지 내렸으면 마지막 것 (짧은 끝 칸은 위까지 못 올라온다)
+      if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) cur = sections[sections.length - 1].id;
       setCurrent(cur);
     };
+    // 다 갔거나 직접 굴리면 다시 스크롤 자리를 따른다
+    const release = () => {
+      held.current = false;
+    };
+    const frees = ['scrollend', 'wheel', 'pointerdown', 'keydown'];
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    frees.forEach((n) => scroller.addEventListener(n, release, { passive: true }));
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      frees.forEach((n) => scroller.removeEventListener(n, release));
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inst.managed]);
   const jump = (id: string) => {
+    held.current = true;
     wrap.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
     setCurrent(id);
   };

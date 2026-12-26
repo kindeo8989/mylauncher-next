@@ -128,7 +128,8 @@ function NewsBox({ server }: { server: boolean }) {
   );
 }
 
-export default function HomePage({ active }: { active: boolean }) {
+// early: 처음 설정 화면이 사라지는 동안 배경 사진만 먼저 보인다 (글자는 아직 없다: 설정 화면에 비치지 않게)
+export default function HomePage({ active, early = false }: { active: boolean; early?: boolean }) {
   const { list, active: activeId, loaded } = useInstances();
   const view = useSyncExternalStore(subscribePlay, getPlayView);
   const pack = useSyncExternalStore(subscribePackTask, getPackTask); // 모드팩 설치 중이면 무엇을 설치하는지 적는다
@@ -232,7 +233,7 @@ export default function HomePage({ active }: { active: boolean }) {
     if (ready && document.activeElement === document.body) document.getElementById('play-main')?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }, [ready]);
 
-  if (!inst && loaded) return <EmptyHome active={active} />;
+  if (!inst && loaded) return <EmptyHome active={active} early={early} />;
   if (!inst)
     return (
       <section className="page hm" data-page="home" hidden={!active}>
@@ -264,7 +265,7 @@ export default function HomePage({ active }: { active: boolean }) {
   const line = !view || preview ? '' : waiting ? `'${waiting}' 받는 중이라 지금은 켤 수 없어요` : view.busy ? (pack ? `${pack.name} · ${pack.text}` : view.sub) : view.mark === 'error' || view.update === 'failed' ? view.title : '';
 
   return (
-    <section className="page hm" data-page="home" hidden={!active}>
+    <section className={`page hm${early ? ' early' : ''}`} data-page="home" hidden={!active && !early}>
       <div className="hm-bg" aria-hidden="true">
         {/* 두 겹을 계속 켜 두고 서로 흐려지게 바꾼다 (통째로 갈아 끼우면 어두운 바탕이 번쩍인다) */}
         {hasServer && (
@@ -276,7 +277,7 @@ export default function HomePage({ active }: { active: boolean }) {
           <PhotoFade src={shown} />
         </div>
         {/* 직접 고른 배경이 다 덮으면 위의 두 겹은 CSS가 쉬게 한다 (02-home.css) */}
-        <HomeBackdrop item={custom} active={active} />
+        <HomeBackdrop item={custom} active={active || early} />
       </div>
       <div className="hm-shade" aria-hidden="true"></div>
       <HomeParticles active={active} />

@@ -1006,7 +1006,7 @@ textarea.sp-field {
 }
 .sp-fold > summary > .sp-i {
   font-size: 12px;
-  transition: transform 0.2s var(--ease-enter);
+  transition: transform 0.3s var(--ease-enter);
   color: var(--text-muted);
 }
 .sp-fold > summary > .sp-m {

@@ -111,10 +111,11 @@ button:active:not(:disabled) {
   }
 }
 
+/* opacity를 쓰면 안 된다: 메뉴의 opacity가 움직이는 동안 배경 판의 흐림(backdrop-filter)이 꺼져 뒤의 글자가 비친다 */
 @keyframes menu-hold {
   from,
   to {
-    opacity: 1;
+    visibility: visible;
   }
 }
 
@@ -145,7 +146,7 @@ button:active:not(:disabled) {
 
 .pop-menu.net-menu:not([hidden]) .net-item {
   animation: drop-in 0.18s var(--motion-ease) backwards;
-  animation-delay: calc(30ms * var(--stagger-index, 0) + 15ms);
+  animation-delay: calc(30ms * min(var(--stagger-index, 0), 7) + 15ms); /* 8번째 줄부터는 같이 */
 }
 
 .pop-menu.net-menu:not([hidden]) #net-recheck {
@@ -164,7 +165,7 @@ button:active:not(:disabled) {
 
 .pop-menu.net-menu.closing .net-item {
   animation: drop-out 0.12s var(--motion-ease) forwards;
-  animation-delay: max(0ms, calc(25ms * (6 - var(--stagger-index, 0)) + 30ms));
+  animation-delay: calc(25ms * (6 - min(var(--stagger-index, 0), 6)) + 30ms);
 }
 
 .pop-menu.net-menu.closing #net-recheck {
@@ -300,6 +301,13 @@ button:active:not(:disabled) {
 .dd-list.closing {
   animation-timing-function: var(--ease-exit);
   animation-duration: var(--motion-fast);
+}
+
+/* 뒤의 화면을 굴려서 닫힐 때만 짧게: 메뉴는 제자리인데 화면만 움직여 떠 보인다 (menuKeys.ts, Dropdown.tsx) */
+.pop-menu.closing[data-quick]:not(.net-menu),
+.m-drop.closing[data-quick],
+.dd-list.closing[data-quick] {
+  animation-duration: 0.12s;
 }
 
 /* 진행 막대: 너비(width)를 바꾸면 매번 배치를 다시 계산하므로, 막대는 꽉 채워 두고 왼쪽 기준으로 가로 크기(scaleX)만 바꾼다.
@@ -613,6 +621,72 @@ button:active:not(:disabled) {
 
 .hm-new {
   animation: hm-new-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* 늦게 오는 칸: 자리를 넓히며 나타나 둘레가 툭 튀지 않는다 (빈 홈의 모드팩 카드와 "다른 런처에서 찾았어요", 모드팩 섞기 창의 목록) */
+@keyframes grow-in {
+  from {
+    height: var(--grow-from, 0);
+    margin-top: 0;
+    padding-block: 0;
+    opacity: 0;
+    overflow: hidden;
+  }
+  to {
+    overflow: hidden;
+  }
+}
+
+/* .page까지 적어 아래의 .eh > * (떠오르기)를 이긴다 */
+.page .eh > .hm-pack-inline,
+.page .eh > .eh-found {
+  interpolate-size: allow-keywords;
+  animation: grow-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+.cmp-grow {
+  --grow-from: 20px; /* 있던 "살펴보는 중" 한 줄의 높이 */
+  flex: none; /* 넓어지는 동안 눌려서 아래 단추가 튀지 않게 */
+  interpolate-size: allow-keywords;
+  animation: grow-in var(--motion-soft) var(--ease-enter) backwards;
+}
+
+/* "넣었어요" 줄: 2.5초 보인 뒤 접히며 사라져 아래 표가 툭 올라가지 않는다 (시간은 lib/instances/contentTasks.ts와 같이) */
+@keyframes ct-task-out {
+  to {
+    height: 0;
+    margin-bottom: -4px; /* 줄 사이 간격(.ct-tasks gap) */
+    padding-block: 0;
+    opacity: 0;
+  }
+}
+
+@keyframes ct-tasks-out {
+  to {
+    margin-bottom: -12px; /* 칸 사이 간격(.cv gap) */
+  }
+}
+
+.ct-task.done {
+  flex: none;
+  interpolate-size: allow-keywords;
+  animation: ct-task-out var(--motion-soft-exit) var(--ease-exit) 2.5s forwards;
+}
+
+.ct-tasks:has(> .done:only-child) {
+  animation: ct-tasks-out var(--motion-soft-exit) var(--ease-exit) 2.5s forwards;
+}
+
+/* 움직임 줄이기는 기다림까지 0으로 만들어 줄이 바로 사라지므로, 접지 않고 시간이 되면 없앤다 */
+@media (prefers-reduced-motion: reduce) {
+  .ct-task.done,
+  .ct-tasks:has(> .done:only-child) {
+    animation: none;
+  }
+}
+.reduce-motion .ct-task.done,
+.reduce-motion .ct-tasks:has(> .done:only-child) {
+  animation: none;
 }
 
 /* 사진 바뀜(교차 흐림): 이전 사진은 아래에 그대로 두고, 새 사진(.swap)이 위에서 흐려지며 덮는다 (lib/useFadeStack.ts) */

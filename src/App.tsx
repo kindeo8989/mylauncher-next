@@ -66,7 +66,7 @@ const SettingsPage = memo(SettingsPageBody);
 export default function App() {
   const [history, setHistory] = useState<PageHistory>({ list: ['home'], index: 0 });
   // 처음 켤 때 설정 화면 (처음 쓰는 사람: 세 단계, 업데이트한 사람: 외관만). 떠 있는 동안 화면들은 그리지 않는다 (lib/setupGate.ts)
-  const { mode: setupMode, known: setupKnown, askImport, showPages, finish: finishSetup } = useSetupGate(loadSetupMode);
+  const { mode: setupMode, known: setupKnown, askImport, showPages, leaving, leave: leaveSetup, finish: finishSetup } = useSetupGate(loadSetupMode);
   useEffect(() => setSetupShowing(setupMode !== 'none', setupMode === 'full'), [setupMode]);
   const page = history.list[history.index];
   const pageRef = useRef(page);
@@ -243,7 +243,7 @@ export default function App() {
       <TopBar page={page} onNav={navTo} onRefresh={refreshCurrentPage} />
       <div className="app" id="app">
         <main className="content">
-          <HomePage active={showPages && page === 'home'} />
+          <HomePage active={showPages && page === 'home'} early={leaving && page === 'home'} />
           <InstancesPage active={showPages && page === 'instances'} />
           <ServersPage active={showPages && page === 'servers'} />
           <FindPage active={showPages && page === 'find'} />
@@ -270,7 +270,7 @@ export default function App() {
       <TempFolderDialog ready={setupMode === 'none' && setupKnown} />
       <Toast />
       <QuickFind showPage={showPage} />
-      {setupMode !== 'none' && <SetupWizard mode={setupMode} onDone={finishSetup} />}
+      {setupMode !== 'none' && <SetupWizard mode={setupMode} onLeave={leaveSetup} onDone={finishSetup} />}
     </AppContext.Provider>
   );
 }

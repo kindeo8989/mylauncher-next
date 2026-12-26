@@ -36,7 +36,7 @@ export function startContentTask(p: { provider: string; instId: string; kind: Fi
     const r = await installContent({ provider: p.provider, id: p.instId, kind: p.kind, projectId: p.projectId, title: p.title, versionId: p.versionId, world: p.world });
     if (r.ok) {
       patch(key, { state: 'done' });
-      setTimeout(() => dismissContentTask(key), 2500);
+      setTimeout(() => dismissContentTask(key), 3200); // 2.5초 보인 뒤 0.7초 동안 접히며 사라진다 (motion.css ct-task-out과 같은 시간)
     } else patch(key, { state: 'failed', error: r.error, openUrl: r.openUrl });
   });
 }

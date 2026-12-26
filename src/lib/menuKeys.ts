@@ -31,6 +31,7 @@ export function onMenuKeyDown(e: ReactKeyboardEvent<HTMLElement>) {
 export function useMenuDismiss(open: boolean, setOpen: Dispatch<SetStateAction<boolean>>, menu: RefObject<HTMLElement | null>, toggle: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!open) return;
+    menu.current?.removeAttribute('data-quick');
     focusFirstItem(menu.current);
     const onDown = (e: MouseEvent) => {
       if (!menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node)) setOpen(false);
@@ -42,7 +43,9 @@ export function useMenuDismiss(open: boolean, setOpen: Dispatch<SetStateAction<b
     };
     // 메뉴 안을 넘기는 것은 닫지 않는다 (낮은 창에서는 메뉴가 안에서 넘어간다)
     const onScroll = (e: Event) => {
-      if (!menu.current?.contains(e.target as Node)) setOpen(false);
+      if (menu.current?.contains(e.target as Node)) return;
+      menu.current?.setAttribute('data-quick', ''); // 뒤의 화면만 움직여 메뉴가 떠 보이므로 짧게 사라진다 (motion.css)
+      setOpen(false);
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);

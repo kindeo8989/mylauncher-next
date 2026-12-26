@@ -85,11 +85,14 @@ export function Dropdown({ value, options, onChange, disabled, labelledBy, ariaL
   // 열린 동안: 바깥을 누르거나, 창이 가려지거나, 뒤의 칸이 스크롤되면 닫는다 (fixed라서 버튼과 어긋나기 때문)
   useEffect(() => {
     if (!open) return;
+    list.current?.removeAttribute('data-quick');
     const onDown = (e: MouseEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     const onScroll = (e: Event) => {
-      if (!list.current?.contains(e.target as Node)) setOpen(false);
+      if (list.current?.contains(e.target as Node)) return;
+      list.current?.setAttribute('data-quick', ''); // 뒤의 칸만 움직여 목록이 떠 보이므로 짧게 사라진다 (motion.css)
+      setOpen(false);
     };
     const onBlur = () => setOpen(false);
     document.addEventListener('mousedown', onDown);

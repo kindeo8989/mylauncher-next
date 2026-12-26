@@ -3,6 +3,7 @@
 // 코드가 없거나 확인하지 못하면 아무것도 보이지 않는다. [닫기]는 그 코드의 이 카드만 이 컴퓨터에서 숨긴다(인스턴스 화면의 고정은 그대로).
 import { useState, useSyncExternalStore } from 'react';
 import { G, Ico } from './Ico';
+import { settleSelf } from '../lib/animOnce';
 import { hide, isHidden } from '../lib/news/featuredPack';
 import { useFeaturedPack } from '../lib/news/featuredPackStore';
 import { getPackTask, markPackUpdate, subscribePackTask } from '../lib/instances/packTaskStore';
@@ -55,7 +56,7 @@ export default function FeaturedPackCard({ inline = false }: { inline?: boolean 
   };
 
   return (
-    <aside className={inline ? 'hm-pack hm-pack-inline' : 'hm-pack'} aria-label="지금 같이 하는 모드팩">
+    <aside className={inline ? 'hm-pack hm-pack-inline' : 'hm-pack'} onAnimationEnd={inline ? settleSelf : undefined} aria-label="지금 같이 하는 모드팩">
       <header>
         <small>지금 같이 하는 모드팩</small>
         <button type="button" className="hm-pack-x" aria-label="닫기" title="닫기" onClick={close}>

@@ -89,6 +89,11 @@
   inset: 0;
   background: var(--bg-dim);
   pointer-events: none;
+  transition: opacity var(--motion-soft-slow) var(--ease-enter); /* 시간대가 바뀔 때 사진과 같이 서서히 */
+}
+/* 처음 설정 화면이 사라지는 동안: 배경 사진만 (HomePage early) */
+.hm.early > :not(.hm-bg, .hm-shade) {
+  display: none;
 }
 .hm-bg .hero {
   position: absolute;

@@ -42,7 +42,7 @@ export function NetPill() {
   useEffect(() => {
     if (quiet) setOpen(false);
   }, [quiet]);
-  const { hidden, closing } = usePresence(isOpen, menu); // 닫을 때도 부드럽게 접히도록, 애니메이션이 끝난 뒤에 숨긴다
+  const { hidden, closing } = usePresence(isOpen, menu); // 닫을 때도 부드럽게 접히도록, 애니메이션이 끝난 뒤에 숨긴다 (알약도 메뉴가 접힌 뒤에 숨는다)
 
   // 바깥을 누르거나 Esc를 누르면 닫는다
   useEffect(() => {
@@ -69,13 +69,13 @@ export function NetPill() {
   const title = checking ? '연결 확인 중…' : result ? NET_TITLES[result.overall] : '연결 확인 못 함';
 
   return (
-    <div className="net-wrap" id="net-wrap" ref={wrap} hidden={quiet}>
+    <div className="net-wrap" id="net-wrap" ref={wrap} hidden={quiet && hidden}>
       <button ref={trigger} className="server-pill net-pill" id="net-pill" type="button" aria-haspopup="menu" aria-expanded={isOpen} aria-live="polite" onClick={() => setOpen(!isOpen)}>
         <span className={`dot${overall === 'ok' ? ' online' : ''}${overall === 'warn' ? ' warn' : ''}${overall === 'bad' ? ' offline' : ''}`} id="net-dot" aria-hidden="true"></span>
         <strong key={title} id="net-title" className="m-swap">{title}</strong>
         <span className="icon chev" aria-hidden="true">{""}</span>
       </button>
-      <div ref={menu} className={`pop-menu net-menu${closing ? ' closing' : ''}`} id="net-menu" role="menu" hidden={hidden || quiet} onKeyDown={onMenuKeyDown}>
+      <div ref={menu} className={`pop-menu net-menu${closing ? ' closing' : ''}`} id="net-menu" role="menu" hidden={hidden} onKeyDown={onMenuKeyDown}>
         <div id="net-list">
           <NetList result={result} />
         </div>

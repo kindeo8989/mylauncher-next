@@ -27,7 +27,7 @@ export async function loadSetupMode(): Promise<SetupMode> {
   }
 }
 
-export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; onDone: () => void }) {
+export default function SetupWizard({ mode, onLeave, onDone }: { mode: 'full' | 'look'; onLeave?: () => void; onDone: () => void }) {
   // 업데이트한 사람은 로그인이 안 되어 있을 때만 계정 단계를 더한다 (켤 때 한 번 확인해 두고, 중간에 로그인해도 단계 수는 그대로)
   const [needLogin, setNeedLogin] = useState<boolean | null>(mode === 'look' ? null : false);
   useEffect(() => {
@@ -77,6 +77,7 @@ export default function SetupWizard({ mode, onDone }: { mode: 'full' | 'look'; o
       // 기록을 못 해도 화면은 닫는다 (다음에 켤 때 다시 보일 뿐이다)
     }
     setClosing(true);
+    onLeave?.();
     window.setTimeout(onDone, reducedMotion() ? 0 : 700); // 사라지는 움직임(setup.css --motion-exit 0.7초)이 끝난 뒤
   };
 
