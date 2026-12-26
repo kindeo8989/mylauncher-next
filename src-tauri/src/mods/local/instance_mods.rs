@@ -40,6 +40,15 @@ fn editable_lock(id: &str) -> Result<(PathBuf, Option<crate::game::InstanceLock>
     Ok((dir, lock))
 }
 
+// 지울 파일(dir = 인스턴스의 folder 바로 안)을 담아 두고 [되돌리기] 번호를 돌려준다. 설정에서 타임머신을 껐거나 담지 못하면 None
+pub(in crate::mods) fn keep_for_undo(id: &str, dir: &Path, folder: &str, files: &[String]) -> Option<i64> {
+    let inst = crate::game::instance::dir_of(&crate::game::instance::read(id)?.id);
+    if inst.join(folder) != dir || !crate::game::timemachine::enabled() {
+        return None;
+    }
+    crate::game::timemachine::keep_deleted(&crate::game::library::root(), id, &inst, folder, files).ok()
+}
+
 // 지우기 직전: [되돌리기]에 쓸 기록(설정에서 타임머신을 껐거나 저장하지 못하면 None)과, 지울 모드를 필요로 하는 남는 모드 이름
 async fn before_delete(id: &str, dir: &Path, files: &[String]) -> (Option<i64>, Vec<String>) {
     let (id, dir, files) = (id.to_string(), dir.to_path_buf(), files.to_vec());
@@ -54,10 +63,7 @@ async fn before_delete(id: &str, dir: &Path, files: &[String]) -> (Option<i64>, 
                 }
             }
         }
-        let inst = crate::game::instance::read(&id).map(|i| crate::game::instance::dir_of(&i.id));
-        let undo =
-            inst.filter(|d| d.join("mods") == dir && crate::game::timemachine::enabled()).and_then(|d| crate::game::timemachine::keep_deleted(&crate::game::library::root(), &id, &d, &files).ok());
-        (undo, needed)
+        (keep_for_undo(&id, &dir, "mods", &files), needed)
     })
     .await
     .unwrap_or_default()

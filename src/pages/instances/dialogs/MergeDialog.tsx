@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Dropdown } from '../../../components/Dropdown';
 import { reloadInstances, useInstances } from '../../../lib/instances/instancesStore';
+import { josa } from '../../../lib/josa';
 import { invoke } from '../../../lib/tauri';
 import { showToast } from '../../../lib/toast';
 import { useDialog } from '../parts';
@@ -189,7 +190,7 @@ export default function MergeDialog({ inst, open, onClose }: { inst: Instance; o
               <span>새 인스턴스 이름</span>
               <input className="text-input" value={name} maxLength={60} disabled={busy} onChange={(e) => setName(e.target.value)} />
             </label>
-            <p className="versions">설정 파일(config 등)은 {res.a?.name} 것을 먼저 쓰고, {bName}에만 있는 파일을 더해요. 메모리 등 실행 설정은 {res.a?.name}을 따라요.</p>
+            <p className="versions">설정 파일(config 등)은 {res.a?.name} 것을 먼저 쓰고, {bName}에만 있는 파일을 더해요. 메모리 등 실행 설정은 {josa(res.a?.name ?? '', '을/를')} 따라요.</p>
           </div>
         )}
         <div className="logout-foot">

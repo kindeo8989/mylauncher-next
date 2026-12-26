@@ -294,7 +294,7 @@ export default function ContentMarket({ inst, kind, active, startQuery, onKind, 
             onGet={(h) => (h.alt ? setPicker(h) : install(h))}
             get={(h) => {
               const state = stateOf(h);
-              return { label: state || (has(h) ? '이미 있어요' : '받기'), title: `${fit}에 맞는 ${h.alt ? '버전을 Modrinth·CurseForge 중에서 골라' : '가장 새 정식 버전을'} 받아요${kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}`, disabled: state !== '', busy: state !== '', done: !state && has(h) };
+              return { label: state || (got.has(keyOf(h)) ? '넣었어요' : has(h) ? '이미 있어요' : '받기'), title: `${fit}에 맞는 ${h.alt ? '버전을 Modrinth·CurseForge 중에서 골라' : '가장 새 정식 버전을'} 받아요${kind === 'mods' ? '. 꼭 필요한 모드도 같이 받아요' : ''}`, disabled: state !== '', busy: state !== '', done: !state && has(h) };
             }}
             info={(h) => (h.updated ? `${ago(h.updated)} 업데이트` : '')}
             noneTitle={`맞는 ${josa(w.noun, '이/가')} 없어요`}

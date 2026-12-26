@@ -107,7 +107,7 @@ fn warned() -> MutexGuard<'static, HashMap<PathBuf, Instant>> {
 }
 
 const HALF_INSTALL: &str = "설치가 끝나지 않은 모드팩이라 켤 수 없어요. 인스턴스를 지우고 다시 설치해 주세요.";
-const HALF_UPDATE: &str = "업데이트가 끝나지 않아서 모드가 섞여 있을 수 있어요. 모드팩을 다시 업데이트하거나 '되돌리기'로 되돌려 주세요. 그래도 켜려면 플레이를 한 번 더 눌러 주세요.";
+const HALF_UPDATE: &str = "업데이트가 끝나지 않아서 모드가 섞여 있을 수 있어요. 모드팩을 다시 업데이트하거나 '예전 상태로'에서 되돌려 주세요. 그래도 켜려면 플레이를 한 번 더 눌러 주세요.";
 
 // 플레이해도 되면 None, 아니면 이유. 업데이트하다 멈춘 것은 알린 뒤 한 번 더 누르면 사용자가 정한 것으로 보고 표시를 지운다 (영영 못 켜는 일이 없게).
 pub fn play_gate(id: &str) -> Option<&'static str> {
@@ -178,7 +178,7 @@ pub(super) fn recover_one(id: &str, trash: Trash, log: &dyn Fn(&str)) -> Option<
         Err(e) => {
             log(&format!("경고: {ROLLBACK_FAILED}: {name} ({e})"));
             let _ = write(&dir, &mark);
-            Some(format!("'{name}' 업데이트가 도중에 멈췄는데 되돌리지 못했어요. 다시 업데이트하거나 '되돌리기'로 되돌려 주세요."))
+            Some(format!("'{name}' 업데이트가 도중에 멈췄는데 되돌리지 못했어요. 다시 업데이트하거나 '예전 상태로'에서 되돌려 주세요."))
         }
     }
 }

@@ -3,7 +3,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import { reloadInstances } from '../../../lib/instances/instancesStore';
 import { invoke } from '../../../lib/tauri';
-import { showToast } from '../../../lib/toast';
 import { formatBytes } from '../../../lib/format';
 import { useDialog } from '../parts';
 import type { AskUser } from '../tabs/InstanceTabs';
@@ -42,6 +41,8 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   const [pick, setPick] = useState<number | null>(null);
   const [prev, setPrev] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<{ text: string; bad: boolean } | null>(null); // 끝난 일의 안내. 화면 아래 안내(토스트)는 이 창 뒤에 가려 흐리게 보여서 버튼 줄에 적는다
+  const say = (text: string, bad = false) => setSaid({ text, bad });
 
   const load = useCallback(() => {
     setList(null);
@@ -50,6 +51,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   useEffect(() => {
     if (!open) return;
     setPick(null);
+    setSaid(null);
     load();
   }, [open, load]);
 
@@ -70,8 +72,8 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
     setBusy(true);
     try {
       const r = await invoke<Done>('tm_snapshot', { id: inst.id });
-      if (!r.ok) return showToast(r.error ?? '기록하지 못했어요.', true);
-      showToast(r.skipped ?? '지금 상태를 기록했어요.');
+      if (!r.ok) return say(r.error ?? '기록하지 못했어요.', true);
+      say(r.skipped ?? '지금 상태를 기록했어요.');
       load();
     } finally {
       setBusy(false);
@@ -88,10 +90,10 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
     setBusy(true);
     try {
       const r = await invoke<Done>('tm_restore', { id: inst.id, time: item.time });
-      if (!r.ok) return showToast(r.error ?? '되돌리지 못했어요.', true);
+      if (!r.ok) return say(r.error ?? '되돌리지 못했어요.', true);
       const kept = r.kept ?? []; // 기록할 때 잠겨 있던 파일 등: 되돌리지 못했다고 알린다
       const note = kept.length ? ` 그때 기록하지 못해서 지금 그대로 둔 파일: ${kept[0]}${kept.length > 1 ? ` 외 ${kept.length - 1}개` : ''}` : '';
-      showToast(`되돌렸어요. 파일 ${r.restored ?? 0}개를 되살리고 ${r.removed ?? 0}개를 휴지통으로 보냈어요.${note}`);
+      say(`되돌렸어요. 파일 ${r.restored ?? 0}개를 되살리고 ${r.removed ?? 0}개를 휴지통으로 보냈어요.${note}`);
       setPick(null);
       load();
       void reloadInstances(); // 버전을 되돌렸으면 instance.json이 바뀐다
@@ -104,10 +106,10 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
   // 이 기록과 바로 앞 기록 사이에 바뀐 모드를 패치노트 초안으로 복사 (M)
   const copyNotes = async (item: RecordItem) => {
     const r = await invoke<PatchNotes>('tm_notes', { id: inst.id, time: item.time }).catch(() => null);
-    if (!r?.ok) return showToast(r?.error ?? '만들지 못했어요.', true);
-    if (!r.markdown) return showToast('앞 기록과 모드가 같아요.');
+    if (!r?.ok) return say(r?.error ?? '만들지 못했어요.', true);
+    if (!r.markdown) return say('앞 기록과 모드가 같아요.');
     await window.launcher.copyText(r.markdown);
-    showToast(`바뀐 점을 복사했어요 (추가 ${r.added} · 업데이트 ${r.updated} · 삭제 ${r.removed}).`);
+    say(`바뀐 점을 복사했어요 (추가 ${r.added} · 업데이트 ${r.updated} · 삭제 ${r.removed}).`);
   };
 
   const items = list?.list ?? [];
@@ -144,7 +146,7 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
           <ul className="tm-list" aria-label="기록">
             {items.map((it) => (
               <li key={it.time}>
-                <button type="button" className={`tm-item${pick === it.time ? ' on' : ''}`} aria-pressed={pick === it.time} onClick={() => setPick(pick === it.time ? null : it.time)}>
+                <button type="button" className={`tm-item${pick === it.time ? ' on' : ''}`} aria-pressed={pick === it.time} onClick={() => (setSaid(null), setPick(pick === it.time ? null : it.time))}>
                   <span className="tm-when">{when(it.time)}</span>
                   <span className="tm-why">{it.reason}</span>
                   <small>
@@ -245,6 +247,9 @@ export default function TimeMachineDialog({ inst, open, onClose, askUser }: { in
           </div>
         )}
         <div className="logout-foot">
+          <p className={`versions foot-note${said?.bad ? ' bad' : ''}`} role="status">
+            {said?.text}
+          </p>
           <button type="button" className="secondary-button" onClick={onClose}>
             닫기
           </button>
