@@ -186,7 +186,7 @@ export default function InstanceMenu({ inst, selected, busy, askUser, onRename, 
         )}
       <ExportDialog inst={inst} open={exporting} onClose={() => setExporting(false)} />
       <ServerFromDialog inst={inst} open={serving} onClose={() => setServing(false)} />
-      <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} />
+      <CompareDialog inst={inst} open={comparing} onClose={() => setComparing(false)} askUser={askUser} />
       <ShareDialog open={sharing} rows={shareRows} onClose={() => setSharing(false)} />
       <TimeMachineDialog inst={inst} open={timeTravel} onClose={() => setTimeTravel(false)} askUser={askUser} />
     </>
