@@ -732,6 +732,14 @@
   .fr-info {
     width: 132px;
   }
+  /* 버튼이 셋일 때(서버가 있는 사람) 설명 글을 덜 덮게 */
+  .fr-acts:has(.fr-server) .fr-get {
+    min-width: 88px;
+    padding: 0 12px;
+  }
+  .fr-acts:has(.fr-server) .fr-ver {
+    width: 40px;
+  }
 }
 /* 좁은 창: [파일 불러오기]는 아이콘 버튼으로 남긴다 */
 .outline-button.fm-new > .icon {

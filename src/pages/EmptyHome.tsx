@@ -96,7 +96,7 @@ export default function EmptyHome({ active, early = false }: { active: boolean; 
             {others > 0 && (
               <div className="eh-found" onAnimationEnd={settleSelf}>
                 <span>
-                  <strong>다른 런처에서 쓰던 모드팩 {others}개를 찾았어요</strong>
+                  <strong>다른 런처에서 쓰던 인스턴스 {others}개를 찾았어요</strong>
                   <small>복사해서 가져와요. 원래 파일은 그대로 둬요</small>
                 </span>
                 <button type="button" onClick={() => openImportLocal()}>

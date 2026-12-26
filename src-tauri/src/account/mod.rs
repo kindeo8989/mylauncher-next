@@ -51,8 +51,8 @@ pub async fn skin_apply(source: Value, variant: String) -> Value {
 }
 
 #[tauri::command]
-pub async fn skin_reset() -> Value {
-    skin_change::reset(&skin_cache()).await
+pub async fn skin_reset(force: bool) -> Value {
+    skin_change::reset(&skin_cache(), force).await
 }
 
 #[tauri::command]

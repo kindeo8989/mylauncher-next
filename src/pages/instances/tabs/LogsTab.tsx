@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { Dropdown } from '../../../components/Dropdown';
 import { G, Ico } from '../../../components/Ico';
 import { EmptyState } from '../../../components/EmptyState';
+import { levels } from '../../../lib/logLevels';
 import { getLogLines, subscribeLog } from '../../../lib/logStore';
 import { newsDate } from '../../../lib/news/newsFeed';
 import { instanceBusy, useGameRuns } from '../../../lib/play/gameRuns';
@@ -18,7 +19,6 @@ interface LogFile {
   mtimeMs: number;
   size: number;
 }
-type Level = '' | 'warn' | 'error';
 type Show = 'all' | 'warn' | 'error';
 const LAUNCHER = 'launcher'; // 런처 기록 (파일이 아니다)
 const MAX_LINES = 4000;
@@ -31,17 +31,6 @@ function label(f: LogFile) {
   if (isLatest(f)) return `최근 게임 로그 · ${when}`;
   if (f.kind === 'crash') return `충돌 보고서 · ${when}`;
   return `${f.name.replace(/\.log(\.gz)?$/i, '')} · ${when}`;
-}
-
-// 줄마다 경고·오류인지 본다. 오류 뒤에 이어지는 자세한 줄("at …", "Caused by")은 앞줄을 따른다
-function levels(lines: string[]): Level[] {
-  let last: Level = '';
-  return lines.map((t) => {
-    if (/[[/](ERROR|FATAL)\]/.test(t)) last = 'error';
-    else if (/[[/]WARN\]/.test(t)) last = 'warn';
-    else if (/^\[[^\]]*\d\d:\d\d/.test(t) || !/^(\s+(at |\.\.\. )|Caused by:|[\w.$]+(Exception|Error)\b)/.test(t)) last = '';
-    return last;
-  });
 }
 
 const listenNothing = () => () => {};

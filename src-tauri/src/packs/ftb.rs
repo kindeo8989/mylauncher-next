@@ -59,12 +59,13 @@ pub async fn versions(pack_id: &str) -> Result<Vec<Value>, String> {
         .collect())
 }
 
-// 최근 버전 12개의 변경 내역 (버전마다 따로 받는다. 마크다운으로 온다)
-pub async fn changelogs(pack_id: &str) -> Result<Vec<super::RawLog>, String> {
+// 최근 버전 8개와 내 게임 버전(mc)용 최근 8개의 변경 내역 (버전마다 따로 받는다. 마크다운으로 온다)
+pub async fn changelogs(pack_id: &str, mc: &str) -> Result<Vec<super::RawLog>, String> {
     let p = get(&format!("{API}/{pack_id}")).await?;
     let mut list: Vec<&Value> = p["versions"].as_array().into_iter().flatten().filter(|v| v["private"] != true).collect();
     list.sort_by_key(|v| std::cmp::Reverse(v["updated"].as_u64().unwrap_or(0)));
-    list.truncate(12);
+    let mc_of = |v: &&Value| -> Vec<String> { target(v, "game").map(|t| t.1.to_string()).into_iter().collect() };
+    let list = super::pick_logs(list, 8, mc, mc_of);
     let texts = futures_util::future::join_all(list.iter().map(|v| async move {
         let id = v["id"].as_u64()?;
         let c = get(&format!("{API}/{pack_id}/{id}/changelog")).await.ok()?;
@@ -75,6 +76,7 @@ pub async fn changelogs(pack_id: &str) -> Result<Vec<super::RawLog>, String> {
         .iter()
         .zip(texts)
         .map(|(v, text)| super::RawLog {
+            mc: mc_of(v),
             version: v["name"].as_str().unwrap_or("").into(),
             date: v["updated"].as_i64().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default(),
             text: text.unwrap_or_default(),

@@ -30,7 +30,7 @@ function TextField({ rule, value, onSave }: { rule: Rule; value: string; onSave:
       aria-label={rule.label}
       title={bad ?? undefined}
       maxLength={rule.kind === 'int' ? 11 : 500} // 11: -2147483648까지
-      onChange={(e) => setText(rule.kind === 'int' ? typedInt(rule, e.target.value) : e.target.value)}
+      onChange={(e) => setText(rule.kind === 'int' ? typedInt(e.target.value) : e.target.value)}
       onBlur={() => {
         if (text === value) return;
         if (bad) {

@@ -126,13 +126,13 @@ pub async fn versions(project_id: &str) -> Result<Vec<Value>, String> {
 }
 
 // 최근 버전의 변경 내역 (버전 목록에 changelog가 같이 들어 있다)
-pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> {
+pub async fn changelogs(project_id: &str, mc: &str) -> Result<Vec<super::RawLog>, String> {
     let v = get(&format!("{API}/project/{project_id}/version")).await?;
-    Ok(v.as_array()
+    let mc_of = |x: &&Value| -> Vec<String> { x["game_versions"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(String::from)).collect() };
+    Ok(super::pick_logs(v.as_array().into_iter().flatten().collect(), 30, mc, mc_of)
         .into_iter()
-        .flatten()
-        .take(30)
         .map(|x| super::RawLog {
+            mc: mc_of(&x),
             version: x["version_number"].as_str().unwrap_or("").into(),
             date: x["date_published"].as_str().unwrap_or("").chars().take(10).collect(),
             text: x["changelog"].as_str().unwrap_or("").into(),

@@ -199,7 +199,7 @@ interface ResultsProps {
   authorLink?: (h: Found) => (() => void) | undefined; // 제작자 페이지로 갈 수 있으면 그 동작 (없으면 글자만)
   onVersions: (h: Found) => void;
   onGet: (h: Found) => void;
-  onServer?: (h: Found) => void; // 있으면 [버전 고르기] 자리에 [서버 파일 받기]
+  onServer?: (h: Found) => void; // 있으면 [버전 고르기] 옆에 [서버 파일 받기]도
   get: (h: Found) => RowGet;
   info: (h: Found) => string;
   noneTitle?: string; // 결과가 하나도 없을 때
@@ -327,13 +327,12 @@ export function FindResults({ find, grid, top, onOpen, authorLink, onVersions, o
                     <Ico g={G.down} />
                     {g.label}
                   </button>
-                  {onServer && h.provider !== 'ftb' ? (
+                  <button type="button" className="fr-ver" title="버전 고르기" aria-label={`${h.title} 버전 고르기`} onClick={() => onVersions(h)}>
+                    <Ico g={G.note} />
+                  </button>
+                  {onServer && h.provider !== 'ftb' && (
                     <button type="button" className="fr-ver fr-server" title="서버 파일 받기: 가장 새 정식 버전을 내 PC의 서버로 만들어요. 서버 파일을 받고 손님 전용 모드는 빼요." aria-label={`${h.title} 서버 파일 받기`} disabled={g.disabled} onClick={() => onServer(h)}>
                       <ServerIco />
-                    </button>
-                  ) : (
-                    <button type="button" className="fr-ver" title="버전 고르기" aria-label={`${h.title} 버전 고르기`} onClick={() => onVersions(h)}>
-                      <Ico g={G.note} />
                     </button>
                   )}
                 </span>

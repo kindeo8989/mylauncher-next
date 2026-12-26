@@ -116,8 +116,13 @@ pub async fn install(info: &mut ServerInfo, cancel: CancellationToken, log: &(dy
         "paper" | "purpur" | "folia" => info.launch = Some(super::paper::install(&loader, &mc, &info.loader_version, &dir, STAGE_SERVER, cancel, log).await?),
         _ => return Err("이 모드 로더의 서버는 아직 받을 수 없어요.".into()),
     }
-    info.installed = true;
-    model::write(info)?;
+    // 받는 동안 설정에서 바꾼 것(이름·포트·메모리)을 옛 값으로 덮어쓰지 않게 설치한 결과만 적는다
+    let launch = info.launch.take();
+    *info = model::update(&info.id, |s| {
+        s.installed = true;
+        s.launch = launch;
+        Ok(())
+    })?;
     log("서버 파일 준비 완료");
     Ok(())
 }

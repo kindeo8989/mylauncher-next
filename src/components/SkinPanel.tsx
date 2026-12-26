@@ -7,6 +7,7 @@ import { Ico } from './Ico';
 import SkinModel from './SkinModel';
 import { getAccount, subscribeAccount, updateSkin } from '../lib/accountStore';
 import { drawSkin } from '../lib/skin';
+import { confirmRequests } from '../lib/play/playDialogs';
 import { invoke } from '../lib/tauri';
 import { showToast } from '../lib/toast';
 
@@ -132,11 +133,12 @@ export default function SkinPanel({ openSeq, active, onClose, onDone, head, inli
     setVariant(v);
   };
 
-  const run = async (cmd: 'skin_apply' | 'skin_reset') => {
+  const run = async (cmd: 'skin_apply' | 'skin_reset', force = false) => {
     setBusy(true);
     try {
       const source = sel.kind === 'file' ? { path: sel.path } : sel.kind === 'recent' ? { recent: sel.id } : sel.kind === 'default' ? { default: sel.id } : null;
-      const r = await invoke<{ ok: boolean; error?: string }>(cmd, cmd === 'skin_apply' ? { source, variant } : {});
+      const r = await invoke<{ ok: boolean; error?: string; cantKeep?: boolean }>(cmd, cmd === 'skin_apply' ? { source, variant } : { force });
+      if (r.cantKeep) return void askReset(true);
       if (!r.ok) return showToast(r.error ?? '스킨을 바꾸지 못했어요.', true);
       showToast(cmd === 'skin_apply' ? '스킨을 바꿨어요. 게임·서버에는 다음 접속부터 보여요.' : '기본 스킨으로 되돌렸어요.');
       // 고른 것을 지금 스킨으로 돌리고 목록(최근 적용)을 다시 읽는다
@@ -152,6 +154,16 @@ export default function SkinPanel({ openSeq, active, onClose, onDone, head, inli
     } finally {
       setBusy(false);
     }
+  };
+
+  // 되돌리기는 지금 스킨을 '내 스킨'에 남긴 뒤 한다. 남기지 못했으면(cantKeep) 그래도 할지 한 번 더 묻는다
+  const askReset = async (force = false) => {
+    while (document.querySelector('#confirm-dialog[open]')) await new Promise((r) => setTimeout(r, 100)); // 앞 확인 창이 다 닫힌 뒤에
+    confirmRequests.open(
+      force
+        ? { title: '지금 스킨을 남겨 두지 못했어요', lines: ['그래도 되돌리면 지금 스킨은 런처에서 다시 고를 수 없어요. 스킨 파일이 따로 있는지 확인해 주세요.'], okLabel: '그래도 되돌리기', danger: true, onOk: () => void run('skin_reset', true) }
+        : { title: '기본 스킨으로 되돌릴까요?', lines: ["지금 스킨은 '내 스킨' 목록에 남겨 둬서 다시 고를 수 있어요."], okLabel: '되돌리기', onOk: () => void run('skin_reset') },
+    );
   };
 
   const card = (key: string, s: Sel, v: Variant, img: string, label: string, on: boolean, mark?: string) => (
@@ -229,7 +241,7 @@ export default function SkinPanel({ openSeq, active, onClose, onDone, head, inli
           <span className="skin-chosen" aria-live="polite">
             {selName}
           </span>
-          <button type="button" className={inline ? 'sp-b' : 'secondary-button'} disabled={busy || !name} onClick={() => run('skin_reset')}>
+          <button type="button" className={inline ? 'sp-b' : 'secondary-button'} disabled={busy || !name} onClick={() => void askReset()}>
             기본 스킨으로 되돌리기
           </button>
           {onClose && (

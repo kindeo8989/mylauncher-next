@@ -162,6 +162,19 @@ pub fn read(id: &str) -> Option<ServerInfo> {
     Some(s)
 }
 
+static INFO_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+// 이미 있는 서버의 칸을 바꾼다. 읽고 고치고 쓰는 동안 잠가서, 거의 같이 온 두 저장이 서로의 칸을 지우지 않게 한다 (instance::modify와 같은 방식).
+// change 안에서 update를 또 부르면 멈춘다.
+pub fn update(id: &str, change: impl FnOnce(&mut ServerInfo) -> Result<(), String>) -> Result<ServerInfo, String> {
+    let _g = INFO_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut s = read(id).ok_or("서버를 찾지 못했어요.")?;
+    change(&mut s)?;
+    write(&s)?;
+    Ok(s)
+}
+
+// 통째로 쓴다 (새로 만들 때). 이미 있는 서버의 칸은 update로 바꾼다.
 pub fn write(s: &ServerInfo) -> Result<(), String> {
     if !safe_id(&s.id) {
         return Err("서버 이름표(id)가 올바르지 않아요.".into());
@@ -284,6 +297,23 @@ pub fn apply_changes(cur: &ServerInfo, changes: &Value, taken_ports: &[u16], tot
 mod tests {
     use super::*;
     use serde_json::json;
+
+    // 거의 같이 온 두 저장이 서로의 칸을 지우지 않는다
+    #[test]
+    fn updates_at_the_same_time_keep_each_other() {
+        let s = create_with(&format!("same time {}", std::process::id()), "1.20.1", "vanilla", "", 25973, None).unwrap();
+        for n in 0..10u64 {
+            std::thread::scope(|t| {
+                t.spawn(|| update(&s.id, |x| Ok(x.play_time = n + 1)).unwrap());
+                t.spawn(|| update(&s.id, |x| Ok(x.jvm_args = format!("-Dn={n}"))).unwrap());
+            });
+            let now = read(&s.id).unwrap();
+            assert_eq!((now.play_time, now.jvm_args), (n + 1, format!("-Dn={n}")));
+        }
+        assert!(update(&s.id, |x| (x.name = "바뀌면 안 됨".into(), Err::<(), _>("안 돼요".to_string())).1).is_err());
+        assert_eq!(read(&s.id).unwrap().name, s.name);
+        let _ = std::fs::remove_dir_all(dir_of(&s.id));
+    }
 
     #[test]
     fn pack_pending_loads_old_files_and_distrusts_bad_values() {

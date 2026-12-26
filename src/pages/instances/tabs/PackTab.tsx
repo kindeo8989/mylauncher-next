@@ -13,6 +13,7 @@ interface Log {
   version: string;
   date?: string;
   notes: string[];
+  mc?: string[];
 }
 
 // 모드팩의 모든 버전을 표로 보여 주고, 눌러서 그 버전으로 바꾼다.
@@ -118,6 +119,9 @@ export function PackChangesTab({ inst }: { inst: Instance }) {
   const [logs, setLogs] = useState<Log[] | null>(last?.logs ?? null);
   const [logFail, setLogFail] = useState(last?.fail ?? false); // 바뀐 점을 받지 못했다 (없는 것과 다르다)
   const [logTry, setLogTry] = useState(0);
+  const [showAll, setShowAll] = useState(false); // 다른 게임 버전용도 본다 (버전 칸과 같은 방식)
+  const other = (l: Log) => otherGame(l.mc, inst.mcVersion);
+  const shown = (logs ?? []).filter((l) => showAll || !other(l)).slice(0, 8);
 
   useEffect(() => {
     let stale = false;
@@ -149,11 +153,19 @@ export function PackChangesTab({ inst }: { inst: Instance }) {
           <p className="versions">불러오는 중…</p>
         ) : logs.length ? (
           <div className="pack-logs">
-            {logs.slice(0, 8).map((l) => (
+            {!shown.length && <p className="versions">최근 것 중에 마인크래프트 {inst.mcVersion}용은 없어요.</p>}
+            {logs.some(other) && (
+              <p className="versions">
+                <button type="button" className="link-button" onClick={() => setShowAll(!showAll)}>
+                  {showAll ? '내 게임 버전만 보기' : '다른 게임 버전도 보기'}
+                </button>
+              </p>
+            )}
+            {shown.map((l) => (
               <section key={l.version}>
                 <h3>
                   <span title={l.version}>{l.version}</span>
-                  {l.date && <small>{newsDate(l.date.slice(0, 10))}</small>}
+                  {(l.date || other(l)) && <small>{[l.date && newsDate(l.date.slice(0, 10)), other(l) && `마인크래프트 ${l.mc!.slice(0, 2).join(', ')}`].filter(Boolean).join(' · ')}</small>}
                 </h3>
                 {l.notes.length ? (
                   <TranslatableNotes notes={l.notes} />

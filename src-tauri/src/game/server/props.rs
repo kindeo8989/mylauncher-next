@@ -333,6 +333,20 @@ pub fn server_props_get(id: String) -> serde_json::Value {
     serde_json::json!({ "ok": true, "exists": text.is_some(), "values": values, "running": super::run::state_of(&id).is_some() })
 }
 
+static FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+// server.properties를 읽고 고치고 쓴다. 그동안 잠가서 거의 같이 온 두 저장이 서로의 값을 지우지 않게 한다. 바뀐 것이 없으면 쓰지 않는다.
+// 파일이 없을 때만 빈 글로 본다 (서버를 한 번도 안 켠 서버). 못 읽으면 멈춘다 (다른 설정이 사라지지 않게).
+pub fn edit_file(file: &std::path::Path, change: impl FnOnce(&[u8]) -> Result<Vec<u8>, String>) -> Result<(), String> {
+    let _g = FILE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let old = read_file(file)?;
+    let new = change(old.as_deref().unwrap_or_default())?;
+    if old.as_ref() == Some(&new) {
+        return Ok(());
+    }
+    crate::core::jsonfile::write_atomic(file, &new)
+}
+
 // 바꾼 값만 받는다: { "difficulty": "hard", "pvp": "false" }. 켜져 있으면 저장은 하되 다시 켜야 적용된다.
 #[tauri::command]
 pub fn server_props_set(id: String, changes: serde_json::Map<String, serde_json::Value>) -> serde_json::Value {
@@ -348,15 +362,7 @@ pub fn server_props_set(id: String, changes: serde_json::Map<String, serde_json:
         let Some(s) = v.as_str() else { return fail(format!("{k} 값은 글자여야 해요.")) };
         list.push((k.clone(), s.to_string()));
     }
-    let bytes = match read_file(&file) {
-        Ok(b) => b.unwrap_or_default(), // 파일이 없을 때만 빈 글 (서버를 한 번도 안 켠 서버)
-        Err(e) => return fail(e),
-    };
-    let new_bytes = match apply_bytes(&bytes, &list) {
-        Ok(t) => t,
-        Err(e) => return fail(e),
-    };
-    if let Err(e) = crate::core::jsonfile::write_atomic(&file, &new_bytes) {
+    if let Err(e) = edit_file(&file, |b| apply_bytes(b, &list)) {
         return fail(e);
     }
     serde_json::json!({ "ok": true, "needsRestart": super::run::state_of(&id).is_some() })
@@ -501,5 +507,25 @@ mod tests {
         // set은 이어붙은 줄 전체를 평범한 한 줄로 바꾼다
         assert_eq!(set("a=1\nenable-\\\n  rcon=true\nb=2\n", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
         assert_eq!(set("a=1\r\\u0065nable-rcon=true\rb=2\r", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
+    }
+
+    // 거의 같이 온 두 저장이 서로의 값을 지우지 않는다
+    #[test]
+    fn edits_at_the_same_time_keep_each_other() {
+        let d = std::env::temp_dir().join(format!("mlw-props-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("server.properties");
+        for n in 0..10 {
+            let v = if n % 2 == 0 { "true" } else { "false" };
+            std::thread::scope(|t| {
+                for k in ["pvp", "hardcore"] {
+                    let f = &f;
+                    t.spawn(move || edit_file(f, |b| apply_bytes(b, &[(k.into(), v.into())])).unwrap());
+                }
+            });
+            let text = std::fs::read_to_string(&f).unwrap();
+            assert_eq!((get(&text, "pvp").as_deref(), get(&text, "hardcore").as_deref()), (Some(v), Some(v)));
+        }
+        let _ = std::fs::remove_dir_all(d);
     }
 }

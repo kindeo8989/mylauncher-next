@@ -290,12 +290,20 @@ pub async fn versions_page(project_id: &str, mc: &str, loader: &str, page: u32) 
     Ok((list.into_iter().map(file_view).collect(), total))
 }
 
-// 최근 파일 12개의 변경 내역 (파일마다 따로 받는다. HTML로 온다)
-pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> {
+// 최근 파일 8개와 내 게임 버전(mc)용 최근 8개의 변경 내역 (파일마다 따로 받는다. HTML로 온다)
+pub async fn changelogs(project_id: &str, mc: &str) -> Result<Vec<super::RawLog>, String> {
     let v = request(&format!("{API}/mods/{project_id}/files?pageSize=50"), None).await?;
+    let mc_of = |f: &&Value| -> Vec<String> { file_view(f)["mc"].as_array().into_iter().flatten().filter_map(|m| m.as_str().map(String::from)).collect() };
     let mut list: Vec<&Value> = v["data"].as_array().into_iter().flatten().collect();
+    // 최근 50개 안에 내 게임 버전용이 없으면 그것만 따로 물어본다 (못 받아도 나머지는 보인다)
+    let mine = if mc.is_empty() || list.iter().any(|f| mc_of(f).iter().any(|m| m == mc)) {
+        Value::Null
+    } else {
+        request(&format!("{API}/mods/{project_id}/files?pageSize=50&gameVersion={mc}"), None).await.unwrap_or_default()
+    };
+    list.extend(mine["data"].as_array().into_iter().flatten());
     list.sort_by(|a, b| b["fileDate"].as_str().cmp(&a["fileDate"].as_str()));
-    list.truncate(12);
+    let list = super::pick_logs(list, 8, mc, mc_of);
     let texts = futures_util::future::join_all(list.iter().map(|f| async move {
         let id = f["id"].as_u64()?;
         let c = request(&format!("{API}/mods/{project_id}/files/{id}/changelog"), None).await.ok()?;
@@ -306,6 +314,7 @@ pub async fn changelogs(project_id: &str) -> Result<Vec<super::RawLog>, String> 
         .iter()
         .zip(texts)
         .map(|(f, text)| super::RawLog {
+            mc: mc_of(f),
             version: f["displayName"].as_str().unwrap_or("").into(),
             date: f["fileDate"].as_str().unwrap_or("").chars().take(10).collect(),
             text: text.unwrap_or_default(),

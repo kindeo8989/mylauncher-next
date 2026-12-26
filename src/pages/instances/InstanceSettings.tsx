@@ -96,11 +96,18 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
   };
   // 아이콘 그리기 (16x16 그림판 → instance_set_icon)
   const [painting, setPainting] = useState(false);
+  const setIcon = async (icon: string | null, fail: string) => {
+    const r = await invoke<{ ok: boolean; error?: string }>('instance_set_icon', { id: inst.id, icon }).catch((e) => ({ ok: false, error: String(e) }));
+    if (!r.ok) showToast(r.error ?? fail, true);
+    else await reloadInstances();
+    return r.ok;
+  };
   const clearIcon = async () => {
-    const r = await invoke<{ ok: boolean; error?: string }>('instance_set_icon', { id: inst.id, icon: null }).catch((e) => ({ ok: false, error: String(e) }));
-    if (!r.ok) return showToast(r.error ?? '지우지 못했어요.', true);
-    await reloadInstances();
-    showToast('아이콘을 지웠어요');
+    const old = inst.icon!;
+    const drawn = old.startsWith('data:image/png;base64,'); // 그린 그림만 다시 넣을 수 있다 (Rust drawn_icon_ok). 나머지는 먼저 묻는다
+    if (!drawn && (await askUser({ title: '아이콘을 지울까요?', text: '이 그림은 지우면 런처에서 다시 넣을 수 없어요.', okLabel: '지우기', danger: true })) === null) return;
+    if (!(await setIcon(null, '지우지 못했어요.'))) return;
+    showToast('아이콘을 지웠어요', false, drawn ? { label: '되돌리기', run: () => void setIcon(old, '되돌리지 못했어요.').then((ok) => ok && showToast('되돌렸어요')) } : undefined);
   };
   const selected = useInstances().active === inst.id;
   const wrap = useRef<HTMLDivElement>(null);

@@ -367,17 +367,35 @@ pub struct RawLog {
     pub version: String,
     pub date: String,
     pub text: String,
+    pub mc: Vec<String>, // 이 버전의 마인크래프트 버전 (모르면 비어 있다)
 }
 
-// 모드팩 출처별 최신 변경 내역 (최신 순). 인스턴스의 모드팩 패치노트 탭이 쓴다.
-pub async fn changelog_entries(provider: &str, project_id: &str) -> Result<Vec<RawLog>, String> {
+// 변경 내역을 받을 버전 고르기 (list는 최신 순): 가장 최근 keep개 + 내 게임 버전(mc)용 최근 keep개. 새 게임 버전용만 잔뜩 올라와도 내 것이 빠지지 않게.
+pub fn pick_logs<T>(list: Vec<T>, keep: usize, mc: &str, mc_of: impl Fn(&T) -> Vec<String>) -> Vec<T> {
+    let mut mine = 0;
+    list.into_iter()
+        .enumerate()
+        .filter(|(n, v)| {
+            let is_mine = !mc.is_empty() && {
+                let l = mc_of(v);
+                l.is_empty() || l.iter().any(|x| x == mc)
+            };
+            mine += usize::from(is_mine);
+            *n < keep || (is_mine && mine <= keep)
+        })
+        .map(|(_, v)| v)
+        .collect()
+}
+
+// 모드팩 출처별 최신 변경 내역 (최신 순). mc: 이 인스턴스의 마인크래프트 버전. 인스턴스의 모드팩 패치노트 탭이 쓴다.
+pub async fn changelog_entries(provider: &str, project_id: &str, mc: &str) -> Result<Vec<RawLog>, String> {
     if !safe_api_id(project_id) {
         return Err("모드팩 정보가 올바르지 않아요.".into());
     }
     match provider {
-        "modrinth" => modrinth::changelogs(project_id).await,
-        "curseforge" => curseforge::changelogs(project_id).await,
-        "ftb" => ftb::changelogs(project_id).await,
+        "modrinth" => modrinth::changelogs(project_id, mc).await,
+        "curseforge" => curseforge::changelogs(project_id, mc).await,
+        "ftb" => ftb::changelogs(project_id, mc).await,
         _ => Err("변경 내역을 가져올 수 없는 곳이에요.".into()),
     }
 }
