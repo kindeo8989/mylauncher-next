@@ -263,12 +263,15 @@ pub(super) async fn run_with(
     let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
     // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
     let mods_log = |t: &str| log(&mux.mods_line(STAGE, t));
-    let game_log = |t: &str| match together::parse_percent(t) {
-        Some((stage, p)) => match mux.game(&stage, p) {
-            Some(line) => log(&line),
-            None => log(&format!(" [게임] {t}")),
-        },
-        None => log(&format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
+    let game_log = |t: &str| {
+        mux.note_waiting(t);
+        match together::parse_percent(t) {
+            Some((stage, p)) => match mux.game(&stage, p) {
+                Some(line) => log(&line),
+                None => log(&format!(" [게임] {t}")),
+            },
+            None => log(&format!(" [게임] {t}")), // 앞의 빈칸 때문에 화면의 진행 글자는 바뀌지 않는다
+        }
     };
     let mods_log: &(dyn Fn(&str) + Sync) = if together { &mods_log } else { log };
     let game_inst = inst.clone();

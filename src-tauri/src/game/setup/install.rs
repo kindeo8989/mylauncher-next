@@ -630,7 +630,7 @@ pub async fn ensure_log_config(meta: &Path, version_id: &str, cancel: &Cancellat
     }
     if let Some(d) = c.dl.clone() {
         log("게임 로그 안전 설정 파일을 다시 받아요.");
-        match download::download_all(vec![d], STAGE_GAME, true, cancel.clone(), log).await {
+        match download::download_soon(vec![d], STAGE_GAME, cancel.clone(), log).await {
             Ok(()) if log_config_ok(&c) => return Ok(()),
             Ok(()) => {}
             Err(e) if cancel.is_cancelled() => return Err(e),

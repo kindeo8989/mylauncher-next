@@ -3,6 +3,7 @@
 //  - 모드 받기가 실패·취소되면 게임 받기는 바로 멈춘다 (그 작업을 버리면 모드 로더 설치 프로그램도 같이 꺼진다).
 //  - 게임 받기만 실패하면 모드 받기는 계속하고, 게임 받기의 오류는 따로 돌려준다 (처음 실행할 때 이어서 받으면 된다).
 //  - 진행률 줄이 두 갈래가 되므로 하나로 합쳐서 "모드팩과 게임 받는 중... 35% · 모드팩 42% · 게임 28%" 한 줄로 보인다.
+use crate::game::download::NET_WAIT_TEXT;
 use std::future::Future;
 use std::sync::Mutex;
 
@@ -46,6 +47,7 @@ struct State {
     w_game: u64,
     stage: &'static str,
     left: &'static str,
+    waiting: Option<std::time::Instant>, // "인터넷 연결을 기다리는 중" 줄이 마지막으로 온 때
 }
 
 // 두 갈래의 진행률을 합친다. 모드는 받을 바이트 수, 게임은 어림값(w_game)으로 무게를 둔다. 퍼센트는 줄어들지 않는다.
@@ -57,12 +59,22 @@ impl Mux {
     }
     // stage는 합친 줄의 단계 이름, left는 게임 아닌 쪽의 이름
     pub fn labeled(stage: &'static str, left: &'static str, mods_bytes: u64, game_bytes: u64) -> Self {
-        Mux(Mutex::new(State { mods: 0, game: 0, w_mods: mods_bytes.max(1), w_game: game_bytes.max(1), stage, left }))
+        Mux(Mutex::new(State { mods: 0, game: 0, w_mods: mods_bytes.max(1), w_game: game_bytes.max(1), stage, left, waiting: None }))
     }
     fn line(s: &State) -> String {
         let total = s.w_mods as u128 + s.w_game as u128;
         let p = ((s.mods as u128 * s.w_mods as u128 + s.game as u128 * s.w_game as u128) / total) as u8;
+        // 기다리는 줄은 1초마다 다시 온다. 그동안에는 두 갈래 퍼센트 대신 기다리는 중이라고 보인다
+        if s.waiting.is_some_and(|t| t.elapsed().as_secs() < 2) {
+            return format!("{}... {p}% · {NET_WAIT_TEXT}", s.stage);
+        }
         format!("{}... {p}% · {} {}% · 게임 {}%", s.stage, s.left, s.mods, s.game)
+    }
+    // 어느 쪽이든 받기 줄을 보고 기다리는 중인지 적어 둔다
+    pub fn note_waiting(&self, t: &str) {
+        if t.contains(NET_WAIT_TEXT) {
+            self.0.lock().unwrap().waiting = Some(std::time::Instant::now());
+        }
     }
     pub fn mods(&self, p: u8) -> String {
         let mut s = self.0.lock().unwrap();
@@ -72,6 +84,7 @@ impl Mux {
     // 모드 쪽 로그 한 줄. stage의 퍼센트는 합친 줄로 바꾸고, 그 밖의 진행 줄("…푸는 중..." 등)은 앞에 빈칸을 붙여 기록만 한다:
     // 그대로 보내면 화면이 새 일로 알고 게임 쪽까지 합친 퍼센트를 지운다. 보통 글은 그대로.
     pub fn mods_line(&self, stage: &str, t: &str) -> String {
+        self.note_waiting(t);
         match parse_percent(t) {
             Some((s, p)) if s == stage => self.mods(p),
             Some(_) => format!(" {t}"),
@@ -183,6 +196,14 @@ mod tests {
         for t in ["알림: 글", "시간: 설정 파일 풀기 1.2초"] {
             assert_eq!(m.mods_line("모드팩 받는 중", t), t);
         }
+    }
+
+    // 끊긴 인터넷을 기다리는 동안에는 합친 줄에도 그 말이 보인다
+    #[test]
+    fn combined_line_shows_waiting() {
+        let m = Mux::new(1000, 1000);
+        let line = m.mods_line("모드팩 받는 중", &format!("모드팩 받는 중... 50% · {NET_WAIT_TEXT}"));
+        assert_eq!(line, format!("모드팩과 게임 받는 중... 25% · {NET_WAIT_TEXT}"));
     }
 
     #[test]

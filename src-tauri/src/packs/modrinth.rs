@@ -227,8 +227,10 @@ pub fn parse_index_for(index: &Value, server: bool) -> Result<Plan, String> {
         if safe_rel(&rel).is_none() {
             return Err(format!("모드팩에 안전하지 않은 파일 경로가 있어요: {rel}"));
         }
-        let url =
-            f["downloads"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).find(|u| https_host_in(u, &DOWNLOAD_HOSTS)).ok_or(format!("받을 수 있는 주소가 없는 파일이 있어요: {rel}"))?;
+        // 정해진 서버의 주소만 적힌 차례대로. 첫 주소가 안 될 때 나머지를 쓴다 (download.rs)
+        let mut urls = f["downloads"].as_array().into_iter().flatten().filter_map(|u| u.as_str()).filter(|u| https_host_in(u, &DOWNLOAD_HOSTS));
+        let url = urls.next().ok_or(format!("받을 수 있는 주소가 없는 파일이 있어요: {rel}"))?;
+        crate::game::download::set_mirrors(url, urls.filter(|u| *u != url).map(String::from).collect());
         let sha1 = f["hashes"]["sha1"].as_str().filter(|s| is_sha1(s)).ok_or(format!("지문(sha1)이 없는 파일이 있어요: {rel}"))?;
         files.push(PackFile { rel, url: url.into(), sha1: Some(sha1.to_lowercase()), size: f["fileSize"].as_u64() });
     }
@@ -261,6 +263,20 @@ mod tests {
         .unwrap();
         assert_eq!((p.mc.as_str(), p.loader.as_str(), p.loader_version.as_str(), p.files.len()), ("1.20.1", "fabric", "0.16.14", 1));
         assert_eq!(p.files[0].url, "https://cdn.modrinth.com/data/x/a.jar");
+    }
+
+    // 예비 주소: 정해진 서버의 https 주소만 적힌 차례로 남는다
+    #[test]
+    fn keeps_allowed_backup_addresses() {
+        use crate::game::download::{urls_of, DlFile};
+        let sha = "c".repeat(40);
+        let p = parse_index(&index(json!([{ "path": "mods/m.jar", "hashes": { "sha1": sha }, "downloads": [
+            "https://cdn.modrinth.com/data/m/m.jar", "https://evil.example/m.jar", "http://github.com/m.jar", "https://github.com/o/r/m.jar"
+        ] }])))
+        .unwrap();
+        let f = DlFile { url: p.files[0].url.clone(), path: "m.jar".into(), sha1: p.files[0].sha1.clone(), size: None };
+        assert_eq!(urls_of(&f), ["https://cdn.modrinth.com/data/m/m.jar", "https://github.com/o/r/m.jar"]);
+        assert_eq!(urls_of(&DlFile { sha1: None, ..f }).len(), 1); // 지문이 없으면 예비 주소를 쓰지 않는다
     }
 
     #[test]

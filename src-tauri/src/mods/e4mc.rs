@@ -122,7 +122,7 @@ pub async fn inst_e4mc_enable(id: String) -> Value {
         return fail("같은 이름의 파일이 이미 있어요.");
     }
     let _ = std::fs::create_dir_all(&dir);
-    match download::download_all(vec![file], "e4mc 받는 중", true, tokio_util::sync::CancellationToken::new(), &|_| {}).await {
+    match download::download_soon(vec![file], "e4mc 받는 중", tokio_util::sync::CancellationToken::new(), &|_| {}).await {
         Ok(()) => json!({ "ok": true, "file": name }),
         Err(e) => fail(e),
     }

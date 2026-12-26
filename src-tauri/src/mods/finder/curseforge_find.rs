@@ -371,7 +371,7 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
             return fail(e);
         }
     };
-    if let Err(e) = download::download_curseforge(vec![dl], "월드 받는 중", CancellationToken::new(), &|_| {}).await {
+    if let Err(e) = download::download_curseforge_soon(vec![dl], "월드 받는 중", CancellationToken::new(), &|_| {}).await {
         clean(&tmp);
         return fail(e);
     }
@@ -585,7 +585,7 @@ pub(in crate::mods) async fn install(id: &str, kind: Kind, project_id: &str, fil
             return fail(format!("데이터 팩 폴더를 만들지 못했어요. ({e})"));
         }
     }
-    let got = download::download_curseforge(files, "받는 중", CancellationToken::new(), &|_| {}).await;
+    let got = download::download_curseforge_soon(files, "받는 중", CancellationToken::new(), &|_| {}).await;
     // 일부만 받고 실패해도 받은 모드는 검사한다
     notes.extend(check_mods(id, kind, &dir, &mut names).await);
     let deps: Vec<String> = names.iter().filter(|n| from.iter().any(|(f, pid)| f == *n && pid != project_id)).cloned().collect();

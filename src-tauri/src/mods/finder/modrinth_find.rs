@@ -562,7 +562,7 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
     }
     let fresh = tmp.join(&new_name);
     let file = DlFile { path: fresh.clone(), ..file };
-    let swapped = match download::download_all(vec![file], "모드 받는 중", true, CancellationToken::new(), &|_| {}).await {
+    let swapped = match download::download_soon(vec![file], "모드 받는 중", CancellationToken::new(), &|_| {}).await {
         Err(e) => Err(SwapError::Failed(e)),
         Ok(()) => {
             let (d, f, n) = (dir.clone(), file_name.clone(), new_name.clone());
@@ -673,7 +673,7 @@ async fn install_pack(id: String, kind: Kind, project_id: String, version_id: St
             return fail(format!("데이터 팩 폴더를 만들지 못했어요. ({e})"));
         }
     }
-    if let Err(e) = download::download_all(vec![file], "받는 중", true, CancellationToken::new(), &|_| {}).await {
+    if let Err(e) = download::download_soon(vec![file], "받는 중", CancellationToken::new(), &|_| {}).await {
         return fail(e);
     }
     if kind == Kind::Data {
@@ -798,7 +798,7 @@ async fn install_mod(id: String, project_id: String, version_id: String) -> Valu
     if repair && files.is_empty() {
         return fail(if missing.is_empty() { ALREADY.to_string() } else { missing.join(" / ") });
     }
-    let got = if files.is_empty() { Ok(()) } else { download::download_all(files, "모드 받는 중", true, CancellationToken::new(), &|_| {}).await };
+    let got = if files.is_empty() { Ok(()) } else { download::download_soon(files, "모드 받는 중", CancellationToken::new(), &|_| {}).await };
     // 받은 jar 악성코드 흔적 검사 (T): 있으면 휴지통으로. 일부만 받고 실패해도 받은 것은 검사한다.
     let found = crate::mods::malware::check_downloaded(&id, names.iter().map(|n| dir.join(n)).collect()).await;
     skipped.extend(crate::mods::malware::drop_found(&mut names, &found));

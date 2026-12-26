@@ -181,6 +181,7 @@ pub struct Pace {
     early_others: u64,
     head: Duration, // 응답 머리말을 기다리는 시간
     slow: Duration, // 한 시도가 이보다 오래 걸리면 로그에 남긴다
+    wait: Duration, // 끊긴 인터넷을 기다리는 상한 (0이면 기다리지 않고 시도 횟수만 쓴다)
     throttle: Throttle,
 }
 
@@ -202,6 +203,7 @@ impl Pace {
             early_others: EARLY_OTHERS_BYTES,
             head: head_limit(conf.stall_secs, conf.connect_secs),
             slow: SLOW_TRY,
+            wait: NET_WAIT_LIMIT,
             throttle: Throttle::new(conf.limit_bps),
         }
     }
@@ -231,6 +233,119 @@ struct Progress {
     resumed: AtomicU64,
     fresh: AtomicU64, // 이 묶음이 인터넷에서 새로 받은 바이트. done과 달리 실패해도 줄지 않는다.
     trace: Trace,
+    net: Net,
+}
+
+// ---- 끊긴 인터넷 기다리기 ----
+// 서버가 아예 답하지 않는 실패(연결 실패·시간 초과·받다가 끊김)는 시도 횟수에 넣지 않고 다시 연결되길 기다린다.
+// 상한은 파일이 아니라 묶음 전체에서 서버별로 잰다: 끊긴 것을 알아챈 때부터 NET_WAIT_LIMIT까지라 파일이 많아도 시간이 곱해지지 않는다.
+// HTTP 상태 오류(404 등)·지문 불일치·너무 큼·디스크 오류는 기다리지 않는다.
+const NET_WAIT_LIMIT: Duration = Duration::from_secs(90);
+// 상한을 넘긴 서버는 파일 DEAD_PROBES개만 한 번씩 더 해 보고, 그래도 답이 없으면 남은 파일은 바로 실패한다
+const DEAD_PROBES: u32 = 3;
+// 진행률 줄의 속도 자리에 넣는 글
+pub const NET_WAIT_TEXT: &str = "인터넷 연결을 기다리는 중";
+
+#[derive(Default)]
+struct Net(std::sync::Mutex<NetState>);
+
+#[derive(Default)]
+struct NetState {
+    since: Option<Instant>, // 아무 서버도 답하지 않기 시작한 때
+    hosts: std::collections::HashMap<String, Host>,
+}
+
+#[derive(Default)]
+struct Host {
+    since: Option<Instant>, // 이 서버가 답하지 않기 시작한 때
+    answers: u64,           // 이 서버가 답한 횟수 (시도하는 동안 늘었으면 인터넷은 살아 있다)
+    probes: u32,            // 상한을 넘긴 뒤 포기한 횟수
+    last: String,
+}
+
+enum Verdict {
+    Counted,              // 보통 실패: 시도 횟수에 넣는다
+    Wait { first: bool }, // 끊긴 것 같음: 횟수에 넣지 않고 기다린다
+    GiveUp,               // 상한을 넘김
+}
+
+fn down_for(all: Option<Instant>, host: Option<Instant>) -> Duration {
+    all.into_iter().chain(host).map(|t| t.elapsed()).max().unwrap_or_default()
+}
+
+impl Net {
+    fn answered(&self, host: &str) {
+        let mut s = self.0.lock().unwrap();
+        s.since = None;
+        if !s.hosts.contains_key(host) {
+            s.hosts.insert(host.to_string(), Host::default());
+        }
+        let h = s.hosts.get_mut(host).unwrap();
+        (h.since, h.probes) = (None, 0);
+        h.answers += 1;
+    }
+
+    // 시도해도 되면 지금까지 답한 횟수, 상한을 넘겼고 더 확인하지 않으면 마지막 오류
+    fn begin(&self, host: &str, limit: Duration) -> Result<u64, String> {
+        let s = self.0.lock().unwrap();
+        let h = s.hosts.get(host);
+        match h {
+            Some(h) if !limit.is_zero() && h.probes >= DEAD_PROBES && down_for(s.since, h.since) >= limit => Err(h.last.clone()),
+            _ => Ok(h.map_or(0, |h| h.answers)),
+        }
+    }
+
+    // 서버가 답하지 않은 실패
+    fn failed(&self, host: &str, answers: u64, limit: Duration, error: &str) -> Verdict {
+        let mut guard = self.0.lock().unwrap();
+        let s = &mut *guard;
+        let h = s.hosts.entry(host.to_string()).or_default();
+        if limit.is_zero() || h.answers != answers {
+            return Verdict::Counted;
+        }
+        h.last = error.to_string();
+        let first = s.since.is_none();
+        let now = Instant::now();
+        s.since.get_or_insert(now);
+        h.since.get_or_insert(now);
+        if down_for(s.since, h.since) >= limit {
+            h.probes += 1;
+            Verdict::GiveUp
+        } else {
+            Verdict::Wait { first }
+        }
+    }
+
+    // 지금 아무 서버도 답하지 않아 기다리는 중인지 (화면 글자용)
+    fn waiting(&self) -> bool {
+        self.0.lock().unwrap().since.is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+    }
+}
+
+// 연결이 안 됐거나 답이 없어서 난 요청 오류인지 (core/http.rs short_error·within_head의 글 머리)
+fn is_net_error(e: &str) -> bool {
+    ["연결 실패", "시간 초과", "요청 실패"].iter().any(|p| e.starts_with(p))
+}
+
+// ---- 예비 주소 ----
+// 같은 파일을 받을 수 있는 다른 주소 (Modrinth .mrpack의 downloads). 부르는 쪽이 허용한 서버의 주소만 넣는다.
+// 지문이 있는 파일에만 쓴다.
+type Mirrors = std::collections::HashMap<String, Vec<String>>;
+static MIRRORS: std::sync::LazyLock<std::sync::Mutex<Mirrors>> = std::sync::LazyLock::new(Default::default);
+
+pub fn set_mirrors(url: &str, others: Vec<String>) {
+    if !others.is_empty() {
+        MIRRORS.lock().unwrap().insert(url.to_string(), others);
+    }
+}
+
+// 차례로 써 볼 주소 (첫 것이 원래 주소)
+pub fn urls_of(f: &DlFile) -> Vec<String> {
+    let mut urls = vec![f.url.clone()];
+    if f.sha1.is_some() {
+        urls.extend(MIRRORS.lock().unwrap().get(&f.url).into_iter().flatten().cloned());
+    }
+    urls
 }
 
 // 본문의 다음 조각을 기다린다. stall 동안 안 오면 멈춘 것이다.
@@ -338,8 +453,12 @@ async fn fetch_one(client: &reqwest::Client, key: Option<&Keyed>, pace: &Pace, f
             return Ok(());
         }
     }
-    let open_fn = |from: u64| async move { open(client, key, &f.url, f.sha1.is_none(), from, pace.head).await.map(source_of) };
-    fetch_core(&open_fn, pace, f, prog, cancel, tries, 500, log).await
+    let urls = urls_of(f);
+    let open_fn = |i: usize, from: u64| {
+        let url = urls[i].clone();
+        async move { open(client, key, &url, f.sha1.is_none(), from, pace.head).await.map(source_of) }
+    };
+    fetch_urls(&open_fn, &urls, pace, f, prog, cancel, tries, 500, log).await
 }
 
 // 받다 만 .part가 이만큼 오래되면 믿지 않고 지운다.
@@ -409,6 +528,44 @@ fn prepare_part(tmp: &Path, size: u64, cap: u64, stop: &dyn Fn() -> bool) -> Opt
     Some((n, h, file))
 }
 
+// 다 받고 지문까지 맞는 .part면 그 크기 (제자리에 놓지 못하고 남은 것: 다시 받지 않는다). 링크는 쓰지 않는다.
+fn complete_part(tmp: &Path, want: &str, size: Option<u64>, cap: u64, stop: &dyn Fn() -> bool) -> Option<u64> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(0x0020_0000).open(tmp).ok()?;
+    let meta = file.metadata().ok()?;
+    let linked = meta.file_attributes() & 0x400 != 0 || crate::game::dedup::handle_info(&file).is_none_or(|i| i.1 != 1);
+    let n = meta.len();
+    if !meta.is_file() || linked || n > cap || size.is_some_and(|s| s != n) {
+        return None;
+    }
+    sha1_file_until(tmp, stop).filter(|got| got.eq_ignore_ascii_case(want)).map(|_| n)
+}
+
+// 받은 .part를 제자리에 놓는다. 백신 등이 잠깐 잡은 것(윈도우 오류 5·32·33)이면 점점 길게 쉬며 이름만 다시 바꾼다 (모두 약 2.5초).
+// 취소한 뒤에는 바꾸지 않는다. 시작한 이름 바꾸기는 끝까지 기다려 뒤늦게 파일이 생기지 않게 한다.
+const PLACE_RETRIES: u32 = 6;
+const PLACE_STEP: Duration = Duration::from_millis(40);
+
+async fn place(tmp: &Path, to: &Path, cancel: &CancellationToken) -> Result<(), String> {
+    let mut n = 0;
+    loop {
+        if cancel.is_cancelled() {
+            return Err(crate::game::control::CANCELLED.into());
+        }
+        match tokio::fs::rename(tmp, to).await {
+            Ok(()) => return Ok(()),
+            Err(e) if n < PLACE_RETRIES && matches!(e.raw_os_error(), Some(5 | 32 | 33)) => {
+                tokio::select! {
+                    _ = cancel.cancelled() => {}
+                    _ = tokio::time::sleep(PLACE_STEP * (1 << n)) => {}
+                }
+                n += 1;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
 fn mb(bytes: u64) -> String {
     format!("{:.1}MB", bytes as f64 / (1024.0 * 1024.0))
 }
@@ -425,10 +582,31 @@ const TOO_BIG: &str = "받을 파일이 너무 커요";
 // 파일 하나를 받는다. open_fn(from)은 from바이트부터(0이면 처음부터) 받는 응답을 돌려준다.
 // 지문과 크기를 둘 다 아는 파일은 받다 만 .part가 있으면 이어받는다(서버가 206과 맞는 Content-Range를 줄 때만). 끝은 언제나 지문 확인.
 // .part는 취소·연결 끊김·멈춤·모자라게 끝남에서는 남기고(다음에 이어받음), 지문 불일치·잘못된 Content-Range·상한 초과에서는 바로 지운다.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 async fn fetch_core<O, Fut>(open_fn: &O, pace: &Pace, f: &DlFile, prog: &Progress, cancel: &CancellationToken, tries: u64, backoff_ms: u64, log: &(dyn Fn(&str) + Sync)) -> Result<(), String>
 where
     O: Fn(u64) -> Fut,
+    Fut: std::future::Future<Output = Result<Source, String>>,
+{
+    fetch_urls(&|_, from| open_fn(from), std::slice::from_ref(&f.url), pace, f, prog, cancel, tries, backoff_ms, log).await
+}
+
+// open_fn(i, from)은 urls[i]를 받는다. 주소가 여럿이면 실패할 때마다 다음 주소로 돌고, 주소마다 tries번까지 해 본다.
+#[allow(clippy::too_many_arguments)]
+async fn fetch_urls<O, Fut>(
+    open_fn: &O,
+    urls: &[String],
+    pace: &Pace,
+    f: &DlFile,
+    prog: &Progress,
+    cancel: &CancellationToken,
+    tries: u64,
+    backoff_ms: u64,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<(), String>
+where
+    O: Fn(usize, u64) -> Fut,
     Fut: std::future::Future<Output = Result<Source, String>>,
 {
     if cancel.is_cancelled() {
@@ -447,10 +625,35 @@ where
         _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
         g = lock_part(&tmp) => g,
     };
-    for attempt in 0..tries {
+    let files: Vec<DlFile> = urls.iter().map(|u| DlFile { url: u.clone(), ..f.clone() }).collect();
+    let hosts: Vec<String> = urls.iter().map(|u| url::Url::parse(u).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default()).collect();
+    let mut used = vec![0u64; urls.len()]; // 주소마다 센 시도
+    let mut dead = vec![false; urls.len()];
+    let (mut cur, mut tried, mut waits) = (0usize, 0u64, 0u32);
+    let unreachable = |host: &str, e: &str| format!("{host}에 {}초 동안 연결되지 않았어요 ({e})", pace.wait.as_secs());
+    // cur 다음부터 돌며 아직 해 볼 주소
+    let next_of = |cur: usize, used: &[u64], dead: &[bool]| (1..=urls.len()).map(|k| (cur + k) % urls.len()).find(|&i| !dead[i] && used[i] < tries);
+    while tries > 0 {
         if cancel.is_cancelled() {
             return Err(crate::game::control::CANCELLED.into());
         }
+        let (f, host, attempt) = (&files[cur], hosts[cur].as_str(), used[cur]);
+        let answers = match prog.net.begin(host, pace.wait) {
+            Ok(n) => n,
+            Err(e) => {
+                last_err = unreachable(host, &e);
+                dead[cur] = true;
+                match next_of(cur, &used, &dead) {
+                    Some(i) => {
+                        cur = i;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
+        };
+        tried += 1;
+        let mut net_fail = false; // 서버가 답하지 않았거나 받다가 끊김
         let mut got: u64 = 0; // 이번에 새로 받은 바이트
         let mut base: u64 = 0; // 이어받기로 이미 있던 바이트 (진행률에 더한 만큼)
         let (began, mut took) = (Instant::now(), Took::default());
@@ -458,6 +661,19 @@ where
             let mut hasher = sha1::Sha1::new();
             let mut from = 0u64;
             let mut part = None; // 이어받을 때만: 검사를 마친 열린 .part
+            if let Some(want) = f.sha1.clone() {
+                let (t, stop, size) = (tmp.clone(), cancel.clone(), f.size);
+                if let Some(n) = tokio::task::spawn_blocking(move || complete_part(&t, &want, size, cap, &|| stop.is_cancelled())).await.unwrap_or(None) {
+                    base = n;
+                    prog.done.fetch_add(n, Ordering::Relaxed);
+                    prog.resumed.fetch_add(n, Ordering::Relaxed);
+                    return place(&tmp, &f.path, cancel).await;
+                }
+                // 지문을 읽다가 취소한 것이면 완성된 .part를 아래에서 지우지 않게 여기서 끝낸다
+                if cancel.is_cancelled() {
+                    return Err(crate::game::control::CANCELLED.to_string());
+                }
+            }
             if let (Some(_), Some(size)) = (&f.sha1, f.size) {
                 let (t, stop) = (tmp.clone(), cancel.clone());
                 if let Some((n, h, file)) = tokio::task::spawn_blocking(move || prepare_part(&t, size, cap, &|| stop.is_cancelled())).await.unwrap_or(None) {
@@ -467,11 +683,12 @@ where
             let asked = Instant::now();
             let res = tokio::select! {
                 _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
-                r = open_fn(from) => r,
+                r = open_fn(cur, from) => r,
             };
             took.head = asked.elapsed();
             took.silent = took.head;
-            let res = res?;
+            let res = res.inspect_err(|e| net_fail = is_net_error(e))?;
+            prog.net.answered(host);
             if !(200..300).contains(&res.status) {
                 if from > 0 && res.status == 416 {
                     let _ = tokio::fs::remove_file(&tmp).await; // 이어받을 자리가 서버 파일과 맞지 않음
@@ -542,8 +759,9 @@ where
                         n = next_chunk(&mut s, pace, &prog.fresh, may_cut_early) => n,
                     };
                     took.silent = took.silent.max(waiting.elapsed());
-                    let Some(chunk) = next? else { return Ok(()) };
-                    let chunk = chunk?;
+                    let Some(chunk) = next.inspect_err(|_| net_fail = true)? else { return Ok(()) };
+                    let chunk = chunk.inspect_err(|_| net_fail = true)?;
+                    prog.net.answered(host);
                     prog.fresh.fetch_add(chunk.len() as u64, Ordering::Relaxed);
                     // 속도 제한이 있으면 제한에 맞게 쉬었다가 쓴다 (쉬는 동안에도 취소는 바로 먹는다)
                     tokio::select! {
@@ -576,6 +794,7 @@ where
             // 지문 없이 크기만 아는 파일은 크기로 끊긴 것을 가린다 (지문이 있으면 지문이 확인한다)
             if !size_matches(f.sha1.is_some(), f.size, total) {
                 let _ = tokio::fs::remove_file(&tmp).await;
+                net_fail = f.size.is_some_and(|s| total < s);
                 return Err(format!("받은 파일 크기가 달라요 ({total}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
             }
             if let Some(want) = &f.sha1 {
@@ -583,19 +802,20 @@ where
                 if !have.eq_ignore_ascii_case(want) {
                     // 예상보다 모자라게 끝났으면 끊긴 것이므로 남겨서 이어받게 한다
                     if f.size.is_some_and(|s| total < s) {
+                        net_fail = true;
                         return Err(format!("받은 파일이 모자라요 ({total}바이트, 예상 {}바이트)", f.size.unwrap_or(0)));
                     }
                     let _ = tokio::fs::remove_file(&tmp).await;
                     return Err("받은 파일의 지문(sha1)이 맞지 않아요".into());
                 }
             }
-            tokio::fs::rename(&tmp, &f.path).await.map_err(|e| e.to_string())
+            place(&tmp, &f.path, cancel).await
         }
         .await;
         if !matches!(&result, Err(e) if e == crate::game::control::CANCELLED) {
             took.all = began.elapsed();
             let error = result.as_ref().err().map(String::as_str);
-            if let Some(line) = prog.trace.note(f, attempt + 1, &took, pace.slow, got, error) {
+            if let Some(line) = prog.trace.note(f, tried, &took, pace.slow, got, error) {
                 log(&line);
             }
         }
@@ -608,14 +828,36 @@ where
                 if e == crate::game::control::CANCELLED {
                     return Err(e); // 취소: .part는 남긴다
                 }
+                let verdict = if net_fail { prog.net.failed(host, answers, pace.wait, &e) } else { Verdict::Counted };
                 last_err = e;
-                if attempt + 1 < tries {
-                    // 쉬는 동안 취소하면 바로 깬다 (다음 바퀴의 처음에서 취소로 끝난다)
+                let waiting = matches!(verdict, Verdict::Wait { .. });
+                let pause = match verdict {
+                    Verdict::Counted => {
+                        used[cur] += 1;
+                        backoff_ms * used[cur]
+                    }
+                    Verdict::Wait { first } => {
+                        if first {
+                            log(&format!(" 받기 기록: 서버가 답하지 않아 다시 연결되길 기다려요 (최대 {}초)", pace.wait.as_secs()));
+                        }
+                        backoff_ms * (1 << waits.min(4)).min(10)
+                    }
+                    Verdict::GiveUp => {
+                        last_err = unreachable(host, &last_err);
+                        dead[cur] = true;
+                        0
+                    }
+                };
+                let Some(next) = next_of(cur, &used, &dead) else { break };
+                // 다른 주소가 남아 있으면 바로 해 보고, 한 바퀴 돌았을 때만 쉰다. 쉬는 동안 취소하면 바로 깬다.
+                if next <= cur {
+                    waits += u32::from(waiting);
                     tokio::select! {
                         _ = cancel.cancelled() => {}
-                        _ = tokio::time::sleep(Duration::from_millis(backoff_ms * (attempt + 1))) => {}
+                        _ = tokio::time::sleep(Duration::from_millis(pause)) => {}
                     }
                 }
+                cur = next;
             }
         }
     }
@@ -624,7 +866,7 @@ where
 
 // 파일 하나를 한 번만 받아 본다 (다시 시도하지 않고, 열쇠도 보내지 않는다). 막힌 파일용.
 pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(), String> {
-    let (client, prog, pace) = (crate::core::http::client_no_redirect(), Progress::default(), Pace::current());
+    let (client, prog, pace) = (crate::core::http::client_no_redirect(), Progress::default(), Pace { wait: Duration::ZERO, ..Pace::current() });
     // 취소는 fetch_one 안에서 바로 알아챈다. 밖에서 버리면(select) 하던 파일 작업이 돌아온 뒤에도 남아 파일이 뒤늦게 생긴다.
     fetch_one(&client, None, &pace, f, &prog, cancel, 1, &|_| {}).await
 }
@@ -632,22 +874,42 @@ pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(),
 // CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
 pub async fn download_curseforge(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let key = crate::packs::curseforge::key().map(|key| Keyed { key });
-    download_with(files, stage, true, key, None, cancel, log).await
+    download_with(files, stage, true, key, None, true, cancel, log).await
 }
 
 // 목록의 파일을 받는다. full_check면 이미 있는 파일도 지문을 다시 계산한다 (무결성 검사).
 // log는 진행률 줄을 받는다. 취소되면 CANCELLED 오류.
 pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, full_check, None, None, cancel, log).await
+    download_with(files, stage, full_check, None, None, true, cancel, log).await
+}
+
+// 취소 버튼도 진행률도 없는 곳용 (모드 하나 받기 등): 끊긴 인터넷을 기다리지 않고 금방 실패를 알린다.
+pub async fn download_soon(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    download_with(files, stage, true, None, None, false, cancel, log).await
+}
+
+pub async fn download_curseforge_soon(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let key = crate::packs::curseforge::key().map(|key| Keyed { key });
+    download_with(files, stage, true, key, None, false, cancel, log).await
 }
 
 // 못 받아도 되는 파일을 미리 받는다 (모드 로더 라이브러리). 동시에 parallel개까지(설정이 더 적으면 설정대로), 몇 개가 실패하면 나머지는 해 보지 않고 바로 오류로 끝낸다.
 pub async fn download_ahead(files: Vec<DlFile>, stage: &str, parallel: usize, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, true, None, Some(parallel), cancel, log).await
+    download_with(files, stage, true, None, Some(parallel), false, cancel, log).await
 }
 
-// ahead: 미리 받기(download_ahead)일 때 동시에 받을 수
-async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: Option<Keyed>, ahead: Option<usize>, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+// ahead: 미리 받기(download_ahead)일 때 동시에 받을 수. patient: 끊긴 인터넷을 기다릴지
+#[allow(clippy::too_many_arguments)]
+async fn download_with(
+    files: Vec<DlFile>,
+    stage: &str,
+    full_check: bool,
+    key: Option<Keyed>,
+    ahead: Option<usize>,
+    patient: bool,
+    cancel: CancellationToken,
+    log: &(dyn Fn(&str) + Sync),
+) -> Result<(), String> {
     // 이미 있는 파일 확인(무결성 검사면 지문까지)은 파일이 수천 개라 여러 일꾼이 나눠서 한다
     let ok = crate::core::system::blocking(|| crate::core::system::par_map(&files, |f| is_valid(f, full_check)));
     let todo: Vec<DlFile> = files.into_iter().zip(ok).filter(|(_, ok)| !ok).map(|(f, _)| f).collect();
@@ -658,7 +920,11 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
     let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
     let prog = Arc::new(Progress::default());
     let client = crate::core::http::client_no_redirect(); // 리다이렉트는 open이 직접 검사하며 따라간다
-    let pace = Arc::new(Pace::current());
+    let mut pace = Pace::current();
+    if !patient {
+        pace.wait = Duration::ZERO;
+    }
+    let pace = Arc::new(pace);
     let key = key.as_ref();
     let mut meter = SpeedMeter::default();
     let mut last = Instant::now() - Duration::from_secs(2);
@@ -675,6 +941,7 @@ async fn download_with(files: Vec<DlFile>, stage: &str, full_check: bool, key: O
             // 이어받아 처음부터 있던 바이트는 속도·남은 시간에서 뺀다 (한꺼번에 늘어 속도가 튀는 것 방지)
             let r = prog.resumed.load(Ordering::Relaxed).min(d);
             let speed = meter.update(d - r, total - r);
+            let speed = if prog.net.waiting() { Some(NET_WAIT_TEXT.to_string()) } else { speed };
             log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
         }
     };
@@ -1076,7 +1343,15 @@ mod tests {
     }
 
     fn pace() -> Pace {
-        Pace { stall: Duration::from_secs(5), early: EARLY_STALL, early_others: EARLY_OTHERS_BYTES, head: Duration::from_secs(5), slow: Duration::from_secs(60), throttle: Throttle::new(0) }
+        Pace {
+            stall: Duration::from_secs(5),
+            early: EARLY_STALL,
+            early_others: EARLY_OTHERS_BYTES,
+            head: Duration::from_secs(5),
+            slow: Duration::from_secs(60),
+            wait: Duration::ZERO,
+            throttle: Throttle::new(0),
+        }
     }
 
     fn file(dir: &Path, d: &[u8]) -> DlFile {
@@ -1760,6 +2035,213 @@ mod tests {
         assert_eq!((ra, rb), (Ok(()), Ok(())));
         assert_eq!(std::fs::read(&f.path).unwrap(), d);
         assert!(!part_of(&f).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- 끊긴 인터넷·예비 주소·다 받은 파일 ----
+    type Answer = Result<Source, String>;
+
+    // 준비한 답(오류 포함)을 차례로 내주고, 다 쓰면 연결 실패
+    fn answers(v: Vec<Answer>, froms: &Mutex<Vec<u64>>) -> impl Fn(u64) -> std::future::Ready<Answer> + '_ {
+        let q = Mutex::new(VecDeque::from(v));
+        move |from| {
+            froms.lock().unwrap().push(from);
+            std::future::ready(q.lock().unwrap().pop_front().unwrap_or_else(|| Err("연결 실패".into())))
+        }
+    }
+
+    fn patient(ms: u64) -> Pace {
+        Pace { wait: Duration::from_millis(ms), ..pace() }
+    }
+
+    #[tokio::test]
+    async fn outage_then_back_resumes_from_part() {
+        let (d, dir) = (data(), tdir("outage"));
+        let f = file(&dir, &d);
+        let mut v = vec![Ok(src(200, None, ok(&d[..300]).into_iter().chain([Err("요청 실패: reset".to_string())]).collect()))];
+        v.extend((0..8).map(|_| Err("연결 실패".to_string())));
+        v.push(Ok(rest(&d, 300)));
+        let (froms, prog, logs) = (Mutex::new(vec![]), Progress::default(), Mutex::new(vec![]));
+        let r = fetch_core(&answers(v, &froms), &patient(20_000), &f, &prog, &CancellationToken::new(), 3, 1, &|l| logs.lock().unwrap().push(l.to_string())).await;
+        r.unwrap();
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert_eq!(*froms.lock().unwrap(), [vec![0], vec![300; 9]].concat());
+        assert_eq!(prog.done.load(Ordering::Relaxed), 1000);
+        assert_eq!(logs.lock().unwrap().iter().filter(|l| l.starts_with(" 받기 기록: 서버가 답하지 않아")).count(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 계속 끊겨 있으면 상한에서 실패한다. 파일이 많아도 시간이 곱해지지 않는다 (파일마다 따로 기다리면 200/4 × 0.3초 = 15초)
+    #[tokio::test]
+    async fn outage_limit_is_for_the_whole_batch() {
+        let dir = tdir("dead");
+        let files: Vec<DlFile> = (0..200).map(|i| DlFile { url: "https://x/a".into(), path: dir.join(i.to_string()), sha1: None, size: None }).collect();
+        let (pc, prog, cancel, calls) = (patient(300), Progress::default(), CancellationToken::new(), AtomicU64::new(0));
+        let fetch = |f: DlFile, tries: u64| {
+            let (pc, prog, cancel, calls) = (&pc, &prog, &cancel, &calls);
+            async move {
+                let open = |_from: u64| {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    std::future::ready(Err::<Source, _>("연결 실패".to_string()))
+                };
+                fetch_core(&open, pc, &f, prog, cancel, tries, 10, &|_| {}).await
+            }
+        };
+        let began = Instant::now();
+        let e = run_rounds(files, 4, Duration::ZERO, &cancel, fetch, &|_| {}, &mut || {}).await.unwrap_err();
+        let took = began.elapsed();
+        assert!(took >= Duration::from_millis(300), "기다리지 않았어요: {took:?}");
+        assert!(took < Duration::from_secs(3), "시간이 곱해졌어요: {took:?}");
+        assert!(e.contains("파일 200개를 받지 못했어요") && e.contains("초 동안 연결되지 않았어요"), "{e}");
+        assert!(calls.load(Ordering::Relaxed) < 100, "{}", calls.load(Ordering::Relaxed));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 상한을 넘긴 서버가 있어도 다른 서버의 파일은 받고, 답이 온 서버는 다시 정상으로 본다
+    #[test]
+    fn dead_server_does_not_block_others() {
+        let net = Net::default();
+        let limit = Duration::from_nanos(1);
+        net.failed("a", 0, limit, "연결 실패");
+        std::thread::sleep(Duration::from_millis(2));
+        for _ in 0..DEAD_PROBES {
+            net.failed("a", 0, limit, "연결 실패");
+        }
+        assert!(net.begin("a", limit).is_err());
+        assert!(net.begin("b", limit).is_ok());
+        net.answered("b");
+        assert!(!net.waiting());
+        net.answered("a");
+        assert!(net.begin("a", limit).is_ok());
+    }
+
+    #[tokio::test]
+    async fn cancel_while_waiting_for_network_stops_at_once() {
+        let (d, dir) = (data(), tdir("cwait"));
+        let f = file(&dir, &d);
+        let cancel = CancellationToken::new();
+        let c = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(700)).await;
+            c.cancel();
+        });
+        let froms = Mutex::new(vec![]);
+        let began = Instant::now();
+        // 쉬는 시간 0.2·0.4·0.8초: 세 번째 쉬는 중에 취소
+        let r = fetch_core(&answers(vec![], &froms), &patient(60_000), &f, &Progress::default(), &cancel, 3, 200, &|_| {}).await;
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+        assert!(began.elapsed() < Duration::from_millis(1100), "{:?}", began.elapsed());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn status_errors_are_not_waited_for() {
+        for status in [404, 410] {
+            let (d, dir) = (data(), tdir("gone"));
+            let f = file(&dir, &d);
+            let froms = Mutex::new(vec![]);
+            let v = (0..3).map(|_| Ok(src(status, None, vec![]))).collect();
+            let began = Instant::now();
+            let e = fetch_core(&answers(v, &froms), &patient(60_000), &f, &Progress::default(), &CancellationToken::new(), 3, 1, &|_| {}).await.unwrap_err();
+            assert!(e.ends_with(&format!("HTTP {status}")), "{e}");
+            assert_eq!(froms.lock().unwrap().len(), 3);
+            assert!(began.elapsed() < Duration::from_secs(1));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    // 첫 주소가 안 되면(없음·끊김·지문 틀림) 쉬지 않고 다음 주소로. .part는 이어받는다.
+    #[tokio::test]
+    async fn next_address_is_used_when_one_fails() {
+        let d = data();
+        let urls = ["https://a/x".to_string(), "https://b/x".to_string()];
+        type First = fn(&[u8]) -> Answer;
+        let cases: [(First, u64); 4] =
+            [(|_| Ok(src(404, None, vec![])), 0), (|_| Err("연결 실패".into()), 0), (|_| Ok(src(200, None, ok(&[1u8; 1000]))), 0), (|d| Ok(src(200, None, ok(&d[..300]))), 300)];
+        for (first, from) in cases {
+            let dir = tdir("mirror");
+            let f = file(&dir, &d);
+            let asked = Mutex::new(vec![]);
+            let open = |i: usize, at: u64| {
+                asked.lock().unwrap().push((i, at));
+                std::future::ready(match (i, at) {
+                    (0, _) => first(&d),
+                    (_, 0) => Ok(src(200, None, ok(&d))),
+                    _ => Ok(rest(&d, at as usize)),
+                })
+            };
+            let began = Instant::now();
+            fetch_urls(&open, &urls, &patient(60_000), &f, &Progress::default(), &CancellationToken::new(), 3, 2000, &|_| {}).await.unwrap();
+            assert_eq!(*asked.lock().unwrap(), vec![(0, 0), (1, from)]);
+            assert!(began.elapsed() < Duration::from_secs(1));
+            assert_eq!(std::fs::read(&f.path).unwrap(), d);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    // 대상 파일을 다른 프로그램이 잡고 있는 상태
+    fn hold(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::write(path, b"old").unwrap();
+        std::fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap()
+    }
+
+    #[tokio::test]
+    async fn briefly_locked_target_only_renames_again() {
+        let (d, dir) = (data(), tdir("lockb"));
+        let f = file(&dir, &d);
+        let held = hold(&f.path);
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(held);
+        });
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        run(&s, &f, &Progress::default(), 1, &|_| {}).await.unwrap();
+        release.join().unwrap();
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn complete_part_is_not_downloaded_again() {
+        for known_size in [true, false] {
+            let (d, dir) = (data(), tdir("lockl"));
+            let f = DlFile { size: known_size.then_some(1000), ..file(&dir, &d) };
+            let held = Mutex::new(Some(hold(&f.path)));
+            let (s, prog) = (Script::new(vec![src(200, None, ok(&d))]), Progress::default());
+            // 첫 시도가 실패했다고 적힐 때 놓아준다
+            run(&s, &f, &prog, 3, &|l| {
+                if l.contains("실패(") {
+                    held.lock().unwrap().take();
+                }
+            })
+            .await
+            .unwrap();
+            assert_eq!(s.froms(), vec![0]);
+            assert_eq!(std::fs::read(&f.path).unwrap(), d);
+            assert_eq!(prog.done.load(Ordering::Relaxed), 1000);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[tokio::test]
+    async fn cancel_while_target_is_locked_leaves_part_only() {
+        let (d, dir) = (data(), tdir("lockc"));
+        let f = file(&dir, &d);
+        let held = hold(&f.path);
+        let cancel = CancellationToken::new();
+        let c = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            c.cancel();
+        });
+        let s = Script::new(vec![src(200, None, ok(&d))]);
+        let r = fetch_core(&s.opener(), &pace(), &f, &Progress::default(), &cancel, 3, 0, &|_| {}).await;
+        assert_eq!(r, Err(crate::game::control::CANCELLED.to_string()));
+        drop(held);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(std::fs::read(&f.path).unwrap(), b"old");
+        assert_eq!(std::fs::read(part_of(&f)).unwrap(), d);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
