@@ -168,7 +168,7 @@ fn pack_entry(raw: &crate::packs::RawLog) -> Option<Value> {
     if version.is_empty() {
         return None;
     }
-    Some(json!({ "version": version, "date": date_of(&json!(raw.date)), "notes": notes_from_text(&raw.text) }))
+    Some(json!({ "version": version, "date": date_of(&json!(raw.date)), "notes": notes_from_text(&raw.text), "mc": raw.mc }))
 }
 
 // 서버 모드로 관리하지 않는 인스턴스의 "모드팩" 탭: 그 모드팩을 받은 곳(Modrinth·CurseForge·FTB)의 변경 내역
@@ -181,7 +181,7 @@ async fn load_pack(inst: crate::game::instance::Instance, fresh: bool) -> Value 
         };
         return json!({ "ok": true, "entries": [], "publishedAt": null, "fromCache": false, "note": note });
     };
-    let key = format!("pack:{}:{}", src.provider, src.project_id);
+    let key = format!("pack:{}:{}:{}", src.provider, src.project_id, inst.mc_version);
     if !fresh {
         if let Some((at, e, _)) = MEMO.lock().unwrap().get_or_insert_with(HashMap::new).get(&key) {
             if at.elapsed() < MEMORY {
@@ -189,7 +189,7 @@ async fn load_pack(inst: crate::game::instance::Instance, fresh: bool) -> Value 
             }
         }
     }
-    match crate::packs::changelog_entries(&src.provider, &src.project_id).await {
+    match crate::packs::changelog_entries(&src.provider, &src.project_id, &inst.mc_version).await {
         Ok(list) => {
             let entries: Vec<Value> = list.iter().filter_map(pack_entry).take(MAX_ENTRIES).collect();
             MEMO.lock().unwrap().get_or_insert_with(HashMap::new).insert(key, (Instant::now(), entries.clone(), None));
@@ -296,9 +296,19 @@ mod tests {
         let html = "<p>고침</p><ul><li>모드 <b>추가</b></li><li>설정 변경</li></ul><br/>끝";
         assert_eq!(notes_from_text(html), vec!["고침", "모드 추가", "설정 변경", "끝"]);
         assert!(notes_from_text("").is_empty());
-        let e = pack_entry(&crate::packs::RawLog { version: "  ⚠️ 5.4.1 for 1.20.1 (CurseForge) ".into(), date: "2026-11-01".into(), text: "- a".into() }).unwrap();
+        let e = pack_entry(&crate::packs::RawLog { version: "  ⚠️ 5.4.1 for 1.20.1 (CurseForge) ".into(), date: "2026-11-01".into(), text: "- a".into(), mc: vec!["1.20.1".into()] }).unwrap();
+        assert_eq!(e["mc"], json!(["1.20.1"]));
         assert_eq!((e["date"].as_str(), e["notes"][0].as_str()), (Some("2026-11-01"), Some("a")));
-        assert!(pack_entry(&crate::packs::RawLog { version: " ".into(), date: String::new(), text: String::new() }).is_none());
+        assert!(pack_entry(&crate::packs::RawLog { version: " ".into(), date: String::new(), text: String::new(), mc: vec![] }).is_none());
+    }
+
+    // 새 게임 버전용만 잔뜩 올라와도 내 게임 버전용이 빠지지 않는다
+    #[test]
+    fn logs_keep_my_game_version() {
+        let list: Vec<(u8, &str)> = vec![(1, "26.3"), (2, "26.3"), (3, "26.3"), (4, "1.20.1"), (5, "1.21"), (6, ""), (7, "1.20.1")];
+        let pick = |mc: &str| crate::packs::pick_logs(list.clone(), 2, mc, |v| Some(v.1.to_string()).filter(|m| !m.is_empty()).into_iter().collect()).iter().map(|v| v.0).collect::<Vec<_>>();
+        assert_eq!(pick("1.20.1"), vec![1, 2, 4, 6]);
+        assert_eq!(pick(""), vec![1, 2]);
     }
 
     #[test]

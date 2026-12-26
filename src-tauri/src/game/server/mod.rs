@@ -126,13 +126,15 @@ pub fn server_install_cancel(id: String) -> Value {
 // 서버 파일만 다시 받기 (월드·모드는 그대로)
 #[tauri::command]
 pub fn server_reinstall(app: AppHandle, id: String) -> Value {
-    let Some(mut info) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
     if run::state_of(&id).is_some() {
         return fail("서버가 켜져 있어요. 끈 뒤에 다시 받을 수 있어요.");
     }
-    info.installed = false;
-    info.launch = None;
-    if let Err(e) = model::write(&info) {
+    let reset = model::update(&id, |s| {
+        s.installed = false;
+        s.launch = None;
+        Ok(())
+    });
+    if let Err(e) = reset {
         return fail(e);
     }
     server_install(app, id)
@@ -181,16 +183,19 @@ pub fn server_log(id: String) -> Value {
 // 서버 설정 칸: 이름·포트·메모리·Java·JVM 인자·자동 다시 켜기. 켜져 있을 때 바꾼 값은 다시 켜야 적용된다.
 #[tauri::command]
 pub async fn server_update(app: AppHandle, id: String, changes: Value) -> Value {
-    let Some(cur) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
-    let others: Vec<u16> = model::list().iter().filter(|s| s.id != id).map(|s| s.port).collect();
-    let next = match model::apply_changes(&cur, &changes, &others, crate::game::settings::total_ram()) {
-        Ok(n) => n,
-        Err(e) => return fail(e),
+    let mut before = None;
+    // 다른 서버와 같은 포트로는 못 바꾼다 (others가 막는다. 잠근 채로 봐서 두 서버가 같은 포트를 같이 잡지 못한다). 켜진 채 포트를 바꾸면 다음에 켤 때 적용된다.
+    let saved = model::update(&id, |s| {
+        let others: Vec<u16> = model::list().iter().filter(|o| o.id != id).map(|o| o.port).collect();
+        let next = model::apply_changes(s, &changes, &others, crate::game::settings::total_ram())?;
+        before = Some(std::mem::replace(s, next));
+        Ok(())
+    });
+    let (cur, next) = match (before, saved) {
+        (Some(cur), Ok(next)) => (cur, next),
+        (_, Err(e)) => return fail(e),
+        _ => return fail("저장하지 못했어요."),
     };
-    // 켜져 있는 다른 서버와 같은 포트로는 못 바꾼다 (위 others가 이미 막는다). 켜진 채 포트를 바꾸면 다음에 켤 때 적용된다.
-    if let Err(e) = model::write(&next) {
-        return fail(e);
-    }
     // 포트 자동 열기는 켜져 있는 서버에 바로 적용한다 (아직 준비 중이면 실행할 때 launch가 연다)
     if cur.upnp != next.upnp && run::process_of(&id).is_some() {
         if next.upnp {
@@ -228,10 +233,12 @@ pub fn server_wake_link(id: String, address: String) -> Value {
 // 링크 바꾸기: 새 열쇠를 만들어 예전 링크로는 켤 수 없게 한다
 #[tauri::command]
 pub fn server_remote_new_key(id: String) -> Value {
-    let Some(mut s) = model::read(&id) else { return fail("서버를 찾지 못했어요.") };
-    s.remote_key = sleep::new_key();
-    match model::write(&s) {
-        Ok(()) => json!({ "ok": true, "server": view(&s) }),
+    let changed = model::update(&id, |s| {
+        s.remote_key = sleep::new_key();
+        Ok(())
+    });
+    match changed {
+        Ok(s) => json!({ "ok": true, "server": view(&s) }),
         Err(e) => fail(e),
     }
 }

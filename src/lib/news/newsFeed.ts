@@ -6,6 +6,7 @@ import { inTauri, invoke } from '../tauri';
 import { packItemsOrKept, type KeptPack } from './keepPack';
 import { kindLabel, noticeKind, relevant, type NewsKind } from './newsKind';
 import { wantsServerNotes } from './serverNotes';
+import { otherGame } from '../../pages/instances/packButton';
 import type { Instance, ListResult } from '../../pages/instances/types';
 import type { PatchEntry, PatchNotesResult } from '../../bridge/types';
 
@@ -144,7 +145,8 @@ export async function loadNews(fresh = false): Promise<void> {
       const pack = `${inst.source?.provider}:${inst.source?.projectId}`;
       const items = packItemsOrKept(
         r.ok,
-        r.entries.slice(0, KEEP.pack).map((e) => toItem('pack', e, inst.name, inst.id)),
+        r.entries.filter((e) => !otherGame(e.mc, inst.mcVersion)).slice(0, KEEP.pack) // 다른 게임 버전용 소식은 뺀다
+          .map((e) => toItem('pack', e, inst.name, inst.id)),
         keptPacks.get(inst.id),
         pack,
       );

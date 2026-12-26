@@ -13,6 +13,7 @@ import { loaderLabel } from "./instances/types";
 import { AskDialog, type Ask } from "./instances/parts";
 import CreateServerDialog from "./servers/CreateServerDialog";
 import { EulaDialog, MultiRunDialog } from "./servers/ServerDialogs";
+import { usePageBack } from "./find/list";
 import ContentMarket from "./instances/tabs/ContentMarket";
 import type { FindKind } from "./instances/content";
 import { serverAsInstance } from "./servers/asInstance";
@@ -173,6 +174,7 @@ export default function ServersPage({ active }: { active: boolean }) {
       ? market.kind
       : (marketKinds[0] ?? "datapacks");
   const inMarket = Boolean(market && server);
+  usePageBack(pick.picking && !inMarket, "servers", () => pick.stop()); // 여러 개 고르는 중의 Esc·뒤로는 고르기만 끝낸다
   const closeMarket = () => {
     setTab(marketKind === "mods" ? "mods" : "worlds");
     setMarket(null);

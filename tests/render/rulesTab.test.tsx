@@ -66,10 +66,12 @@ test('-1을 받는 규칙은 모두 -1을 그대로 적고 저장한다', async 
   }
 });
 
-test('음수가 없는 규칙에는 빼기를 적을 수 없다', async () => {
+test('음수를 못 쓰는 규칙에 -1을 적으면 1로 바꿔 저장하지 않고 까닭을 알린다', async () => {
   await open();
-  assert.equal(await type('시야 거리', '-12'), '12');
-  assert.deepEqual(saved, [{ 'view-distance': '12' }]);
+  assert.equal(await type('최대 인원', '-1'), '-1');
+  assert.equal(toasts.at(-1), '1 이상이어야 해요.');
+  assert.equal(box('최대 인원').value, '20');
+  assert.deepEqual(saved, []);
 });
 
 test('빼기만 적거나 비우거나 범위 밖이면 저장하지 않고 원래 값으로 돌아간다', async () => {

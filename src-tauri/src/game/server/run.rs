@@ -228,8 +228,12 @@ pub async fn pack_gate(
     if let Some(now) = model::read(&info.id) {
         *info = now;
     }
-    if info.pack_pending.take().is_some() {
-        model::write(info).map_err(|e| format!("모드팩 단계를 마쳤지만 기록하지 못했어요. 다시 받기를 눌러 주세요. ({e})"))?;
+    if info.pack_pending.is_some() {
+        let done = model::update(&info.id, |s| {
+            s.pack_pending = None;
+            Ok(())
+        });
+        *info = done.map_err(|e| format!("모드팩 단계를 마쳤지만 기록하지 못했어요. 다시 받기를 눌러 주세요. ({e})"))?;
     }
     Ok(())
 }
@@ -307,9 +311,10 @@ fn refuse(reason: &str, message: String) -> Value {
 
 // EULA 동의 기록: 사용자가 EULA 창에서 동의했을 때만 부른다.
 pub fn accept_eula(id: &str) -> Result<(), String> {
-    let mut info = model::read(id).ok_or("서버를 찾지 못했어요.")?;
-    info.eula_accepted = true;
-    model::write(&info)?;
+    let info = model::update(id, |s| {
+        s.eula_accepted = true;
+        Ok(())
+    })?;
     write_eula(&info)
 }
 
@@ -325,12 +330,13 @@ fn write_eula(info: &ServerInfo) -> Result<(), String> {
 // server.properties의 포트를 server.json과 맞춘다 (파일이 없을 때만 포트만 적어 둔다. 나머지는 서버가 채운다).
 // 파일이 있는데 못 읽으면 켜기를 멈춘다 (빈 글로 보고 쓰면 다른 설정이 모두 사라진다). UTF-8이 아니어도 다른 줄의 바이트는 그대로 둔다.
 fn sync_port(info: &ServerInfo) -> Result<(), String> {
-    let file = model::dir_of(&info.id).join("server.properties");
-    let bytes = super::props::read_file(&file)?.unwrap_or_default();
-    if super::props::get(&String::from_utf8_lossy(&bytes), "server-port").as_deref() == Some(&info.port.to_string()) {
-        return Ok(());
-    }
-    crate::core::jsonfile::write_atomic(&file, &super::props::set_bytes(&bytes, "server-port", &info.port.to_string()))
+    let port = info.port.to_string();
+    super::props::edit_file(&model::dir_of(&info.id).join("server.properties"), |bytes| {
+        if super::props::get(&String::from_utf8_lossy(bytes), "server-port").as_deref() == Some(&port) {
+            return Ok(bytes.to_vec());
+        }
+        Ok(super::props::set_bytes(bytes, "server-port", &port))
+    })
 }
 
 pub async fn start(app: &AppHandle, id: &str) -> Value {
@@ -489,9 +495,11 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
     // 켠 시각만 저장한다. 준비하는 동안 설정에서 바꾼 것(이름·메모리·자동 켜기·포트·포트 자동 열기)을 덮어쓰지 않게 디스크에서 다시 읽어 그 칸만 바꾼다.
     // 실제로 켠 서버의 포트·메모리는 지금 켠 값(info)이다 (RUNNING에도 그 값이 있다). 저장된 포트는 다음에 켤 때 적용된다.
     let port = info.port;
-    let mut saved = model::read(id).unwrap_or_else(|| info.clone());
-    saved.last_started = Some(chrono::Utc::now().to_rfc3339());
-    let _ = model::write(&saved);
+    let saved = model::update(id, |s| {
+        s.last_started = Some(chrono::Utc::now().to_rfc3339());
+        Ok(())
+    })
+    .unwrap_or_else(|_| model::read(id).unwrap_or_else(|| info.clone()));
     let (use_upnp, use_playit) = (saved.upnp, saved.playit);
     launcher_line(app, id, &format!("서버를 켜는 중... (포트 {port})"));
     if (use_upnp || use_playit) && !super::players::online_mode(id) {
@@ -582,10 +590,10 @@ async fn supervise(
         super::upnp::close(&app, &id).await;
         super::playit::close(&app, &id).await;
     }
-    if let Some(mut info) = model::read(&id) {
-        info.play_time = info.play_time.saturating_add(started.elapsed().as_secs());
-        let _ = model::write(&info);
-    }
+    let _ = model::update(&id, |s| {
+        s.play_time = s.play_time.saturating_add(started.elapsed().as_secs());
+        Ok(())
+    });
     match (code, was_starting) {
         (Some(0), _) => launcher_line(&app, &id, "서버가 꺼졌어요."),
         (c, Some(true)) => launcher_line(&app, &id, &format!("서버가 켜지는 도중에 꺼졌어요. (종료 코드 {}) 위의 로그를 확인해 주세요.", c.map(|c| c.to_string()).unwrap_or("?".into()))),
@@ -924,10 +932,10 @@ async fn watch_found(app: AppHandle, id: String, handle: Arc<ProcHandle>, kill: 
         super::upnp::close(&app, &id).await;
         super::playit::close(&app, &id).await;
     }
-    if let Some(mut info) = model::read(&id) {
-        info.play_time = info.play_time.saturating_add(since.elapsed().as_secs());
-        let _ = model::write(&info);
-    }
+    let _ = model::update(&id, |s| {
+        s.play_time = s.play_time.saturating_add(since.elapsed().as_secs());
+        Ok(())
+    });
     launcher_line(&app, &id, "서버가 꺼졌어요. (런처를 다시 켠 뒤라 종료 코드는 알 수 없어요)");
     emit_state(&app, &id);
 }

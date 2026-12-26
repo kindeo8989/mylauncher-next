@@ -149,16 +149,7 @@ pub async fn server_world_activate(id: String, name: String) -> Value {
     if let Err(e) = world_path(&dir, &name) {
         return fail(e);
     }
-    let file = dir.join("server.properties");
-    let bytes = match props::read_file(&file) {
-        Ok(b) => b.unwrap_or_default(), // 파일이 없을 때만 빈 글. 못 읽으면 멈춘다 (다른 설정이 사라지지 않게)
-        Err(e) => return fail(e),
-    };
-    let new_bytes = match props::apply_bytes(&bytes, &[("level-name".into(), name)]) {
-        Ok(t) => t,
-        Err(e) => return fail(e),
-    };
-    if let Err(e) = crate::core::jsonfile::write_atomic(&file, &new_bytes) {
+    if let Err(e) = props::edit_file(&dir.join("server.properties"), |b| props::apply_bytes(b, &[("level-name".into(), name)])) {
         return fail(e);
     }
     view(dir).await

@@ -63,6 +63,7 @@ export interface PatchEntry {
   date?: string;
   title?: string;
   notes: string[];
+  mc?: string[]; // 모드팩만: 이 버전의 마인크래프트 버전 (모르면 비어 있다)
 }
 export interface PatchNotesResult {
   ok: boolean;

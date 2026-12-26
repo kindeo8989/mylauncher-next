@@ -250,12 +250,32 @@ pub async fn apply(source: &Value, variant: &str, skin_cache: &Path) -> Value {
     }
 }
 
-// 기본 스킨으로 되돌리기
-pub async fn reset(skin_cache: &Path) -> Value {
+// 지금 스킨을 "최근 스킨"에 남긴다 (되돌린 뒤 다시 고를 수 있게). now는 skin::load_skin의 답. 남길 것이 없으면(noSkin) 참, 남기지 못했으면 거짓
+fn keep_current(dir: &Path, list: Vec<Value>, now: &Value, at: &str) -> bool {
+    use base64::Engine;
+    if now["noSkin"] == true {
+        return true;
+    }
+    let png = now["dataUrl"].as_str().and_then(|u| u.strip_prefix("data:image/png;base64,")).and_then(|b| base64::engine::general_purpose::STANDARD.decode(b).ok());
+    let Some(png) = png.filter(|b| check_png(b).is_ok()) else { return false };
+    let id = sha1_hex(&png);
+    let name = list.iter().find(|r| r["id"] == id.as_str()).and_then(|r| r["name"].as_str()).unwrap_or("되돌리기 전 스킨").to_string();
+    remember(dir, list, &png, if now["slim"] == true { "slim" } else { "classic" }, &name, at);
+    // 정말 남았는지 파일로 확인한다 (디스크가 꽉 찼을 때 등)
+    read_limited(&dir.join(format!("{id}.png"))).is_ok_and(|b| b == png) && jsonfile::read_json_value(&dir.join("recent.json")).is_some_and(|v| v[0]["id"] == id.as_str())
+}
+
+// 기본 스킨으로 되돌리기. 지금 스킨을 먼저 남기고, 남기지 못했으면 되돌리지 않고 cantKeep을 돌려준다 (force면 그래도 한다)
+pub async fn reset(skin_cache: &Path, force: bool) -> Value {
     let (access, uuid) = match token().await {
         Ok(t) => t,
         Err(e) => return json!({ "ok": false, "error": e }),
     };
+    forget(&uuid); // 웹에서 방금 바꾼 스킨도 남게 새로 받는다
+    let now = super::skin::load_skin(&uuid, skin_cache.to_path_buf()).await;
+    if !keep_current(&skins_dir(), recent_list(), &now, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)) && !force {
+        return json!({ "ok": false, "cantKeep": true, "error": "지금 스킨을 남겨 두지 못해서 되돌리지 않았어요." });
+    }
     match crate::core::http::client().delete(ACTIVE_URL).bearer_auth(&access).timeout(std::time::Duration::from_secs(30)).send().await {
         Ok(r) if r.status().is_success() => {
             after_change(&uuid, skin_cache);
@@ -319,6 +339,27 @@ mod tests {
         let t = String::from_utf8_lossy(&b);
         assert!(t.starts_with("--XYZ\r\nContent-Disposition: form-data; name=\"variant\"\r\n\r\nslim\r\n--XYZ\r\n"));
         assert!(t.contains("filename=\"skin.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA\r\n--XYZ--\r\n"));
+    }
+
+    // 되돌리기 전에 지금 스킨을 남긴다. 스킨이 없으면 할 일이 없고, 못 읽었으면 거짓
+    #[test]
+    fn reset_keeps_current_skin() {
+        let d = std::env::temp_dir().join(format!("mlw-skin-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let p = png(64, 64, true);
+        let now = json!({ "ok": true, "dataUrl": data_url(&p), "slim": true });
+        assert!(keep_current(&d, vec![], &json!({ "ok": false, "noSkin": true }), "t") && !d.exists());
+        assert!(!keep_current(&d, vec![], &json!({ "ok": false, "error": "인터넷" }), "t"));
+        assert!(keep_current(&d, vec![], &now, "t"));
+        let list = jsonfile::read_json_value(&d.join("recent.json")).unwrap();
+        assert_eq!((list[0]["name"].as_str(), list[0]["variant"].as_str()), (Some("되돌리기 전 스킨"), Some("slim")));
+        assert_eq!(std::fs::read(d.join(format!("{}.png", list[0]["id"].as_str().unwrap()))).unwrap(), p);
+        // 이미 목록에 있던 스킨은 이름을 지킨다
+        let old = vec![json!({ "id": sha1_hex(&p), "variant": "slim", "name": "내 그림", "at": "t" })];
+        assert!(keep_current(&d, old, &now, "t"));
+        let list = jsonfile::read_json_value(&d.join("recent.json")).unwrap();
+        assert_eq!((list.as_array().unwrap().len(), list[0]["name"].as_str()), (1, Some("내 그림")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

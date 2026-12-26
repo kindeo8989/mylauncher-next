@@ -173,8 +173,8 @@ export const KNOWN = new Set(GROUPS.flatMap((g) => g.rules.map((r) => r.key)));
 // 화면에 보이지 않는 키: 포트(서버 설정에서), 비밀번호·열쇠가 들어 있는 것
 export const HIDDEN = (key: string) => key === 'server-port' || /password|secret|token/i.test(key);
 
-// 숫자 칸에 적는 동안: 숫자만 남긴다. 음수를 받는 규칙(min이 0보다 작음)은 맨 앞의 빼기도 남긴다.
-export const typedInt = (rule: Rule, text: string) => ((rule.min ?? 0) < 0 && text.trimStart().startsWith('-') ? '-' : '') + text.replace(/\D/g, '');
+// 숫자 칸에 적는 동안: 숫자와 맨 앞의 빼기만 남긴다. 음수를 못 쓰는 규칙이면 저장할 때 까닭을 알린다 (빼기를 몰래 빼면 -1이 1로 저장된다).
+export const typedInt = (text: string) => (text.trimStart().startsWith('-') ? '-' : '') + text.replace(/\D/g, '');
 
 // 값이 올바른지 (틀리면 이유). Rust가 한 번 더 검사한다.
 export function checkValue(rule: Rule, value: string): string | null {

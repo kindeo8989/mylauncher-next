@@ -32,6 +32,15 @@ import { onlyGameFailed, packResultLine, resumeLabel } from '../lib/instances/pa
 import { shortError } from '../lib/instances/installTrack';
 import { nameLines, useMultiPick } from '../lib/useMultiPick';
 import { byName, byRecent } from '../lib/order';
+import { usePageBack } from './find/list';
+
+const SORT_KEY = 'instSort'; // 고른 정렬 (이 PC에만)
+const savedSort = (): Sort => {
+  const v = localStorage.getItem(SORT_KEY);
+  return v === 'time' || v === 'name' ? v : 'recent';
+};
+// 목록 줄과 지우기 확인 창의 작은 글: 이름이 같은 인스턴스를 구별할 수 있게
+const about = (i: Instance) => [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ');
 
 export default function InstancesPage({ active }: { active: boolean }) {
   const { registerRefresh } = useApp();
@@ -41,7 +50,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [tab, setTab] = useState('overview'); // 'mods', 'mods:market', 'settings:memory' …
   const [marketQuery, setMarketQuery] = useState(''); // 설치된 목록에서 찾던 말로 받기를 열 때
   const [tabSeq, setTabSeq] = useState(0); // 밖에서 다시 열 때마다 칸을 새로 시작한다
-  const [sort, setSort] = useState<Sort>('recent');
+  const [sort, setSort] = useState<Sort>(savedSort);
   const [noteState, setNoteState] = useState<{ text: string; bad: boolean; until?: string; again?: 'pack' | 'game' }>({ text: '', bad: false }); // bad: 실패 안내면 위험 색으로. until: 이 인스턴스의 게임 파일을 다 받으면 지울 안내. again: [다시 시도]가 할 일 (멈춘 설치 전체 / until 인스턴스의 게임 파일만)
   const setNote = useCallback((text: string, bad = false, until?: string, again?: 'pack' | 'game') => setNoteState({ text, bad, until, again }), []);
   const note = noteState.until && (runs.prep || list.some((i) => i.id === noteState.until && i.installed)) ? '' : noteState.text;
@@ -337,7 +346,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (name && name.trim()) changed(await invoke<ListResult>('instance_rename', { id: i.id, name }));
   };
   const askRemove = async (i: Instance) => {
-    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.' + (i.managed ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''), okLabel: '휴지통으로 보내기', danger: true });
+    const ok = await askUser({ title: `'${i.name}' 인스턴스를 지울까요?`, text: `${about(i)}\n\n` + '인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.' + (i.managed ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''), okLabel: '휴지통으로 보내기', danger: true });
     if (ok === null) return;
     const r = await invoke<ListResult>('instance_delete', { id: i.id }).catch((e): ListResult => ({ ok: false, error: String(e) }));
     if (!r.ok) return showToast(`'${i.name}' 인스턴스를 지우지 못했어요. ${(r.error ?? '').replace(/^지우지 못했어요\.\s*/, '')}`.trim(), true);
@@ -354,7 +363,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
     if (!targets.length) return;
     const ok = await askUser({
       title: `인스턴스 ${targets.length}개를 지울까요?`,
-      text: `${nameLines(targets.map((i) => i.name))}\n\n인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.` + (targets.some((i) => i.managed) ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''),
+      text: `${nameLines(targets.map((i) => `${i.name} (${about(i)})`))}\n\n인스턴스 폴더를 월드·모드·스크린샷과 함께 휴지통으로 보내요. 필요하면 휴지통에서 되돌릴 수 있어요.` + (targets.some((i) => i.managed) ? '\n서버는 나중에 새 인스턴스 창에서 다시 추가할 수 있어요.' : ''),
       okLabel: '휴지통으로 보내기',
       danger: true,
     });
@@ -416,6 +425,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const wanted = marketKind(tab);
   const market = inst && wanted && marketOk(inst, wanted) ? wanted : null;
   const inMarket = market !== null;
+  usePageBack(multi.picking && !inMarket, 'instances', () => multi.stop()); // 여러 개 고르는 중의 Esc·뒤로는 고르기만 끝낸다
   const showInstall = follow && (installing !== null || failed !== null);
   const paneTask = installing ? { ...installing, update: packTask?.update } : failed?.task;
   const failedRow = !installing && failed && !failed.task.update ? failed : null; // 새로 설치하다 멈춘 것: 인스턴스가 없으니 목록에 임시 줄로 남긴다
@@ -465,7 +475,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
           )}
         </div>
         {!multi.picking && (
-          <SortButtons sort={sort} onSort={setSort} />
+          <SortButtons sort={sort} onSort={(s) => (setSort(s), localStorage.setItem(SORT_KEY, s))} />
         )}
         <div className="ip-scroll">
           {toGet && !multi.picking && (
@@ -545,7 +555,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
                         <small>
                           {gameOn(i.id, runs) && <em>실행 중</em>}
                           {updates[i.id]?.hasUpdate && i.installed && <em>새 버전</em>}
-                          {busyHere && showInstall ? `${packTask?.update ? '업데이트' : '설치'}하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : [i.mcVersion, i.loader === 'vanilla' ? '' : loaderLabel(i.loader), i.lastPlayed ? ago(i.lastPlayed) : ''].filter(Boolean).join(' · ')}
+                          {busyHere && showInstall ? `${packTask?.update ? '업데이트' : '설치'}하는 중${installing?.percent != null ? ` · ${installing.percent}%` : ''}` : about(i)}
                         </small>
                       </span>
                     </button>

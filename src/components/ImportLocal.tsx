@@ -114,6 +114,11 @@ export default function ImportLocal({ initial, onStarted, onSkip, skipLabel = '�
               모두 풀기
             </button>
           </div>
+          {/* 목록 위에 둔다: 작은 창에서는 목록 아래가 가려진다 */}
+          <label className="inst-check imp-saves">
+            <input type="checkbox" checked={saves} disabled={busy} onChange={(e) => setSaves(e.target.checked)} />
+            <span>월드(세이브)도 가져오기</span>
+          </label>
           <ul className="imp-list" aria-label="가져올 수 있는 인스턴스">
             {items.map((i) => {
               const blocked = !i.ok;
@@ -138,10 +143,6 @@ export default function ImportLocal({ initial, onStarted, onSkip, skipLabel = '�
         </>
       )}
 
-      <label className="inst-check imp-saves">
-        <input type="checkbox" checked={saves} disabled={busy} onChange={(e) => setSaves(e.target.checked)} />
-        <span>월드(세이브)도 가져오기</span>
-      </label>
       <p className="versions imp-note">복사해서 가져오고 게임 파일도 같이 받아요. 원래 런처의 파일은 그대로 둬요.</p>
       {message && (
         <p className="versions imp-error" role="alert">

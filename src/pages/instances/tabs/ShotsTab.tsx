@@ -123,6 +123,7 @@ export function ShotsTab({ inst }: { inst: Instance }) {
             <p className="versions">게임 중에 F2를 누르면 찍혀요.</p>
           </EmptyState>
         )}
+        {Boolean(shots?.length) && !shown.length && <p className="versions">맞는 스크린샷이 없어요.</p>}
         <div className="shot-grid inst-shot-grid">
           {shown.map((s, n) => (
             <ShotCard key={s.name} n={n} id={id} shot={s} disabled={working} onOpen={open} onDelete={remove} />
