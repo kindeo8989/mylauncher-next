@@ -96,6 +96,12 @@ test('진행 단계 이름: Rust 상수 ↔ playFlow.ts STAGE_HINT', () => {
   }
 });
 
+test('인터넷을 기다리는 글: download.rs NET_WAIT_TEXT ↔ installTrack.ts NET_WAIT', () => {
+  const rust = /NET_WAIT_TEXT: &str = "([^"]+)"/.exec(read(`${RUST}/game/setup/download.rs`))?.[1];
+  assert.ok(rust);
+  assert.equal(/NET_WAIT = '([^']+)'/.exec(read('src/lib/instances/installTrack.ts'))?.[1], rust);
+});
+
 test('시간대 이름: settings.rs LOOK_PERIODS ↔ lookTime.ts PERIODS', () => {
   const rs = strings(rustBlock(read(`${RUST}/game/config/settings.rs`), 'LOOK_PERIODS'));
   const m = /export const PERIODS\s*=\s*\[([^\]]*)\]/.exec(read('src/lib/settings/lookTime.ts'));

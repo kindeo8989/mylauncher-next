@@ -105,6 +105,10 @@ test('설치 화면: 멈추면 이유와 [다시 시도], 받는 중에는 막�
   const { rerender, container } = render(pane(null));
   assert.deepEqual(screen.getAllByRole('progressbar').map((b) => b.getAttribute('aria-valuenow')), ['35', '42', '28']);
   assert.ok(screen.getByRole('button', { name: '취소' }));
+  // 인터넷을 기다리는 동안: 막대 둘은 그대로, 글만 더 보인다
+  rerender(pane(null, { ...task, detail: `인터넷 연결을 기다리는 중 · ${task.detail}` }));
+  assert.deepEqual(screen.getAllByRole('progressbar').map((b) => b.getAttribute('aria-valuenow')), ['35', '42', '28']);
+  assert.equal(screen.getAllByText('인터넷 연결을 기다리는 중').length, 1);
   rerender(pane({ task, id: null, icon: null, error: '파일 2개를 받지 못했어요 (a.jar)', after: 'removed', track }));
   assert.ok(screen.getByText('설치하지 못했어요'));
   assert.ok(screen.getByText('파일 2개를 못 받았어요'));

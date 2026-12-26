@@ -6,7 +6,7 @@ import NetImg from '../../components/NetImg';
 import { invoke } from '../../lib/tauri';
 import { getLogLines, subscribeLog } from '../../lib/logStore';
 import { G, Ico } from '../../components/Ico';
-import { afterText, lanes, reasonOf, stoppedLanes, timeLine, type Track } from '../../lib/instances/installTrack';
+import { afterText, lanes, NET_WAIT, reasonOf, splitWait, stoppedLanes, timeLine, type Track } from '../../lib/instances/installTrack';
 import type { PackFailed } from '../../lib/instances/packTaskStore';
 import { InstIcon } from './parts';
 import type { Installing } from './types';
@@ -102,6 +102,10 @@ export default function InstallPane({ p, track, failed, icon, retrying, onRetry,
           <h2 ref={title} tabIndex={-1} role="status" className={failed ? 'bad' : undefined}>
             {failed ? `${what}하지 못했어요` : p.text + (p.percent === null ? '…' : '')}
           </h2>
+          {/* 막대 둘이 있을 때만: 줄을 늘리지 않아 아래 막대와 [취소]가 움직이지 않는다. 막대 하나면 아래 in-detail이 같은 말을 한다 */}
+          <span className="in-wait" role="status">
+            {!failed && rows.length > 0 && splitWait(p.detail).waiting ? NET_WAIT : ''}
+          </span>
           {!failed && p.percent !== null && <b>{p.percent}%</b>}
         </div>
         {failed ? <p className="in-why">{reasonOf(failed.error)}</p> : <Bar percent={p.percent} label={p.text} />}

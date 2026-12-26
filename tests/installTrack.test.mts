@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { afterText, duration, lanes, newTrack, reasonOf, stoppedLanes, timeLine, trackLog } from '../src/lib/instances/installTrack.ts';
+import { afterText, duration, lanes, newTrack, reasonOf, splitWait, stoppedLanes, timeLine, trackLog } from '../src/lib/instances/installTrack.ts';
 import { onlyGameFailed } from '../src/lib/instances/packResult.ts';
 
 const started = trackLog(trackLog(newTrack(0), '모드팩: 별빛 왕국 · 마인크래프트 1.20.1 · fabric 0.16.10 · 파일 171개'), ' [게임] 단계: 게임 파일 받는 중');
@@ -18,6 +18,15 @@ test('둘을 같이 받을 때만 막대 두 개, 차례로 하거나 모르면 
   assert.deepEqual(lanes('복사 10% · 게임 100%', newTrack(0)).map((l) => [l.name, l.sub]), [['파일 복사', ''], ['게임', '다 받았어요']]);
   // 모드가 하나도 없는 모드팩: 0%에 머무는 막대를 보이지 않는다
   assert.deepEqual(lanes('모드팩 0% · 게임 28%', { ...started, files: 0 }).map((l) => l.key), ['game']);
+});
+
+test('인터넷을 기다리는 동안에도 막대 두 개는 그대로 있다', () => {
+  const detail = '인터넷 연결을 기다리는 중 · 모드팩 42% · 게임 28%';
+  assert.deepEqual(lanes(detail, started), lanes('모드팩 42% · 게임 28%', started));
+  assert.equal(lanes(detail, started).length, 2);
+  assert.deepEqual(splitWait(detail), { waiting: true, rest: '모드팩 42% · 게임 28%' });
+  assert.deepEqual(splitWait('인터넷 연결을 기다리는 중'), { waiting: true, rest: '' });
+  assert.deepEqual(splitWait('3.4MB/s'), { waiting: false, rest: '3.4MB/s' });
 });
 
 test('멈춘 막대: 못 받은 파일 수를 적고, 다 받은 쪽은 멈췄다고 하지 않는다', () => {

@@ -15,6 +15,13 @@ export function trackLog(t: Track, line: string): Track {
   return stage ? { ...t, gameStage: stage[1] } : t;
 }
 
+// 인터넷이 끊겨 기다리는 동안 Rust가 진행 글 맨 앞에 붙이는 말 (download.rs NET_WAIT_TEXT와 같아야 한다. 시험이 본다)
+export const NET_WAIT = '인터넷 연결을 기다리는 중';
+export function splitWait(detail: string): { waiting: boolean; rest: string } {
+  if (!detail.startsWith(NET_WAIT)) return { waiting: false, rest: detail };
+  return { waiting: true, rest: detail.slice(NET_WAIT.length).replace(/^ · /, '') };
+}
+
 export interface Lane {
   key: 'left' | 'game';
   name: string;
@@ -23,7 +30,7 @@ export interface Lane {
 }
 // 둘을 같이 받을 때만 막대 두 개 ("모드팩 42% · 게임 28%", 가져오기는 "복사 10% · 게임 5%"). 하나씩 차례로 하면 빈 목록: 전체 막대만 보인다.
 export function lanes(detail: string, t: Track): Lane[] {
-  const m = /^(.+) (\d{1,3})% · 게임 (\d{1,3})%$/.exec(detail);
+  const m = /^(.+) (\d{1,3})% · 게임 (\d{1,3})%$/.exec(splitWait(detail).rest);
   if (!m) return [];
   const left: Lane = { key: 'left', name: m[1] === '복사' ? '파일 복사' : m[1], sub: t.files ? `파일 ${t.files.toLocaleString('ko-KR')}개` : '', percent: Number(m[2]) };
   const p = Number(m[3]);

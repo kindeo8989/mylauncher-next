@@ -364,6 +364,10 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.in-wait {
+  color: var(--text-title);
+  font-size: 14px;
+}
 .in-why {
   margin: -4px 0 0;
   overflow-wrap: anywhere;

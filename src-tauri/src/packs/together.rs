@@ -64,11 +64,9 @@ impl Mux {
     fn line(s: &State) -> String {
         let total = s.w_mods as u128 + s.w_game as u128;
         let p = ((s.mods as u128 * s.w_mods as u128 + s.game as u128 * s.w_game as u128) / total) as u8;
-        // 기다리는 줄은 1초마다 다시 온다. 그동안에는 두 갈래 퍼센트 대신 기다리는 중이라고 보인다
-        if s.waiting.is_some_and(|t| t.elapsed().as_secs() < 2) {
-            return format!("{}... {p}% · {NET_WAIT_TEXT}", s.stage);
-        }
-        format!("{}... {p}% · {} {}% · 게임 {}%", s.stage, s.left, s.mods, s.game)
+        // 기다리는 줄은 1초마다 다시 온다. 그동안에는 두 갈래 퍼센트 앞에 기다리는 중이라고 붙인다 (화면은 installTrack.ts splitWait가 나눈다)
+        let wait = if s.waiting.is_some_and(|t| t.elapsed().as_secs() < 2) { format!("{NET_WAIT_TEXT} · ") } else { String::new() };
+        format!("{}... {p}% · {wait}{} {}% · 게임 {}%", s.stage, s.left, s.mods, s.game)
     }
     // 어느 쪽이든 받기 줄을 보고 기다리는 중인지 적어 둔다
     pub fn note_waiting(&self, t: &str) {
@@ -203,7 +201,7 @@ mod tests {
     fn combined_line_shows_waiting() {
         let m = Mux::new(1000, 1000);
         let line = m.mods_line("모드팩 받는 중", &format!("모드팩 받는 중... 50% · {NET_WAIT_TEXT}"));
-        assert_eq!(line, format!("모드팩과 게임 받는 중... 25% · {NET_WAIT_TEXT}"));
+        assert_eq!(line, format!("모드팩과 게임 받는 중... 25% · {NET_WAIT_TEXT} · 모드팩 50% · 게임 0%"));
     }
 
     #[test]
