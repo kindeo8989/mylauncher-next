@@ -5,7 +5,7 @@
 // 기록 하나 = snapshots/records/<인스턴스 id>/<밀리초>.json. 담는 것: DIRS·FILES와 모드팩 파일 목록(TRACKS). 월드(saves)·로그·캐시는 안 담는다.
 // 모드팩 업데이트 전 기록(take_before)은 그 업데이트가 DIRS·FILES 밖에서 바꿀 파일도 담는다 (outside·absent).
 // 링크(심볼릭·정션)는 따라가지 않는다. 되돌리기는 게임이 켜져 있거나 받는 중이면 거부하고, 직전 상태를 먼저 기록한다.
-use crate::core::system::move_to_trash;
+use crate::core::system::{move_to_trash, par_map};
 use crate::game::{dedup, download::sha1_file_cached, instance, library};
 use crate::mods::diff::{self, ModEntry};
 use serde::{Deserialize, Serialize};
@@ -327,22 +327,36 @@ fn gather(dir: &Path, prev: Option<&Record>, touch: &[String], limit: usize) -> 
     let scan = scan_files(dir, limit);
     out.cut = scan.cut;
     out.skipped.extend(scan.unread.into_iter().map(|p| (p, "열지 못했어요".into())));
-    for (path, p, size, mtime) in scan.files {
-        match known.sha1(&path, &p, size, mtime) {
+    // 지문 계산은 여러 줄로 나눈다. 담는 순서는 훑은 순서 그대로
+    let hashes = par_map(&scan.files, |(path, p, size, mtime)| known.sha1(path, p, *size, *mtime));
+    for ((path, p, size, mtime), sha1) in scan.files.into_iter().zip(hashes) {
+        match sha1 {
             Some(sha1) => out.files.push((FileRec { path, sha1, size, mtime }, p)),
             None => out.skipped.push((path, BUSY.into())),
         }
     }
     let mut seen = HashSet::new();
-    for path in touch.iter().map(|p| p.replace('\\', "/")).filter(|p| safe_outside(p) && seen.insert(p.to_lowercase())) {
-        let p = dir.join(&path);
-        match look(dir, &path) {
+    let spots: Vec<(String, PathBuf, Spot)> = touch
+        .iter()
+        .map(|p| p.replace('\\', "/"))
+        .filter(|p| safe_outside(p) && seen.insert(p.to_lowercase()))
+        .map(|path| {
+            let (p, spot) = (dir.join(&path), look(dir, &path));
+            (path, p, spot)
+        })
+        .collect();
+    let hashes = par_map(&spots, |(path, p, spot)| match spot {
+        Spot::File { size, mtime } if *size <= MAX_FILE => known.sha1(path, p, *size, *mtime),
+        _ => None,
+    });
+    for ((path, p, spot), sha1) in spots.into_iter().zip(hashes) {
+        match spot {
             Spot::Empty => out.absent.push(path),
             Spot::Folder => {} // 폴더 자리에는 파일을 놓지 못하니 바뀔 것이 없다
             Spot::Link => out.skipped.push((path, "다른 곳으로 이어진 링크예요".into())),
             Spot::Unread(e) => out.skipped.push((path, e)),
             Spot::File { size, .. } if size > MAX_FILE => out.skipped.push((path, "너무 큰 파일이에요".into())),
-            Spot::File { size, mtime } => match known.sha1(&path, &p, size, mtime) {
+            Spot::File { size, mtime } => match sha1 {
                 Some(sha1) => out.outside.push((FileRec { path, sha1, size, mtime }, p)),
                 None => out.skipped.push((path, BUSY.into())),
             },
@@ -360,6 +374,18 @@ fn put_fresh(store: &Path, mut f: FileRec, src: &Path) -> Result<FileRec, (Strin
         put(store, &f, src).map_err(|e| (f.path.clone(), e))?;
     }
     Ok(f)
+}
+
+// 여러 파일을 여러 줄로 나눠 store에 넣는다. 결과는 목록 순서 그대로.
+// 지문이 같은 파일은 맨 앞 것만 함께 넣고 나머지는 그 뒤에 하나씩 (한 줄로 돌 때처럼 맨 앞 파일이 store와 이어진다)
+fn put_all(store: &Path, list: &[(FileRec, PathBuf)]) -> Vec<Result<FileRec, (String, String)>> {
+    let mut seen = HashSet::new();
+    let (first, again): (Vec<usize>, Vec<usize>) = (0..list.len()).partition(|&i| seen.insert(list[i].0.sha1.as_str()));
+    let one = |&i: &usize| (i, put_fresh(store, list[i].0.clone(), &list[i].1));
+    let mut done = par_map(&first, one);
+    done.extend(again.iter().map(one));
+    done.sort_by_key(|d| d.0);
+    done.into_iter().map(|d| d.1).collect()
 }
 
 pub enum Taken {
@@ -410,11 +436,13 @@ fn take_how(root: &Path, id: &str, dir: &Path, reason: &str, mods: Vec<ModEntry>
             }
         }
         let storing = dedup::store_in_use(); // 기록을 다 쓸 때까지 정리가 이 파일들을 치우지 않게
-        let mut keep = |list: Vec<(FileRec, PathBuf)>| -> Vec<FileRec> {
-            // 담는 사이에 바뀐 파일은 빼 둔다 (다음 기록에 들어간다). 되돌릴 때 건드리지 않는다고 기록에 적어 둔다
-            list.into_iter().filter_map(|(f, p)| put_fresh(&store, f, &p).map_err(|e| got.skipped.push(e)).ok()).collect()
-        };
-        let (kept, outside) = (keep(std::mem::take(&mut got.files)), keep(std::mem::take(&mut got.outside)));
+        let mut list = std::mem::take(&mut got.files);
+        let inside = list.len();
+        list.append(&mut got.outside);
+        let mut done = put_all(&store, &list).into_iter();
+        // 담는 사이에 바뀐 파일은 빼 둔다 (다음 기록에 들어간다). 되돌릴 때 건드리지 않는다고 기록에 적어 둔다
+        let mut keep = |n: usize| -> Vec<FileRec> { done.by_ref().take(n).filter_map(|r| r.map_err(|e| got.skipped.push(e)).ok()).collect() };
+        let (kept, outside) = (keep(inside), keep(usize::MAX));
         if !how.strict || got.skipped.is_empty() {
             break (got, kept, outside, storing);
         }
@@ -1636,6 +1664,118 @@ mod tests {
         take_with(&root, &dir, &How { keep: Some(first.time), ..how(false, &[], 10) }).unwrap();
         rollback_to(&root, &dir, first.time).unwrap();
         assert_eq!(read(&dir, "config/a.toml").as_deref(), Some("first"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 여러 줄로 기록해도 파일 순서·지문·담지 못한 파일·잘림이 한 줄로 차례대로 한 것과 같다 (파일 수 제한에 걸리는 때 포함)
+    #[cfg(windows)]
+    #[test]
+    fn parallel_record_matches_one_by_one() {
+        let root = tmp("order");
+        let dir = root.join("instances/a");
+        for n in 0..40 {
+            // 크기를 들쭉날쭉하게: 끝나는 순서가 목록 순서와 달라지게
+            write(&dir.join(format!("mods/m{n:02}.jar")), &format!("jar{n}-{}", "x".repeat((n * 7 % 11) * 20_000)));
+            write(&dir.join(format!("config/c{n:02}.toml")), &format!("toml{n}"));
+            write(&dir.join(format!("scripts/s{n:02}.zs")), &format!("zs{n}"));
+        }
+        let touch: Vec<String> = (0..50).rev().map(|n| format!("scripts/s{n:02}.zs")).collect(); // 뒤의 10개는 없는 파일
+        let held: Vec<_> = ["mods/m31.jar", "mods/m02.jar", "config/c05.toml", "scripts/s07.zs", "scripts/s33.zs"].map(|p| hold(&dir.join(p))).into();
+        let sha = |p: &str| crate::game::download::sha1_file(&dir.join(p));
+        for limit in [usize::MAX, 57, 25] {
+            let scan = scan_files(&dir, limit);
+            let (mut files, mut skipped) = (vec![], vec![]);
+            for f in &scan.files {
+                match sha(&f.0) {
+                    Some(s) => files.push((f.0.clone(), s, f.2)),
+                    None => skipped.push(f.0.clone()),
+                }
+            }
+            let mut outside = vec![];
+            for p in touch.iter().filter(|p| dir.join(p).exists()) {
+                match sha(p) {
+                    Some(s) => outside.push((p.clone(), s)),
+                    None => skipped.push(p.clone()),
+                }
+            }
+            for _ in 0..3 {
+                let r = take_with(&root, &dir, &how(false, &touch, limit)).unwrap();
+                assert_eq!(r.files.iter().map(|f| (f.path.clone(), f.sha1.clone(), f.size)).collect::<Vec<_>>(), files);
+                assert_eq!(r.outside.iter().map(|f| (f.path.clone(), f.sha1.clone())).collect::<Vec<_>>(), outside);
+                assert_eq!((&r.skipped, r.truncated), (&skipped, scan.cut));
+                assert_eq!(r.absent, touch.iter().filter(|p| !dir.join(p).exists()).cloned().collect::<Vec<_>>());
+            }
+        }
+        drop(held);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 같은 내용의 파일이 많아도 모두 담고, store에는 한 벌만 남으며 그 몸은 목록에서 맨 앞 파일의 것이다
+    #[test]
+    fn many_same_files_keep_the_first_body() {
+        let root = tmp("samemany");
+        let dir = root.join("instances/a");
+        let text = |g: usize| format!("group{g}-{}", "y".repeat(60_000));
+        for g in 0..24 {
+            for n in 0..6 {
+                write(&dir.join(format!("mods/g{g:02}-{n}.jar")), &text(g));
+            }
+            write(&dir.join(format!("config/g{g:02}.toml")), &text(g));
+        }
+        let r = take_with(&root, &dir, &how(true, &[], 1000)).unwrap();
+        assert_eq!((r.files.len(), r.skipped.len()), (24 * 7, 0));
+        let store = dedup::store_dir(&root);
+        let n: usize = std::fs::read_dir(&store).unwrap().flatten().map(|d| std::fs::read_dir(d.path()).unwrap().count()).sum();
+        assert_eq!(n, 24);
+        for g in 0..24 {
+            let sha = &r.files.iter().find(|f| f.path == format!("mods/g{g:02}-0.jar")).unwrap().sha1;
+            let body = |p: &Path| dedup::file_info(p).unwrap().0;
+            assert_eq!(body(&store_path(&store, sha)), body(&dir.join(format!("mods/g{g:02}-0.jar"))), "{g}번째 묶음");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 잠긴 파일이 많아도 업데이트 전 기록은 정해진 시간만 다시 해 보고(파일마다 기다리지 않고), 목록 순서대로 앞의 3개 이름을 알린다
+    #[cfg(windows)]
+    #[test]
+    fn many_locked_files_share_one_wait() {
+        let root = tmp("manylocked");
+        let dir = root.join("instances/a");
+        for n in 0..60 {
+            write(&dir.join(format!("mods/m{n:02}.jar")), &format!("jar{n}"));
+        }
+        let held: Vec<_> = (0..60).filter(|n| n % 2 == 1).map(|n| hold(&dir.join(format!("mods/m{n:02}.jar")))).collect();
+        let began = std::time::Instant::now();
+        let e = take_with(&root, &dir, &how(true, &[], 100)).unwrap_err();
+        let took = began.elapsed();
+        assert!(e.contains(": mods/m01.jar, mods/m03.jar, mods/m05.jar 외 27개 — "), "{e}");
+        // 다 합쳐 3초쯤 기다린다. 파일마다 기다리면 30개 × 3초 = 90초라 PC가 바빠도 갈린다
+        assert!(took >= Duration::from_millis(RETRY_MS.iter().sum()) && took < Duration::from_secs(60), "{took:?}");
+        assert!(list_records(&root, "a").is_empty());
+        drop(held);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    // 저장하다 실패한 파일도 목록 순서대로 적는다 (담는 폴더 안의 것 먼저, 그다음 밖의 것)
+    #[test]
+    fn store_failures_keep_list_order() {
+        let root = tmp("putfail");
+        let dir = root.join("instances/a");
+        for n in 0..30 {
+            write(&dir.join(format!("config/c{n:02}.toml")), &format!("toml{n}"));
+        }
+        write(&dir.join("scripts/a.zs"), "zs-a");
+        write(&dir.join("scripts/b.zs"), "zs-b");
+        let bad = ["config/c03.toml", "config/c11.toml", "config/c27.toml", "scripts/a.zs"];
+        for p in bad {
+            // 저장할 자리에 폴더가 있어서 넣지 못한다
+            let sha = crate::game::download::sha1_file(&dir.join(p)).unwrap();
+            std::fs::create_dir_all(store_path(&dedup::store_dir(&root), &sha).join("x")).unwrap();
+        }
+        let touch = strings(&["scripts/b.zs", "scripts/a.zs"]);
+        let r = take_with(&root, &dir, &how(false, &touch, 100)).unwrap();
+        assert_eq!(r.skipped, bad);
+        assert_eq!((r.files.len(), r.outside.iter().map(|f| f.path.as_str()).collect::<Vec<_>>()), (27, vec!["scripts/b.zs"]));
         let _ = std::fs::remove_dir_all(&root);
     }
 

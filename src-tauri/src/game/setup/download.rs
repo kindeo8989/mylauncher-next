@@ -176,12 +176,17 @@ fn parse_content_range(v: &str) -> Option<(u64, Option<u64>)> {
 // 받는 동안 지킬 설정 (설정 > 네트워크): 멈춤 시간과 속도 제한. 속도 제한은 같이 받는 모든 파일이 하나를 나눠 쓴다.
 pub struct Pace {
     stall: Duration,
+    // 나만 멈췄을 때 일찍 끊는 시간과, 그동안 다른 파일들이 받아야 하는 양 (next_chunk)
+    early: Duration,
+    early_others: u64,
     head: Duration, // 응답 머리말을 기다리는 시간
     slow: Duration, // 한 시도가 이보다 오래 걸리면 로그에 남긴다
     throttle: Throttle,
 }
 
 const SLOW_TRY: Duration = Duration::from_secs(10);
+const EARLY_STALL: Duration = Duration::from_secs(10);
+const EARLY_OTHERS_BYTES: u64 = 10 * 1024 * 1024;
 
 // 머리말 제한은 멈춤 제한과 같다. 연결하는 시간도 들어가므로, 연결 제한을 다 쓰고도 10초는 답을 기다리게 한다 (기본값이면 30초).
 fn head_limit(stall_secs: u64, connect_secs: u64) -> Duration {
@@ -191,7 +196,14 @@ fn head_limit(stall_secs: u64, connect_secs: u64) -> Duration {
 impl Pace {
     pub fn current() -> Pace {
         let conf = crate::core::http::conf();
-        Pace { stall: Duration::from_secs(conf.stall_secs), head: head_limit(conf.stall_secs, conf.connect_secs), slow: SLOW_TRY, throttle: Throttle::new(conf.limit_bps) }
+        Pace {
+            stall: Duration::from_secs(conf.stall_secs),
+            early: EARLY_STALL,
+            early_others: EARLY_OTHERS_BYTES,
+            head: head_limit(conf.stall_secs, conf.connect_secs),
+            slow: SLOW_TRY,
+            throttle: Throttle::new(conf.limit_bps),
+        }
     }
 }
 
@@ -217,8 +229,30 @@ fn max_bytes(has_sha1: bool, size: Option<u64>) -> u64 {
 struct Progress {
     done: AtomicU64,
     resumed: AtomicU64,
+    fresh: AtomicU64, // 이 묶음이 인터넷에서 새로 받은 바이트. done과 달리 실패해도 줄지 않는다.
     trace: Trace,
 }
+
+// 본문의 다음 조각을 기다린다. stall 동안 안 오면 멈춘 것이다.
+// may_cut_early인 파일은 early 동안 안 왔는데 바로 그동안 다른 파일들이 early_others 이상 받았으면(회선은 멀쩡) 거기서 끊는다.
+// 회선 전체가 잠깐 조용한 때는 다른 파일도 못 받으므로 stall까지 마저 기다린다. stall이 early 이하면 stall만 쓴다.
+async fn next_chunk<S: futures_util::Stream + Unpin>(body: &mut S, pace: &Pace, fresh: &AtomicU64, may_cut_early: bool) -> Result<Option<S::Item>, String> {
+    let mut left = pace.stall;
+    if may_cut_early && pace.early < pace.stall {
+        let before = fresh.load(Ordering::Relaxed); // 기다리는 동안 이 파일은 받는 것이 없으니 늘어난 만큼이 다른 파일 몫이다
+        if let Ok(next) = tokio::time::timeout(pace.early, body.next()).await {
+            return Ok(next);
+        }
+        if fresh.load(Ordering::Relaxed) - before >= pace.early_others {
+            return Err(format!("다른 파일은 잘 받는데 이 파일만 {}초 동안 멈췄어요", pace.early.as_secs()));
+        }
+        left -= pace.early;
+    }
+    tokio::time::timeout(left, body.next()).await.map_err(|_| format!("응답이 {}초 동안 멈췄어요", pace.stall.as_secs()))
+}
+
+// 나만 멈춘 것을 일찍 끊어 보는 시도 (첫 바퀴의 앞 2번)
+const EARLY_TRIES: u64 = 2;
 
 // ---- 느린 받기 기록 ----
 // 실패했거나 오래 걸린 시도를 로그에 남긴다. 줄은 모두 빈칸으로 시작해서 화면의 진행 글자를 바꾸지 않는다.
@@ -408,6 +442,7 @@ where
     let cap = max_bytes(f.sha1.is_some(), f.size);
     let name = file_name(f);
     let mut last_err = String::new();
+    let mut range_ignored = false; // 이어받기를 요청했는데 처음부터 보낸 적이 있다 (끊으면 처음부터라 일찍 끊지 않는다)
     let _part_lock = tokio::select! {
         _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.into()),
         g = lock_part(&tmp) => g,
@@ -458,6 +493,7 @@ where
                 }
                 (200, _) => {
                     // 서버가 Range를 무시하고 전부 보냄(또는 처음부터 받는 중): 처음부터 다시 받는다
+                    range_ignored |= from > 0;
                     hasher = sha1::Sha1::new();
                     false
                 }
@@ -493,18 +529,22 @@ where
                 }
             }
             let mut s = res.body;
+            // 일찍 끊으려면 다음 시도에서 이어받을 수 있어야 한다 (지문·크기를 알고, 남은 시도가 있을 때)
+            let early_size = f.size.filter(|_| f.sha1.is_some() && !range_ignored && attempt < EARLY_TRIES && attempt + 1 < tries && !prog.trace.round2.load(Ordering::Relaxed));
             let body_began = Instant::now();
             let streamed: Result<(), String> = async {
                 loop {
                     let waiting = Instant::now();
+                    // 본문이 오기 시작했고 아직 다 받지 않았을 때만 일찍 끊는다
+                    let may_cut_early = got > 0 && early_size.is_some_and(|size| base + got < size);
                     let next = tokio::select! {
                         _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
-                        n = tokio::time::timeout(pace.stall, s.next()) => n,
+                        n = next_chunk(&mut s, pace, &prog.fresh, may_cut_early) => n,
                     };
                     took.silent = took.silent.max(waiting.elapsed());
-                    let next = next.map_err(|_| format!("응답이 {}초 동안 멈췄어요", pace.stall.as_secs()))?;
-                    let Some(chunk) = next else { return Ok(()) };
+                    let Some(chunk) = next? else { return Ok(()) };
                     let chunk = chunk?;
+                    prog.fresh.fetch_add(chunk.len() as u64, Ordering::Relaxed);
                     // 속도 제한이 있으면 제한에 맞게 쉬었다가 쓴다 (쉬는 동안에도 취소는 바로 먹는다)
                     tokio::select! {
                         _ = cancel.cancelled() => return Err(crate::game::control::CANCELLED.to_string()),
@@ -1036,7 +1076,7 @@ mod tests {
     }
 
     fn pace() -> Pace {
-        Pace { stall: Duration::from_secs(5), head: Duration::from_secs(5), slow: Duration::from_secs(60), throttle: Throttle::new(0) }
+        Pace { stall: Duration::from_secs(5), early: EARLY_STALL, early_others: EARLY_OTHERS_BYTES, head: Duration::from_secs(5), slow: Duration::from_secs(60), throttle: Throttle::new(0) }
     }
 
     fn file(dir: &Path, d: &[u8]) -> DlFile {
@@ -1435,6 +1475,218 @@ mod tests {
         for l in &lines {
             assert!(l.starts_with(' ') && !l.contains("..."), "{l}");
         }
+    }
+
+    // ---- 나만 멈췄을 때 일찍 끊기 ----
+    // 실제 시간이 아니라 어느 말로 끊겼는지를 본다: EARLY는 일찍 끊은 것, FULL은 멈춤 시간을 다 기다린 것.
+    const EARLY: &str = "다른 파일은 잘 받는데 이 파일만";
+    const FULL: &str = "실패(응답이";
+    const OTHERS: u64 = 500;
+
+    fn quick() -> Pace {
+        Pace { stall: Duration::from_millis(300), early: Duration::from_millis(50), early_others: OTHERS, ..pace() }
+    }
+
+    fn body(status: u16, range: Option<&str>, body: futures_util::stream::BoxStream<'static, Result<Vec<u8>, String>>) -> Source {
+        Source { status, content_length: None, content_range: range.map(String::from), body }
+    }
+
+    // d를 보낸 뒤 멈춘다. 멈춘 동안 다른 파일들이 others바이트를 받은 것으로 한다 (멈춘 자리를 읽을 때 더하므로 시간과 상관없다).
+    fn hang(status: u16, range: Option<&str>, d: &[u8], prog: &Arc<Progress>, others: u64) -> Source {
+        let p = prog.clone();
+        let quiet = stream::once(async move {
+            p.fresh.fetch_add(others, Ordering::Relaxed);
+            std::future::pending().await
+        });
+        body(status, range, stream::iter(ok(d)).chain(quiet).boxed())
+    }
+
+    fn rest(d: &[u8], from: usize) -> Source {
+        src(206, Some(&format!("bytes {from}-999/1000")), ok(&d[from..]))
+    }
+
+    async fn run_quick(pc: &Pace, s: &Script, f: &DlFile, prog: &Progress, tries: u64) -> (Result<(), String>, Vec<String>) {
+        let logs = Mutex::new(vec![]);
+        let r = fetch_core(&s.opener(), pc, f, prog, &CancellationToken::new(), tries, 0, &|l| logs.lock().unwrap().push(l.to_string())).await;
+        (r, logs.into_inner().unwrap())
+    }
+
+    fn cuts(logs: &[String]) -> Vec<&'static str> {
+        logs.iter()
+            .filter_map(|l| {
+                if l.contains(EARLY) {
+                    Some("early")
+                } else if l.contains(FULL) {
+                    Some("full")
+                } else {
+                    None
+                }
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn lone_stall_cuts_early_twice_and_resumes() {
+        let (d, dir) = (data(), tdir("early"));
+        let f = file(&dir, &d);
+        let prog = Arc::new(Progress::default());
+        let s = Script::new(vec![hang(200, None, &d[..300], &prog, OTHERS), hang(206, Some("bytes 300-999/1000"), &d[300..600], &prog, OTHERS), rest(&d, 600)]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 3).await;
+        r.unwrap();
+        assert_eq!(s.froms(), vec![0, 300, 600]);
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        assert_eq!(cuts(&logs), vec!["early", "early"], "{logs:?}");
+        assert_eq!(prog.done.load(Ordering::Relaxed), 1000);
+        // 다른 파일 몫(2번) + 이 파일이 새로 받은 1000바이트. 이어받을 때 있던 양은 세지 않고, 실패해도 줄지 않는다.
+        assert_eq!(prog.fresh.load(Ordering::Relaxed), 2 * OTHERS + 1000);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 진짜로 옆 파일이 받는 바이트가 세어진다
+    #[tokio::test]
+    async fn bytes_of_another_file_count() {
+        let (d, dir) = (data(), tdir("other"));
+        let f = file(&dir, &d);
+        let g = DlFile { path: dir.join("b.jar"), ..f.clone() };
+        let prog = Progress::default();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let quiet = stream::once(async move {
+            let _ = tx.send(()); // 내가 멈춘 뒤에야 옆 파일이 온다
+            std::future::pending().await
+        });
+        let a = Script::new(vec![body(200, None, stream::iter(ok(&d[..300])).chain(quiet).boxed()), rest(&d, 300)]);
+        let whole = d.clone();
+        let other = stream::once(async move {
+            let _ = rx.await;
+            Ok(whole)
+        });
+        let b = Script::new(vec![body(200, None, other.boxed())]);
+        let pc = Pace { stall: Duration::from_secs(5), early: Duration::from_millis(500), ..quick() };
+        let ((ra, logs), (rb, _)) = tokio::join!(run_quick(&pc, &a, &f, &prog, 3), run_quick(&pc, &b, &g, &prog, 3));
+        assert_eq!((ra, rb), (Ok(()), Ok(())));
+        assert_eq!(cuts(&logs), vec!["early"], "{logs:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn whole_line_quiet_waits_full_stall() {
+        let (d, dir) = (data(), tdir("quietline"));
+        let f = file(&dir, &d);
+        let prog = Arc::new(Progress::default());
+        prog.fresh.store(1 << 30, Ordering::Relaxed); // 멈추기 전에 받은 것은 치지 않는다
+        let s = Script::new(vec![hang(200, None, &d[..300], &prog, OTHERS - 1), rest(&d, 300)]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 3).await;
+        r.unwrap();
+        assert_eq!(cuts(&logs), vec!["full"], "{logs:?}");
+        assert_eq!(std::fs::read(&f.path).unwrap(), d);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn no_early_cut_when_it_cannot_resume_or_has_no_body_yet() {
+        let (d, dir) = (data(), tdir("noearly"));
+        let good = file(&dir, &d);
+        let cases = [
+            ("지문 모름", DlFile { sha1: None, ..good.clone() }, 300),
+            ("크기 모름", DlFile { size: None, ..good.clone() }, 300),
+            ("본문 0바이트", good.clone(), 0),
+            ("다 받은 뒤", good.clone(), 1000),
+        ];
+        for (name, f, sent) in cases {
+            let _ = std::fs::remove_file(&f.path);
+            let _ = std::fs::remove_file(part_of(&f));
+            let prog = Arc::new(Progress::default());
+            let s = Script::new(vec![hang(200, None, &d[..sent], &prog, OTHERS), src(200, None, ok(&d))]);
+            // 이어받는 파일은 둘째 요청에 206을 줘야 하는 경우가 있어 결과는 보지 않는다
+            let (_, logs) = run_quick(&quick(), &s, &f, &prog, 2).await;
+            assert_eq!(cuts(&logs).first(), Some(&"full"), "{name}: {logs:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn third_try_last_try_and_second_round_wait_full_stall() {
+        let (d, dir) = (data(), tdir("tries"));
+        let f = file(&dir, &d);
+        // 3번째 시도
+        let prog = Arc::new(Progress::default());
+        let s = Script::new(vec![
+            hang(200, None, &d[..200], &prog, OTHERS),
+            hang(206, Some("bytes 200-999/1000"), &d[200..400], &prog, OTHERS),
+            hang(206, Some("bytes 400-999/1000"), &d[400..600], &prog, OTHERS),
+            rest(&d, 600),
+        ]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 4).await;
+        r.unwrap();
+        assert_eq!(cuts(&logs), vec!["early", "early", "full"], "{logs:?}");
+        // 뒤에 시도가 없으면 끊지 않는다 (미리 받기는 2번만 한다)
+        let _ = std::fs::remove_file(&f.path);
+        let prog = Arc::new(Progress::default());
+        let s = Script::new(vec![hang(200, None, &d[..200], &prog, OTHERS), hang(206, Some("bytes 200-999/1000"), &d[200..400], &prog, OTHERS)]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 2).await;
+        assert!(r.is_err());
+        assert_eq!(cuts(&logs), vec!["early", "full"], "{logs:?}");
+        // 둘째 바퀴
+        let _ = std::fs::remove_file(part_of(&f));
+        let prog = Arc::new(Progress::default());
+        prog.trace.round2.store(true, Ordering::Relaxed);
+        let s = Script::new(vec![hang(200, None, &d[..300], &prog, OTHERS), rest(&d, 300)]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 2).await;
+        r.unwrap();
+        assert_eq!(cuts(&logs), vec!["full"], "{logs:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn server_that_ignored_range_gets_full_stall() {
+        let (d, dir) = (data(), tdir("ignored"));
+        let f = file(&dir, &d);
+        let prog = Arc::new(Progress::default());
+        // 1번째: 일찍 끊음. 2번째: 이어받기를 무시하고 200 → 그 시도부터 일찍 끊지 않는다
+        let s = Script::new(vec![hang(200, None, &d[..300], &prog, OTHERS), hang(200, None, &d[..500], &prog, OTHERS), rest(&d, 500)]);
+        let (r, logs) = run_quick(&quick(), &s, &f, &prog, 4).await;
+        r.unwrap();
+        assert_eq!(s.froms(), vec![0, 300, 500]);
+        assert_eq!(cuts(&logs), vec!["early", "full"], "{logs:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn short_user_stall_time_comes_first() {
+        let (d, dir) = (data(), tdir("userstall"));
+        let f = file(&dir, &d);
+        let pc = Pace { stall: Duration::from_millis(50), early: Duration::from_millis(100), ..quick() };
+        let prog = Arc::new(Progress::default());
+        let s = Script::new(vec![hang(200, None, &d[..300], &prog, OTHERS), rest(&d, 300)]);
+        let (r, logs) = run_quick(&pc, &s, &f, &prog, 3).await;
+        r.unwrap();
+        assert_eq!(cuts(&logs), vec!["full"], "{logs:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 조금씩이라도 오면, 전체가 early보다 오래 걸려도 끊지 않는다
+    #[tokio::test]
+    async fn trickle_is_not_cut() {
+        let (d, dir) = (data(), tdir("trickle"));
+        let f = file(&dir, &d);
+        let prog = Arc::new(Progress::default());
+        let p = prog.clone();
+        let slow = stream::iter(ok(&d)).then(move |c| {
+            let p = p.clone();
+            async move {
+                p.fresh.fetch_add(OTHERS, Ordering::Relaxed);
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                c
+            }
+        });
+        let s = Script::new(vec![body(200, None, slow.boxed())]);
+        let pc = Pace { stall: Duration::from_secs(10), early: Duration::from_secs(1), ..quick() };
+        let began = Instant::now();
+        let (r, logs) = run_quick(&pc, &s, &f, &prog, 3).await;
+        r.unwrap();
+        assert!(began.elapsed() > pc.early && logs.is_empty(), "{logs:?}");
+        assert_eq!(s.froms(), vec![0]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // ---- .part가 다른 파일에 이어진 링크일 때 ----
