@@ -145,9 +145,9 @@
   - `is_busy(id)` = 그 인스턴스의 게임이 켜짐 / 그 인스턴스를 준비 중 / 어느 인스턴스인지 모를 긴 작업 중 → **인스턴스 하나**: 지우기·버전 바꾸기, 월드·백업(`instance_files`), 모드·팩·셰이더 칸(`server/content::blocked`, `mods/local/list.rs`, `shaders.rs`), 로그 정리(고른 인스턴스), 서버 모드 되돌리기(rpg-server), 월드 복사(보내는 쪽·받는 쪽 둘 다), 모드팩 업데이트(target).
   - `lock_instance(id)` → `InstanceLock`(버리면 풀림): 모드·팩 받기·업데이트·지우기·넣기, e4mc 켜기, 악성코드 검사처럼 **오래 걸리는 파일 바꾸기 명령**이 처음에(`server/content::lock_for_edit`) 그 인스턴스 하나만 잡는다. 잡힌 동안 그 인스턴스의 `game_start`, 다른 `begin()`, `is_busy(id)`(지우기·버전 바꾸기·되돌리기 등)가 거부한다. 모드 명령끼리는 `game_busy(id)`(= `is_busy`에서 잡힘 표시를 뺀 것, `blocked`가 씀)로 검사해 서로 막지 않는다. 화면 진행 표시(`game:runs`)는 건드리지 않는다(짧은 일이라 [플레이]를 누르면 안내 토스트만).
   - `instance::update(&mut inst, |c| …)`: 오래 걸리는 설치(`save_installed`·모드팩 설치·가져오기)가 끝에서 instance.json을 쓸 때 쓴다. 처음 읽어 둔 사본을 통째로 쓰지 않고 디스크에서 다시 읽어 바꿀 칸만 바꿔 저장한다(그 사이 사용자가 바꾼 이름·설정·꾸미기 보존).
-  - `is_preparing()` → 인스턴스 고르기·RPG 서버 추가 (게임 중에는 된다).
+  - `is_preparing()` → 인스턴스 고르기 (게임 중에는 된다).
   - `begin_task`(모드팩 설치·가져오기·서버 모드 되돌리기)는 다른 prep만 없으면 게임 중에도 된다. `begin_exclusive_task`(같은 파일 합치기)는 게임이 하나라도 켜져 있으면 거부.
-  - 게임 폴더를 옮기는 중(`Flags.library_moving`, 거울 `state::set_library_moving`)에는 `begin()`·`is_busy()`가 모두 거부하고, `instance_create`·`instance_add_server`도 직접 거부한다(옛 위치에 만든 것이 옮기기 끝에서 지워지므로).
+  - 게임 폴더를 옮기는 중(`Flags.library_moving`, 거울 `state::set_library_moving`)에는 `begin()`·`is_busy()`가 모두 거부하고, `instance_create`도 직접 거부한다(옛 위치에 만든 것이 옮기기 끝에서 지워지므로).
   - 창 X 버튼: `Flags.busy`면 트레이 "런처 종료"와 같은 안내(`main.rs show_busy_notice`)를 띄우고 닫지 않는다(트레이로 숨기는 설정이면 숨기기만).
   - 설치 끝 표시: `setup/install.rs is_installed`는 바닐라도 `version_id`가 있어야 설치됨으로 본다(받다 멈춘 jar만 있는 상태를 거름).
   - `game_start`: 받기·준비 중이면 거부, 같은 인스턴스가 켜져 있으면 거부, 다른 게임이 켜져 있으면 설정 `multiGame`(기본 켜짐)이 꺼졌을 때와 받기만·검사일 때 거부. 거부 이유는 `알림: ` 로그(화면 토스트). `알림! `은 읽고 할 일이 있는 안내라 더 오래 띄운다(8초). 설치·업데이트가 도중에 꺼진 인스턴스도 여기서 막는다(`packs/unfinished.rs play_gate`).

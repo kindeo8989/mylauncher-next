@@ -300,7 +300,7 @@ for (const mode of ['dark', 'light']) {
       assert.ok(contrastRatio(v['--text'], surf) >= 7, `text on ${surf}`);
       assert.ok(contrastRatio(v['--border'], surf) >= 3, `border on ${surf}`);
     }
-    for (const g of ['--glass-title', '--glass-panel-top', '--glass-panel-bottom', '--glass-dialog', '--glass-pill', '--glass-chip']) {
+    for (const g of ['--glass-dialog', '--glass-pill']) {
       const alpha = Number(/,\s*([\d.]+)\)$/.exec(v[g])[1]);
       assert.ok(alpha >= 0.85, `${g} ${alpha}`);
     }

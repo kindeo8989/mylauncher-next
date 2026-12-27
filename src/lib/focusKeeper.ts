@@ -5,7 +5,6 @@
 const KEEP = 12;
 let recent: HTMLElement[] = [];
 let keyboard = false; // 마지막으로 쓴 것이 키보드인가 (마우스로 쓸 때는 글자 칸에 초점을 주거나 목록을 움직이지 않는다)
-export const usedKeyboard = () => keyboard;
 
 export function focusLost(): boolean {
   const a = document.activeElement;

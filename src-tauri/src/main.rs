@@ -383,7 +383,6 @@ fn main() {
             game::instance::instance_set_look,
             game::instance::instance_set_icon,
             game::instance::instance_create,
-            game::instance::instance_add_server,
             game::instance::instance_select,
             game::instance::instance_rename,
             game::instance::instance_delete,
