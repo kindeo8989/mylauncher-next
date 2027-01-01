@@ -374,7 +374,7 @@ pub struct Saved {
     pub id: Option<String>,
 }
 
-// 예전 저장 파일: account-tauri.bin(이 런처 2.3 이하, 한 계정), account.bin(옛 Electron 런처 전용 형식, 건드리지 않고 처음 한 번 읽어 옮긴다).
+// 예전 저장 파일: account-tauri.bin(이 런처 2.3 이하, 한 계정), account.bin(옛 Electron 런처 전용 형식, 처음 한 번 읽어 옮기고 로그아웃할 때만 지운다).
 // account-import-off: 로그아웃한 뒤에는 옛 런처의 로그인을 다시 가져오지 않게 하는 표시 파일
 // (이 표시가 없으면, 저장 파일을 지우자마자 옛 로그인을 또 가져와서 로그아웃이 안 먹는 것처럼 보인다).
 
@@ -506,17 +506,52 @@ pub fn upsert(store: &mut Store, data: &Saved, make_active: bool) -> Result<(), 
     Ok(())
 }
 
-// 고른 계정(없으면 첫 계정)
-pub fn active_of(store: &Store) -> Option<&Saved> {
-    store.list.iter().find(|s| s.id.is_some() && s.id == store.active).or(store.list.first())
+// 고른 계정(없으면 첫 계정)의 자리
+fn active_index(store: &Store) -> Option<usize> {
+    store.list.iter().position(|s| s.id.is_some() && s.id == store.active).or((!store.list.is_empty()).then_some(0))
 }
 
-// 열쇠를 새로 받았을 때 (갱신): 고른 계정은 바꾸지 않는다
-pub fn save(data: &Saved) -> Result<(), String> {
-    let _g = STORE_LOCK.lock().unwrap();
-    let mut s = try_load_store_in(&paths::user_data())?;
-    upsert(&mut s, data, false)?;
-    write_encrypted(&accounts_path(), &s)
+pub fn active_of(store: &Store) -> Option<&Saved> {
+    active_index(store).map(|i| &store.list[i])
+}
+
+#[derive(Debug, PartialEq)]
+enum Refreshed {
+    Current,  // 고른 계정의 새 열쇠: 로그인 결과를 기억해도 된다
+    Uncached, // 로그인 결과는 쓰되 기억하지 않는다
+    Changed,  // 그 사이 로그아웃했거나 다른 계정으로 바꿨다
+}
+
+// 갱신으로 받은 새 열쇠를 넣는다. 부르는 쪽이 STORE_LOCK을 쥔다.
+// 옛 열쇠로 찾는다(옮겨 온 계정은 id가 없을 수 있다). 목록에 없으면 넣지 않는다 (지운 로그인이 되살아나지 않게).
+fn save_refreshed_in(dir: &std::path::Path, old: &Saved, new: &Saved) -> Refreshed {
+    // 지금 못 읽으면 저장만 건너뛴다 (게임은 켤 수 있게)
+    let Ok(mut s) = load_store_with(dir, false) else { return Refreshed::Uncached };
+    let Some(i) = s.list.iter().position(|x| x.provider == old.provider && x.refresh_token == old.refresh_token) else {
+        // 그 사이 같은 계정으로 다시 로그인했으면 그대로 쓴다
+        return if active_of(&s).is_some_and(|a| same(a, new)) { Refreshed::Uncached } else { Refreshed::Changed };
+    };
+    if active_index(&s) == Some(i) && (s.active.is_none() || s.active == s.list[i].id) {
+        s.active = new.id.clone();
+    }
+    s.list[i] = new.clone();
+    // 같은 계정이 또 있으면 뺀다
+    let mut n = 0;
+    s.list.retain(|x| {
+        let keep = n == i || !same(x, new);
+        n += 1;
+        keep
+    });
+    // 다른 계정을 고른 중이어도 바뀐 열쇠는 잃지 않게 저장한다. 저장 실패는 넘어간다.
+    let current = active_of(&s).is_some_and(|a| a.refresh_token == new.refresh_token);
+    if let Err(e) = write_encrypted(&dir.join("accounts-tauri.bin"), &s) {
+        eprintln!("로그인 갱신: 저장 실패 ({e})");
+    }
+    if current {
+        Refreshed::Current
+    } else {
+        Refreshed::Changed
+    }
 }
 
 // 로그인했을 때: 목록에 넣고 그 계정을 고른다
@@ -547,8 +582,8 @@ pub fn switch(id: &str) -> Result<(), String> {
 }
 
 // 계정 하나를 뺀다 (id가 없으면 고른 계정). 마지막 하나를 빼면 예전 로그아웃과 같다.
-// 파일에 못 쓰면 Err (L-21): 저장이 안 됐는데 "로그아웃했다"고 보이면 다시 켰을 때 로그인되어 있는 일이 생긴다.
-pub fn remove(id: Option<&str>) -> Result<(), String> {
+// Err: 로그아웃하지 못했고 아무것도 지우지 않았다. Ok(Some(글)): 로그아웃했지만 파일 정리를 다 못 했다.
+pub fn remove(id: Option<&str>) -> Result<Option<String>, String> {
     let _g = STORE_LOCK.lock().unwrap();
     forget_session();
     remove_in(&paths::user_data(), id)
@@ -562,40 +597,75 @@ fn remove_file_ok(path: &std::path::Path) -> std::io::Result<()> {
     }
 }
 
-// 하나가 실패해도 나머지 정리는 계속하고, 실패가 있었으면 Err를 돌려준다 (자세한 이유는 로그에만 남긴다)
-fn remove_in(dir: &std::path::Path, id: Option<&str>) -> Result<(), String> {
-    let mut failed = false;
-    let mut note = |what: &str, e: String| {
-        eprintln!("로그아웃: {what} 실패 ({e})");
-        failed = true;
+// 예전 한 계정 파일: 남은 계정의 것으로 확인될 때만 두고, 아니면 지운다. 못 읽으면 지우지 않고 Err.
+fn remove_old_login(path: &std::path::Path, left: &[Saved], decode: impl Fn(&[u8]) -> Option<String>) -> std::io::Result<()> {
+    let bytes = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
     };
-    let mut s = try_load_store_in(dir).map_err(|_| "로그아웃하지 못했어요. 로그인 정보 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".to_string())?;
-    let target = id.map(String::from).or_else(|| active_of(&s).and_then(|a| a.id.clone()));
-    s.list.retain(|x| x.id.is_none() || x.id != target);
-    if s.active == target || !s.list.iter().any(|x| x.id == s.active) {
-        s.active = s.list.first().and_then(|x| x.id.clone());
+    let old: Option<Saved> = decode(&bytes).and_then(|t| serde_json::from_str(&t).ok());
+    let keep = old.is_some_and(|o| left.iter().any(|x| if o.id.is_some() { x.id == o.id } else { x.refresh_token == o.refresh_token }));
+    if keep {
+        Ok(())
+    } else {
+        remove_file_ok(path)
     }
-    if let Err(e) = write_encrypted(&dir.join("accounts-tauri.bin"), &s) {
-        note("로그인 목록을 저장하지 못했어요", e);
-    }
-    // 예전 한 계정 파일이 그 계정이면 같이 지운다 (옛 버전으로 되돌려도 로그아웃한 계정이 살아나지 않게)
-    if let Ok(bytes) = std::fs::read(dir.join(LEGACY_FILE)) {
-        let old: Option<Saved> = dpapi::unprotect(&bytes).ok().and_then(|b| serde_json::from_slice(&b).ok());
-        if old.is_none_or(|o| o.id == target) {
-            if let Err(e) = remove_file_ok(&dir.join(LEGACY_FILE)) {
-                note("예전 로그인 파일을 지우지 못했어요", e.to_string());
-            }
+}
+
+// 깨져서 보관한 파일과 쓰다 남은 임시 파일(core/jsonfile.rs의 이름)에도 열쇠가 있다. STORE_LOCK을 쥐고 있어 쓰는 중인 것은 없다.
+fn remove_leftovers(dir: &std::path::Path) -> std::io::Result<()> {
+    let mut result = remove_file_ok(&dir.join("accounts-tauri.bin.broken"));
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("accounts-tauri.bin.") && name.ends_with(".tmp") {
+            result = result.and(remove_file_ok(&entry.path()));
         }
     }
-    // 옛 런처의 로그인 파일은 건드리지 않고, 다시 가져오지만 않게 표시해 둔다
-    if let Err(e) = std::fs::write(dir.join("account-import-off"), b"1") {
-        note("표시 파일을 쓰지 못했어요", e.to_string());
+    result
+}
+
+// 목록을 먼저 저장하고, 저장됐을 때만 파일을 정리한다. 정리는 하나가 실패해도 계속한다 (자세한 이유는 로그에만 남긴다).
+// 로그인 열쇠라서 휴지통이 아니라 완전히 지운다.
+fn remove_in(dir: &std::path::Path, id: Option<&str>) -> Result<Option<String>, String> {
+    // 못 읽는 파일은 옮기지 않고 그대로 둔다
+    let mut s = load_store_with(dir, false).map_err(|_| "로그아웃하지 못했어요. 로그인 정보 파일을 읽지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".to_string())?;
+    let target = match id {
+        Some(id) => s.list.iter().position(|x| x.id.as_deref() == Some(id)),
+        None => active_index(&s),
+    };
+    // 목록에 없으면 아무도 빼지 않고 정리만 다시 한다
+    if let Some(i) = target {
+        let gone = s.list.remove(i);
+        if s.active == gone.id || !s.list.iter().any(|x| x.id == s.active) {
+            s.active = s.list.first().and_then(|x| x.id.clone());
+        }
+        write_encrypted(&dir.join("accounts-tauri.bin"), &s).map_err(|e| {
+            eprintln!("로그아웃: 로그인 목록 저장 실패 ({e})");
+            "로그아웃하지 못했어요. 저장 파일을 바꾸지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".to_string()
+        })?;
     }
-    if failed {
-        Err("로그아웃하지 못했어요. 저장 파일을 바꾸지 못했어요. 다른 프로그램이 쓰고 있는지 보고 다시 해 보세요.".into())
-    } else {
-        Ok(())
-    }
+    let mut failed = false;
+    let mut note = |what: &str, result: std::io::Result<()>| {
+        if let Err(e) = result {
+            eprintln!("로그아웃: {what} 실패 ({e})");
+            failed = true;
+        }
+    };
+    // 옛 런처의 로그인을 다시 가져오지 않게 먼저 표시해 둔다
+    note("표시 파일 쓰기", std::fs::write(dir.join("account-import-off"), b"1"));
+    // 옛 버전으로 되돌려도 로그아웃한 계정이 살아나지 않게 예전 파일도 지운다
+    let own = |b: &[u8]| dpapi::unprotect(b).ok().and_then(|b| String::from_utf8(b).ok());
+    note("예전 로그인 파일 지우기", remove_old_login(&dir.join(LEGACY_FILE), &s.list, own));
+    // 푸는 열쇠(Local State)가 잠깐 잠긴 것이면 누구 것인지 모르므로 지우지 않고 알린다
+    let electron = match std::fs::read(dir.join("Local State")) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => remove_old_login(&dir.join("account.bin"), &s.list, |b| dpapi::decrypt_electron_safe_storage(dir, b)),
+    };
+    note("옛 런처 로그인 파일 지우기", electron);
+    note("남은 파일 지우기", remove_leftovers(dir));
+    Ok(failed.then(|| "로그아웃했지만 예전 로그인 파일을 다 정리하지 못했어요. 다른 프로그램이 그 파일을 쓰고 있을 수 있어요.".to_string()))
 }
 
 // 저장된 열쇠는 저장할 때 쓴 방식에서만 유효하다.
@@ -608,12 +678,18 @@ pub async fn refresh_session(p: &Provider, saved: &Saved) -> Result<McSession, A
     let client = crate::core::http::client();
     let ms = token_request(&client, p, &[("grant_type", "refresh_token"), ("refresh_token", &saved.refresh_token)]).await?;
     let session = login_minecraft(&client, p, ms["access_token"].as_str().unwrap_or(""), &|_| {}, false).await?;
-    // 갱신하는 동안 로그아웃했거나 다른 계정으로 바꿨다면 저장하지 않는다 (지운 로그인이 되살아나지 않게)
-    if !load_for(p).is_some_and(|cur| cur.refresh_token == saved.refresh_token) {
-        return Err(AuthError::new("갱신하는 동안 로그인 정보가 바뀌었어요."));
-    }
     let refresh = ms["refresh_token"].as_str().map(String::from).unwrap_or_else(|| saved.refresh_token.clone());
-    let _ = save(&Saved { provider: p.id.into(), refresh_token: refresh, name: Some(session.name.clone()), id: Some(session.id.clone()) });
+    let new = Saved { provider: p.id.into(), refresh_token: refresh, name: Some(session.name.clone()), id: Some(session.id.clone()) };
+    // 확인·저장·기억을 한 번 잠근 채로 한다 (그 사이에 로그아웃이 끼어들지 못하게)
+    let _g = STORE_LOCK.lock().unwrap();
+    match save_refreshed_in(&paths::user_data(), saved, &new) {
+        Refreshed::Current => {
+            let who = session_key(p, load().as_ref());
+            *SESSION_CACHE.lock().unwrap() = Some((std::time::Instant::now(), who, session.clone()));
+        }
+        Refreshed::Uncached => {}
+        Refreshed::Changed => return Err(AuthError::new("갱신하는 동안 로그인 정보가 바뀌었어요.")),
+    }
     Ok(session)
 }
 
@@ -626,6 +702,10 @@ static SESSION_CACHE: std::sync::Mutex<Option<(std::time::Instant, String, McSes
 fn cached_session(who: &str) -> Option<McSession> {
     let c = SESSION_CACHE.lock().unwrap();
     c.as_ref().filter(|(t, w, _)| w == who && t.elapsed() < SESSION_TTL).map(|(_, _, s)| s.clone())
+}
+
+fn session_key(p: &Provider, saved: Option<&Saved>) -> String {
+    format!("{}:{}", p.id, saved.and_then(|s| s.id.as_deref()).unwrap_or_default())
 }
 
 pub fn forget_session() {
@@ -651,15 +731,19 @@ pub async fn get_session() -> Result<Option<McSession>, String> {
     }
     // 한 번에 하나만 갱신한다 (미리 갱신과 게임 시작이 겹치면 같은 열쇠를 두 번 쓰지 않게, 뒤에 온 쪽은 앞의 결과를 쓴다)
     let _turn = SESSION_TURN.lock().await;
-    let who = format!("{}:{}", p.id, saved.id.clone().unwrap_or_default());
-    if let Some(s) = cached_session(&who) {
+    // 기다리는 동안 열쇠가 바뀌었을 수 있어 다시 읽는다. 지금 잠깐 못 읽으면 아까 읽은 것을 쓴다.
+    let saved = match load_store_with(&paths::user_data(), false) {
+        Ok(s) => match active_of(&s).filter(|a| a.provider == p.id && !a.refresh_token.is_empty()) {
+            Some(a) => a.clone(),
+            None => return Ok(None),
+        },
+        Err(_) => saved,
+    };
+    if let Some(s) = cached_session(&session_key(&p, Some(&saved))) {
         return Ok(Some(s));
     }
     match refresh_session(&p, &saved).await {
-        Ok(s) => {
-            *SESSION_CACHE.lock().unwrap() = Some((std::time::Instant::now(), who, s.clone()));
-            Ok(Some(s))
-        }
+        Ok(s) => Ok(Some(s)),
         Err(e) => Err(session_error_text(&e)),
     }
 }
@@ -710,7 +794,7 @@ mod tests {
         upsert(&mut s, &acct("b"), true).unwrap();
         write_encrypted(&d.join("accounts-tauri.bin"), &s).unwrap();
         // 다른 계정(b)을 빼면 a가 고른 계정, 예전 파일은 그대로
-        remove_in(&d, Some("b")).unwrap();
+        assert_eq!(remove_in(&d, Some("b")).unwrap(), None);
         let s = load_store_in(&d);
         assert_eq!((s.active.as_deref(), s.list.len()), (Some("a"), 1));
         assert!(d.join(LEGACY_FILE).is_file());
@@ -788,6 +872,152 @@ mod tests {
         upsert(&mut s, &acct("c"), true).unwrap();
         write_encrypted(&file, &s).unwrap();
         assert_eq!(try_load_store_in(&d).unwrap().list.len(), 1);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn temp(tag: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("mlw-accounts-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn put(dir: &std::path::Path, active: Option<&str>, list: &[Saved]) {
+        write_encrypted(&dir.join("accounts-tauri.bin"), &Store { active: active.map(String::from), list: list.to_vec() }).unwrap();
+    }
+
+    fn lock_file(path: &std::path::Path, share: u32) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new().read(true).share_mode(share).open(path).unwrap()
+    }
+
+    // 옛 Electron 런처 모양의 account.bin을 만들어 낸 열쇠로 만든다
+    fn put_electron(dir: &std::path::Path, value: &Saved) {
+        use aes_gcm::aead::{Aead, KeyInit};
+        use base64::engine::general_purpose::STANDARD;
+        use rand::RngCore;
+        let mut key = [0u8; 32];
+        rand::thread_rng().fill_bytes(&mut key);
+        let mut locked = b"DPAPI".to_vec();
+        locked.extend(dpapi::protect(&key).unwrap());
+        std::fs::write(dir.join("Local State"), json!({ "os_crypt": { "encrypted_key": STANDARD.encode(locked) } }).to_string()).unwrap();
+        let nonce = [7u8; 12];
+        let cipher = aes_gcm::Aes256Gcm::new_from_slice(&key).unwrap();
+        let mut data = b"v10".to_vec();
+        data.extend(nonce);
+        data.extend(cipher.encrypt(&aes_gcm::Nonce::try_from(&nonce[..]).unwrap(), serde_json::to_vec(value).unwrap().as_slice()).unwrap());
+        std::fs::write(dir.join("account.bin"), data).unwrap();
+    }
+
+    fn no_id(token: &str) -> Saved {
+        Saved { provider: "official".into(), refresh_token: token.into(), name: None, id: None }
+    }
+
+    fn rotated(id: &str) -> Saved {
+        Saved { refresh_token: format!("new-{id}"), ..acct(id) }
+    }
+
+    fn tokens(dir: &std::path::Path) -> (Option<String>, Vec<String>) {
+        let s = load_store_in(dir);
+        (s.active, s.list.into_iter().map(|x| x.refresh_token).collect())
+    }
+
+    #[test]
+    fn refreshed_key_is_saved_only_for_listed_accounts() {
+        let d = temp("refresh");
+        let a = Some("a".to_string());
+        // 고른 계정: 자리에서 바꾼다
+        put(&d, Some("a"), &[acct("a"), acct("b")]);
+        assert_eq!(save_refreshed_in(&d, &acct("a"), &rotated("a")), Refreshed::Current);
+        assert_eq!(tokens(&d), (a.clone(), vec!["new-a".into(), "r-b".into()]));
+        // 다른 계정을 고른 중: 열쇠는 저장하고 고른 계정은 그대로
+        assert_eq!(save_refreshed_in(&d, &acct("b"), &rotated("b")), Refreshed::Changed);
+        assert_eq!(tokens(&d), (a.clone(), vec!["new-a".into(), "new-b".into()]));
+        // 옛 열쇠가 없지만 같은 계정을 고른 중(다시 로그인함): 쓰기만 하고 저장하지 않는다
+        assert_eq!(save_refreshed_in(&d, &acct("a"), &acct("a")), Refreshed::Uncached);
+        assert_eq!(tokens(&d).1, vec!["new-a".to_string(), "new-b".into()]);
+        // 로그아웃했으면 되살리지 않는다
+        put(&d, Some("b"), &[acct("b")]);
+        assert_eq!(save_refreshed_in(&d, &acct("a"), &rotated("a")), Refreshed::Changed);
+        assert_eq!(tokens(&d), (Some("b".into()), vec!["r-b".into()]));
+        // id 없는 계정은 id를 얻고 고른 계정이 된다
+        put(&d, None, &[no_id("old"), acct("b")]);
+        assert_eq!(save_refreshed_in(&d, &no_id("old"), &rotated("a")), Refreshed::Current);
+        assert_eq!(tokens(&d), (a.clone(), vec!["new-a".into(), "r-b".into()]));
+        // 같은 id가 또 있으면 하나만 남긴다 (고른 쪽이 어느 것이든)
+        put(&d, Some("a"), &[acct("b"), no_id("old"), acct("a")]);
+        assert_eq!(save_refreshed_in(&d, &no_id("old"), &rotated("a")), Refreshed::Current);
+        assert_eq!(tokens(&d), (a.clone(), vec!["r-b".into(), "new-a".into()]));
+        put(&d, None, &[no_id("old"), acct("a")]);
+        assert_eq!(save_refreshed_in(&d, &no_id("old"), &rotated("a")), Refreshed::Current);
+        assert_eq!(tokens(&d), (a, vec!["new-a".into()]));
+        // 못 읽으면 저장하지 않고, 깨진 파일도 옮기지 않는다
+        std::fs::write(d.join("accounts-tauri.bin"), b"broken").unwrap();
+        assert_eq!(save_refreshed_in(&d, &acct("a"), &rotated("a")), Refreshed::Uncached);
+        assert_eq!(std::fs::read(d.join("accounts-tauri.bin")).unwrap(), b"broken");
+        assert!(!d.join("accounts-tauri.bin.broken").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn logout_deletes_nothing_when_list_cannot_be_saved() {
+        let d = temp("keep");
+        put(&d, Some("a"), &[acct("a")]);
+        write_encrypted(&d.join(LEGACY_FILE), &acct("a")).unwrap();
+        put_electron(&d, &acct("a"));
+        let files = [LEGACY_FILE, "account.bin", "accounts-tauri.bin.broken", "accounts-tauri.bin.1-0.tmp"];
+        for f in &files[2..] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let lock = lock_file(&d.join("accounts-tauri.bin"), 1);
+        assert!(remove_in(&d, None).is_err());
+        drop(lock);
+        assert!(files.iter().all(|f| d.join(f).is_file()) && !d.join("account-import-off").exists());
+        // 저장할 수 있으면 남은 파일까지 모두 지운다
+        assert_eq!(remove_in(&d, None).unwrap(), None);
+        assert!(files.iter().all(|f| !d.join(f).exists()) && d.join("account-import-off").exists());
+        // 못 푸는 목록 파일은 옮기지 않고 아무것도 하지 않는다
+        std::fs::write(d.join("accounts-tauri.bin"), b"broken").unwrap();
+        std::fs::write(d.join("account.bin"), b"x").unwrap();
+        assert!(remove_in(&d, None).is_err());
+        assert_eq!(std::fs::read(d.join("accounts-tauri.bin")).unwrap(), b"broken");
+        assert!(d.join("account.bin").is_file() && !d.join("accounts-tauri.bin.broken").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn logout_keeps_old_files_of_other_accounts() {
+        let d = temp("other");
+        put(&d, Some("b"), &[acct("a"), acct("b")]);
+        write_encrypted(&d.join(LEGACY_FILE), &acct("a")).unwrap();
+        put_electron(&d, &acct("a"));
+        assert_eq!(remove_in(&d, Some("b")).unwrap(), None);
+        assert!(d.join(LEGACY_FILE).is_file() && d.join("account.bin").is_file());
+        // 푸는 열쇠가 잠겨 누구 것인지 모르면 지우지 않고 알린다
+        let lock = lock_file(&d.join("Local State"), 0);
+        assert!(remove_in(&d, Some("zzz")).unwrap().is_some() && d.join("account.bin").is_file());
+        drop(lock);
+        // 목록에 없는 id는 아무도 빼지 않고 목록 파일도 다시 쓰지 않는다
+        let before = std::fs::read(d.join("accounts-tauri.bin")).unwrap();
+        assert_eq!(remove_in(&d, Some("zzz")).unwrap(), None);
+        assert_eq!(std::fs::read(d.join("accounts-tauri.bin")).unwrap(), before);
+        // 옛 파일이 잠겨 있어도 로그아웃은 되고 알려 준다
+        let lock = lock_file(&d.join("account.bin"), 0);
+        let note = remove_in(&d, Some("a")).unwrap().unwrap();
+        assert!(note.starts_with("로그아웃했지만"), "{note}");
+        drop(lock);
+        assert!(load_store_in(&d).list.is_empty());
+        assert!(!d.join(LEGACY_FILE).exists() && d.join("account.bin").is_file());
+        // 다시 하면 정리된다
+        assert_eq!(remove_in(&d, Some("a")).unwrap(), None);
+        assert!(!d.join("account.bin").exists());
+        // id 없는 계정: 남아 있으면 같은 열쇠의 옛 파일을 두고, 빼면 지운다
+        put(&d, Some("a"), &[no_id("t"), acct("a")]);
+        write_encrypted(&d.join(LEGACY_FILE), &no_id("t")).unwrap();
+        assert_eq!(remove_in(&d, None).unwrap(), None);
+        assert!(d.join(LEGACY_FILE).is_file());
+        assert_eq!(remove_in(&d, None).unwrap(), None);
+        assert!(load_store_in(&d).list.is_empty() && !d.join(LEGACY_FILE).exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

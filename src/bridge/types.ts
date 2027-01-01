@@ -31,6 +31,7 @@ export interface LinkOpenResult {
 export interface LogoutResult {
   name: null;
   error?: string; // 저장 파일을 바꾸지 못해 로그아웃이 안 됐을 때 (아직 로그인 상태)
+  warning?: string; // 로그아웃은 됐지만 옛 파일이나 마이크로소프트 계정 기록을 다 지우지 못했을 때
 }
 
 // ---- 소식 (Rust home/notices.rs, patchnotes.rs) ----

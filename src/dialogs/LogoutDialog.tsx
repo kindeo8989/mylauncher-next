@@ -1,11 +1,12 @@
 // 로그아웃 확인 창. 바로 로그아웃하지 않고 한 번 물어본다. "계정 기록도 지우기"는 열 때마다 꺼진 상태로 시작한다.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getAccount, logout, subscribeAccount } from '../lib/accountStore';
+import { showToast } from '../lib/toast';
 import { closeDialog } from '../lib/ui';
 
 export default function LogoutDialog() {
   const { logoutSeq, logoutTarget, name } = useSyncExternalStore(subscribeAccount, getAccount);
-  const who = logoutTarget?.name ?? name;
+  const who = logoutTarget ? logoutTarget.name : name;
   const dialog = useRef<HTMLDialogElement>(null);
   const [clearBrowser, setClearBrowser] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,11 +21,15 @@ export default function LogoutDialog() {
 
   const ok = async () => {
     setBusy(true);
+    dialog.current!.dataset.busy = 'true'; // 계정 기록을 지우는 동안(10초까지) 닫히면 화면에 옛 계정이 남아 보인다
     try {
-      const err = await logout(clearBrowser);
-      if (err) return setError(err); // 아직 로그인 상태라서 창을 닫지 않고 이유를 보인다
+      const { error, warning } = await logout(clearBrowser);
+      delete dialog.current!.dataset.busy;
+      if (error) return setError(error); // 아직 로그인 상태라서 창을 닫지 않고 이유를 보인다
       await closeDialog(dialog.current!);
+      if (warning) showToast(warning, true);
     } finally {
+      delete dialog.current!.dataset.busy;
       setBusy(false);
     }
   };
@@ -43,8 +48,8 @@ export default function LogoutDialog() {
         </label>
         {error && <p className="versions bad" role="alert">{error}</p>}
         <div className="logout-foot">
-          <button className="secondary-button" id="logout-cancel" type="button" onClick={() => closeDialog(dialog.current!)}>취소</button>
-          <button className="danger-button" id="logout-ok" type="button" disabled={busy} onClick={ok}>로그아웃</button>
+          <button className="secondary-button" id="logout-cancel" type="button" disabled={busy} onClick={() => closeDialog(dialog.current!)}>취소</button>
+          <button className="danger-button" id="logout-ok" type="button" disabled={busy} onClick={ok}>{busy ? '로그아웃하는 중…' : '로그아웃'}</button>
         </div>
       </div>
     </dialog>

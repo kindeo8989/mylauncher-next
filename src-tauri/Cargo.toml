@@ -38,6 +38,11 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 flate2 = "1" # 압축된 예전 게임 로그(.log.gz) 읽기 (zip이 이미 쓰는 것)
 prost = { version = "0.14", default-features = false, features = ["std", "derive"] } # spark 프로파일(.sparkprofile, protobuf) 읽기 — mods/spark.rs
 
+# 로그인 창 기록 지우기가 끝나기를 기다릴 때 (account/mod.rs). 버전은 tauri가 쓰는 것과 같게
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39.1"
+windows-core = "0.62.2"
+
 # 개발용 빌드에서도 그림·압축·지문 계산은 빠르게 (모드 수백 개를 읽을 때 차이가 크다)
 [profile.dev.package.image]
 opt-level = 3

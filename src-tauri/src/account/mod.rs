@@ -5,8 +5,17 @@ pub mod skin_change;
 
 use crate::core::{logbus, paths};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use std::time::Duration;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
+#[cfg(windows)]
+use webview2_com::{
+    ClearBrowsingDataCompletedHandler,
+    Microsoft::Web::WebView2::Win32::{ICoreWebView2Profile2, ICoreWebView2_13},
+};
+#[cfg(windows)]
+use windows_core::Interface;
 
 // 로그인 창 전용 저장소 폴더 (꺼도 남음). 한 번 로그인한 계정이 다음부터 "계정 선택" 목록에 뜬다. 런처 화면과는 섞이지 않는다.
 fn login_browser_dir() -> std::path::PathBuf {
@@ -182,29 +191,86 @@ pub async fn auth_switch(id: String) -> Value {
 }
 
 // 로그아웃: 저장한 열쇠를 지운다 (id가 있으면 그 계정만, 없으면 지금 계정). clear_browser가 true일 때만(사용자가 "계정 기록도 지우기"를 체크했을 때만) 로그인 창 기록도 지운다.
+// 돌려주는 값: { name: null, error?, warning? } (error: 로그아웃 안 됨, warning: 로그아웃은 됐지만 뒷정리를 다 못 함)
 #[tauri::command]
 pub async fn auth_logout(app: AppHandle, clear_browser: bool, id: Option<String>) -> Value {
-    let id = id.filter(|i| auth::load_store().list.iter().any(|s| s.id.as_deref() == Some(i.as_str()))); // 목록에 있는 것만
-                                                                                                         // 저장 파일에 쓰지 못하면 오류를 화면에 알린다 (그때는 로그인 창 기록도 지우지 않는다: 아직 로그인 상태라서)
-    if let Err(e) = auth::remove(id.as_deref()) {
-        return json!({ "name": null, "error": e });
-    }
+    // id는 받은 그대로 넘긴다. 목록에 없다고 None으로 바꾸면 지금 계정(다른 계정)이 로그아웃된다.
+    // 저장 파일에 쓰지 못하면 오류를 화면에 알린다 (그때는 로그인 창 기록도 지우지 않는다: 아직 로그인 상태라서)
+    let mut warnings: Vec<String> = match auth::remove(id.as_deref()) {
+        Ok(w) => w.into_iter().collect(),
+        Err(e) => return json!({ "name": null, "error": e }),
+    };
     if clear_browser {
         if let Err(e) = clear_login_browser(&app).await {
             eprintln!("로그아웃 중 오류: {e}");
+            warnings.push("로그아웃했지만 마이크로소프트 계정 기록은 지우지 못했을 수 있어요. 잠시 뒤 다시 로그인했다가 로그아웃하면서 지워 주세요.".into());
         }
     }
-    json!({ "name": null })
+    if warnings.is_empty() {
+        json!({ "name": null })
+    } else {
+        json!({ "name": null, "warning": warnings.join(" ") })
+    }
 }
 
-// 로그인 창 저장소의 쿠키·저장 데이터를 모두 지운다. 그 저장소를 쓰는 보이지 않는 창을 잠깐 만들어 지우게 한다.
+static CLEAR_RUNNING: AtomicBool = AtomicBool::new(false);
+
+// 어느 길로 끝나도 "지우는 중" 표시를 푼다
+struct ClearGuard;
+impl Drop for ClearGuard {
+    fn drop(&mut self) {
+        CLEAR_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
+// 로그인 창 저장소의 쿠키·저장 데이터를 모두 지운다. 그 저장소를 쓰는 보이지 않는 창을 잠깐 만들어 지우게 하고, 끝났다는 답을 받은 뒤에 닫는다.
 async fn clear_login_browser(app: &AppHandle) -> Result<(), String> {
+    if CLEAR_RUNNING.swap(true, Ordering::SeqCst) {
+        return Err("계정 기록을 이미 지우는 중이에요.".into());
+    }
+    let _guard = ClearGuard;
     if let Some(w) = app.get_webview_window("ms-login") {
         let _ = w.close();
     }
     let win =
         WebviewWindowBuilder::new(app, "ms-login-clear", WebviewUrl::External("about:blank".parse().unwrap())).visible(false).data_directory(login_browser_dir()).build().map_err(|e| e.to_string())?;
-    let r = win.clear_all_browsing_data().map_err(|e| e.to_string());
+    let r = clear_browsing_data(&win).await;
     let _ = win.close();
     r
+}
+
+// Tauri의 clear_all_browsing_data는 끝나기를 기다리지 않아서 WebView2를 직접 부른다. 10초까지만 기다린다.
+#[cfg(windows)]
+async fn clear_browsing_data(win: &WebviewWindow) -> Result<(), String> {
+    let (tx, rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
+    let tx = Arc::new(Mutex::new(Some(tx)));
+    let send = move |r: windows_core::Result<()>| {
+        if let Some(s) = tx.lock().unwrap().take() {
+            let _ = s.send(r.map_err(|e| e.to_string()));
+        }
+    };
+    win.with_webview(move |webview| {
+        let done = send.clone();
+        let started = (|| unsafe {
+            let profile = webview.controller().CoreWebView2()?.cast::<ICoreWebView2_13>()?.Profile()?.cast::<ICoreWebView2Profile2>()?;
+            profile.ClearBrowsingDataAll(&ClearBrowsingDataCompletedHandler::create(Box::new(move |result| {
+                done(result);
+                Ok(())
+            })))
+        })();
+        if let Err(e) = started {
+            send(Err(e));
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    match tokio::time::timeout(Duration::from_secs(10), rx).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => Err("지우기 결과를 받지 못했어요.".into()),
+        Err(_) => Err("지우기가 10초 안에 끝나지 않았어요.".into()),
+    }
+}
+
+#[cfg(not(windows))]
+async fn clear_browsing_data(win: &WebviewWindow) -> Result<(), String> {
+    win.clear_all_browsing_data().map_err(|e| e.to_string())
 }

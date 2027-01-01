@@ -21,7 +21,7 @@ export interface AccountState {
   skin: { img: HTMLImageElement; slim: boolean } | null; // 받아 온 스킨 그림 (없으면 사람 모양 아이콘)
   loginRunning: boolean; // 로그인 창이 열려 있는 동안 어느 쪽 버튼도 또 누르지 않게 막는다
   logoutSeq: number; // 로그아웃 확인 창을 열 때마다 올라간다
-  logoutTarget: SavedAccount | null; // 로그아웃할 계정 (null이면 지금 계정)
+  logoutTarget: { id: string | null; name: string | null } | null; // 로그아웃할 계정 (확인 창을 연 순간의 것, id가 null이면 지금 계정)
   accounts: SavedAccount[]; // 저장된 계정 모두 (지금 계정 포함)
   skinSeq: number; // 스킨 바꾸기 창을 열 때마다 올라간다 (dialogs/SkinDialog)
 }
@@ -110,16 +110,17 @@ export async function doLogin() {
   }
 }
 
-// 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다 (창은 dialogs/LogoutDialog.tsx). target이 없으면 지금 계정
-export const requestLogout = (target?: SavedAccount) => set({ logoutSeq: state.logoutSeq + 1, logoutTarget: target ?? null });
+// 로그아웃 버튼은 바로 로그아웃하지 않고 확인 창을 띄운다 (창은 dialogs/LogoutDialog.tsx). target이 없으면 지금 계정.
+// 지금 계정도 여는 순간에 적어 둔다: 그 뒤에 다시 읽어도 로그아웃할 계정과 창의 이름이 바뀌지 않게
+export const requestLogout = (target?: SavedAccount) => set({ logoutSeq: state.logoutSeq + 1, logoutTarget: target ?? (state.name ? { id: state.uuid, name: state.name } : null) });
 
 // 스킨 바꾸기 창 열기 (K)
 export const requestSkinChange = () => set({ skinSeq: state.skinSeq + 1 });
 
-// 로그아웃이 안 됐으면 그 이유(짧은 글)를, 됐으면 빈 글자를 돌려준다
-export async function logout(clearBrowserLogin: boolean): Promise<string> {
-  const r = await window.launcher.logout(clearBrowserLogin, state.logoutTarget?.id).catch(() => null);
+// error: 로그아웃이 안 된 이유 (됐으면 빈 글자). warning: 로그아웃은 됐지만 알려야 할 것 (없으면 빈 글자)
+export async function logout(clearBrowserLogin: boolean): Promise<{ error: string; warning: string }> {
+  const r = await window.launcher.logout(clearBrowserLogin, state.logoutTarget?.id ?? undefined).catch(() => null);
   await refreshAccount();
-  if (!r) return '로그아웃하지 못했어요. 다시 해 보세요.';
-  return r.error ?? '';
+  if (!r) return { error: '로그아웃하지 못했어요. 다시 해 보세요.', warning: '' };
+  return { error: r.error ?? '', warning: r.warning ?? '' };
 }
