@@ -37,6 +37,9 @@ body {
   min-height: 1.4em;
   font-size: 13px;
   color: var(--text-muted);
+  text-align: center; /* 긴 글이 두 줄이 되어도 가운데 */
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .splash-bar {
@@ -96,12 +99,14 @@ body {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 1; /* 그림 위로 */
   background: var(--photo-fade-strong);
   opacity: 0.72; /* 글자가 잘 읽히게 어둡게 */
   pointer-events: none;
 }
 .splash > :not(.splash-bg) {
   position: relative; /* 어둡게 막 위로 */
+  z-index: 1;
 }
 .splash.has-image h1,
 .splash.has-image .splash-text {

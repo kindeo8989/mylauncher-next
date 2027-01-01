@@ -193,10 +193,12 @@ export function Slider({ label, value: saved, min = 0, max = 100, unit = '%', on
     <span className="sp-vol">
       <input type="range" aria-label={label} aria-valuetext={`${value}${unit}`} min={min} max={max} step={1} value={value} onChange={(e) => setValue(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       {text === null ? (
-        <button type="button" ref={numButton} className="sp-val" aria-label={`${label} ${value}${unit}, 직접 입력`} title="눌러서 직접 입력" onClick={() => setText(String(value))}>
-          {value}
-          {unit}
-        </button>
+        <span className="sp-slot">
+          <button type="button" ref={numButton} className="sp-val" aria-label={`${label} ${value}${unit}, 직접 입력`} title="눌러서 직접 입력" onClick={() => setText(String(value))}>
+            {value}
+            {unit}
+          </button>
+        </span>
       ) : (
         <input
           className="sp-field sp-val"

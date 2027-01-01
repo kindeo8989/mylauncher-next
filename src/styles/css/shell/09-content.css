@@ -565,9 +565,11 @@
   text-align: left;
   white-space: nowrap;
 }
+/* 좌우 4px은 안쪽 초점 테두리가 글자에 닿지 않을 자리. 같은 만큼 당겨서 글자 위치는 그대로다 */
 .ct-table th button {
   min-height: var(--btn-h-lg);
-  padding: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -575,6 +577,10 @@
   color: inherit;
   font-size: 13px;
   font-weight: 400;
+}
+/* 목록 칸(.ct-scroll)이 바깥을 자르므로 안쪽에 */
+.ct-table th button:focus-visible {
+  outline-offset: -2px;
 }
 .ct-table th button:hover,
 .ct-table th[aria-sort] button {
@@ -647,6 +653,10 @@
 }
 .ct-table .ct-size {
   text-align: right;
+}
+/* 크기 제목: 정렬 화살표를 왼쪽에 둬서 글자 오른쪽 끝이 늘 아래 숫자와 맞는다 */
+.ct-table th.ct-size button {
+  flex-direction: row-reverse;
 }
 .ct-acts > div {
   display: flex;
@@ -966,6 +976,10 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+/* [spark 넣기]: 글자만큼만 눌리게 (줄 폭만큼 늘어나지 않게) */
+.ov-spark-how > .link-button {
+  justify-self: start;
+}
 /* 명령어 한 칸 + [복사] */
 .ov-cmd {
   display: flex;
@@ -1049,7 +1063,7 @@
   font-weight: 400;
   text-align: center;
 }
-.ex-tile:hover:not(:disabled) {
+.ex-tile:hover:not(:disabled, .on) {
   border-color: var(--field-border);
   background: var(--nav-hover);
 }
@@ -1179,8 +1193,8 @@
   font-size: 12px;
 }
 .outline-button.ex-pick {
-  width: 40px;
-  height: var(--btn-h-lg);
+  width: var(--btn-h); /* 옆 입력 칸과 같은 높이 */
+  height: var(--btn-h);
   padding: 0;
   flex: none;
   display: grid;

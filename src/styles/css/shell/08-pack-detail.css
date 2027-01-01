@@ -144,9 +144,10 @@
   color: var(--photo-text-muted);
   font-size: 13px;
 }
-.pd-who p > span + span::before {
+/* 가운뎃점은 앞 글에 붙인다: 줄이 넘쳐도 다음 줄이 점으로 시작하지 않는다 */
+.pd-who p > span:not(:last-child)::after {
   content: '·';
-  margin-right: 8px;
+  margin-left: 8px;
 }
 .pd-get {
   flex: none;
@@ -176,10 +177,6 @@
   width: 48px;
   padding: 0;
   border-left: 1px solid color-mix(in srgb, var(--on-accent) 25%, transparent);
-}
-.pd-get > button:focus-visible {
-  outline-color: var(--on-accent);
-  outline-offset: -4px;
 }
 .pd-install .icon,
 .pd-more .icon {
@@ -211,7 +208,10 @@
   background: var(--nav-hover);
   color: var(--text);
 }
-.pd-tabs button.on,
+.pd-tabs button.on {
+  background: none; /* 바탕은 미끄러지는 표시(.tab-ind)가 그린다 (올림 바탕도 지운다) */
+  color: var(--text-title);
+}
 .pd-kinds button.on {
   background: var(--nav-active);
   color: var(--text-title);
@@ -236,9 +236,8 @@
   gap: 4px;
   flex-wrap: wrap;
 }
-.pd-who .fr-tags > span::before {
+.pd-who .fr-tags > span:not(:last-child)::after {
   content: none;
-  margin: 0;
 }
 .pd-head .fr-tags > span,
 .pd-head .fr-tags > button {
@@ -259,6 +258,10 @@
   font-size: 12px;
   line-height: 24px;
   cursor: pointer;
+}
+/* 꼬리표 줄이 바깥을 자르므로 안쪽에 */
+.pd .fr-tags > button:focus-visible {
+  outline-offset: -2px;
 }
 .pd .fr-tags > button:hover {
   background: var(--nav-active);
@@ -418,7 +421,7 @@
   font-size: 14px;
   font-weight: 400;
 }
-.pager button:hover:not(:disabled) {
+.pager button:hover:not(:disabled, .on) {
   background: var(--nav-hover);
   color: var(--text);
 }
@@ -452,7 +455,12 @@
   width: 200px;
 }
 /* 버전 표 제목: 누르면 정렬 (인스턴스 모드 표와 같은 모양) */
+/* 누르는 높이는 인스턴스 모드 표의 제목과 같은 40 */
+.pd-table th:has(> button) {
+  padding-block: 0;
+}
 .pd-table th button {
+  min-height: var(--btn-h-lg);
   padding: 0;
   display: inline-flex;
   align-items: center;
@@ -545,6 +553,7 @@
   gap: 8px;
   display: inline-flex;
   align-items: center;
+  vertical-align: middle; /* 옆 [바뀐 점] 아이콘과 같은 가운데 */
   font-size: 13px;
 }
 .pd-act .icon {

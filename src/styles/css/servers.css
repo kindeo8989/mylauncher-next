@@ -68,7 +68,7 @@
 }
 .sv-add {
   flex: none;
-  margin: 8px 12px 12px;
+  margin: 8px var(--side) 12px; /* 위 목록과 같은 옆 여백 */
   height: 36px;
   padding: 0 12px;
   display: flex;

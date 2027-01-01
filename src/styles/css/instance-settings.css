@@ -185,6 +185,11 @@
 .is-a {
   justify-content: flex-end;
 }
+/* 고르기 칸과 같은 줄이라 보통 높이. >는 꼭 필요하다: 아이콘 그리기 창이 .is-a 안에 그려져서, 없으면 그 창의 버튼까지 작아진다 */
+.is-a > .outline-button,
+#is-manage .is-line > .outline-button {
+  height: var(--btn-h);
+}
 .is-a > .outline-button + .outline-button {
   margin-left: 8px;
 }
@@ -218,11 +223,7 @@
   border-radius: var(--radius-card);
   color: var(--text);
 }
-.is-more.is-ver summary::after {
-  content: '▾';
-  transition: transform var(--motion-fast) var(--ease-enter);
-}
-.is-more.is-ver[open] summary::after {
+.is-more.is-ver[open] summary .icon {
   transform: rotate(180deg);
 }
 .is-more.is-ver[open] summary {
@@ -371,7 +372,7 @@
   background: none;
   text-align: left;
 }
-.is-seg button:hover {
+.is-seg button:hover:not([aria-pressed='true']) {
   background: none;
 }
 .is-toc button:hover {

@@ -743,7 +743,8 @@ button:active:not(:disabled) {
 /* ================= 단계 4: 인스턴스 화면 ================= */
 
 /* 칸 줄의 고른 표시 (components/TabIndicator): 하나가 옆으로 미끄러진다.
-   칸 줄은 position: relative, 버튼은 표시 위에 그려진다. 고른 버튼의 바탕은 표시가 대신한다 */
+   칸 줄은 position: relative, 버튼은 표시 위에 그려진다. 고른 버튼의 바탕·밑줄은 표시가 대신한다
+   (그래서 shell/의 .ip-tabs·.pd-tabs·.top-nav는 .on에 바탕·밑줄을 주지 않는다. 주면 표시가 닿기 전에 새 칸이 먼저 켜진다) */
 .ip-tabs,
 .pd-tabs,
 .top-nav {
@@ -757,7 +758,7 @@ button:active:not(:disabled) {
   z-index: 0;
   width: 100px;
   height: 0;
-  border-radius: var(--radius-card);
+  border-radius: calc(var(--radius-control) / var(--sx, 1)) / var(--radius-control); /* 가로로 눌리는 만큼 미리 늘려 두면 버튼과 같은 모서리로 보인다 */
   background: var(--nav-active);
   transform-origin: left top;
   transition: opacity var(--motion-soft); /* 위치는 TabIndicator가 스프링으로 직접 움직인다 */
@@ -777,15 +778,6 @@ button:active:not(:disabled) {
 .top-nav > button {
   position: relative;
   z-index: 1;
-}
-
-.ip-tabs > button.on,
-.pd-tabs > button.on {
-  background: none;
-}
-
-.top-nav > button.on {
-  border-bottom-color: transparent;
 }
 
 /* 콘텐츠 표: 펼친 줄은 위에서 -4px + 흐림 (높이 애니메이션 없음), 꺼진 줄의 흐려짐은 서서히 */

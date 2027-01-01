@@ -1,5 +1,6 @@
 // 전체 설정 › 화면 › 위쪽 메뉴: 메뉴 줄의 순서를 바꾸고 화면을 숨긴다. 홈은 맨 앞에 늘 있고, 설정·빠른 찾기·계정은 이 줄이 아니라서 숨길 수 없다.
 // 숨겨도 빠른 찾기(Ctrl+K)로는 간다. 끌기 대신 [↑][↓] 버튼이라 키보드로 똑같이 할 수 있다. 계산은 lib/navLayout.ts.
+import { Ico } from '../../components/Ico';
 import { moveNav, setNavHidden, type NavLayout } from '../../lib/navLayout';
 import { useServersShown } from '../../lib/play/serverStore';
 import { setNav, useNav } from '../../lib/settings/navStore';
@@ -34,10 +35,10 @@ export default function MenuEditCard() {
               <span className={hidden ? 'sp-menu-name off' : 'sp-menu-name'}>{LABEL[p]}</span>
               <span className="sp-menu-btns">
                 <button type="button" className="outline-button" aria-label={`${LABEL[p]} 위로`} disabled={i === 0} onClick={() => change(moveNav(nav, p, -1, off), `${LABEL[p]}: 위로 옮겼어요`)}>
-                  ↑
+                  <Ico g={'\uE74A'} />
                 </button>
                 <button type="button" className="outline-button" aria-label={`${LABEL[p]} 아래로`} disabled={i === rows.length - 1} onClick={() => change(moveNav(nav, p, 1, off), `${LABEL[p]}: 아래로 옮겼어요`)}>
-                  ↓
+                  <Ico g={'\uE74B'} />
                 </button>
               </span>
               <Switch

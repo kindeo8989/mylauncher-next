@@ -171,7 +171,7 @@
   height: 36px;
   padding: 0 12px;
   gap: 8px;
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   background: var(--log-bg);
 }
 .inst-dialog .inst-version-search input {

@@ -423,6 +423,7 @@
   border-bottom: 1px solid var(--border);
 }
 .ip-tabs button {
+  min-height: var(--btn-h);
   padding: 8px 12px;
   background: none;
   color: var(--text-muted);
@@ -434,7 +435,7 @@
   color: var(--text);
 }
 .ip-tabs button.on {
-  background: var(--nav-active);
+  background: none; /* 바탕은 미끄러지는 표시(.tab-ind)가 그린다 (올림 바탕도 지운다) */
   color: var(--text-title);
 }
 .ip-body {

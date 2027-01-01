@@ -723,7 +723,8 @@ textarea.sp-field {
   align-items: center;
   gap: 8px;
 }
-:is(.sp, .skin-dialog) .sp-seg button:hover:not(:disabled) {
+/* 고른 것은 빼고: 마우스를 올려도 고른 바탕이 그대로 */
+:is(.sp, .skin-dialog) .sp-seg button:hover:not(:disabled, [aria-checked='true'], [aria-pressed='true']) {
   color: var(--text);
   background: none;
 }
@@ -779,10 +780,19 @@ textarea.sp-field {
   flex: none;
   text-align: right;
 }
-/* 누르면 입력 칸이 되는 숫자 */
+/* 누르면 입력 칸이 되는 숫자. 자리(.sp-slot)는 늘 48이라 슬라이더 폭이 안 변하고, 올린 바탕은 글자에 맞춰 양옆 8 */
+.sp-slot {
+  width: 48px;
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+}
 .sp .sp-vol button.sp-val {
+  width: auto;
   height: 28px;
-  padding: 0 4px;
+  margin-right: -4px;
+  padding: 0 8px;
+  white-space: nowrap;
   border-radius: var(--radius-control);
   background: none;
   font-size: 14px;
@@ -1214,8 +1224,11 @@ textarea.sp-field {
   flex: none;
 }
 .bg-more > button {
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-control);
   background: none;
@@ -1446,6 +1459,9 @@ textarea.sp-field {
   min-width: 32px;
   height: 28px;
   padding: 0;
+}
+.sp-menu-btns .outline-button .icon {
+  font-size: 12px;
 }
 .sp-row.sp-dim .sp-t {
   opacity: 0.55; /* 입자가 꺼져 있으면 세기 줄을 흐리게 */

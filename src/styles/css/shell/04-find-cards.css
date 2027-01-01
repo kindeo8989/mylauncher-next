@@ -32,8 +32,13 @@
   font-weight: 400;
   text-align: left;
 }
+/* 그림(.fd-art)이 버튼의 테두리를 덮으므로 카드에 그린다 */
 .fd-open:focus-visible {
-  outline-offset: -2px;
+  outline: none;
+}
+.fd-card:has(> .fd-open:focus-visible) {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
 }
 .fd-art {
   position: relative;

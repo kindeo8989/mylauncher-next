@@ -309,7 +309,7 @@ export default function QuickFind({ showPage }: { showPage: (p: PageName) => voi
                   </div>
                 )}
                 <button type="button" id={`quick-${item.id}`} role="option" aria-selected={n === at} className={`quick-item${n === at ? ' active' : ''}`} onMouseMove={() => setIndex(n)} onClick={() => run(item)}>
-                  <span>{item.label}</span>
+                  <span title={item.label}>{item.label}</span>
                   {item.sub && <small>{item.sub}</small>}
                 </button>
               </li>

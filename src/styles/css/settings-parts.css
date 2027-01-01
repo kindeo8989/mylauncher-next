@@ -285,7 +285,7 @@ textarea.ex-notes {
   justify-content: space-between;
   gap: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control); /* 입력 칸·버튼과 같은 모서리 (펼친 목록은 card) */
   background: var(--card-bg-soft);
   color: var(--text);
   font: inherit;

@@ -163,6 +163,12 @@
   border-top: 1px solid var(--border);
 }
 
+/* 아래 줄 버튼은 높이가 같다 */
+.setup-foot > button {
+  height: var(--btn-h);
+  padding: 0 var(--space-4);
+}
+
 .setup-foot-gap {
   flex: 1;
 }
@@ -339,13 +345,12 @@
 
 /* "건너뛰고 시작": 눈에 띄지 않는 글자 버튼 (이전 옆에 두되 주 버튼과 다투지 않게) */
 .setup-skip {
-  padding: 8px var(--space-3);
   background: transparent;
   color: var(--text-muted);
   line-height: 18px;
 }
 
-:where(.setup-skip:hover:not(:disabled)) {
+.setup-skip:hover:not(:disabled) {
   background: var(--nav-hover);
   color: var(--text);
 }

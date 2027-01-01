@@ -4,7 +4,7 @@
 // 가는 쪽 가장자리는 단단한 스프링(--spring-lead 620/36), 따라오는 쪽은 무른 스프링(--spring-trail 190/19)이라 늘어났다가 자리를 잡는다.
 // (그 사이트의 tokens.css 값. 사이트의 원래 코드는 읽지 못해서 이 설명과 값으로 다시 만들었다.)
 // 처음 그릴 때와 창 크기가 바뀔 때는 움직이지 않고 바로 자리를 잡는다. 움직임 줄이기에서도 바로 옮긴다.
-// 위치는 transform(옮기기 + scaleX)만 바꾼다. bar를 주면 바탕이 아니라 밑줄(높이·세로 위치는 CSS)로 쓴다.
+// 위치는 transform(옮기기 + scaleX)으로 바꾸고, 눌린 비율(--sx)을 같이 넘겨 CSS가 모서리를 거꾸로 보정한다 (없으면 모서리가 찌그러진다). bar를 주면 바탕이 아니라 밑줄(높이·세로 위치는 CSS)로 쓴다.
 import { useLayoutEffect, useRef } from 'react';
 import { reducedMotion as reduced } from '../lib/spring';
 
@@ -34,6 +34,7 @@ export default function TabIndicator({ bar = false }: { bar?: boolean }) {
     if (!ind || !e) return;
     const w = Math.max(0, e.r.x - e.l.x);
     ind.style.transform = `translateX(${e.l.x}px) scaleX(${w / BASE})`;
+    if (!bar) ind.style.setProperty('--sx', String(Math.max(0.01, w / BASE))); // 0으로 나누지 않게
   };
 
   const frame = (now: number) => {

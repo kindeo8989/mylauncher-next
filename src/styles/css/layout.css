@@ -117,7 +117,8 @@ h1 {
 }
 .quick-item {
   width: 100%;
-  display: flex;
+  display: grid; /* 이름·뒤 글이 각자 글자 폭까지만. 모자라면 긴 쪽만 줄어든다 */
+  grid-template-columns: minmax(0, max-content) minmax(0, max-content);
   align-items: baseline;
   gap: 8px;
   padding: 8px 12px;
@@ -127,6 +128,13 @@ h1 {
   font-size: 14px;
   font-weight: 500;
   text-align: left;
+}
+/* 길면 한 줄로 줄인다 */
+.quick-item > span,
+.quick-item small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .quick-item small {
   color: var(--text-muted);

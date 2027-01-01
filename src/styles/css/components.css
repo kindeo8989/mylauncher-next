@@ -10,7 +10,6 @@ button {
   padding: var(--space-3) 28px;
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--button-bg);
   color: var(--button-text);
   font-family: inherit;
   font-size: var(--font-body);
@@ -18,8 +17,11 @@ button {
   cursor: pointer;
 }
 
-/* 기본(주황) 버튼의 올림 색. :where로 감싸 우선순위를 0으로 둔다:
+/* 기본(주황) 버튼의 바탕과 올림 색. 둘 다 :where로 감싸 우선순위를 0으로 둔다 (바탕만 button에 적으면 올림 색이 늘 져서 안 바뀐다):
    자기 바탕을 정한 버튼(.net-pill, .dd-button 등)이 마우스를 올렸을 때 주황으로 칠해지지 않게 */
+:where(button) {
+  background: var(--button-bg);
+}
 :where(button:hover:not(:disabled)) {
   background: var(--button-bg-hover);
 }
@@ -30,9 +32,28 @@ button:disabled {
   cursor: default;
 }
 
-button:focus-visible {
+/* 체크칸·동그라미·슬라이더·색 칸·글 속 링크도 버튼과 같은 초점 테두리 (없으면 윈도우 기본 검은 선). 메모리 슬라이더(.ram-range)는 손잡이에 자기 표시가 있다 */
+button:focus-visible,
+a:focus-visible,
+input:is([type='checkbox'], [type='radio'], [type='color']):focus-visible,
+input[type='range']:not(.ram-range):focus-visible {
   outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
+}
+
+/* 여러 버튼이 한 덩어리로 붙은 것(플레이·설치): 덩어리가 바깥을 자르므로 테두리를 안쪽에 그린다.
+   색은 버튼 글자색을 따라가고(받는 중·게임 중에는 바탕이 바뀐다), 양 끝 모서리는 덩어리처럼 둥글게 */
+:is(.play2, .pd-get, .fr-acts) > button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: -4px;
+}
+:is(.play2, .pd-get, .fr-acts) > button:first-child {
+  border-top-left-radius: inherit;
+  border-bottom-left-radius: inherit;
+}
+:is(.play2, .pd-get, .fr-acts) > button:last-child {
+  border-top-right-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 
 .secondary-button:hover:not(:disabled) {
@@ -239,6 +260,11 @@ button:focus-visible {
   background: var(--log-bg);
   color: var(--text);
   font: inherit;
+}
+
+/* 한 줄 칸은 글자가 작아도(mono) 옆 버튼과 같은 높이 */
+input.text-input {
+  min-height: var(--btn-h);
 }
 
 .text-input.mono {

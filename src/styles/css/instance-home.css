@@ -533,6 +533,10 @@ span.ichip.cv-upd {
   cursor: pointer;
   overflow: hidden;
 }
+/* 목록 칸(.skin-lib)이 바깥을 자르므로 안쪽에 */
+.skin-card:focus-visible {
+  outline-offset: -2px;
+}
 .skin-card:hover:not(:disabled) {
   border-color: var(--hover-strong);
   color: var(--text);
@@ -598,6 +602,16 @@ span.ichip.cv-upd {
   cursor: grab;
   touch-action: none;
   user-select: none;
+}
+/* 창이 낮으면 오른쪽 목록(.skin-lib)과 같이 줄어 아래 줄과 겹치지 않는다. 96px = 456 - 360 (아래 버튼 두 줄) */
+.skin-dialog .sk-stage {
+  height: min(360px, calc(100vh - 248px - 96px));
+}
+/* 가장 작은 창 + 화면 확대: 칸이 캐릭터보다 낮아지니 캐릭터도 줄인다 (머리·발이 잘리지 않게) */
+@media (max-height: 560px) {
+  .skin-dialog .sk-model {
+    scale: 0.5;
+  }
 }
 .sk-stage:active {
   cursor: grabbing;

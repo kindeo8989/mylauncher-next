@@ -94,10 +94,11 @@
   color: var(--text);
 }
 .top-nav button.on {
-  color: var(--text-title);
-  border-bottom-color: var(--accent);
+  color: var(--text-title); /* 밑줄은 미끄러지는 표시(.tab-ind)가 그린다 */
 }
+/* 둥글기는 테두리를 둥글게 그리려고 줄 뿐이다 (버튼 바탕은 없다) */
 .top-nav button:focus-visible {
+  border-radius: var(--radius-card);
   outline-offset: -4px;
 }
 .top-sq,

@@ -20,6 +20,7 @@ import ServerPanel from './ServerPanel';
 import InstanceLookRows from './InstanceLook';
 import { IconPainterDialog } from './dialogs/IconPainterDialog';
 import InstArt from '../../components/InstArt';
+import { G, Ico } from '../../components/Ico';
 import { recall, remember } from '../../lib/lastSeen';
 import { SaveQueue } from '../../lib/saveQueue';
 import { reducedMotion } from '../../lib/spring';
@@ -453,7 +454,10 @@ export default function InstanceSettings({ inst, start, busy, update, askUser, o
           </div>
               {canChangeVersion && !fromPack && (
                 <details className="is-more is-ver" open={start === 'version' || undefined}>
-                  <summary>마인크래프트 버전 · 모드 로더 바꾸기</summary>
+                  <summary>
+                    마인크래프트 버전 · 모드 로더 바꾸기
+                    <Ico g={G.chevDown} />
+                  </summary>
                   <div className="is-more-body">
                     <p className="versions">버전을 바꿔도 모드·월드 파일은 그대로 두고, 다음에 플레이할 때 새 버전을 받아요.</p>
                     <VersionTab key={inst.id} inst={inst} busy={busy} askUser={askUser} onChanged={onChanged} hideNow />
