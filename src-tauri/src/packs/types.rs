@@ -9,6 +9,7 @@ pub(super) const GAME_WEIGHT: u64 = 600 * 1024 * 1024; // 합친 진행률에서
 pub(super) const MAX_OVERRIDE_BYTES: u64 = 8 * system::GB;
 pub(super) const MAX_OVERRIDE_ENTRIES: usize = 100_000;
 pub(super) const SPACE_MARGIN: u64 = system::GB / 2;
+pub const UNPACK_MARGIN: u64 = 64 * 1024 * 1024; // 압축을 풀 때 남겨 둘 자리
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PackFile {
@@ -176,8 +177,8 @@ fn open_zip(zip_path: &Path) -> Result<zip::ZipArchive<std::fs::File>, String> {
     zip::ZipArchive::new(f).map_err(|e| format!("모드팩 파일을 열지 못했어요. ({e})"))
 }
 
-// 풀 파일 하나: (압축 안 번호, 압축 안 이름, 놓을 곳)
-type Job = (usize, String, PathBuf);
+// 풀 파일 하나: (압축 안 번호, 압축 안 이름, 놓을 곳, 적힌 크기)
+type Job = (usize, String, PathBuf, u64);
 
 // 풀 목록을 만들고 검사한다. 디스크에는 아무것도 쓰지 않는다. (목록, 푼 파일 수)
 fn override_jobs(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<(Vec<Job>, usize), String> {
@@ -204,7 +205,7 @@ fn override_jobs(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashS
             }
             let target = dest.join(rel);
             count += 1;
-            jobs.insert(target.to_string_lossy().to_lowercase(), (i, rest.to_string(), target));
+            jobs.insert(target.to_string_lossy().to_lowercase(), (i, rest.to_string(), target, entry.size()));
         }
     }
     let mut jobs: Vec<_> = jobs.into_values().collect();
@@ -220,6 +221,48 @@ fn override_jobs(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashS
 // 풀 수 있는지만 미리 본다. 업데이트가 파일을 받고 지운 뒤에야 링크를 발견해 중간에 멈추지 않게, 시작하기 전에 부른다.
 pub(super) fn check_overrides(zip_path: &Path, prefixes: &[String], dest: &Path, skip: &HashSet<String>) -> Result<(), String> {
     override_jobs(zip_path, prefixes, dest, skip).map(|_| ())
+}
+
+// 압축 파일의 plan.overrides를 풀면 늘어날 바이트: 풀 파일 크기의 합에서, 덮어써서 없어질 파일의 크기를 뺀다 (풀 수 없는 압축 파일이면 오류).
+// 덮을 파일이 다른 곳(다른 인스턴스·타임머신)과 이어진 링크면 덮어써도 자리가 비지 않으니 빼지 않는다.
+// 이번에 받을 파일(plan) 자리에 푸는 것은 받은 것을 덮는다: 받을 크기는 check_space가 따로 세니 여기서 뺀다.
+pub fn override_growth(zip_path: &Path, plan: &Plan, dest: &Path, skip: &HashSet<String>) -> Result<u64, String> {
+    let (jobs, _) = override_jobs(zip_path, &plan.overrides, dest, skip)?;
+    let coming: HashMap<String, u64> = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| (rel_key(&f.rel), f.size.unwrap_or(0))).collect();
+    let freed = system::par_map(&jobs, |(_, rest, target, _)| match coming.get(&rel_key(rest)) {
+        Some(size) => *size,
+        None => std::fs::metadata(target).ok().filter(|m| m.is_file() && crate::game::dedup::file_info(target).is_none_or(|i| i.1 == 1)).map_or(0, |m| m.len()),
+    });
+    let sum = |sizes: &mut dyn Iterator<Item = u64>| download::total_size(sizes.map(Some));
+    Ok(sum(&mut jobs.iter().map(|j| j.3)).saturating_sub(sum(&mut freed.into_iter())))
+}
+
+// 빈 공간 확인 (받기 전에). unpack: 압축 파일을 풀면 늘어날 바이트 (override_growth).
+// 모두 새로 받아도 되면 그대로 통과하고, 모자랄 때만 정말로 새로 쓸 양을 센다 (지문을 계산해야 해서 큰 모드팩은 시간이 걸린다).
+// 빼는 것은 내용까지 맞게 이미 있는 파일이다: PC의 같은 파일은 받지 않아도 복사하느라 자리를 쓴다.
+// SPACE_MARGIN은 받을 것에 더하는 여유다. 그만큼 있으면(roomy) 풀 것은 그 여유를 써도 되고, 다 풀고 UNPACK_MARGIN만 남으면 된다.
+pub fn check_space(plan: &Plan, dir: &Path, unpack: u64, enough: &dyn Fn(u64) -> Result<(), String>) -> Result<(), String> {
+    let files: Vec<&PackFile> = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).collect();
+    let need = |download: u64, rest: [u64; 2]| rest.into_iter().fold(download, u64::saturating_add);
+    let total = download::total_size(files.iter().map(|f| f.size));
+    let roomy = enough(need(total, [SPACE_MARGIN, 0])).is_ok();
+    let after_unpack = unpack.saturating_add(UNPACK_MARGIN);
+    if roomy && (after_unpack <= SPACE_MARGIN || enough(need(total, [after_unpack, 0])).is_ok()) {
+        return Ok(());
+    }
+    let have = system::par_map(&files, |f| {
+        let Some(path) = safe_rel(&f.rel).map(|r| dir.join(r)) else { return false };
+        (roomy && in_store(f, &path)) || download::is_valid(&DlFile { url: String::new(), path, sha1: f.sha1.clone(), size: f.size }, true)
+    });
+    let new = download::total_size(files.iter().zip(have).filter(|(_, have)| !have).map(|(f, _)| f.size));
+    enough(need(new, [unpack, if roomy { UNPACK_MARGIN } else { SPACE_MARGIN }]))
+}
+
+// 받지 않고 링크로 이을 파일로 보이는가 (자리를 쓰지 않는다, game/setup/dedup.rs link_from_store). 지문까지 읽지는 않는다
+fn in_store(f: &PackFile, path: &Path) -> bool {
+    let root = crate::game::library::root();
+    let Some(sha1) = f.sha1.as_deref().filter(|s| is_sha1(s) && path.starts_with(root.join("instances"))).map(str::to_lowercase) else { return false };
+    crate::game::settings::dedup_new() && std::fs::metadata(crate::game::dedup::store_dir(&root).join(&sha1[..2]).join(&sha1)).is_ok_and(|m| Some(m.len()) == f.size)
 }
 
 // 압축 파일의 prefix 폴더들을 인스턴스 폴더로 푼다 (뒤 폴더가 앞 폴더를 덮어쓴다). 푼 파일 수.
@@ -239,7 +282,7 @@ pub(super) fn extract_overrides_except(zip_path: &Path, prefixes: &[String], des
     let parts: Vec<_> = jobs.chunks(jobs.len().div_ceil(8).max(1)).collect();
     let results = crate::core::system::par_map(&parts, |part| -> Result<(), String> {
         let mut zip = open_zip(zip_path)?;
-        for (i, rest, target) in part.iter() {
+        for (i, rest, target, _) in part.iter() {
             let mut entry = zip.by_index(*i).map_err(|e| e.to_string())?;
             let declared = entry.size();
             crate::game::dedup::break_link(target).map_err(|e| format!("{rest}: {e}"))?; // 다른 인스턴스와 이어진 파일이면 이 자리만 끊고 쓴다

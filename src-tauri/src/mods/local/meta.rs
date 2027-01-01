@@ -92,9 +92,10 @@ pub fn parse_mods_toml(text: &str) -> HashMap<&'static str, String> {
             let mut closed = body.find(delim);
             while closed.is_none() && i < lines.len() {
                 body.push('\n');
+                // 새로 붙인 줄만 찾는다 (줄마다 처음부터 다시 훑으면 줄 수의 제곱만큼 걸린다)
+                closed = lines[i].find(delim).map(|c| body.len() + c);
                 body.push_str(lines[i]);
                 i += 1;
-                closed = body.find(delim);
             }
             closed.map(|c| body[..c].strip_prefix('\n').unwrap_or(&body[..c]).to_string())
         } else if value.starts_with('"') || value.starts_with('\'') {
@@ -534,6 +535,26 @@ description: |
         let b = parse_mcmod_info(b"{\"modListVersion\":2,\"modList\":[{\"name\":\"N\",\"authors\":[\"C\"]}]}");
         assert_eq!((b["name"].as_str(), b["authors"].as_str()), ("N", "C"));
         assert!(parse_mcmod_info(b"not json").is_empty());
+    }
+
+    #[test]
+    fn multi_line_strings() {
+        let d = |v: &str| parse_mods_toml(&format!("[[mods]]\ndescription={v}\nversion=\"2\"\n"));
+        for (v, want) in [
+            ("'''한 줄'''", "한 줄"),
+            ("'''\n첫 줄\n둘째 줄 '따옴표' ''\n'''", "첫 줄\n둘째 줄 '따옴표' ''\n"),
+            ("\"\"\"가나다\n라마바\"\"\" # 주석", "가나다\n라마바"),
+            ("'''\n'''", ""),
+            ("'''a\n\n  나 '''", "a\n\n  나 "),
+        ] {
+            let t = d(v);
+            assert_eq!((t["description"].as_str(), t["version"].as_str()), (want, "2"), "{v}");
+        }
+        // 닫히지 않은 채 줄만 아주 많은 글: 값은 버리고 금방 끝난다
+        let start = std::time::Instant::now();
+        let t = d(&format!("'''{}", "\n".repeat(256 * 1024)));
+        assert!(start.elapsed().as_secs() < 5);
+        assert!(!t.contains_key("description") && !t.contains_key("version"));
     }
 
     #[test]

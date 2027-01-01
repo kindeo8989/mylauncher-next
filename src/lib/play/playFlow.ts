@@ -2,6 +2,7 @@ import { refreshAccount, doLogin, getAccount, subscribeAccount } from '../accoun
 import { addLog } from '../logStore';
 import { invoke } from '../tauri';
 import { launchTargetChanged } from './launchTarget';
+import { createModCheck } from './modCheck';
 import { StartFailures } from './startFailures';
 import { getGameRuns, startGameRuns, subscribeGameRuns } from './gameRuns';
 import { showToast } from '../toast';
@@ -400,7 +401,11 @@ async function continueLaunch(mode: string, skipModCheck = false) {
 // ---- 실행 전 모드 확인 (H) ----
 // 같은 모드 두 개·빠진 필수 모드·로더나 버전이 다른 jar가 있으면 창(dialogs/ConflictDialog)으로 알린다. 막지는 않는다.
 // "이 경고 다시 보지 않기"로 고른 문제는 이 PC에서 그 인스턴스에 다시 띄우지 않는다.
-let modChecking = false;
+// 확인은 30초까지만 기다린다 (./modCheck)
+const checkMods = createModCheck(async (id) => {
+  const r = await invoke<{ ok: boolean; problems?: ModProblem[] }>('mods_check_conflicts', { id });
+  return r.ok ? (r.problems ?? []) : [];
+});
 export function modCheckIgnored(id: string): string[] {
   try {
     const v = JSON.parse(localStorage.getItem(`mylauncher:modcheck-ignore:${id}`) ?? '[]') as unknown;
@@ -410,18 +415,11 @@ export function modCheckIgnored(id: string): string[] {
   }
 }
 async function modsLookOk(): Promise<boolean> {
-  const id = settingsMeta?.info.instanceId as string | undefined;
-  if (!id || modChecking) return !modChecking;
-  modChecking = true;
-  let problems: ModProblem[] = [];
-  try {
-    const r = await invoke<{ ok: boolean; problems?: ModProblem[] }>('mods_check_conflicts', { id });
-    problems = r.ok ? (r.problems ?? []) : [];
-  } catch {
-    problems = []; // 확인하지 못해도 게임 시작은 막지 않는다
-  } finally {
-    modChecking = false;
-  }
+  const id = currentInstanceId();
+  const problems = await checkMods(id);
+  if (!problems) return false;
+  // 기다리는 사이 다른 인스턴스로 바꿨으면 이 결과는 보이지 않는다. 바꾼 것에서 플레이를 또 눌렀으면 그것을 확인하고, 아니면 launchGame이 알리고 멈춘다
+  if (currentInstanceId() !== id) return launchId === currentInstanceId() ? modsLookOk() : true;
   const ignored = modCheckIgnored(id);
   const shown = problems.filter((p) => !ignored.includes(p.key));
   if (!shown.length) return true;

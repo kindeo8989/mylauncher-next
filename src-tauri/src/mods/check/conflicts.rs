@@ -6,7 +6,7 @@
 // 한 번 읽은 jar는 크기·수정 시각과 함께 기억해 두고(mod-deps/<id>.json) 같으면 다시 열지 않는다.
 use crate::core::{jsonfile, paths, version::compare_versions};
 use crate::game::server::content;
-use crate::mods::compat;
+use crate::mods::compat::{self, Budget};
 use crate::mods::list::local_mod_name;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -18,9 +18,6 @@ const CACHE_VERSION: i64 = 8; // 7·8: standalone 포장 jar(jarjar 안쪽 모�
 const MAX_INFO: u64 = 256 * 1024;
 const MAX_NESTED: u64 = 16 * 1024 * 1024; // jar 안 jar 하나를 메모리로 읽는 상한
 const MAX_NESTED_COUNT: usize = 200;
-// jar 하나를 읽는 동안 jar 안 jar를 열어 볼 수 있는 총 횟수·총 바이트 (안 jar 안에 또 안 jar를 겹쳐 두면 곱절로 늘어나는 것 방지)
-const MAX_NESTED_TOTAL: usize = 400;
-const MAX_NESTED_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_IDS: usize = 2000; // 한 jar가 주는 modId·필수 의존 수 상한 (파일이 커도 같은 값을 계속 찾느라 느려지지 않게)
 const MAX_JARS: usize = 1500;
 // 모드가 아니라 게임·로더 자신이라 "없다"고 하지 않을 이름
@@ -282,13 +279,8 @@ enum Reader {
     Fabric,
 }
 
-// 한 jar를 읽는 동안 jar 안 jar에 쓸 수 있는 남은 몫
-struct Budget {
-    count: usize,
-    bytes: u64,
-}
-
 // zip 하나(jar 또는 jar 안 jar)를 읽어 info에 더한다. top이면 이름·버전·필수 의존도 적는다.
+// budget: jar 안 jar를 열어 볼 수 있는 총 횟수·총 바이트 (안 jar 안에 또 안 jar를 겹쳐 두면 곱절로 늘어나는 것 방지)
 fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth: u8, top: bool, info: &mut JarInfo, budget: &mut Budget) {
     let text = |b: Vec<u8>| String::from_utf8_lossy(&b).to_string();
     let toml = |zip: &mut zip::ZipArchive<R>| match reader {
@@ -340,8 +332,7 @@ fn read_zip<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, reader: Reader, depth:
             break;
         }
         budget.count -= 1;
-        let Some(bytes) = entry(zip, &n, MAX_NESTED.min(budget.bytes)) else { continue };
-        budget.bytes = budget.bytes.saturating_sub(bytes.len() as u64);
+        let Some(bytes) = compat::read_counted(zip, &n, MAX_NESTED.min(budget.bytes), budget) else { continue };
         if let Ok(mut inner) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) {
             read_zip(&mut inner, reader, depth + 1, false, info, budget);
         }
@@ -389,7 +380,7 @@ fn try_read_jar(jar: &Path, mc: &str, loader: &str) -> Option<JarInfo> {
     let mut info = JarInfo::default();
     let reader = reader_for(mc, loader);
     if let Some(mut zip) = crate::mods::meta::open_jar(jar).ok()? {
-        read_zip(&mut zip, reader, 0, true, &mut info, &mut Budget { count: MAX_NESTED_TOTAL, bytes: MAX_NESTED_BYTES });
+        read_zip(&mut zip, reader, 0, true, &mut info, &mut Budget::per_jar());
     }
     info.compat = compat::check_jar_with(jar, mc, loader, true);
     info.loader_issue = info.compat.as_deref().is_some_and(|c| c.contains("용 모드라서") || c.contains("바닐라"));
@@ -723,6 +714,25 @@ mod tests {
         assert!(forge_toml("mods = [\n { modId = 'x'", false).0.is_empty());
         let meta = crate::mods::meta::parse_mods_toml("mods = [\n { modId = 'm', displayName = 'Nice Name', version = '1' }\n]\n");
         assert_eq!(meta.get("name").map(String::as_str), Some("Nice Name"));
+    }
+
+    // 깨진 안쪽 jar도 푼 만큼 몫에서 빠져서, 뒤의 것을 끝없이 풀지 않는다
+    #[test]
+    fn broken_nested_jars_use_up_the_budget() {
+        let inner = zip_bytes(&[("fabric.mod.json", br#"{"id":"last"}"#)]);
+        let body = vec![7u8; 100_000];
+        let mut b = zip_bytes(&[("META-INF/jars/a.jar", &body), ("META-INF/jars/b.jar", &body), ("META-INF/jars/c.jar", &inner)]);
+        let heads: Vec<usize> = b.windows(4).enumerate().filter(|(_, w)| *w == b"PK\x01\x02").map(|(i, _)| i).take(2).collect();
+        for at in heads {
+            b[at + 16] ^= 0xff; // CRC를 틀리게
+        }
+        let run = |bytes: u64| {
+            let (mut info, mut budget) = (JarInfo::default(), Budget { count: 400, bytes });
+            read_zip(&mut zip::ZipArchive::new(std::io::Cursor::new(b.clone())).unwrap(), Reader::Fabric, 0, true, &mut info, &mut budget);
+            (info.provides, budget.bytes)
+        };
+        assert_eq!(run(200_000), (vec![], 0));
+        assert_eq!(run(1_000_000), (vec!["last".to_string()], 800_000 - inner.len() as u64));
     }
 
     #[test]

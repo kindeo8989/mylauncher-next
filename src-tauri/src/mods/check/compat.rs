@@ -7,6 +7,7 @@ use crate::core::version::compare_versions;
 use crate::mods::meta::read_entry;
 use serde_json::Value;
 use std::cmp::Ordering;
+use std::io::{Read, Seek};
 use std::path::Path;
 
 const MAX_INFO: u64 = 256 * 1024;
@@ -171,26 +172,57 @@ fn loader_can_read(inst_loader: &str, inst_mc: &str, k: &JarKinds) -> bool {
     }
 }
 
-// META-INF/jarjar 안쪽 jar들의 정보 파일로 로더를 안다. 안쪽 jar가 없거나 읽지 못하면 None
-fn nested_kinds(zip: &mut zip::ZipArchive<std::fs::File>) -> Option<JarKinds> {
-    use std::io::Read;
+// jar 하나를 보는 동안 jar 안 jar에 쓸 수 있는 남은 몫 (안 jar를 아주 많이·크게 넣어 둔 파일에 오래 걸리지 않게)
+pub(in crate::mods) struct Budget {
+    pub count: usize,
+    pub bytes: u64,
+}
+
+impl Budget {
+    pub fn per_jar() -> Self {
+        Budget { count: 400, bytes: 256 * 1024 * 1024 }
+    }
+}
+
+// zip 안 파일 하나를 읽고, 실제로 푼 만큼 몫에서 뺀다. 적힌 크기가 거짓이거나 내용이 깨져 못 읽어도(None) 푼 만큼은 뺀다
+pub(in crate::mods) fn read_counted<R: Read + Seek>(zip: &mut zip::ZipArchive<R>, name: &str, max: u64, budget: &mut Budget) -> Option<Vec<u8>> {
+    let e = zip.by_name(name).ok()?;
+    if e.size() > max || e.compressed_size() > max {
+        return None;
+    }
+    let mut out = vec![];
+    let read = e.take(max + 1).read_to_end(&mut out);
+    budget.bytes = budget.bytes.saturating_sub(out.len() as u64);
+    (read.is_ok() && out.len() as u64 <= max).then_some(out)
+}
+
+// META-INF/jarjar 안쪽 jar들의 정보 파일로 로더를 안다. 안쪽 jar가 없거나 읽지 못하거나 몫을 넘으면 None (알 수 없음)
+fn nested_kinds(zip: &mut zip::ZipArchive<std::fs::File>, mut budget: Budget) -> Option<JarKinds> {
     const MAX_INNER: u64 = 64 * 1024 * 1024;
     let names: Vec<String> = zip.file_names().filter(|n| n.starts_with("META-INF/jarjar/") && n.ends_with(".jar")).map(String::from).collect();
     let mut k = JarKinds { forge: false, neoforge: false, fabric: false, quilt: false };
     let mut found = false;
+    if names.len() > budget.count {
+        return None;
+    }
     for n in names {
-        let mut buf = Vec::new();
-        {
-            let Ok(f) = zip.by_name(&n) else { continue };
-            if f.size() > MAX_INNER || f.take(MAX_INNER).read_to_end(&mut buf).is_err() {
-                continue;
-            }
+        let Ok(size) = zip.by_name(&n).map(|f| f.size()) else { continue };
+        if size > MAX_INNER {
+            continue;
         }
-        let Ok(mut inner) = zip::ZipArchive::new(std::io::Cursor::new(buf)) else { continue };
-        k.forge |= read_entry(&mut inner, "META-INF/mods.toml", MAX_INFO).is_some();
-        k.neoforge |= read_entry(&mut inner, "META-INF/neoforge.mods.toml", MAX_INFO).is_some();
-        k.fabric |= read_entry(&mut inner, "fabric.mod.json", MAX_INFO).is_some();
-        k.quilt |= read_entry(&mut inner, "quilt.mod.json", MAX_INFO).is_some();
+        if size > budget.bytes {
+            return None;
+        }
+        let buf = read_counted(zip, &n, MAX_INNER.min(budget.bytes), &mut budget);
+        if budget.bytes == 0 {
+            return None;
+        }
+        let Some(mut inner) = buf.and_then(|b| zip::ZipArchive::new(std::io::Cursor::new(b)).ok()) else { continue };
+        let mut has = |name: &str| read_counted(&mut inner, name, MAX_INFO, &mut budget).is_some();
+        k.forge |= has("META-INF/mods.toml");
+        k.neoforge |= has("META-INF/neoforge.mods.toml");
+        k.fabric |= has("fabric.mod.json");
+        k.quilt |= has("quilt.mod.json");
         found = true;
     }
     (found && (k.forge || k.neoforge || k.fabric || k.quilt)).then_some(k)
@@ -234,7 +266,7 @@ pub fn check_jar_with(jar: &Path, inst_mc: &str, inst_loader: &str, lenient: boo
     let mut kinds = JarKinds { forge: toml.is_some() || (legacy && legacy_forge), neoforge: ntoml.is_some(), fabric: fabric.is_some(), quilt: quilt.is_some() };
     // "standalone" 포장 jar: 겉에는 mcmod.info 정도만 있고 진짜 모드는 META-INF/jarjar 안쪽 jar에 있다 → 안쪽을 보고 판정한다 (못 읽으면 알 수 없음)
     if toml.is_none() && ntoml.is_none() && fabric.is_none() && quilt.is_none() && !legacy_forge {
-        if let Some(inner) = nested_kinds(&mut zip) {
+        if let Some(inner) = nested_kinds(&mut zip, Budget::per_jar()) {
             kinds = inner;
         }
     }
@@ -383,6 +415,54 @@ mod tests {
         assert_eq!(check_jar_with(&p, "1.21.1", "neoforge", true), None);
         assert!(check_jar(&p, "1.21.1", "fabric").unwrap().contains("NeoForge용 모드라서 Fabric"));
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 안쪽 jar가 너무 많거나 풀었을 때 너무 크면 판정하지 않는다 (경고 없음)
+    #[test]
+    fn nested_budget_gives_unknown() {
+        let d = temp("budget");
+        let inner = std::fs::read(jar(&d, "inner.jar", &[("fabric.mod.json", "{}")])).unwrap();
+        let zeros = vec![0u8; 100_000];
+        let wrap = |count: usize, body: &[u8]| {
+            let p = d.join(format!("w{count}-{}.jar", body.len()));
+            let mut z = zip::ZipWriter::new(std::fs::File::create(&p).unwrap());
+            for i in 0..count {
+                z.start_file(format!("META-INF/jarjar/{i}.jar"), zip::write::SimpleFileOptions::default()).unwrap();
+                z.write_all(if i == 0 { &inner } else { body }).unwrap();
+            }
+            z.finish().unwrap();
+            p
+        };
+        assert!(check_jar(&wrap(400, b""), "1.20.1", "forge").unwrap().contains("Fabric용"));
+        assert_eq!(check_jar(&wrap(401, b""), "1.20.1", "forge"), None);
+        let big = wrap(11, &zeros); // 압축하면 작지만 풀면 1MB
+        let kinds = |bytes: u64| nested_kinds(&mut zip::ZipArchive::new(std::fs::File::open(&big).unwrap()).unwrap(), Budget { count: 400, bytes });
+        assert!(kinds(2_000_000).is_some_and(|k| k.fabric && !k.forge));
+        assert!(kinds(500_000).is_none());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 끝까지 풀고 나서야 깨진 것(CRC)이나 적힌 크기가 거짓인 것을 알아도 푼 만큼 뺀다
+    #[test]
+    fn failed_entry_is_charged() {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        z.start_file("a.jar", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(&vec![7u8; 100_000]).unwrap();
+        let good = z.finish().unwrap().into_inner();
+        let at = good.windows(4).position(|w| w == b"PK\x01\x02").unwrap(); // 가운데 목록: +16 CRC, +24 풀린 크기
+        let left = |bytes: Vec<u8>, max: u64| {
+            let mut b = Budget { count: 1, bytes: 1_000_000 };
+            let got = read_counted(&mut zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap(), "a.jar", max, &mut b);
+            (got.is_some(), b.bytes)
+        };
+        assert_eq!(left(good.clone(), 200_000), (true, 900_000));
+        let mut bad_crc = good.clone();
+        bad_crc[at + 16] ^= 0xff;
+        assert_eq!(left(bad_crc, 200_000), (false, 900_000));
+        let mut small = good.clone();
+        small[at + 24..at + 28].copy_from_slice(&10u32.to_le_bytes());
+        let (ok, rest) = left(small, 50_000);
+        assert!(!ok && rest < 1_000_000, "{rest}");
     }
 
     #[test]

@@ -13,7 +13,6 @@ use tauri::{AppHandle, Emitter};
 use tokio_util::sync::CancellationToken;
 
 const STAGE: &str = "모드팩 받는 중";
-const SPACE_MARGIN: u64 = system::GB / 2;
 
 fn fail(e: impl Into<String>) -> Value {
     json!({ "ok": false, "error": e.into() })
@@ -236,12 +235,17 @@ async fn scan_step(id: &str, dir: std::path::PathBuf, cancel: &CancellationToken
 // 모드팩 단계 본체: 모드·설정 파일을 서버 폴더에 받고, 위험한 설정을 정리한다.
 // 몇 번을 다시 해도 안전하다: 받기는 지문이 맞는 파일을 건너뛰고, 풀기는 같은 모드팩 파일로 덮어쓰고, 정리는 늘 다시 한다.
 async fn fill(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    let Fetched { zip, plan, server_zip } = f;
+    let Fetched { zip, mut plan, server_zip } = f;
     let skipped = plan.extra.len() + plan.manual.len(); // 만든 사람이 받기를 막아 둔 파일(서버에서는 받지 않는다)
+    plan.extra.clear(); // 받지 않을 파일의 자리까지 비우라고 하지 않게
     if let Some(sz) = server_zip {
         // 서버 팩: 통째로 푼다 (모드·설정 모두 만든 사람이 고른 것)
-        let size = std::fs::metadata(&sz).map(|m| m.len()).unwrap_or(0);
-        let space = system::ensure_free_space(&dir, size * 3 + SPACE_MARGIN);
+        let root = server_pack_root(&sz);
+        let space = system::blocking(|| {
+            let plan = packs::Plan { overrides: vec![root.clone()], ..Default::default() };
+            let grow = packs::override_growth(&sz, &plan, &dir, &Default::default())?;
+            system::ensure_free_space(&dir, grow.saturating_add(packs::UNPACK_MARGIN))
+        });
         if let Err(e) = space {
             let _ = std::fs::remove_file(&sz);
             let _ = std::fs::remove_file(&zip);
@@ -251,7 +255,6 @@ async fn fill(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, lo
         log("만든 사람이 올려 둔 서버 팩을 써요.");
         let (z, d) = (sz.clone(), dir.clone());
         let r = tauri::async_runtime::spawn_blocking(move || {
-            let root = server_pack_root(&z);
             let n = packs::extract_overrides(&z, &[root], &d)?;
             clean_server_pack(&d)?;
             let notes = clean_pack_settings(&d)?;
@@ -267,14 +270,19 @@ async fn fill(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, lo
         notes.iter().for_each(|l| log(l));
         return Ok(());
     }
-    let need: u64 = plan.files.iter().map(|f| f.size.unwrap_or(0)).sum::<u64>() + SPACE_MARGIN;
-    if let Err(e) = system::ensure_free_space(&dir, need) {
+    let space = system::blocking(|| {
+        let grow = packs::override_growth(&zip, &plan, &dir, &Default::default())?;
+        packs::check_space(&plan, &dir, grow, &|need| system::ensure_free_space(&dir, need))
+    });
+    if let Err(e) = space {
         let _ = std::fs::remove_file(&zip);
         return Err(e);
     }
     let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
     log(&format!("단계: {STAGE}"));
-    let r = if plan.curseforge { download::download_curseforge(files, STAGE, cancel.clone(), log).await } else { download::download_all(files, STAGE, true, cancel.clone(), log).await };
+    // 실패해도 받은 파일은 지우지 않는다 (다시 하면 이어서 받는다)
+    let r = download::download_pack(files, STAGE, plan.curseforge, &dir, cancel.clone(), log).await;
+    let r = r.map_err(|e| if e == download::LOW_DISK { format!("{e} 계속 안 되면 이 서버를 지워 주세요.") } else { e });
     let extracted = match r {
         Ok(()) => {
             log("모드팩 설정 파일을 푸는 중...");
@@ -375,6 +383,27 @@ mod tests {
 
     fn rm(p: &std::path::Path) -> Result<(), String> {
         std::fs::remove_file(p).map_err(|e| e.to_string())
+    }
+
+    // 서버에서는 받지 않는 막힌 파일이 아무리 커도 공간이 모자란다고 하지 않는다. 풀 것이 너무 크면 받기 전에 거부한다
+    #[tokio::test]
+    async fn blocked_files_need_no_space() {
+        let root = std::env::temp_dir().join(format!("mln-srvspace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let dir = root.join("server");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = |rel: &str| packs::PackFile { rel: rel.into(), url: String::new(), sha1: None, size: Some(u64::MAX / 2) };
+        let run = |plan: packs::Plan| {
+            let zip = root.join("p.zip");
+            zip_of(&zip, &["overrides/config/a.toml"]);
+            fill(Fetched { zip, plan, server_zip: None }, dir.clone(), CancellationToken::new(), &|_| {})
+        };
+        let over = || vec!["overrides/".to_string()];
+        run(packs::Plan { extra: vec![packs::blocked::Extra { file: file("mods/big.jar"), manual: Value::Null }], overrides: over(), ..Default::default() }).await.unwrap();
+        assert!(dir.join("config/a.toml").is_file());
+        let e = run(packs::Plan { files: vec![file("mods/big.jar")], overrides: over(), ..Default::default() }).await.unwrap_err();
+        assert!(e.contains("공간이 부족"), "{e}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn zip_of(path: &std::path::Path, names: &[&str]) {

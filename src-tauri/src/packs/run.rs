@@ -260,7 +260,7 @@ pub(super) async fn run_with(
     // 새로 만든 인스턴스와 마인크래프트·모드 로더가 바뀌는 업데이트는 모드 받기와 게임 받기를 같이 한다. 게임 쪽은 인스턴스 사본만 보고 meta에만 쓰므로,
     // 모드가 실패해 되돌릴 때 instance.json은 업데이트 전 그대로다. 로더가 그대로인 업데이트는 받을 게임이 없으니 모드 다음에 확인만 한다.
     let together = created || loader_changed;
-    let mux = together::Mux::new(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size.unwrap_or(0)).sum(), GAME_WEIGHT);
+    let mux = together::Mux::new(download::total_size(plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).map(|f| f.size)), GAME_WEIGHT);
     // 같이 받는 동안 진행률 줄은 하나로 합친다. 모드 쪽 줄과 게임 쪽 줄을 가로채고, 나머지 글은 그대로 기록한다.
     let mods_log = |t: &str| log(&mux.mods_line(STAGE, t));
     let game_log = |t: &str| {
@@ -281,7 +281,10 @@ pub(super) async fn run_with(
     }
     let result_started = std::time::Instant::now();
     let mods_fut = async {
-        system::blocking(|| check_space(&plan, &dir, || zip.as_ref().map_or(0, |z| override_bytes(&z.0, &plan.overrides, &skip)), &|need| system::ensure_free_space(&dir, need)))?;
+        system::blocking(|| {
+            let grow = zip.as_ref().map_or(Ok(0), |z| override_growth(&z.0, &plan, &dir, &skip))?;
+            check_space(&plan, &dir, grow, &|need| system::ensure_free_space(&dir, need))
+        })?;
         // 바꾸기 전 mods 폴더의 모드들 (꺼 둔 것·사용자가 따로 넣은 것을 알아보려고, same.rs). 지난번에 받다 만 켜진 파일은 있던 것으로 보지 않는다.
         let (mc, loader) = (inst.mc_version.clone(), inst.loader.clone());
         let before = if created { vec![] } else { system::blocking(|| before_mods(&dir, &mc, &loader)) };
@@ -311,11 +314,7 @@ pub(super) async fn run_with(
             log(&format!("PC에 있던 파일 {reused}개는 받지 않고 가져왔어요. ({:.1}초)", t.elapsed().as_secs_f32()));
         }
         let t = std::time::Instant::now();
-        if plan.curseforge {
-            download::download_curseforge(files, STAGE, control.token(), mods_log).await?;
-        } else {
-            download::download_all(files, STAGE, true, control.token(), mods_log).await?;
-        }
+        download::download_pack(files, STAGE, plan.curseforge, &dir, control.token(), mods_log).await?;
         log(&format!("시간: 모드 파일 받기 {:.1}초", t.elapsed().as_secs_f32()));
         control.check()?;
         let t = std::time::Instant::now();
@@ -535,33 +534,6 @@ impl Drop for TempZip {
             let _ = std::fs::remove_file(p);
         }
     }
-}
-
-// 빈 공간 확인. 모두 새로 받아도 되면 그대로 통과하고, 모자랄 때만 정말로 새로 쓸 양을 센다 (지문을 계산해야 해서 큰 모드팩은 시간이 걸린다).
-// 빼는 것은 내용까지 맞게 이미 있는 파일뿐이다: PC의 같은 파일은 받지 않아도 복사하느라 자리를 쓴다. 압축 파일에서 풀 것(unpack)은 다시 쓰니 모두 센다.
-pub(super) fn check_space(plan: &Plan, dir: &Path, unpack: impl FnOnce() -> u64, enough: &dyn Fn(u64) -> Result<(), String>) -> Result<(), String> {
-    let files: Vec<&PackFile> = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).collect();
-    let size = |f: &PackFile| f.size.unwrap_or(0);
-    if enough(files.iter().map(|f| size(f)).sum::<u64>() + SPACE_MARGIN).is_ok() {
-        return Ok(());
-    }
-    let have = system::par_map(&files, |f| safe_rel(&f.rel).is_some_and(|r| download::is_valid(&DlFile { url: String::new(), path: dir.join(r), sha1: f.sha1.clone(), size: f.size }, true)));
-    let new: u64 = files.iter().zip(have).filter(|(_, have)| !have).map(|(f, _)| size(f)).sum();
-    enough(new + unpack() + SPACE_MARGIN)
-}
-
-// 압축 파일의 prefixes 폴더에서 풀 파일들의 크기 합 (skip은 풀지 않는 것)
-pub(super) fn override_bytes(zip_path: &Path, prefixes: &[String], skip: &HashSet<String>) -> u64 {
-    let Some(mut zip) = std::fs::File::open(zip_path).ok().and_then(|f| zip::ZipArchive::new(f).ok()) else { return 0 };
-    let mut total = 0u64;
-    for i in 0..zip.len() {
-        let Ok(e) = zip.by_index_raw(i) else { continue };
-        let name = e.name().replace('\\', "/");
-        if prefixes.iter().any(|p| name.strip_prefix(p.as_str()).is_some_and(|rest| !skip.contains(&rel_key(rest)))) {
-            total = total.saturating_add(e.size());
-        }
-    }
-    total
 }
 
 // 받을 파일들의 경로 (막혀서 따로 받아 볼 파일도)

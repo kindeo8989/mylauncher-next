@@ -4,15 +4,15 @@
 //   열쇠는 서버 설정의 "친구에게 줄 링크"에만 담기고, 연결로는 열쇠 자체가 오가지 않는다 (nonce가 매번 달라 엿들어 다시 보내도 안 된다).
 // - 플레이어가 없는 채로 10분이 지나면 서버를 끄고 다시 잠자는 중으로 돌아간다.
 // - 이 PC와 런처(트레이 포함)가 켜져 있을 때만 된다. 잠자는 동안 공유기 포트(UPnP)·playit도 열어 둔다 (그 서버에서 켠 것만).
-// 막기: 한 패킷 1KB, 연결 하나 5초, 동시에 32개, 같은 IP가 10분에 5번 틀리면 10분 동안 무시.
+// 막기: 한 패킷 1KB, 연결 하나 5초, 동시에 32개(넘으면 가장 오래된 연결을 끊는다), 같은 IP가 10분에 5번 틀리면 10분 동안 무시.
 use super::model::{self, ServerInfo};
 use super::run;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -296,31 +296,50 @@ fn to_close(info: Option<&ServerInfo>, port_taken: bool) -> (bool, bool) {
 }
 
 async fn serve(id: &str, listener: TcpListener, stop: &CancellationToken) {
-    let slots = Arc::new(tokio::sync::Semaphore::new(MAX_CONNS));
-    let nonce_owner = id.to_string();
+    let (for_key, for_wake) = (id.to_string(), id.to_string());
+    serve_with(listener, stop, move || model::read(&for_key).map(|i| i.remote_key).unwrap_or_default(), move || wake(&for_wake)).await
+}
+
+// 연결은 한 번에 MAX_CONNS개까지. 자리가 차면 새 연결을 버리지 않고 가장 오래된 연결을 끊는다:
+// 아무 말 없이 자리만 차지하는 연결들 때문에 친구가 못 켜는 일이 없게. (친구의 물음은 몇 번 주고받으면 끝나서 금방 자리를 비운다)
+async fn serve_with<K, W>(listener: TcpListener, stop: &CancellationToken, key_of: K, on_wake: W)
+where
+    K: Fn() -> String + Clone + Send + 'static,
+    W: Fn() + Clone + Send + Sync + 'static,
+{
+    let mut conns: VecDeque<tokio::task::AbortHandle> = VecDeque::new(); // 오래된 것이 앞
     loop {
         let (sock, peer) = tokio::select! {
+            biased; // 맞는 친구가 왔으면 더 받지 않는다 (그 친구의 연결도 끊기지 않게)
             _ = stop.cancelled() => return,
             r = listener.accept() => match r { Ok(v) => v, Err(_) => continue },
         };
-        let Ok(permit) = slots.clone().try_acquire_owned() else { continue };
         if too_many_fails(peer.ip(), Instant::now()) {
             continue;
         }
-        let (id, stop) = (nonce_owner.clone(), stop.clone());
-        tauri::async_runtime::spawn(async move {
-            let _permit = permit;
-            let woke = tokio::time::timeout(CONN_LIMIT, handle(sock, peer.ip(), || model::read(&id).map(|i| i.remote_key).unwrap_or_default())).await.ok().flatten();
-            if woke == Some(true) && !stop.is_cancelled() {
-                stop.cancel(); // 다른 연결은 더 받지 않는다
-                wake(&id);
+        conns.retain(|c| !c.is_finished());
+        if conns.len() >= MAX_CONNS {
+            if let Some(oldest) = conns.pop_front() {
+                oldest.abort();
             }
+        }
+        let (key_of, on_wake, stop) = (key_of.clone(), on_wake.clone(), stop.clone());
+        let task = tauri::async_runtime::spawn(async move {
+            let accepted = || {
+                if !stop.is_cancelled() {
+                    stop.cancel(); // 다른 연결은 더 받지 않는다
+                    on_wake();
+                }
+            };
+            let _ = tokio::time::timeout(CONN_LIMIT, handle(sock, peer.ip(), key_of, accepted)).await;
         });
+        conns.push_back(task.inner().abort_handle());
     }
 }
 
 // 연결 하나. Some(true)면 맞는 친구가 켜 달라고 했다.
-async fn handle<K: Fn() -> String>(mut s: TcpStream, ip: IpAddr, key_of: K) -> Option<bool> {
+// accepted: 열쇠가 맞으면 답하기 전에 바로 부른다 (답하는 사이 연결이 끊기거나 시간이 지나도 켜 달라는 말을 잃지 않게)
+async fn handle<K: Fn() -> String>(mut s: TcpStream, ip: IpAddr, key_of: K, accepted: impl FnOnce()) -> Option<bool> {
     let (hid, hs) = read_packet(&mut s, MAX_PACKET).await?;
     if hid != 0 {
         return None;
@@ -347,7 +366,9 @@ async fn handle<K: Fn() -> String>(mut s: TcpStream, ip: IpAddr, key_of: K) -> O
             let (got, _) = read_string(&body, 0, 128)?;
             let key = key_of();
             let ok = key_ok(&key) && same(&got, &proof(&key, &nonce));
-            if !ok {
+            if ok {
+                accepted();
+            } else {
                 add_fail(ip);
             }
             let reply = if ok { json!({ "ok": true }) } else { json!({ "ok": false, "error": "링크가 맞지 않아요. 서버 주인에게 새 링크를 받아 주세요." }) };
@@ -539,6 +560,40 @@ mod tests {
     }
 
     // 진짜 연결로: 상태 → 틀린 답은 거부, 맞는 답은 켜기. 그냥 접속은 안내 글.
+    // 조용한 연결(아무 말 없음·첫인사만 하고 멈춤)이 자리를 다 차지해도 친구는 바로 켤 수 있다
+    #[tokio::test]
+    async fn silent_connections_do_not_block_friends() {
+        use std::sync::{atomic::AtomicUsize, Arc};
+        let key = new_key();
+        let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = l.local_addr().unwrap().port();
+        let (k, woke, stop) = (key.clone(), Arc::new(AtomicUsize::new(0)), CancellationToken::new());
+        let (w, st) = (woke.clone(), stop.clone());
+        let server = tokio::spawn(async move { serve_with(l, &st, move || k.clone(), move || _ = w.fetch_add(1, Ordering::SeqCst)).await });
+        let mut hello = crate::home::server::encode_varint(763);
+        hello.extend(string("127.0.0.1"));
+        hello.extend(port.to_be_bytes());
+        hello.extend(crate::home::server::encode_varint(1));
+        let mut silent = vec![];
+        for i in 0..MAX_CONNS + 8 {
+            let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            if i % 2 == 0 {
+                let _ = s.write_all(&packet(0, &hello)).await;
+                let _ = s.write_all(&packet(0, &[])).await;
+            }
+            silent.push(s);
+        }
+        let began = Instant::now();
+        assert!(matches!(crate::game::wake::probe_wake("127.0.0.1", port, &new_key()).await, crate::game::wake::Probe::Denied(_)));
+        assert_eq!(crate::game::wake::probe_wake("127.0.0.1", port, &key).await, crate::game::wake::Probe::Woke);
+        assert!(began.elapsed() < CONN_LIMIT, "조용한 연결이 끝나기를 기다렸다");
+        server.await.unwrap(); // 맞는 친구가 오면 지키기를 끝낸다
+        assert_eq!(woke.load(Ordering::SeqCst), 1);
+        // 가장 오래된 연결은 끊겼다
+        let mut buf = [0u8; 1];
+        assert!(!matches!(tokio::time::timeout(Duration::from_secs(1), silent[1].read(&mut buf)).await, Ok(Ok(1)) | Err(_)));
+    }
+
     #[tokio::test]
     async fn sleeping_port_answers() {
         let key = new_key();
@@ -550,7 +605,7 @@ mod tests {
             for _ in 0..3 {
                 let (s, p) = l.accept().await.unwrap();
                 let k = k2.clone();
-                out.push(handle(s, p.ip(), move || k.clone()).await);
+                out.push(handle(s, p.ip(), move || k.clone(), || {}).await);
             }
             out
         });

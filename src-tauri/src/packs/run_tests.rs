@@ -770,7 +770,7 @@ fn blocked_files_are_marked_pending() {
     assert_eq!(mark_pending(&p.dir(), &rels).unwrap(), ["mods/n.jar", "mods/x-2.jar"]);
 }
 
-// 빈 공간: 모두 받을 자리가 없으면 정말로 새로 쓸 것만 센다. 크기만 같은 파일은 다시 받으니 세고, 압축에서 풀 것도 센다.
+// 빈 공간: 모두 받을 자리가 없으면 정말로 새로 쓸 것만 센다. 크기만 같은 파일은 다시 받으니 세고, 압축에서 풀 것도 늘어나는 만큼 센다.
 #[test]
 fn space_check_counts_only_what_is_written() {
     let p = Pack::new("space", "47.2.0");
@@ -785,20 +785,58 @@ fn space_check_counts_only_what_is_written() {
         overrides: vec!["overrides/".into()],
         ..Default::default()
     };
-    let unpack = || run::override_bytes(&p.zip, &plan.overrides, &HashSet::from(["config/z.toml".to_string()]));
-    assert_eq!(unpack(), 5 + 4); // mods/a-2.jar, config/a.toml
+    let unpack = override_growth(&p.zip, &plan, &p.dir(), &HashSet::from(["config/z.toml".to_string()])).unwrap();
+    assert_eq!(unpack, 5 + (4 - 3)); // mods/a-2.jar, 덮어쓰는 config/a.toml
     let asked = Mutex::new(vec![]);
     let check = |free: u64| {
         asked.lock().unwrap().clear();
-        let r = run::check_space(&plan, &p.dir(), unpack, &|need| {
+        let r = check_space(&plan, &p.dir(), unpack, &|need| {
             asked.lock().unwrap().push(need - SPACE_MARGIN);
             (need - SPACE_MARGIN <= free).then_some(()).ok_or_else(|| "부족".into())
         });
         (r.is_ok(), asked.lock().unwrap().clone())
     };
     assert_eq!(check(119), (true, vec![119])); // 넉넉하면 지문을 계산하지 않는다
-    assert_eq!(check(118), (true, vec![119, 5 + 100 + 2 + 9]));
-    assert!(!check(115).0);
+    assert_eq!(check(118), (true, vec![119, 5 + 100 + 2 + 6]));
+    assert!(!check(112).0);
+}
+
+// 받을 자리에 더한 여유(SPACE_MARGIN)보다 많이 풀면, 받기 전에 그것까지 들어가는지 본다
+#[test]
+fn space_check_counts_big_overrides() {
+    let p = Pack::new("spaceover", "47.2.0");
+    p.put("mods/have.jar", b"12345");
+    let file = |rel: &str, body: &[u8]| PackFile { rel: rel.into(), url: String::new(), sha1: Some(sha(body)), size: Some(body.len() as u64) };
+    let mut plan = Plan { files: vec![file("mods/have.jar", b"12345"), file("mods/new.jar", &[7; 100])], ..Default::default() };
+    let check = |plan: &Plan, unpack: u64, free: u64| check_space(plan, &p.dir(), unpack, &|need| (need <= free).then_some(()).ok_or_else(|| "부족".into())).is_ok();
+    let big = 2 * SPACE_MARGIN;
+    assert!(check(&plan, big, 100 + big + UNPACK_MARGIN)); // 이미 있는 have.jar는 빼고 센다
+    assert!(!check(&plan, big, 99 + big + UNPACK_MARGIN));
+    assert!(check(&plan, SPACE_MARGIN - UNPACK_MARGIN, 105 + SPACE_MARGIN)); // 여유 안에 들어가면 전과 같다
+                                                                             // 어마어마한 크기를 적어도 넘치지 않는다
+    plan.files.push(PackFile { size: Some(u64::MAX), ..file("mods/huge.jar", b"h") });
+    assert!(!check(&plan, 1, u64::MAX - 1));
+}
+
+// 풀면 늘어나는 양: 덮어쓸 파일만큼 빼고, 줄어들면 0. 링크된 파일은 덮어도 자리가 비지 않고, 받을 파일 자리면 받을 크기를 뺀다
+#[test]
+fn override_growth_subtracts_replaced_files() {
+    let p = Pack::new("grow", "47.2.0");
+    let over = |f: &str, n: usize| (format!("overrides/{f}"), vec![1u8; n]);
+    let all = [over("config/a.toml", 10), over("config/new.toml", 20), over("mods/linked.jar", 30), over("mods/listed.jar", 40), over("mods/skipped.jar", 999)];
+    write_zip(&p.zip, &all.iter().map(|(f, b)| (f.as_str(), b.clone())).collect::<Vec<_>>());
+    p.put("config/a.toml", &[0; 8]);
+    p.put("mods/linked.jar", &[0; 30]);
+    std::fs::hard_link(p.dir().join("mods/linked.jar"), p.dir().join("other")).unwrap();
+    let listed = PackFile { rel: "mods/Listed.jar".into(), url: String::new(), sha1: None, size: Some(35) };
+    let plan = Plan { files: vec![listed], overrides: vec!["overrides/".into()], ..Default::default() };
+    let skip = HashSet::from(["mods/skipped.jar".to_string()]);
+    let grow = || override_growth(&p.zip, &plan, &p.dir(), &skip).unwrap();
+    assert_eq!(grow(), (10 - 8) + 20 + 30 + (40 - 35));
+    p.put("config/a.toml", &[0; 500]);
+    assert_eq!(grow(), 0);
+    std::fs::write(&p.zip, b"not a zip").unwrap();
+    assert!(override_growth(&p.zip, &plan, &p.dir(), &skip).is_err());
 }
 
 // 뒤에서 만들던 처음 기록이 있으면 기다린다고 알리고, 끝나면 이어서 업데이트한다. 기다리는 동안 취소하면 바로 멈추고 아무것도 바꾸지 않는다.

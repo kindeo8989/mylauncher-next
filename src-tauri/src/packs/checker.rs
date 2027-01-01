@@ -136,15 +136,29 @@ async fn plan(wants: &[Want], log: &(dyn Fn(&str) + Sync)) -> Result<Plan, Strin
     Ok(plan)
 }
 
+// 새로 받을 양: 이미 맞게 있는 것을 뺀 나머지 (막힌 파일도)
+fn new_bytes(plan: &Plan, dir: &Path) -> u64 {
+    let all: Vec<&PackFile> = plan.files.iter().chain(plan.extra.iter().map(|e| &e.file)).collect();
+    let new = system::par_map(&all, |f| {
+        let have = safe_rel(&f.rel).is_some_and(|r| download::is_valid(&DlFile { url: String::new(), path: dir.join(r), sha1: f.sha1.clone(), size: f.size }, true));
+        f.size.filter(|_| !have)
+    });
+    download::total_size(new.into_iter())
+}
+
 // 받는다. (받은 파일, 직접 받아야 하는 파일). CurseForge에 묻지 못하거나 받다가 실패하면 오류.
 pub async fn fetch(wants: &[Want], dir: &Path, control: &Arc<RunControl>, log: &(dyn Fn(&str) + Sync)) -> Result<(Vec<PackFile>, Vec<Value>), String> {
     let mut plan = plan(wants, log).await?;
     control.check()?;
     let files: Vec<DlFile> = plan.files.iter().filter_map(|f| Some(DlFile { url: f.url.clone(), path: dir.join(safe_rel(&f.rel)?), sha1: f.sha1.clone(), size: f.size })).collect();
+    system::blocking(|| match new_bytes(&plan, dir) {
+        0 => Ok(()), // 모두 있으면 디스크가 꽉 차 있어도 된다
+        new => system::ensure_free_space(dir, new.saturating_add(super::UNPACK_MARGIN)),
+    })?;
     let (d, token) = (dir.to_path_buf(), control.token());
     let (files, _) = tauri::async_runtime::spawn_blocking(move || super::blocked::reuse_local(files, &d, &token)).await.map_err(|e| e.to_string())?;
     control.check()?;
-    download::download_curseforge(files, super::STAGE, control.token(), log).await?;
+    download::download_pack(files, super::STAGE, true, dir, control.token(), log).await?;
     super::get_extra(&mut plan, dir, control, log).await?;
     Ok((plan.files, plan.manual))
 }
@@ -245,6 +259,22 @@ mod tests {
         let got = parse(&v);
         assert_eq!(got.iter().map(|w| (w.rel(), w.file_id)).collect::<Vec<_>>(), vec![("mods/balm.jar".into(), 7420614), ("resourcepacks/pack [1.20.1].zip".into(), 5)]);
         assert!(parse(&json!({})).is_empty());
+    }
+
+    // 이미 맞게 있는 파일은 자리를 쓰지 않는다 (다 있으면 0: 디스크가 꽉 차 있어도 업데이트가 된다)
+    #[test]
+    fn space_counts_only_new_files() {
+        let d = std::env::temp_dir().join(format!("mln-checker-space-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("mods")).unwrap();
+        std::fs::write(d.join("mods/a.jar"), b"12345").unwrap();
+        let sha1 = download::sha1_file(&d.join("mods/a.jar"));
+        let file = |rel: &str, size: Option<u64>| PackFile { rel: rel.into(), url: String::new(), sha1: sha1.clone(), size };
+        let mut plan = Plan { files: vec![file("mods/a.jar", Some(5))], ..Default::default() };
+        assert_eq!(new_bytes(&plan, &d), 0);
+        plan.files.extend([file("mods/b.jar", Some(5)), file("mods/c.jar", None)]);
+        plan.extra.push(crate::packs::blocked::Extra { file: file("mods/d.jar", Some(70)), manual: Value::Null });
+        assert_eq!(new_bytes(&plan, &d), 75);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

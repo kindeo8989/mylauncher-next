@@ -64,6 +64,11 @@ pub fn sha1_file_cached(path: &Path) -> Option<String> {
     Some(sha1)
 }
 
+// 적힌 크기들의 합 (모르는 크기는 0). 모드팩이 어마어마한 수를 적어도 넘치지 않는다.
+pub fn total_size(sizes: impl Iterator<Item = Option<u64>>) -> u64 {
+    sizes.fold(0, |sum, s| sum.saturating_add(s.unwrap_or(0)))
+}
+
 // 이미 받은 파일인지: 크기가 맞고, full_check면 지문까지 맞는지.
 pub fn is_valid(f: &DlFile, full_check: bool) -> bool {
     let Ok(meta) = std::fs::metadata(&f.path) else { return false };
@@ -878,31 +883,68 @@ pub async fn download_once(f: &DlFile, cancel: &CancellationToken) -> Result<(),
 // CurseForge API가 알려 준 주소를 받을 때: edge.forgecdn.net에는 API 열쇠를 같이 보낸다.
 pub async fn download_curseforge(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let key = crate::packs::curseforge::key().map(|key| Keyed { key });
-    download_with(files, stage, true, key, None, true, cancel, log).await
+    download_with(files, stage, true, key, None, true, None, cancel, log).await
+}
+
+// 모드팩의 파일을 dir 아래에 받는다. 적힌 크기의 합보다 많이 받고 있는데 dir의 디스크가 거의 꽉 차면 멈춘다 (LOW_DISK 오류).
+// curseforge: 주소를 CurseForge API가 알려 준 것 (열쇠를 같이 보낸다)
+pub async fn download_pack(files: Vec<DlFile>, stage: &str, curseforge: bool, dir: &Path, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let key = crate::packs::curseforge::key().filter(|_| curseforge).map(|key| Keyed { key });
+    download_with(files, stage, true, key, None, true, Some(&|| crate::core::system::free_bytes(dir)), cancel, log).await
 }
 
 // 목록의 파일을 받는다. full_check면 이미 있는 파일도 지문을 다시 계산한다 (무결성 검사).
 // log는 진행률 줄을 받는다. 취소되면 CANCELLED 오류.
 pub async fn download_all(files: Vec<DlFile>, stage: &str, full_check: bool, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, full_check, None, None, true, cancel, log).await
+    download_with(files, stage, full_check, None, None, true, None, cancel, log).await
 }
 
 // 취소 버튼도 진행률도 없는 곳용 (모드 하나 받기 등): 끊긴 인터넷을 기다리지 않고 금방 실패를 알린다.
 pub async fn download_soon(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, true, None, None, false, cancel, log).await
+    download_with(files, stage, true, None, None, false, None, cancel, log).await
 }
 
 pub async fn download_curseforge_soon(files: Vec<DlFile>, stage: &str, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let key = crate::packs::curseforge::key().map(|key| Keyed { key });
-    download_with(files, stage, true, key, None, false, cancel, log).await
+    download_with(files, stage, true, key, None, false, None, cancel, log).await
 }
 
 // 못 받아도 되는 파일을 미리 받는다 (모드 로더 라이브러리). 동시에 parallel개까지(설정이 더 적으면 설정대로), 몇 개가 실패하면 나머지는 해 보지 않고 바로 오류로 끝낸다.
 pub async fn download_ahead(files: Vec<DlFile>, stage: &str, parallel: usize, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
-    download_with(files, stage, true, None, Some(parallel), false, cancel, log).await
+    download_with(files, stage, true, None, Some(parallel), false, None, cancel, log).await
 }
 
-// ahead: 미리 받기(download_ahead)일 때 동시에 받을 수. patient: 끊긴 인터넷을 기다릴지
+// ---- 디스크가 꽉 차기 전에 멈추기 (모드팩 파일만) ----
+// 모드팩이 크기를 적지 않거나 작게 적으면 받기 전의 빈 공간 확인을 지나간다. 크기를 맞게 적은 모드팩은 여기서 멈추지 않는다.
+const LOW_DISK_BYTES: u64 = 256 * 1024 * 1024;
+pub const LOW_DISK: &str = "모드팩이 적어 둔 크기보다 많이 보내는데 디스크가 거의 꽉 차서 받기를 멈췄어요. 공간을 비운 뒤 다시 시도해 주세요.";
+
+// 남은 공간을 재는 일 (시험은 다른 것을 넣는다)
+type FreeSpace<'a> = &'a (dyn Fn() -> Option<u64> + Sync);
+
+struct LowDisk<'a> {
+    free: Option<FreeSpace<'a>>, // None이면 지켜보지 않는다
+    stop: CancellationToken,     // 받는 일에 넘기는 취소 표시. 사용자가 취소하면 같이 취소된다
+    fired: AtomicBool,
+}
+
+impl<'a> LowDisk<'a> {
+    fn new(free: Option<FreeSpace<'a>>, cancel: &CancellationToken) -> Self {
+        LowDisk { free, stop: cancel.child_token(), fired: AtomicBool::new(false) }
+    }
+    fn check(&self, done: u64, total: u64) {
+        if done > total && self.free.and_then(|free| free()).is_some_and(|b| b < LOW_DISK_BYTES) {
+            self.fired.store(true, Ordering::Relaxed);
+            self.stop.cancel();
+        }
+    }
+    // 여기서 멈춘 것을 사용자가 취소한 것과 구분한다
+    fn explain(&self, r: Result<(), String>, cancel: &CancellationToken) -> Result<(), String> {
+        r.map_err(|e| if e == crate::game::control::CANCELLED && self.fired.load(Ordering::Relaxed) && !cancel.is_cancelled() { LOW_DISK.into() } else { e })
+    }
+}
+
+// ahead: 미리 받기(download_ahead)일 때 동시에 받을 수. patient: 끊긴 인터넷을 기다릴지. free: 디스크가 꽉 차는지 지켜볼 때만 (LowDisk)
 #[allow(clippy::too_many_arguments)]
 async fn download_with(
     files: Vec<DlFile>,
@@ -911,17 +953,16 @@ async fn download_with(
     key: Option<Keyed>,
     ahead: Option<usize>,
     patient: bool,
+    free: Option<FreeSpace<'_>>,
     cancel: CancellationToken,
     log: &(dyn Fn(&str) + Sync),
 ) -> Result<(), String> {
     // 이미 있는 파일 확인(무결성 검사면 지문까지)은 파일이 수천 개라 여러 일꾼이 나눠서 한다
     let ok = crate::core::system::blocking(|| crate::core::system::par_map(&files, |f| is_valid(f, full_check)));
     let todo: Vec<DlFile> = files.into_iter().zip(ok).filter(|(_, ok)| !ok).map(|(f, _)| f).collect();
-    // (아래 진행률 계산이 todo를 넘겨주기 전에 전체 크기를 먼저 구한다)
     if todo.is_empty() {
         return Ok(());
     }
-    let total: u64 = todo.iter().map(|f| f.size.unwrap_or(0)).sum();
     let prog = Arc::new(Progress::default());
     let client = crate::core::http::client_no_redirect(); // 리다이렉트는 open이 직접 검사하며 따라간다
     let mut pace = Pace::current();
@@ -930,6 +971,22 @@ async fn download_with(
     }
     let pace = Arc::new(pace);
     let key = key.as_ref();
+    let guard = LowDisk::new(free, &cancel);
+    let fetch = |f: DlFile, tries: u64| {
+        let (client, prog, cancel, pace) = (client.clone(), prog.clone(), guard.stop.clone(), pace.clone());
+        async move { fetch_one(&client, key, &pace, &f, &prog, &cancel, tries, log).await }
+    };
+    let result = drive(todo, stage, ahead, &prog, &guard, fetch, log).await;
+    guard.explain(result, &cancel)
+}
+
+// 받을 목록을 fetch로 받으며 1초에 한 번 진행률을 알리고 디스크를 살핀다
+async fn drive<F, Fut>(todo: Vec<DlFile>, stage: &str, ahead: Option<usize>, prog: &Progress, guard: &LowDisk<'_>, fetch: F, log: &(dyn Fn(&str) + Sync)) -> Result<(), String>
+where
+    F: Fn(DlFile, u64) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    let total = total_size(todo.iter().map(|f| f.size));
     let mut meter = SpeedMeter::default();
     let mut last = Instant::now() - Duration::from_secs(2);
     // 동시에 받는 파일 수가 0이면 제한 없이 전부 한꺼번에
@@ -939,19 +996,20 @@ async fn download_with(
     };
     // 진행률: 실패한 시도의 바이트는 fetch_one이 done에서 빼므로 다시 받아도 두 번 세지 않는다
     let mut tick = || {
-        if total > 0 && last.elapsed() >= Duration::from_secs(1) {
+        if last.elapsed() >= Duration::from_secs(1) {
             last = Instant::now();
-            let d = prog.done.load(Ordering::Relaxed).min(total);
+            let done = prog.done.load(Ordering::Relaxed);
+            guard.check(done, total); // 크기를 하나도 몰라도(total 0) 본다
+            if total == 0 {
+                return;
+            }
+            let d = done.min(total);
             // 이어받아 처음부터 있던 바이트는 속도·남은 시간에서 뺀다 (한꺼번에 늘어 속도가 튀는 것 방지)
             let r = prog.resumed.load(Ordering::Relaxed).min(d);
             let speed = meter.update(d - r, total - r);
             let speed = if prog.net.waiting() { Some(NET_WAIT_TEXT.to_string()) } else { speed };
-            log(&format!("{stage}... {}%{}", d * 100 / total, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
+            log(&format!("{stage}... {}%{}", d as u128 * 100 / total as u128, speed.map(|s| format!(" · {s}")).unwrap_or_default()));
         }
-    };
-    let fetch = |f: DlFile, tries: u64| {
-        let (client, prog, cancel, pace) = (client.clone(), prog.clone(), cancel.clone(), pace.clone());
-        async move { fetch_one(&client, key, &pace, &f, &prog, &cancel, tries, log).await }
     };
     let on_round2 = |left: usize| {
         prog.trace.round2.store(true, Ordering::Relaxed);
@@ -959,7 +1017,7 @@ async fn download_with(
     };
     let result = match ahead {
         Some(n) => run_ahead(todo, n.min(parallel), fetch, &mut tick).await,
-        None => run_rounds(todo, parallel, ROUND2_PAUSE, &cancel, fetch, &on_round2, &mut tick).await,
+        None => run_rounds(todo, parallel, ROUND2_PAUSE, &guard.stop, fetch, &on_round2, &mut tick).await,
     };
     if let Some(line) = prog.trace.summary(stage) {
         log(&line);
@@ -2040,6 +2098,73 @@ mod tests {
         assert_eq!(std::fs::read(&f.path).unwrap(), d);
         assert!(!part_of(&f).exists());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ---- 디스크가 꽉 차기 전에 멈추기 ----
+    // 1000바이트까지 보내고 멈춰 있는 파일 둘과 다 받는 파일 하나를 받는다. 돌려주는 것: (결과, 파일마다 시도한 횟수의 합, 남은 공간을 잰 횟수)
+    async fn with_disk(tag: &str, size: Option<u64>, free: Option<u64>, finish: bool, user_cancels: bool) -> (Result<(), String>, u64, u64) {
+        let (d, dir) = (data(), tdir(tag));
+        let (prog, cancel, tries_made, probed, pc) = (Progress::default(), CancellationToken::new(), AtomicU64::new(0), AtomicU64::new(0), pace());
+        let probe = || {
+            probed.fetch_add(1, Ordering::Relaxed);
+            if user_cancels {
+                cancel.cancel(); // 디스크를 재는 바로 그때 사용자도 취소했다
+            }
+            free
+        };
+        let guard = LowDisk::new(Some(&probe), &cancel);
+        let fetch = |f: DlFile, tries: u64| {
+            let (d, prog, guard, tries_made, pc) = (d.clone(), &prog, &guard, &tries_made, &pc);
+            async move {
+                tries_made.fetch_add(1, Ordering::Relaxed);
+                let open = move |_from: u64| {
+                    let tail = stream::once(tokio::time::sleep(Duration::from_millis(1500))).filter_map(|_| std::future::ready(None));
+                    let chunks = stream::iter(ok(&d));
+                    let body = if finish { chunks.chain(tail).boxed() } else { chunks.chain(stream::pending()).boxed() };
+                    std::future::ready(Ok(Source { status: 200, content_length: None, content_range: None, body }))
+                };
+                fetch_core(&open, pc, &f, prog, &guard.stop, tries, 0, &|_| {}).await
+            }
+        };
+        let todo: Vec<DlFile> = ["a", "b"].iter().map(|n| DlFile { size, path: dir.join(n), ..file(&dir, &data()) }).collect();
+        let r = tokio::time::timeout(Duration::from_secs(4), drive(todo, "시험", None, &prog, &guard, fetch, &|_| {})).await.expect("멈추지 않았어요");
+        let r = guard.explain(r, &cancel);
+        let _ = std::fs::remove_dir_all(&dir);
+        (r, tries_made.into_inner(), probed.load(Ordering::Relaxed))
+    }
+
+    #[tokio::test]
+    async fn low_disk_stops_packs_that_hide_their_size() {
+        // 크기를 안 적음, 작게 적음: 멈추고 둘째 바퀴를 돌지 않는다
+        for (tag, size) in [("diskno", None), ("disksmall", Some(10))] {
+            let (r, tries, _) = with_disk(tag, size, Some(LOW_DISK_BYTES - 1), false, false).await;
+            let e = r.unwrap_err();
+            assert_eq!((e.as_str(), tries), (LOW_DISK, 2), "{tag}");
+            assert!(!e.contains(RESUME_HINT) && !e.contains(crate::game::control::CANCELLED));
+        }
+    }
+
+    #[tokio::test]
+    async fn low_disk_leaves_other_downloads_alone() {
+        // 크기가 맞으면 디스크가 꽉 차도 재 보지도 않는다
+        assert_eq!(with_disk("diskright", Some(1000), Some(0), true, false).await, (Ok(()), 2, 0));
+        // 크기를 안 적었어도 자리가 있거나 잴 수 없으면 계속 받는다
+        for free in [Some(LOW_DISK_BYTES), None] {
+            let (r, tries, probed) = with_disk("diskfree", None, free, true, false).await;
+            assert!(r.is_ok() && tries == 2 && probed > 0, "{r:?} {probed}");
+        }
+    }
+
+    #[tokio::test]
+    async fn user_cancel_is_not_called_low_disk() {
+        let (r, tries, _) = with_disk("diskcancel", None, Some(0), false, true).await;
+        assert_eq!((r, tries), (Err(crate::game::control::CANCELLED.to_string()), 2));
+    }
+
+    #[test]
+    fn total_size_does_not_overflow() {
+        assert_eq!(total_size([Some(1), None, Some(2)].into_iter()), 3);
+        assert_eq!(total_size([Some(u64::MAX), Some(2)].into_iter()), u64::MAX);
     }
 
     // ---- 끊긴 인터넷·예비 주소·다 받은 파일 ----
