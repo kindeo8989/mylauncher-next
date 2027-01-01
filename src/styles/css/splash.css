@@ -19,7 +19,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
+  /* 테두리는 넣지 않는다: 윈도우가 창 모서리를 둥글게 잘라 네모 선이 끊긴다. 가는 선과 그림자는 윈도우가 그린다 */
 }
 
 .splash-logo {

@@ -190,6 +190,11 @@
 .top.on-photo .top-face[aria-expanded='true'] {
   background: var(--photo-fade-mid);
 }
+/* 켜진 서버·게임 표시: 밝은 테마의 진한 --ok는 사진 위에서 안 보인다 */
+.top.on-photo .sv-nav-on {
+  background: var(--photo-ok);
+  color: var(--photo-fade-strong); /* 연한 초록 위의 어두운 숫자 (두 테마 모두) */
+}
 .top.on-photo .win-controls {
   --titlebar-text: var(--photo-text);
 }

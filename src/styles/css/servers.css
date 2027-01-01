@@ -12,7 +12,7 @@
   place-items: center;
   border-radius: 999px;
   background: var(--ok);
-  color: var(--on-accent);
+  color: var(--bg); /* --ok는 밝게에서 진하고 어둡게에서 연하다. 바탕색은 늘 그 반대라 숫자가 읽힌다 */
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
