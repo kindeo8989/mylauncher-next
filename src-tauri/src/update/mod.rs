@@ -498,8 +498,12 @@ fn friendly(e: &str) -> String {
 
 // 최신 정식 릴리스(Tauri판 설치 파일과 서명이 있는 것)의 버전. 없으면 None.
 async fn latest_version() -> Result<Option<String>, String> {
-    let list = list_releases().await?;
-    Ok(list.into_iter().filter(|r| r["prerelease"] != true).filter_map(|r| r["version"].as_str().map(String::from)).next())
+    Ok(newest_release(&list_releases().await?))
+}
+
+// 릴리스 목록은 서명이 없어서 "시험판" 표시만 믿지 않는다: 버전 이름에 -beta가 붙은 것도 뺀다 (정식은 숫자만, scripts/release.mjs)
+fn newest_release(list: &[Value]) -> Option<String> {
+    list.iter().filter(|r| r["prerelease"] != true).filter_map(|r| r["version"].as_str()).find(|v| !v.contains('-')).map(String::from)
 }
 
 // 서명된 업데이트 목록에서 최신 정식 버전을 찾는다. 목록을 못 받으면 옛 방식(릴리스 목록)으로 확인한다.
@@ -811,7 +815,7 @@ pub fn parse_releases(v: &Value) -> Result<Vec<Value>, String> {
                 return None;
             }
             let date: String = r.published_at.as_deref().or(r.created_at.as_deref()).unwrap_or("").chars().take(10).collect();
-            Some(json!({ "version": ver, "date": date, "prerelease": r.prerelease }))
+            Some(json!({ "version": ver, "date": date, "prerelease": r.prerelease || ver.contains('-') }))
         })
         .collect();
     found.sort_by(|a, b| crate::core::version::compare_versions(b["version"].as_str().unwrap_or(""), a["version"].as_str().unwrap_or("")));
@@ -944,6 +948,13 @@ pub async fn updater_install_version(app: AppHandle, version: String) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_never_picks_test_builds() {
+        let r = |v: &str, pre: bool| json!({ "version": v, "prerelease": pre });
+        assert_eq!(newest_release(&[r("3.0.0-beta.1", false), r("2.9.1", true), r("2.9.0", false), r("2.8.0", false)]).as_deref(), Some("2.9.0"));
+        assert_eq!(newest_release(&[r("3.0.0-beta.1", false), r("3.0.0-beta.0", true)]), None);
+    }
 
     // 실제 흐름(설치 프로그램 대신 윈도우의 작은 프로그램을 복사해서 쓴다. 아무것도 설치하지 않는다):
     // 파일을 잡은 채 cmd의 start /wait로 띄워지고, 뜬 것이 알아봐지고, 끝난 뒤 다시 켜기(&)가 이어지고, 그동안 바꿔치기는 막힌다.

@@ -129,7 +129,6 @@ fn host_of(url: &str) -> String {
 // 모드의 위키·이슈·소스 열기. 처음 보는 사이트면 confirmed=false일 때 열지 않고 사이트 이름을 돌려준다 (화면이 한 번 묻는다).
 #[tauri::command]
 pub fn open_mod_link(app: tauri::AppHandle, id: String, file: String, kind: String, confirmed: bool) -> Value {
-    use tauri_plugin_opener::OpenerExt;
     if crate::game::server::content::read(&id).is_none() {
         return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." });
     }
@@ -138,9 +137,9 @@ pub fn open_mod_link(app: tauri::AppHandle, id: String, file: String, kind: Stri
     if !trusted && !confirmed {
         return json!({ "ok": false, "needConfirm": true, "host": host_of(&url) });
     }
-    match app.opener().open_url(url, None::<&str>) {
+    match crate::packs::open_in_browser(&app, &url) {
         Ok(()) => json!({ "ok": true }),
-        Err(e) => json!({ "ok": false, "error": format!("브라우저를 열지 못했어요. ({e})") }),
+        Err(e) => json!({ "ok": false, "error": e }),
     }
 }
 

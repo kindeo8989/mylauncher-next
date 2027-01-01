@@ -167,8 +167,7 @@ async fn fetch_body(path: &str) -> Result<String, String> {
 pub fn mc_open_link(app: tauri::AppHandle, id: String) -> String {
     let link = STATE.lock().unwrap().as_ref().and_then(|s| s.links.get(&id).cloned());
     let Some(link) = link else { return "열 수 있는 링크가 없어요.".into() };
-    use tauri_plugin_opener::OpenerExt;
-    app.opener().open_url(link, None::<&str>).map(|_| String::new()).unwrap_or_else(|_| "링크를 열지 못했어요.".into())
+    crate::packs::open_in_browser(&app, &link).map(|_| String::new()).unwrap_or_else(|_| "링크를 열지 못했어요.".into())
 }
 
 #[cfg(test)]

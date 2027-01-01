@@ -191,11 +191,26 @@ pub async fn packs_update_preview(id: String, version_id: String) -> Value {
 
 #[tauri::command]
 pub fn packs_open_link(app: AppHandle, url: String) -> String {
-    use tauri_plugin_opener::OpenerExt;
     if !https_host_in(&url, LINK_HOSTS) {
-        return "열 수 없는 주소예요.".into();
+        return BAD_LINK.into();
     }
-    app.opener().open_url(url, None::<&str>).map(|_| String::new()).unwrap_or_else(|e| e.to_string())
+    open_in_browser(&app, &url).err().unwrap_or_default()
+}
+
+const BAD_LINK: &str = "열 수 없는 주소예요.";
+
+// 브라우저에 넘길 주소: 검사할 때 읽은 모양 그대로 (적힌 글자에는 줄바꿈·따옴표·역슬래시가 섞여 있을 수 있다).
+// 여는 부품(open)은 주소를 먼저 폴더 경로로 보아서, "https://github.com/?/../../…/Windows" 같은 것은 브라우저 대신 내 PC의 폴더를 연다 → 내 PC의 폴더·파일로 읽히는 주소는 열지 않는다.
+fn browser_url(url: &str) -> Option<String> {
+    let u = url::Url::parse(url).ok().filter(|u| u.scheme() == "https")?.to_string();
+    (!Path::new(&u).exists()).then_some(u)
+}
+
+// 이미 검사한(https_host_in·web_link_trust 등) 주소를 기본 브라우저로 연다. 남이 적은 링크는 모두 이것으로 연다.
+pub fn open_in_browser(app: &AppHandle, url: &str) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let u = browser_url(url).ok_or(BAD_LINK)?;
+    app.opener().open_url(u, None::<&str>).map_err(|e| format!("브라우저를 열지 못했어요. ({e})"))
 }
 
 // 바깥 인터넷 이름으로 보이는지: 점이 있어야 하고, 끝점·내부망 이름(.local·.lan·.internal 등)·끝이 숫자인 이름은 안 된다.
@@ -237,13 +252,12 @@ pub fn link_gate(url: &str, confirmed: bool) -> Option<Value> {
 
 // 검사한 뒤 기본 브라우저로 연다.
 pub fn open_checked(app: &AppHandle, url: String, confirmed: bool) -> Value {
-    use tauri_plugin_opener::OpenerExt;
     if let Some(stop) = link_gate(&url, confirmed) {
         return stop;
     }
-    match app.opener().open_url(url, None::<&str>) {
+    match open_in_browser(app, &url) {
         Ok(()) => json!({ "ok": true }),
-        Err(e) => json!({ "ok": false, "error": format!("브라우저를 열지 못했어요. ({e})") }),
+        Err(e) => json!({ "ok": false, "error": e }),
     }
 }
 
@@ -251,4 +265,35 @@ pub fn open_checked(app: &AppHandle, url: String, confirmed: bool) -> Value {
 #[tauri::command]
 pub fn packs_open_web_link(app: AppHandle, url: String, confirmed: bool) -> Value {
     open_checked(&app, url, confirmed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn browser_gets_the_checked_address() {
+        assert_eq!(browser_url("h\nttps:\\\\github.com\\a").as_deref(), Some("https://github.com/a"));
+        assert_eq!(browser_url("https://github.com/a\" --x").as_deref(), Some("https://github.com/a%22%20--x"));
+        for same in ["https://github.com/a/b?x=1&y=%ED%95%9C#part", "https://www.curseforge.com/minecraft/mc-mods/jei/files/123"] {
+            assert_eq!(browser_url(same).as_deref(), Some(same));
+        }
+        let korean = browser_url("https://namu.wiki/w/한글 문서?글=값#끝").unwrap();
+        assert_eq!(browser_url(&korean).as_deref(), Some(korean.as_str()));
+        assert_eq!(browser_url("file:///C:/Windows"), None);
+        // 윈도우가 내 PC의 폴더·파일로 읽는 주소는 열지 않는다 (지금 폴더의 드라이브에서 찾는다)
+        let dir = std::env::current_dir().unwrap().to_string_lossy()[3..].replace('\\', "/");
+        let up = dir.split('/').count() + 4; // 지금 폴더에서 드라이브 맨 위까지 (너무 많으면 경로가 길어져 윈도우가 못 찾는다)
+        for (cut, file) in [("?/", ""), ("#/", ""), ("?/", "/Cargo.toml"), ("#/", "/Cargo.toml")] {
+            let bad = format!("https://github.com/{cut}{}{dir}{file}", "../".repeat(up));
+            assert!(Path::new(&bad).exists(), "{bad}"); // 이 시험이 헛돌지 않는지
+                                                        // 막거나, 바꾼 주소가 더는 내 PC의 것이 아니거나 (폴더 이름의 빈칸은 %20이 된다)
+            assert!(browser_url(&bad).is_none_or(|u| !Path::new(&u).exists()), "{bad}");
+        }
+        // 드라이브 맨 위의 폴더 (이름에 바뀔 글자가 없을 때)
+        let top = dir.split('/').next().unwrap();
+        if top.chars().all(|c| c.is_ascii_alphanumeric()) {
+            assert_eq!(browser_url(&format!("https://github.com/?/{}{top}", "../".repeat(up))), None);
+        }
+    }
 }

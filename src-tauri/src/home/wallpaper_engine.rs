@@ -6,7 +6,7 @@
 use super::background;
 use base64::Engine;
 use serde_json::{json, Value};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 
@@ -56,13 +56,14 @@ fn steam_path() -> Option<PathBuf> {
     p.is_absolute().then_some(p)
 }
 
-// libraryfolders.vdf에서 "path" "D:\\SteamLibrary" 줄만 읽는다
+// libraryfolders.vdf에서 "path" "D:\\SteamLibrary" 줄만 읽는다. 드라이브 글자로 시작하는 곳만:
+// 남이 준 폴더를 골랐을 때 그 안에 적힌 네트워크 주소(\\서버\…)를 열면 윈도우가 그 서버에 로그인하려 한다
 pub fn parse_library_folders(text: &str) -> Vec<PathBuf> {
     text.lines()
         .filter_map(|l| l.trim().strip_prefix("\"path\""))
         .filter_map(|rest| rest.trim().strip_prefix('"')?.strip_suffix('"'))
         .map(|v| PathBuf::from(v.replace("\\\\", "\\")))
-        .filter(|p| p.is_absolute())
+        .filter(|p| p.is_absolute() && matches!(p.components().next(), Some(Component::Prefix(x)) if matches!(x.kind(), Prefix::Disk(_))))
         .collect()
 }
 
@@ -340,6 +341,12 @@ mod tests {
     fn reads_steam_library_list() {
         let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t}\n\t\"1\" { }\n\t\t\"path\"\t\t\"D:\\\\SteamLibrary\"\n\t\t\"path\"\t\t\"relative\"\n}";
         assert_eq!(parse_library_folders(vdf), vec![PathBuf::from("C:\\Program Files (x86)\\Steam"), PathBuf::from("D:\\SteamLibrary")]);
+        let path = |p: &str| parse_library_folders(&format!("\t\"path\"\t\t\"{p}\"")).len();
+        assert_eq!(path("E:/Lib"), 1);
+        // 네트워크·장치 경로는 읽지 않는다
+        for bad in [r"\\\\host\\share", "//host/share", r"\\\\?\\C:\\x", r"\\\\.\\C:\\x", r"\\\\?\\UNC\\host\\share", "C:rel", r"\\x"] {
+            assert_eq!(path(bad), 0, "{bad}");
+        }
     }
 
     #[test]

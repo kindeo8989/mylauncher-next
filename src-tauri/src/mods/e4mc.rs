@@ -154,9 +154,11 @@ pub async fn inst_e4mc_disable(id: String) -> Value {
 }
 
 // 게임 로그 한 줄에서 e4mc 주소를 찾는다. *.e4mc.link만 믿고 다른 주소는 무시한다.
+// 로그 글이 바로 DOMAIN_MARK로 시작할 때만: 채팅("[CHAT] <이름> …", 월드를 연 사람의 로그에는 "<이름> …")에 누가 같은 말을 써도 속지 않는다.
+// 앞에 올 수 있는 것: Forge의 "[시각] [스레드/INFO] [e4mc/]: "(색 글자가 붙기도 한다), "(e4mc) ", 마인크래프트 기본 설정의 XML(<log4j:Message><![CDATA[)
 pub fn domain_in(line: &str) -> Option<String> {
-    let at = line.find(DOMAIN_MARK)?;
-    let rest = &line[at + DOMAIN_MARK.len()..];
+    let head = crate::re!(r"^(?:\x1b\[[0-9;]*m)*(?:\s*<log4j:Message><!\[CDATA\[|(?:\[[^\]]*\] ?)+(?::|\([^)]*\)) ?)Domain assigned: ").find(line)?;
+    let rest = &line[head.end()..];
     let d: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect::<String>().to_lowercase();
     let host = d.strip_suffix(".e4mc.link")?;
     let ok = !host.is_empty() && d.len() <= 253 && host.split('.').all(|p| !p.is_empty() && p.len() <= 63 && !p.starts_with('-') && !p.ends_with('-'));
@@ -187,6 +189,27 @@ mod tests {
         assert_eq!(domain_in("Domain assigned: .e4mc.link"), None);
         assert_eq!(domain_in("Domain assigned: -x.e4mc.link"), None);
         assert_eq!(domain_in("hello world"), None);
+        // 로더마다 다른 로그 모양
+        for ok in [
+            "[12:00:01] [Render thread/INFO]: Domain assigned: a.e4mc.link",
+            "\x1b[32m[12:00:01] [Netty/INFO] [e4mc/]: Domain assigned: a.e4mc.link\x1b[m",
+            "  <log4j:Message><![CDATA[Domain assigned: a.e4mc.link]]></log4j:Message>",
+        ] {
+            assert_eq!(domain_in(ok).as_deref(), Some("a.e4mc.link"), "{ok}");
+        }
+        // 채팅에 쓴 것은 무시
+        for chat in [
+            "[12:00:01] [Render thread/INFO]: [CHAT] <b> Domain assigned: a.e4mc.link",
+            "[12:00:01] [Render thread/INFO]: [System] [CHAT] Domain assigned: a.e4mc.link",
+            "[12:00:01] [Server thread/INFO] [minecraft/MinecraftServer]: <b> Domain assigned: a.e4mc.link",
+            "[12:00:01] [Server thread/INFO]: [Not Secure] <b> ]: Domain assigned: a.e4mc.link",
+            "[12:00:01] [Server thread/INFO] (Minecraft) <b> (e4mc) Domain assigned: a.e4mc.link",
+            "  <log4j:Message><![CDATA[[CHAT] <b> Domain assigned: a.e4mc.link]]></log4j:Message>",
+            "  <log4j:Message><![CDATA[<b> <log4j:Message><![CDATA[Domain assigned: a.e4mc.link]]></log4j:Message>",
+            "Domain assigned: a.e4mc.link",
+        ] {
+            assert_eq!(domain_in(chat), None, "{chat}");
+        }
     }
 
     // 실제 Modrinth: cargo test live_e4mc -- --ignored --nocapture (임시 폴더에만 받는다)

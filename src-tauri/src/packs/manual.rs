@@ -400,12 +400,11 @@ pub async fn packs_manual_accept(app: AppHandle, id: String, name: String, folde
 // 아직 못 받은 파일의 페이지를 브라우저로 모두 연다 (CurseForge 주소만).
 #[tauri::command]
 pub async fn packs_manual_open_all(app: AppHandle, id: String) -> Value {
-    use tauri_plugin_opener::OpenerExt;
     let Some(dir) = dir_for(&id) else { return json!({ "ok": false, "error": "인스턴스를 찾지 못했어요." }) };
     let mut opened = 0;
     for item in pending(&dir) {
         let Some(url) = item.url.filter(|u| super::https_host_in(u, &["www.curseforge.com"])) else { continue };
-        if app.opener().open_url(url, None::<&str>).is_ok() {
+        if super::open_in_browser(&app, &url).is_ok() {
             opened += 1;
             tokio::time::sleep(std::time::Duration::from_millis(400)).await; // 브라우저가 탭을 순서대로 열게 조금씩 쉰다
         }
