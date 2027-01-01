@@ -194,6 +194,7 @@ pub async fn arm(app: &AppHandle, id: &str) {
                 map.insert(id.to_string(), Sleeper { port: info.port, stop: CancellationToken::new(), done: None, error: Some(msg) });
             }
             emit(app, id);
+            close_unused(app, id).await; // 열어 둔 공유기·playit이 그 프로그램으로 이어지지 않게 닫는다
             return;
         }
     };
@@ -264,28 +265,34 @@ pub async fn refresh(app: &AppHandle, id: &str) {
     if run::state_of(id).is_some() {
         return;
     }
-    let was = SLEEPING.lock().unwrap().contains_key(id);
     disarm(id).await;
-    if let Some(info) = model::read(id).filter(eligible) {
-        // 켜 둔 공유기·playit은 arm이 (다시) 열고, 잠자는 중에 끈 것은 바로 닫는다 (arm은 열기만 한다)
-        arm(app, id).await;
-        let (close_upnp, close_playit) = to_close(info.upnp, info.playit);
-        if close_upnp {
-            super::upnp::close(app, id).await;
-        }
-        if close_playit {
-            super::playit::close(app, id).await;
-        }
-    } else if was {
-        super::upnp::close(app, id).await;
-        super::playit::close(app, id).await;
-    }
+    arm(app, id).await; // 켜 둔 공유기·playit도 arm이 (다시) 연다
+    close_unused(app, id).await;
     emit(app, id);
 }
 
-// 잠자는 서버의 설정 → (공유기를 닫을까, playit을 닫을까). 꺼 둔 것만 닫는다.
-fn to_close(upnp: bool, playit: bool) -> (bool, bool) {
-    (!upnp, !playit)
+// 꺼져 있는 서버가 밖으로 열어 둔 것 중 이제 안 쓰는 것을 닫는다 (arm은 열기만 한다).
+// 켜져 있거나 켜는 중이면 건드리지 않는다: 그 서버가 쓰고 있다. 하나를 닫는 사이에 켤 수도 있어 닫기 직전마다 다시 본다.
+pub async fn close_unused(app: &AppHandle, id: &str) {
+    let unused = || {
+        let (close_upnp, close_playit) = to_close(model::read(id).as_ref(), error_of(id).is_some());
+        let off = run::state_of(id).is_none();
+        (off && close_upnp, off && close_playit)
+    };
+    if unused().0 {
+        super::upnp::close(app, id).await;
+    }
+    if unused().1 {
+        super::playit::close(app, id).await;
+    }
+}
+
+// 꺼진 서버의 설정 → (공유기를 닫을까, playit을 닫을까). 잠자며 지킬 수 없으면 둘 다, 지킬 수 있으면 꺼 둔 것만 닫는다.
+fn to_close(info: Option<&ServerInfo>, port_taken: bool) -> (bool, bool) {
+    match info.filter(|i| eligible(i) && !port_taken) {
+        Some(i) => (!i.upnp, !i.playit),
+        None => (true, true),
+    }
 }
 
 async fn serve(id: &str, listener: TcpListener, stop: &CancellationToken) {
@@ -455,11 +462,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sleeping_closes_only_what_is_off() {
-        assert_eq!(to_close(true, true), (false, false));
-        assert_eq!(to_close(false, true), (true, false));
-        assert_eq!(to_close(true, false), (false, true));
-        assert_eq!(to_close(false, false), (true, true));
+    fn sleeping_closes_only_what_is_unused() {
+        let info = |upnp, playit| ServerInfo { remote_start: true, remote_key: new_key(), installed: true, eula_accepted: true, upnp, playit, ..Default::default() };
+        assert_eq!(to_close(Some(&info(true, true)), false), (false, false));
+        assert_eq!(to_close(Some(&info(false, true)), false), (true, false));
+        assert_eq!(to_close(Some(&info(true, false)), false), (false, true));
+        assert_eq!(to_close(Some(&info(false, false)), false), (true, true));
+        // 잠자며 지킬 수 없으면(친구가 켜기를 끔·지워짐·다른 프로그램이 포트를 씀) 모두 닫는다
+        assert_eq!(to_close(Some(&ServerInfo { remote_start: false, ..info(true, true) }), false), (true, true));
+        assert_eq!(to_close(None, false), (true, true));
+        assert_eq!(to_close(Some(&info(true, true)), true), (true, true));
     }
 
     #[test]

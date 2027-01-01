@@ -203,20 +203,18 @@ pub async fn server_update(app: AppHandle, id: String, changes: Value) -> Value 
         (_, Err(e)) => return fail(e),
         _ => return fail("저장하지 못했어요."),
     };
-    // 포트 자동 열기는 켜져 있는 서버에 바로 적용한다 (아직 준비 중이면 실행할 때 launch가 연다)
-    if cur.upnp != next.upnp && run::process_of(&id).is_some() {
-        if next.upnp {
-            upnp::open(&app, &id, cur.port);
-        } else {
-            upnp::close(&app, &id).await;
-        }
+    // 켠 것은 켜져 있는 서버에 바로 적용한다 (아직 준비 중이면 실행할 때 launch가 연다). 저장된 포트가 아니라 지금 쓰는 포트를 연다.
+    // 끈 것은 언제나 바로 닫는다: 켜는 중·다시 켜기를 기다리는 중에도 잠자는 동안 연 것이 남아 있을 수 있다 (연 것이 없으면 아무 일도 없다)
+    let live_port = run::process_of(&id).and_then(|_| run::port_of(&id));
+    match (cur.upnp, next.upnp, live_port) {
+        (false, true, Some(port)) => upnp::open(&app, &id, port),
+        (true, false, _) => upnp::close(&app, &id).await,
+        _ => {}
     }
-    if cur.playit != next.playit && run::process_of(&id).is_some() {
-        if next.playit {
-            playit::open(&app, &id, cur.port);
-        } else {
-            playit::close(&app, &id).await;
-        }
+    match (cur.playit, next.playit, live_port) {
+        (false, true, Some(port)) => playit::open(&app, &id, port),
+        (true, false, _) => playit::close(&app, &id).await,
+        _ => {}
     }
     sleep::refresh(&app, &id).await; // 친구가 켤 수 있게·포트를 바꿨으면 꺼져 있는 동안 지키는 포트를 다시 맞춘다
     let next = model::read(&id).unwrap_or(next);
@@ -293,11 +291,10 @@ pub async fn server_delete(app: AppHandle, id: String) -> Value {
         Ok(g) => g,
         Err(e) => return fail(e),
     };
-    if sleep::is_sleeping(&id) || sleep::error_of(&id).is_some() {
-        sleep::disarm(&id).await;
-        upnp::close(&app, &id).await;
-        playit::close(&app, &id).await;
-    }
+    // 지키던 포트와 밖으로 연 것은 늘 닫는다 (연 것이 없으면 아무 일도 없다)
+    sleep::disarm(&id).await;
+    upnp::close(&app, &id).await;
+    playit::close(&app, &id).await;
     let dir = model::dir_of(&id); // id는 read()가 검사해서 서버 폴더 밖의 경로는 올 수 없다
     let removed = tauri::async_runtime::spawn_blocking(move || system::move_dir_to_trash_warn(&dir).map_err(|e| format!("지우지 못했어요. 다른 프로그램이 폴더를 쓰고 있을 수 있어요. ({e})")))
         .await

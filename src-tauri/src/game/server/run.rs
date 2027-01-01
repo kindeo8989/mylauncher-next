@@ -457,17 +457,10 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
             emit_state(app, id);
             // 켜기 전에 잠자는 중이었으면 돌아간다 (런처를 끄는 중이거나 그 사이 다시 켰으면 arm이 그냥 돌아온다).
             // 이제 못 지키거나 준비하는 사이 설정에서 끈 공유기·playit은 닫는다.
-            let sleeps = super::sleep::keeps_open(id);
-            if sleeps {
+            if super::sleep::keeps_open(id) {
                 super::sleep::arm(app, id).await;
             }
-            let now = model::read(id).filter(|_| sleeps);
-            if !now.as_ref().is_some_and(|i| i.upnp) {
-                super::upnp::close(app, id).await;
-            }
-            if !now.as_ref().is_some_and(|i| i.playit) {
-                super::playit::close(app, id).await;
-            }
+            super::sleep::close_unused(app, id).await;
             if e == control::CANCELLED {
                 json!({ "ok": false, "canceled": true })
             } else {
@@ -789,7 +782,7 @@ fn take_pending(id: &str, gen: u64) -> bool {
     }
 }
 
-// 다시 켜지 않기로 했다: 표를 내리고, 친구가 켤 수 있는 서버면 잠자는 중으로 돌아가고, 화면에 "꺼짐"을 알린다.
+// 다시 켜지 않기로 했다: 표를 내리고, 친구가 켤 수 있는 서버면 잠자는 중으로 돌아가고(아니면 열어 둔 공유기·playit을 닫고), 화면에 "꺼짐"을 알린다.
 async fn end_pending(app: &AppHandle, id: &str, gen: u64) {
     if !take_pending(id, gen) {
         return;
@@ -797,7 +790,8 @@ async fn end_pending(app: &AppHandle, id: &str, gen: u64) {
     if super::sleep::keeps_open(id) {
         super::sleep::arm(app, id).await;
     }
-    emit_state(app, id);
+    emit_state(app, id); // 공유기 답을 기다리느라 "꺼짐"이 늦게 보이지 않게 먼저 알린다
+    super::sleep::close_unused(app, id).await;
 }
 
 // [멈추기]: 기다리는 중이면 취소한다 (기다리는 쪽이 곧 표를 내리고 "꺼짐"을 알린다)
