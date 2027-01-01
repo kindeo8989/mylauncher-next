@@ -496,16 +496,17 @@
   flex: 1;
   min-height: 0;
 }
-.ip-body.fill .cv-tool {
+/* 도구 줄은 서버 모드 칸(.sv-mods, 표를 통째로 넘기는 칸)도 같은 규칙 */
+.ip-body:is(.fill, .sv-mods) .cv-tool {
   gap: 8px;
   flex-wrap: wrap; /* 좁으면 버튼이 다음 줄로. 찾기 칸은 글 칠 자리를 남긴다 */
 }
-.ip-body.fill .cv-tool .search-box {
+.ip-body:is(.fill, .sv-mods) .cv-tool .search-box {
   flex: 1 1 160px;
 }
-.ip-body.fill .cv-tool .search-box,
-.ip-body.fill .cv-tool .dd-button,
-.ip-body.fill .cv-tool .cv-folder {
+.ip-body:is(.fill, .sv-mods) .cv-tool .search-box,
+.ip-body:is(.fill, .sv-mods) .cv-tool .dd-button,
+.ip-body:is(.fill, .sv-mods) .cv-tool .cv-folder {
   height: var(--btn-h);
   min-height: 0;
 }
@@ -516,21 +517,21 @@
 }
 /* 좁은 창: 모드 칸은 글자 버튼이 많아, 버튼은 글자만 남기고 칸과 여백을 줄여 [모드 받기]까지 한 줄에 둔다 (펼친 메뉴도 왼쪽 목록 밑으로 잘리지 않는다) */
 @media (max-width: 1100px) {
-  .ip-body.fill .cv-tool:has(.cv-word) .search-box {
+  .ip-body:is(.fill, .sv-mods) .cv-tool:has(.cv-word) .search-box {
     flex-basis: 112px;
     padding: 0 8px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) > .dd {
+  .ip-body:is(.fill, .sv-mods) .cv-tool:has(.cv-word) > .dd {
     width: 112px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) > .dd .dd-button {
+  .ip-body:is(.fill, .sv-mods) .cv-tool:has(.cv-word) > .dd .dd-button {
     padding: 0 8px;
     gap: 8px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) .cv-folder {
+  .ip-body:is(.fill, .sv-mods) .cv-tool:has(.cv-word) .cv-folder {
     padding: 0 8px;
   }
-  .ip-body.fill .cv-tool:has(.cv-word) .cv-folder .icon {
+  .ip-body:is(.fill, .sv-mods) .cv-tool:has(.cv-word) .cv-folder .icon {
     display: none;
   }
 }

@@ -66,6 +66,11 @@ input[type='range']:not(.ram-range):focus-visible {
   color: var(--danger);
 }
 
+/* 꺼지면 다른 테두리 버튼처럼 (바탕·글자색은 button:disabled가 바꾼다) */
+.danger-button:disabled {
+  border-color: var(--border);
+}
+
 .danger-button:hover:not(:disabled) {
   background: var(--nav-hover);
 }

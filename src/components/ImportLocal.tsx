@@ -129,7 +129,7 @@ export default function ImportLocal({ initial, onStarted, onSkip, skipLabel = '�
                     <span className="imp-main">
                       <span className="imp-name">
                         <span className="imp-src">{IMPORT_SOURCE_LABEL[i.source]}</span>
-                        {i.name}
+                        <span className="imp-title" title={i.name}>{i.name}</span>
                       </span>
                       <span className="versions imp-sub">
                         {i.why ? i.why : i.already ? '이미 가져옴' : `${i.mc} · ${i.loader === 'vanilla' ? '바닐라' : `${loaderLabel(i.loader)} ${i.loaderVersion}`} · 모드 ${i.modCount}개 · ${i.approx ? '약 ' : ''}${formatBytes(i.bytes)}${i.saveBytes ? ` (월드 ${formatBytes(i.saveBytes)})` : ''}${i.pack ? ` · 모드팩 ${i.pack}` : ''}`}

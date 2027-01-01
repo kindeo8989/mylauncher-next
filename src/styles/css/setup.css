@@ -149,7 +149,7 @@
   position: sticky;
   bottom: calc(-1 * var(--space-5)); /* .setup-body의 아래 여백만큼 더 내려 틈으로 목록이 비치지 않게 */
   padding: 12px 0;
-  background: var(--bg);
+  background: var(--card-bg); /* 뒤에 있는 것은 카드라서 카드 색 */
 }
 
 .setup-foot {

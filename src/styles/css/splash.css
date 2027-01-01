@@ -108,6 +108,10 @@ body {
   position: relative; /* 어둡게 막 위로 */
   z-index: 1;
 }
+/* 밝은 테마의 진한 포인트 색은 어두운 사진 위에서 안 보인다 */
+:root[data-theme='light'] .splash.has-image .splash-logo {
+  color: var(--photo-text);
+}
 .splash.has-image h1,
 .splash.has-image .splash-text {
   color: var(--photo-text);

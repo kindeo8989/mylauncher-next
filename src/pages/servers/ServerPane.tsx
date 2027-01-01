@@ -271,7 +271,7 @@ export default function ServerPane({ server, tab, onTab, onRename, onRemove, onR
               </button>
             ))}
           </nav>
-          <div key={`${server.id}:${shown}`} className={`ip-body${shown === 'console' ? ' fill' : ''}`} ref={body}>
+          <div key={`${server.id}:${shown}`} className={`ip-body${shown === 'console' ? ' fill' : ''}${shown === 'mods' ? ' sv-mods' : ''}`} ref={body}>
             {shown === 'console' ? (
               <ConsoleTab key={server.id} server={server} />
             ) : shown === 'rules' ? (

@@ -956,9 +956,12 @@ span.ichip.cv-upd {
   align-items: center;
   gap: 8px;
   font-size: 14px;
+  white-space: nowrap;
+}
+.imp-title {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .imp-src {
   flex: none;

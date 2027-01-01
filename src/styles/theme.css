@@ -69,7 +69,8 @@
   --type-alpha: #c03a30;
   --type-text: #ffffff;
   --notice-photo: #ff5a50; /* 사진 위의 알림 점 (두 테마 모두) */
-  --photo-ok: #6fbf5a; /* 사진 위의 "서버 켜짐" 점 (두 테마 모두) */
+  --photo-ok: #6fbf5a; /* 사진 위의 "서버 켜짐" 점·글 (두 테마 모두) */
+  --photo-warn: #e9c46a; /* 사진 위의 "켜는 중·끄는 중" 글 (두 테마 모두) */
   --brand-modrinth: #1bd96a; /* 찾기 목록의 Modrinth 로고 색 (회사 고유 색이라 테마와 상관없다) */
   --notice: #ff4d42; /* 알림 점(새 소식·업데이트)에만 쓴다. 고른 것·버튼의 주황과 구별되게 */
 
@@ -667,6 +668,7 @@
   --type-alpha: #b34700;
   --notice-photo: #ffa347;
   --photo-ok: #56b4e9;
+  --photo-warn: #f0e442;
 }
 :root.cvd[data-theme='light'][data-palette] {
   --ok: #084c7a;
@@ -677,6 +679,7 @@
   --type-alpha: #b34700;
   --notice-photo: #ffa347;
   --photo-ok: #56b4e9;
+  --photo-warn: #f0e442;
 }
 
 /* 고대비: 테두리·흐린 글자를 진하게, 유리를 거의 불투명하게. 포인트 색 글자는 theme.js가 7:1로 다시 계산한다 */

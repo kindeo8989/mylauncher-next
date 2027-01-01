@@ -102,12 +102,13 @@
   color: var(--photo-text);
   font-size: 12px;
 }
+/* 늘 어두운 사진 위라 밝은 테마의 진한 --ok·--warn은 안 보인다 */
 .sv-pill.running {
-  color: var(--ok);
+  color: var(--photo-ok);
 }
 .sv-pill.starting,
 .sv-pill.stopping {
-  color: var(--warn);
+  color: var(--photo-warn);
 }
 /* 켜는 것만 주황: 플레이 버튼과 같은 모양 */
 .sv-play {
@@ -332,10 +333,14 @@
 
 /* ---- 게임 규칙·플레이어 칸 ---- */
 .sv-rules-tools {
-  margin-bottom: 8px;
+  margin-bottom: 24px;
 }
 .sv-note {
   margin: 8px 0;
+}
+/* 찾기 칸 밑에 안내 글이 있어도 첫 제목과는 같은 간격 */
+.sv-rules-tools ~ .sv-note + .is-sec {
+  margin-top: 24px;
 }
 .sv-select {
   flex: none;
