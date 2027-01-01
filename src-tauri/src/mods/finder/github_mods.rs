@@ -378,8 +378,14 @@ async fn put_into(id: &str, owner: &str, repo: &str, release: &Value, asset: &Va
     // 악성코드 흔적 검사 (T): 있으면 넣지 않고 받은 파일은 휴지통으로
     let p3 = part.clone();
     if let Some(why) = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::check_many(&[p3]).0.into_iter().next().map(|f| f.1)).await.unwrap_or(None) {
-        let _ = crate::core::system::move_to_trash(&part);
-        crate::mods::malware::notify(id, &[(name.clone(), why, true)]);
+        use crate::mods::malware::Fate;
+        let fate = if crate::core::system::move_to_trash(&part).is_ok() {
+            Fate::Trashed
+        } else {
+            let _ = std::fs::remove_file(&part); // 받다 만 임시 파일이라 mods에는 들어가지 않았다
+            Fate::NotAdded
+        };
+        crate::mods::malware::notify(id, &[(name.clone(), why, fate)]);
         return Err("이 파일에서 악성코드 흔적을 찾아서 넣지 않았어요.".into());
     }
     let got =

@@ -19,7 +19,7 @@
 - 데이터 `%APPDATA%\MyLauncher-Web`, 게임 `%LOCALAPPDATA%\MyLauncher-Web`(기록 파일 library-location.json). 계정·설정 파일은 1.x와 같은 모양이라 그대로 이어 쓴다.
 - 1.x의 게임 폴더(`<게임 폴더>/game`)는 2.x를 처음 켤 때 `game/instances/layout_upgrade.rs`가 새 모양으로 옮긴다
   (versions·libraries·assets → meta, 나머지 → instances/rpg-server). 같은 이름이 이미 있으면 덮어쓰지 않고 남긴다.
-- 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`(또는 `--user-data-dir=`)로 실제 데이터를 건드리지 않는다. 이때 게임 폴더도 그 안의 `library`가 된다.
+- 시험할 때는 환경 변수 `MYLAUNCHER_USER_DATA=임시폴더`(개발용 빌드에서는 `--user-data-dir=`도. 시험용 명령줄 옵션은 배포판에서 무시한다: `core/paths.rs test_arg`)로 실제 데이터를 건드리지 않는다. 이때 게임 폴더도 그 안의 `library`가 된다.
 
 ## 폴더 모양 (게임 쪽)
 ```
@@ -207,6 +207,7 @@
   - 검사하는 곳: 파일·끌어다 놓기로 넣기 전(`instance_mods::add_and_view`, 흔적 있으면 복사 안 함), Modrinth·CurseForge 받은 뒤(`modrinth_find::install_mod`·`curseforge_find::install` → `check_downloaded`, 일부만 받고 실패해도 받은 것은 검사, 휴지통), 모드 업데이트(`inst_mod_update`: `<인스턴스>/.tmp-mod-*`에 받아 `check_and_swap`이 검사한 뒤에만 옛 파일과 바꿈), 버전 올리기로 받은 뒤(`upgrade::run`, 휴지통·옛 파일은 꺼 둔 채로), GitHub 받은 뒤(`github_mods::put_into`, 휴지통·오류), 모드팩 설치·업데이트·빠진 파일 받기 뒤 뒤에서, 실패·취소해도(`packs::start`·`packs_checker_fetch` → `check_instance_later`, 휴지통), 인스턴스 합치기 뒤. 서버 만들기(`from_pack`)와 mods 하위 폴더는 검사하지 않는다. 찾으면 `notify` → 로그 + `malware:found {id, instance, files:[{file,reason,trashed}], signs}`.
   - PC 흔적 `system_signs()`(읽기만): `%LOCALAPPDATA%`·`%APPDATA%\Microsoft Edge`(띄어쓰기), 시작 프로그램 폴더의 .ref·client.jar·lib.dll·libWebGL64.jar·run.bat, LocalLow `…\DOMStore\microsoft-vm-core`.
   - 명령 `malware_scan(id)`(게임 켜짐·받는 중이면 거부, 흔적 있는 jar는 휴지통). 화면: 모드 칸 [추가·도구] › 악성코드 검사(`ModsAddMenu`) → `lib/mods/malware.ts`(타입 ↔ Rust) → `dialogs/MalwareDialog`(검사 중·결과·찾음·다 확인하지 못한 파일, 백신 검사·비밀번호 바꾸기 안내). 직접 받을 파일을 가져올 때도(`packs/manual.rs`) .part 상태의 .jar를 `check_jar`로 검사한다.
+  - 찾은 파일의 결과는 `Fate`(Rust ↔ `malware.ts` `MalwareFate`): `trashed` 휴지통 / `quarantined` 휴지통이 안 되면(긴 경로 등) `<인스턴스>/.mylauncher-quarantine/<이름>.blocked`로 / `left` 둘 다 안 되어 남음(직접 지우라고 안내, 게임 켜기는 막지 않음) / `notAdded` 넣기 전에 막음. `.disabled`로 끄지 않는 까닭: 튕기는 모드 찾기가 다시 켜고, 모드팩 업데이트가 꺼진 것으로 이어받는다. 격리 폴더는 복제·합치기·내보내기에 안 들어간다.
   - 아직: 게임 켜기 전 검사(폴더에 직접 넣은 jar)는 안 함.
   - 시험: 가짜 class로 SIG1(섞인 호출·하나 빠지면 아님)·SIG2·IP 바이트 모양·정상 class·잘린 파일, jar 안 jar. 실제 모드 읽기만 `cargo test live_malware_scan -- --ignored --nocapture`(이 PC: jar 4107개, 흔적 0개).
 - **모드 버전 고정(U)**: `mods/local/pins.rs`. 기록 `<인스턴스>/.mylauncher-pins.json {pins:[{key,name}]}`, 열쇠는 modId(`id:…`) 없으면 파일 이름 앞부분(`stem:…`, `patchnotes::stem`) → 껐다 켜거나 파일 이름이 바뀌어도 유지. 명령 `inst_mod_pin(id, fileName, pinned)`(모드 파일은 안 바꿔서 게임 중에도 됨, 모드 목록을 돌려줌). 모드 목록 `instance_mods::view`가 `pinned`를 붙이고(`mark_list`), 정보를 다 읽은 목록일 때 없어진 모드의 고정을 지운다(그래서 지우면 고정도 풀림). modId를 모르는 jar가 잠겨서 못 읽은 것이면 그때는 고정을 정리하지 않는다.

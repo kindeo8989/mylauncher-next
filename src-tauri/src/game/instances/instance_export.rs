@@ -410,16 +410,32 @@ async fn modrinth_lookup(items: &[Hashed]) -> Result<HashMap<String, Value>, Str
     Ok(out)
 }
 
-async fn curse_lookup(items: &[Hashed]) -> Result<HashMap<u32, (u64, u64)>, String> {
+// CurseForge 지문(32비트)은 일부러 같게 만들 수 있다: 사이트가 알려 준 SHA-1이 내 파일과 다르면 같은 파일로 보지 않는다(그러면 내 파일을 그대로 담는다).
+// SHA-1을 알려 주지 않은 파일은 지문만으로 본다. 돌려주는 값: 내 파일의 SHA-1 → (모드 번호, 파일 번호)
+fn curse_matches(items: &[Hashed], v: &Value, out: &mut HashMap<String, (u64, u64)>) {
+    for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
+        let (Some(p), Some(project), Some(file)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64(), m["file"]["id"].as_u64()) else { continue };
+        let theirs = curseforge::hash_of(&m["file"]);
+        for h in items.iter().filter(|h| u64::from(h.print) == p) {
+            match &theirs {
+                Some(s) if s.eq_ignore_ascii_case(&h.sha1) => {
+                    out.insert(h.sha1.clone(), (project, file));
+                }
+                Some(_) => {}
+                None => {
+                    out.entry(h.sha1.clone()).or_insert((project, file));
+                }
+            }
+        }
+    }
+}
+
+async fn curse_lookup(items: &[Hashed]) -> Result<HashMap<String, (u64, u64)>, String> {
     let mut out = HashMap::new();
     for part in items.chunks(CHUNK) {
         let prints: Vec<u32> = part.iter().map(|h| h.print).collect();
         let v = curseforge::request(&format!("{}/fingerprints/432", curseforge::API), Some(&json!({ "fingerprints": prints }))).await?;
-        for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
-            if let (Some(p), Some(project), Some(file)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64(), m["file"]["id"].as_u64()) {
-                out.insert(p as u32, (project, file));
-            }
-        }
+        curse_matches(part, &v, &mut out);
     }
     Ok(out)
 }
@@ -463,7 +479,7 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
     let link = o.format != "zip" && !o.bundle;
     // 주소·번호로 적을 수 있는 파일 찾기
     let mut found_modrinth: HashMap<String, Value> = HashMap::new();
-    let mut found_curse: HashMap<u32, (u64, u64)> = HashMap::new();
+    let mut found_curse: HashMap<String, (u64, u64)> = HashMap::new();
     let mut hashed: Vec<Hashed> = vec![];
     if link {
         let cands: Vec<(String, PathBuf)> = files.iter().filter(|f| linkable(f.0)).map(|f| (f.0.clone(), f.1.clone())).collect();
@@ -508,7 +524,7 @@ async fn run(app: &AppHandle, id: &str, o: Options) -> Result<Value, String> {
                 linked.push(v.clone());
                 skip_rel.insert(h.rel.clone());
             }
-        } else if let Some(p) = found_curse.get(&h.print) {
+        } else if let Some(p) = found_curse.get(&h.sha1) {
             linked_curse.push(*p);
             listed_curse.push((h.rel.clone(), p.0));
             skip_rel.insert(h.rel.clone());
@@ -693,6 +709,19 @@ mod tests {
             }
         }
         println!("client {} server {} both {}\n{}", c.len(), s, b, c.join("\n"));
+    }
+
+    #[test]
+    fn curse_match_needs_the_same_sha1_when_known() {
+        let item = |sha: &str, print| Hashed { rel: format!("mods/{sha}.jar"), sha1: sha.repeat(40), print };
+        let hit = |print: u32, id: u64, sha: Option<&str>| json!({ "id": id, "file": { "id": id * 10, "fileFingerprint": print, "hashes": sha.map(|s| vec![json!({ "algo": 1, "value": s.repeat(40) })]).unwrap_or_default() } });
+        let items = [item("a", 1), item("b", 1), item("c", 2), item("d", 3)];
+        let v = json!({ "data": { "exactMatches": [hit(1, 5, Some("A")), hit(2, 6, None), hit(3, 7, Some("e"))] } });
+        let mut out = HashMap::new();
+        curse_matches(&items, &v, &mut out);
+        assert_eq!(out.get(&"a".repeat(40)), Some(&(5, 50))); // 진짜 그 파일
+        assert!(!out.contains_key(&"b".repeat(40)) && !out.contains_key(&"d".repeat(40))); // 지문만 같은 다른 파일
+        assert_eq!(out.get(&"c".repeat(40)), Some(&(6, 60))); // 사이트가 SHA-1을 안 알려 줌: 전처럼
     }
 
     #[test]

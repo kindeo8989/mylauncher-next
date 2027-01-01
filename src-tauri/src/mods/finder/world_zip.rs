@@ -1,6 +1,7 @@
 // 월드 zip 풀기 (찾기 화면의 "월드" 받기, CurseForge). 받은 zip을 임시 폴더에 풀어 검사한 뒤 saves 폴더로 옮긴다.
 // - zip 안 경로 검사: `..`·절대 경로·드라이브(:)·링크는 거부 (packs::safe_rel), 풀었을 때 전체 크기·파일 수 제한
 // - level.dat이 있는 폴더를 월드로 본다. zip 맨 위에 바로 있으면 zip 이름, 한 단계 안에 있으면 그 폴더 이름. 없으면 실패.
+// - 서버에 넣을 때는 서버가 쓰는 폴더 이름(mods·plugins·config …)이면 "이름 (world)"로 바꾼다 (월드인 척한 모드가 켜지지 않게)
 // - 같은 이름의 월드가 이미 있으면 덮어쓰지 않고 `이름 (2)`로. 실패·취소하면 임시 폴더를 지운다.
 use crate::game::backup::is_safe_world_name;
 use std::io::Read;
@@ -27,6 +28,45 @@ pub(in crate::mods) fn clean_name(raw: &str) -> String {
         s
     } else {
         "새 월드".into()
+    }
+}
+
+// 서버 폴더 바로 아래에서 서버·모드·플러그인이 읽는 폴더 이름. 월드도 그 자리에 놓이므로(server/content.rs saves_dir) 이 이름으로는 넣지 않는다.
+const SERVER_DIRS: [&str; 26] = [
+    "mods",
+    "plugins",
+    "config",
+    "defaultconfigs",
+    "libraries",
+    "versions",
+    "cache",
+    "bundler",
+    "crash-reports",
+    "logs",
+    "datapacks",
+    "resourcepacks",
+    "global_packs",
+    "openloader",
+    "kubejs",
+    "scripts",
+    "groovy",
+    "coremods",
+    "jarmods",
+    "patchouli_books",
+    "schematics",
+    "local",
+    "serverconfig",
+    "debug",
+    "world_nether",
+    "world_the_end",
+];
+
+fn server_safe_name(name: String) -> String {
+    let low = name.to_lowercase();
+    if low.starts_with('.') || low.starts_with("mylauncher") || SERVER_DIRS.contains(&low.as_str()) {
+        format!("{} (world)", name.trim_start_matches('.'))
+    } else {
+        name
     }
 }
 
@@ -109,8 +149,8 @@ pub(crate) fn free_name(saves: &Path, name: &str) -> String {
     format!("{name} (copy)")
 }
 
-// zip 하나를 월드로 넣는다. 돌려주는 값: 넣은 월드 이름. 임시 폴더(tmp)는 늘 지운다.
-pub(in crate::mods) fn install_zip(zip_path: &Path, zip_stem: &str, saves: &Path, tmp: &Path) -> Result<String, String> {
+// zip 하나를 월드로 넣는다. server: saves가 서버 폴더인지. 돌려주는 값: 넣은 월드 이름. 임시 폴더(tmp)는 늘 지운다.
+pub(in crate::mods) fn install_zip(zip_path: &Path, zip_stem: &str, saves: &Path, server: bool, tmp: &Path) -> Result<String, String> {
     let result = (|| {
         let f = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
         let mut zip = zip::ZipArchive::new(f).map_err(|e| format!("월드 파일을 열지 못했어요. ({e})"))?;
@@ -122,7 +162,7 @@ pub(in crate::mods) fn install_zip(zip_path: &Path, zip_stem: &str, saves: &Path
             return Err("월드 파일이 아니에요. (level.dat이 없어요)".to_string());
         }
         std::fs::create_dir_all(saves).map_err(|e| e.to_string())?;
-        let name = free_name(saves, &found.name);
+        let name = free_name(saves, &if server { server_safe_name(found.name) } else { found.name });
         std::fs::rename(&out, saves.join(&name)).map_err(|e| format!("월드를 옮기지 못했어요. ({e})"))?;
         Ok(name)
     })();
@@ -160,12 +200,12 @@ mod tests {
         let saves = d.join("saves");
         // 맨 위: zip 이름이 월드 이름
         let top = make(&d, "Top Map.zip", &[("level.dat", b"x"), ("region/r.0.0.mca", b"y")]);
-        assert_eq!(install_zip(&top, "Top Map", &saves, &d.join("t1")).unwrap(), "Top Map");
+        assert_eq!(install_zip(&top, "Top Map", &saves, false, &d.join("t1")).unwrap(), "Top Map");
         assert!(saves.join("Top Map/region/r.0.0.mca").is_file());
         // 한 단계 안: 그 폴더 이름. 같은 이름이 이미 있으면 (2)
         let deep = make(&d, "deep.zip", &[("My World/level.dat", b"x"), ("My World/data/a.dat", b"y"), ("__MACOSX/x", b"z")]);
-        assert_eq!(install_zip(&deep, "deep", &saves, &d.join("t2")).unwrap(), "My World");
-        assert_eq!(install_zip(&deep, "deep", &saves, &d.join("t3")).unwrap(), "My World (2)");
+        assert_eq!(install_zip(&deep, "deep", &saves, false, &d.join("t2")).unwrap(), "My World");
+        assert_eq!(install_zip(&deep, "deep", &saves, false, &d.join("t3")).unwrap(), "My World (2)");
         assert!(saves.join("My World (2)/data/a.dat").is_file());
         assert!(!d.join("t2").exists() && !d.join("t3").exists()); // 임시 폴더는 지웠다
         let _ = std::fs::remove_dir_all(&d);
@@ -184,11 +224,31 @@ mod tests {
         ] {
             let z = make(&d, &format!("{tag}.zip"), &files);
             let tmp = d.join(format!("t-{tag}"));
-            assert!(install_zip(&z, tag, &saves, &tmp).is_err(), "{tag}");
+            assert!(install_zip(&z, tag, &saves, false, &tmp).is_err(), "{tag}");
             assert!(!tmp.exists(), "{tag}: 임시 폴더가 남았어요");
             assert!(!d.join("evil.txt").exists());
             assert!(saves.read_dir().map(|mut r| r.next().is_none()).unwrap_or(true), "{tag}: saves에 남았어요");
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // 월드인 척한 mods 폴더가 서버의 모드 폴더가 되지 않는다. 인스턴스(saves)와 보통 이름은 그대로
+    #[test]
+    fn server_folders_are_not_taken_by_worlds() {
+        let d = scratch("server");
+        for (i, dir) in ["mods", "Plugins", "CONFIG", ".fabric", "mylauncher-x"].into_iter().enumerate() {
+            let z = make(&d, &format!("{i}.zip"), &[(&format!("{dir}/level.dat"), b"x"), (&format!("{dir}/evil.jar"), b"y")]);
+            let (server, saves) = (d.join(format!("server{i}")), d.join(format!("saves{i}")));
+            let name = install_zip(&z, "z", &server, true, &d.join("t")).unwrap();
+            assert_eq!(name, format!("{} (world)", dir.trim_start_matches('.')));
+            assert!(!server.join(dir).exists() && server.join(&name).join("level.dat").is_file());
+            assert_eq!(install_zip(&z, "z", &saves, false, &d.join("t")).unwrap(), dir);
+        }
+        // zip 맨 위에 level.dat이 있으면 zip 이름이 월드 이름이 된다
+        let top = make(&d, "mods.zip", &[("level.dat", b"x")]);
+        assert_eq!(install_zip(&top, "mods", &d.join("s"), true, &d.join("t")).unwrap(), "mods (world)");
+        let plain = make(&d, "plain.zip", &[("My World/level.dat", b"x")]);
+        assert_eq!(install_zip(&plain, "plain", &d.join("s"), true, &d.join("t")).unwrap(), "My World");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -281,7 +281,7 @@ fn put_settled(dir: &Path, item: &Item, target: &Path, src: &Path, expect: &str,
 fn on_blocked(item: &Item, sha1: &str, why: &str, id: Option<&str>) {
     reject(sha1, &item.name, why);
     if let Some(id) = id {
-        crate::mods::malware::notify(id, &[(item.name.clone(), why.to_string(), false)]);
+        crate::mods::malware::notify(id, &[(item.name.clone(), why.to_string(), crate::mods::malware::Fate::NotAdded)]);
     }
 }
 

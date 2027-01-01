@@ -74,9 +74,8 @@ fn is_app_url(url: &tauri::Url) -> bool {
 }
 
 fn create_main_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
-    // 기본 창은 16:9(1280x720) 화면 영역 + 제목 줄. 최소 크기도 16:9. 시험용: --size=960x540
-    let (w, h) =
-        std::env::args().find_map(|a| a.strip_prefix("--size=").and_then(|s| s.split_once('x')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))).unwrap_or((1280.0, 720.0));
+    // 기본 창은 16:9(1280x720) 화면 영역 + 제목 줄. 최소 크기도 16:9. 시험용(개발용 빌드만): --size=960x540
+    let (w, h) = core::paths::test_arg("--size=").and_then(|s| s.split_once('x').and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)))).unwrap_or((1280.0, 720.0));
     let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("MyLauncher")
         .inner_size(w.max(960.0), h.max(540.0) + TITLEBAR_HEIGHT)
@@ -278,8 +277,8 @@ fn main() {
             std::thread::spawn(game::jvmlog::sweep_recent);
             let settings = game::settings::load();
             game::server::sleep::start(handle.clone()); // 친구가 켤 수 있는 서버: 꺼져 있으면 포트를 지키고, 비면 10분 뒤 끈다 (Q)
-                                                        // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만. 시험용: --no-startup-update
-            let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true && !std::env::args().any(|a| a == "--no-startup-update");
+                                                        // 켤 때 업데이트(스팀식): 설치된 앱이고 "런처를 켤 때 자동으로 확인"이 켜져 있을 때만 (개발용 빌드는 안 함)
+            let startup_update = !cfg!(debug_assertions) && settings["autoCheckUpdate"] == true;
             if startup_update {
                 let splash = open_splash(&handle)?;
                 if just_updated {

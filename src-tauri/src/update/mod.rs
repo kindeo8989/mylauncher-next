@@ -7,7 +7,7 @@
 //
 // 확인 방식: 먼저 서명된 업데이트 목록(latest.json, manifest.rs)을 받아 쓰고, 못 받으면 GitHub 릴리스 목록으로 확인한다.
 pub mod config;
-mod lock;
+pub(crate) mod lock;
 mod manifest;
 pub mod pending;
 

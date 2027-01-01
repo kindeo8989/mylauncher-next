@@ -377,7 +377,8 @@ async fn install_world(id: &str, project_id: &str, file_id: &str) -> Value {
     }
     let (zip, stem, t2) = (tmp.join(&name), name.trim_end_matches(".zip").to_string(), tmp.clone());
     let saves2 = saves.clone();
-    let placed = tauri::async_runtime::spawn_blocking(move || crate::mods::world_zip::install_zip(&zip, &stem, &saves, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
+    let server = crate::game::server::content::server_id(id).is_some();
+    let placed = tauri::async_runtime::spawn_blocking(move || crate::mods::world_zip::install_zip(&zip, &stem, &saves, server, &t2)).await.unwrap_or_else(|_| Err("월드를 푸는 중 멈췄어요.".into()));
     clean(&tmp);
     match placed {
         Err(e) => fail(e),

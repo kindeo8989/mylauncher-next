@@ -254,7 +254,8 @@ async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value 
         let bad: Vec<&PathBuf> = found.iter().map(|f| &f.0).collect();
         let ok: Vec<PathBuf> = sources.iter().filter(|p| !bad.contains(p)).cloned().collect();
         let (added, mut skipped) = add_files(&d, &ok);
-        let found: Vec<(String, String, bool)> = found.into_iter().map(|(p, why)| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), why, false)).collect();
+        let found: Vec<crate::mods::malware::Hit> =
+            found.into_iter().map(|(p, why)| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), why, crate::mods::malware::Fate::NotAdded)).collect();
         skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 넣지 않았어요.", f.0)));
         (added, skipped, found)
     })

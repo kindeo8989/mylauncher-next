@@ -6,6 +6,7 @@ use crate::game::download::{self, DlFile};
 use crate::game::instance::{self, Instance};
 use crate::mods::curseforge_find as cf;
 use crate::mods::list::local_mod_name;
+use crate::mods::malware::Fate;
 use crate::mods::modrinth_find::{self as mr, fail, Kind};
 use futures_util::StreamExt;
 use serde_json::{json, Value};
@@ -16,7 +17,7 @@ use tauri::{AppHandle, Emitter};
 const CHUNK: usize = 100;
 const COPY_BUDGET: u64 = 64 * 1024 * 1024 * 1024;
 // 복제할 때 가져오지 않는 것: 인스턴스 정보(새로 만든다)·모드(따로 처리)·옛 로그
-const SKIP_TOP: [&str; 5] = ["instance.json", "mods", "logs", "crash-reports", crate::packs::unfinished::FILE]; // 끝의 것: 원본의 "설치 중" 표시
+const SKIP_TOP: [&str; 6] = ["instance.json", "mods", "logs", "crash-reports", crate::packs::unfinished::FILE, crate::mods::malware::QUARANTINE_DIR]; // 끝의 둘: 원본의 "설치 중" 표시, 격리한 악성 모드
 const STAGE: &str = "모드 받는 중";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -121,14 +122,14 @@ fn classify_modrinth(hashed: &[(String, String)], known: &Value, latest: &Value,
 }
 
 // 새로 받은 파일에서 악성코드 흔적을 찾은 모드: "옮김"이 아니라 "없음"으로 바꾸고, 옛 파일을 꺼 둔 채로 넣는다 (못 찾은 모드와 같게)
-fn mark_infected(rows: &mut [Row], found: &[(String, String, bool)], from: &Path, to: &Path) {
+fn mark_infected(rows: &mut [Row], found: &[crate::mods::malware::Hit], from: &Path, to: &Path) {
     for r in rows.iter_mut() {
         let Some((name, _)) = &r.new_file else { continue };
         let Some(f) = found.iter().find(|f| &f.0 == name) else { continue };
-        r.note = if f.2 {
-            "새 버전에 악성코드 흔적이 있어서 휴지통으로 옮겼어요".into()
-        } else {
-            format!("새 버전({name})에 악성코드 흔적이 있어요. 휴지통으로 옮기지 못했으니 직접 지워 주세요")
+        r.note = match f.2 {
+            Fate::Trashed => "새 버전에 악성코드 흔적이 있어서 휴지통으로 옮겼어요".into(),
+            Fate::Quarantined => "새 버전에 악성코드 흔적이 있어서 격리 폴더로 옮겼어요".into(),
+            Fate::Left | Fate::NotAdded => format!("새 버전({name})에 악성코드 흔적이 있어요. 옮기지 못했으니 직접 지워 주세요"),
         };
         r.status = Status::Missing;
         r.new_file = None;
@@ -154,24 +155,36 @@ fn dedupe_names(rows: &mut [Row]) {
     }
 }
 
-// Modrinth에서 못 찾은 모드를 CurseForge에서 찾는다 (열쇠가 없으면 하지 않는다)
-async fn curseforge_pass(rows: &mut [Row], src: &Path, mc: &str, loader: &str, dir: &Path) {
+// CurseForge 지문(32비트)은 일부러 같게 만들 수 있어서 SHA-1도 본다. files: (파일 이름, 지문, SHA-1), hits: (지문, 모드 번호, 사이트가 알려 준 SHA-1)
+// SHA-1이 같은 것 → SHA-1을 안 알려 준 것 차례로 고르고, 모두 다르면 그 파일은 못 찾은 것으로 둔다. 돌려주는 값: 파일 이름 → 모드 번호
+fn curse_mods(files: &[(&str, u32, &str)], hits: &[(u32, u64, Option<String>)]) -> HashMap<String, u64> {
+    let pick = |print: u32, sha1: &str| {
+        let same = hits.iter().filter(|h| h.0 == print);
+        same.clone().find(|h| h.2.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(sha1))).or_else(|| same.clone().find(|h| h.2.is_none())).map(|h| h.1)
+    };
+    files.iter().filter_map(|(file, print, sha1)| Some((file.to_string(), pick(*print, sha1)?))).collect()
+}
+
+// Modrinth에서 못 찾은 모드를 CurseForge에서 찾는다 (열쇠가 없으면 하지 않는다). hashed: (파일 이름, SHA-1)
+async fn curseforge_pass(rows: &mut [Row], hashed: &[(String, String)], src: &Path, mc: &str, loader: &str, dir: &Path) {
     let todo: Vec<String> = rows.iter().filter(|r| r.status != Status::Ok).map(|r| r.file.clone()).collect();
     if todo.is_empty() {
         return;
     }
     let src2 = src.to_path_buf();
     let prints = tauri::async_runtime::spawn_blocking(move || crate::mods::online::prints(&src2, &todo)).await.unwrap_or_default();
-    let mut mod_of: HashMap<u32, u64> = HashMap::new();
+    let mut hits: Vec<(u32, u64, Option<String>)> = vec![];
     let list: Vec<u32> = prints.values().copied().collect();
     for part in list.chunks(CHUNK) {
         let Ok(v) = crate::packs::curseforge::request(&format!("{}/fingerprints/432", crate::packs::curseforge::API), Some(&json!({ "fingerprints": part }))).await else { return };
         for m in v["data"]["exactMatches"].as_array().into_iter().flatten() {
             if let (Some(p), Some(id)) = (m["file"]["fileFingerprint"].as_u64(), m["id"].as_u64()) {
-                mod_of.insert(p as u32, id);
+                hits.push((p as u32, id, crate::packs::curseforge::hash_of(&m["file"])));
             }
         }
     }
+    let files: Vec<(&str, u32, &str)> = hashed.iter().filter_map(|(f, sha1)| Some((f.as_str(), *prints.get(f)?, sha1.as_str()))).collect();
+    let mod_of = curse_mods(&files, &hits);
     // 모드마다 새 버전에 맞는 파일 목록을 묻는다 (4개씩 동시에)
     let mut ids: Vec<u64> = mod_of.values().copied().collect();
     ids.sort();
@@ -185,7 +198,7 @@ async fn curseforge_pass(rows: &mut [Row], src: &Path, mc: &str, loader: &str, d
         .collect()
         .await;
     for r in rows.iter_mut().filter(|r| r.status != Status::Ok) {
-        let Some(mid) = prints.get(&r.file).and_then(|p| mod_of.get(p)) else { continue };
+        let Some(mid) = mod_of.get(&r.file) else { continue };
         r.source = "curseforge";
         r.status = Status::Missing;
         r.note.clear();
@@ -214,7 +227,7 @@ async fn check(src: PathBuf, mc: &str, loader: &str, loaders: &[&str], dir: &Pat
     let mut rows = classify_modrinth(&hashed, &known, &latest, mc, loaders, dir);
     let cf_checked = crate::packs::curseforge::key().is_some();
     if cf_checked {
-        curseforge_pass(&mut rows, &src, mc, loader, dir).await;
+        curseforge_pass(&mut rows, &hashed, &src, mc, loader, dir).await;
     }
     dedupe_names(&mut rows);
     rows.sort_by(|a, b| a.file.to_lowercase().cmp(&b.file.to_lowercase()));
@@ -428,6 +441,22 @@ mod tests {
     }
 
     #[test]
+    fn curse_match_prefers_the_same_sha1() {
+        let hit = |print: u32, id: u64, sha: Option<&str>| (print, id, sha.map(String::from));
+        let (real, forged) = (hit(1, 10, Some("AA")), hit(1, 99, Some("ff")));
+        // 가짜가 앞에 오든 뒤에 오든 진짜를 고른다
+        for hits in [[real.clone(), forged.clone()], [forged.clone(), real.clone()]] {
+            assert_eq!(curse_mods(&[("a.jar", 1, "aa")], &hits).get("a.jar"), Some(&10));
+        }
+        // 지문이 같은 내 파일이 둘이어도 파일마다 따로 본다. 모두 다르면 못 찾은 것
+        let m = curse_mods(&[("a.jar", 1, "aa"), ("b.jar", 1, "bb")], &[real, forged.clone()]);
+        assert_eq!((m.get("a.jar"), m.get("b.jar")), (Some(&10), None));
+        // 사이트가 SHA-1을 안 알려 주면 전처럼 지문으로
+        assert_eq!(curse_mods(&[("c.jar", 1, "cc")], &[forged, hit(1, 30, None)]).get("c.jar"), Some(&30));
+        assert!(curse_mods(&[("d.jar", 2, "dd")], &[hit(1, 30, None)]).is_empty());
+    }
+
+    #[test]
     fn modrinth_rows() {
         let a = "a".repeat(40);
         let b = "b".repeat(40);
@@ -466,6 +495,9 @@ mod tests {
         std::fs::write(from.join("saves/w1/level.dat"), "w").unwrap();
         std::fs::write(from.join("options.txt"), "o").unwrap();
         std::fs::write(from.join("logs/latest.log"), "l").unwrap();
+        let blocked = Path::new(crate::mods::malware::QUARANTINE_DIR).join("evil.jar.blocked");
+        std::fs::create_dir_all(from.join(&blocked).parent().unwrap()).unwrap();
+        std::fs::write(from.join(&blocked), "x").unwrap();
         std::fs::write(from.join("mods/new.jar"), "n").unwrap();
         std::fs::write(from.join("mods/gone.jar"), "g").unwrap();
         std::fs::write(from.join("mods/off.jar.disabled"), "f").unwrap();
@@ -489,6 +521,7 @@ mod tests {
         assert!(!to.join(mark).exists(), "원본의 설치 중 표시가 따라가면 안 돼요");
         assert!(to.join("saves/w1/level.dat").exists() && to.join("options.txt").exists());
         assert!(!to.join("instance.json").exists() && !to.join("logs").exists());
+        assert!(!to.join(&blocked).exists() && from.join(&blocked).exists()); // 격리한 악성 모드는 복제본에 따라가지 않는다
         assert!(!to.join("mods/new.jar").exists());
         assert!(to.join("mods/gone.jar.disabled").exists() && !to.join("mods/gone.jar").exists());
         assert!(to.join("mods/off.jar.disabled").exists());
@@ -540,9 +573,9 @@ mod tests {
         std::fs::write(from.join("a-1.jar"), "old").unwrap();
         let file = DlFile { url: String::new(), path: to.join("a-2.jar"), sha1: None, size: None };
         let mut rows = vec![Row { file: "a-1.jar".into(), disabled: false, status: Status::Ok, source: "modrinth", new_file: Some(("a-2.jar".into(), file)), note: "2.0".into() }];
-        mark_infected(&mut rows, &[("a-2.jar".into(), "x".into(), true)], &from, &to);
+        mark_infected(&mut rows, &[("a-2.jar".into(), "x".into(), Fate::Quarantined)], &from, &to);
         assert_eq!((rows[0].status, rows[0].new_file.is_some(), summary(&rows)["ok"].as_u64()), (Status::Missing, false, Some(0)));
-        assert!(rows[0].note.contains("악성코드") && to.join("a-1.jar.disabled").exists() && from.join("a-1.jar").exists());
+        assert!(rows[0].note.contains("격리 폴더") && to.join("a-1.jar.disabled").exists() && from.join("a-1.jar").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

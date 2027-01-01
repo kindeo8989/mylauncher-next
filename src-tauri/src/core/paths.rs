@@ -1,5 +1,5 @@
 // 런처 데이터 폴더(설정·로그인·기록)의 위치. 기존 Electron 런처와 같은 폴더를 쓴다: %APPDATA%\MyLauncher-Web
-// 시험할 때는 환경 변수 MYLAUNCHER_USER_DATA 또는 명령줄 --user-data-dir=폴더 로 다른 폴더를 쓰게 해서 실제 데이터를 건드리지 않는다.
+// 시험할 때는 환경 변수 MYLAUNCHER_USER_DATA (개발용 빌드에서는 명령줄 --user-data-dir=폴더 도) 로 다른 폴더를 쓰게 해서 실제 데이터를 건드리지 않는다.
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -7,8 +7,20 @@ pub const APP_NAME: &str = "MyLauncher-Web";
 
 static USER_DATA: OnceLock<PathBuf> = OnceLock::new();
 
+// 시험용 명령줄 옵션의 값 (--이름=값). 배포판에서는 늘 None: 웹 페이지가 여는 mylauncher:// 링크에 따옴표를 넣어 옵션을 끼워 넣지 못하게 한다.
+pub fn test_arg(prefix: &str) -> Option<String> {
+    test_arg_in(cfg!(debug_assertions), std::env::args().skip(1), prefix)
+}
+
+fn test_arg_in(dev: bool, mut args: impl Iterator<Item = String>, prefix: &str) -> Option<String> {
+    if !dev {
+        return None;
+    }
+    args.find_map(|a| a.strip_prefix(prefix).map(String::from))
+}
+
 fn from_args() -> Option<PathBuf> {
-    std::env::args().find_map(|a| a.strip_prefix("--user-data-dir=").map(PathBuf::from))
+    test_arg("--user-data-dir=").map(PathBuf::from)
 }
 
 pub fn user_data() -> PathBuf {
@@ -39,4 +51,17 @@ pub fn app_version() -> &'static str {
 
 pub fn user_agent() -> String {
     format!("MyLauncher-Web/{}", app_version())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_options_work_only_in_dev_builds() {
+        let args = || ["mylauncher://x", r"--user-data-dir=\\evil\share"].into_iter().map(String::from);
+        assert_eq!(test_arg_in(false, args(), "--user-data-dir="), None);
+        assert_eq!(test_arg_in(true, args(), "--user-data-dir=").as_deref(), Some(r"\\evil\share"));
+        assert_eq!(test_arg_in(true, args(), "--size="), None);
+    }
 }

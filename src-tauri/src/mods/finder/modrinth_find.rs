@@ -576,7 +576,8 @@ pub async fn inst_mod_update(id: String, file_name: String, version_id: String) 
         Ok(note) => note,
         Err(SwapError::Failed(e)) => return fail(e),
         Err(SwapError::Malware(why, trashed)) => {
-            crate::mods::malware::notify(&id, &[(new_name, why, trashed)]);
+            use crate::mods::malware::Fate;
+            crate::mods::malware::notify(&id, &[(new_name, why, if trashed { Fate::Trashed } else { Fate::NotAdded })]); // 임시 자리의 파일이라 mods에는 들어가지 않았다
             return fail("새 버전에서 악성코드 흔적을 찾아서 바꾸지 않았어요. 옛 파일은 그대로예요.");
         }
     };

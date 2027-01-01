@@ -4,13 +4,14 @@
 //         열쇠는 윈도우 암호화(DPAPI)로 잠가 <데이터 폴더>/playit/secret.bin 에만 둔다. 로그·화면·이벤트에 넣지 않는다.
 //   켜기: 서버를 켤 때(서버 설정 playit이 켜진 것만) playitd를 하나 켜고(--secret, 런처 전용 통신 이름),
 //         api.playit.gg에 이 서버 포트용 마인크래프트 터널이 없으면 만든다(127.0.0.1:포트). 터널의 display_address가 친구 주소.
-//   끄기: playit을 쓰는 서버가 모두 꺼지면 playitd도 끈다. 터널은 계정에 남겨 두어 다음에도 같은 주소를 쓴다.
+//   끄기: playit을 쓰는 서버가 모두 꺼지면 playitd도 끈다. 터널은 지우지 않고 남겨 두어 다음에도 같은 주소를 쓴다.
+//         다른 서버가 아직 playit을 쓰면 playitd가 계속 도므로, 안 쓰는 포트의 터널은 사이트에서 "꺼짐"으로 바꾼다(열 때 다시 켠다).
 // 이벤트: server:playit {id, status} (서버마다) · server:playit-link {linked, linking, error?}
 use super::upnp::Status;
 use crate::core::system::HiddenWindow;
 use crate::core::{dpapi, http, paths};
+use crate::game::control;
 use crate::game::download::{self, DlFile};
-use crate::game::{control, library};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -38,8 +39,9 @@ const CLI: Tool = Tool { file: "playit-windows-x86_64-signed.exe", sha256: "a39c
 
 // ---- 파일·열쇠 ----
 
+// 프로그램은 옮길 수 있는 게임 폴더가 아니라 내 계정만 쓰는 데이터 폴더에 둔다 (다른 계정이 프로그램을 바꾸거나 옆에 dll을 놓지 못하게)
 fn tools_dir() -> PathBuf {
-    library::meta_dir().join(".mylauncher").join("playit").join(VERSION)
+    data_dir().join("bin").join(VERSION)
 }
 
 fn data_dir() -> PathBuf {
@@ -81,19 +83,23 @@ pub fn linked() -> bool {
     load_secret().is_some()
 }
 
-fn sha256_of(path: &std::path::Path) -> Option<String> {
-    use sha2::{Digest, Sha256};
-    let bytes = std::fs::read(path).ok()?;
-    Some(hex::encode(Sha256::digest(&bytes)))
-}
-
 fn tool_path(t: &Tool) -> PathBuf {
     tools_dir().join(t.file)
 }
 
+// 프로그램을 바꿀 수 없게 잡고(update/lock.rs) 크기·지문을 확인한다. 돌려준 손잡이는 프로그램이 뜰 때까지 쥐고 있는다.
+fn hold_tool(t: &Tool) -> Result<std::fs::File, String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let bad = || "playit 프로그램 파일이 올바르지 않아요. 다시 시도해 주세요.".to_string();
+    let mut f = crate::update::lock::open_locked(&tool_path(t)).map_err(|_| bad())?;
+    let mut bytes = vec![];
+    (&mut f).take(t.size + 1).read_to_end(&mut bytes).map_err(|_| bad())?;
+    (bytes.len() as u64 == t.size && hex::encode(Sha256::digest(&bytes)) == t.sha256).then_some(f).ok_or_else(bad)
+}
+
 fn tool_ready(t: &Tool) -> bool {
-    let p = tool_path(t);
-    std::fs::metadata(&p).is_ok_and(|m| m.len() == t.size) && sha256_of(&p).is_some_and(|h| h == t.sha256)
+    hold_tool(t).is_ok()
 }
 
 // 두 프로그램을 받는다 (이미 있고 지문이 맞으면 그대로)
@@ -167,31 +173,94 @@ pub fn address_ok(a: &str) -> bool {
     !a.is_empty() && a.len() <= 200 && a.contains('.') && a.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
 }
 
+fn tunnel_id(rundata: &Value, port: u16) -> Option<String> {
+    let t = rundata["tunnels"].as_array()?.iter().find(|t| t["tunnel_type"] == "minecraft-java" && tunnel_port(t) == Some(port))?;
+    t["id"].as_str().filter(|s| uuid_ok(s)).map(str::to_string)
+}
+
 fn tunnel_name(port: u16) -> String {
     format!("MyLauncher {port}")
 }
 
-// 이 포트의 터널이 없으면 만든다 (이미 만드는 중인 것도 다시 만들지 않는다)
-async fn ensure_tunnel(secret: &str, port: u16) -> Result<(), String> {
+// 사이트가 준 번호(uuid) 모양만
+fn uuid_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 40 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+}
+
+fn tunnel_port(t: &Value) -> Option<u16> {
+    t["agent_config"]["fields"].as_array()?.iter().find(|x| x["name"] == "local_port")?["value"].as_str()?.parse().ok()
+}
+
+// 켜져 있지만 지금 쓰지 않는 터널: (번호, 포트). 런처가 만든 이름만 본다. 방금 닫은 포트(closed)는 이름이 달라도 본다.
+fn unused_tunnels(rundata: &Value, open: &[u16], closed: Option<u16>) -> Vec<(String, u16)> {
+    rundata["tunnels"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|t| t["tunnel_type"] == "minecraft-java" && t["disabled_reason"].is_null())
+        .filter_map(|t| Some((t["id"].as_str().filter(|s| uuid_ok(s))?.to_string(), tunnel_port(t)?, t["name"].as_str().unwrap_or(""))))
+        .filter(|(_, port, name)| !open.contains(port) && (*name == tunnel_name(*port) || closed == Some(*port)))
+        .map(|(id, port, _)| (id, port))
+        .collect()
+}
+
+async fn enable_tunnel(secret: &str, tunnel_id: &str, enabled: bool) -> Result<(), String> {
+    api(secret, "/tunnels/enable", json!({ "tunnel_id": tunnel_id, "enabled": enabled })).await.map(|_| ())
+}
+
+// 터널을 켜고 끄는 일은 한 번에 하나씩 (끄는 중에 같은 포트를 다시 열면, 다 끈 뒤에 켠다)
+static TUNNEL_LOCK: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
+
+// 안 쓰는 터널을 끈다: playitd는 모든 터널을 이어 주므로, 한 서버만 playit을 꺼도 그 서버의 옛 주소가 살아 있다
+async fn disable_unused(secret: &str, closed: Option<u16>) -> Result<(), String> {
+    let _g = TUNNEL_LOCK.lock().await;
+    let ports = || OPEN.lock().unwrap().values().copied().collect::<Vec<_>>();
+    if ports().is_empty() {
+        return Ok(()); // 쓰는 서버가 없으면 playitd도 꺼진다
+    }
+    let rd = api(secret, "/v1/agents/rundata", json!({})).await?;
+    for (id, port) in unused_tunnels(&rd, &ports(), closed) {
+        // 그사이 다시 열었으면 그대로 둔다
+        if !ports().contains(&port) {
+            enable_tunnel(secret, &id, false).await?;
+        }
+    }
+    Ok(())
+}
+
+// 이 포트의 터널이 없으면 만들고, 꺼 두었으면 켠다 (이미 만드는 중인 것도 다시 만들지 않는다). 꺼 둔 것을 켰으면 참.
+async fn ensure_tunnel(secret: &str, port: u16) -> Result<bool, String> {
+    let _g = TUNNEL_LOCK.lock().await;
     let rd = api(secret, "/v1/agents/rundata", json!({})).await?;
     if rd["permissions"]["account_status"] == "email-not-verified" {
         return Err(fail_text(&json!("RequiresVerifiedAccount")));
     }
-    if find_tunnel(&rd, port).is_some() {
-        return Ok(());
+    if let Some((_, disabled)) = find_tunnel(&rd, port) {
+        let id = tunnel_id(&rd, port);
+        return Ok(match id {
+            Some(id) if disabled.is_some() => enable_tunnel(secret, &id, true).await.is_ok(), // 켜지 못하면 부른 쪽이 막힌 이유를 알린다
+            _ => false,
+        });
     }
     let old = api(secret, "/agents/rundata", json!({})).await?;
     let name = tunnel_name(port);
     if old["pending"].as_array().is_some_and(|p| p.iter().any(|t| t["name"] == name.as_str())) {
-        return Ok(());
+        return Ok(false);
     }
-    let agent_id = rd["agent_id"].as_str().filter(|s| s.len() <= 40 && s.chars().all(|c| c.is_ascii_hexdigit() || c == '-')).ok_or("playit 정보가 올바르지 않아요.")?;
+    let agent_id = rd["agent_id"].as_str().filter(|s| uuid_ok(s)).ok_or("playit 정보가 올바르지 않아요.")?;
+    // 꺼 둔 터널이 위 목록에 안 나올 수도 있다: 이 PC의 터널 목록에서 한 번 더 찾아 켠다 (같은 터널을 또 만들지 않게). 못 물어보면 새로 만든다.
+    if let Ok(all) = api(secret, "/tunnels/list", json!({ "tunnel_id": null, "agent_id": agent_id })).await {
+        let old = all["tunnels"].as_array().into_iter().flatten().find(|t| t["name"] == name.as_str()).and_then(|t| t["id"].as_str()).filter(|s| uuid_ok(s));
+        if let Some(id) = old {
+            return enable_tunnel(secret, id, true).await.map(|_| true);
+        }
+    }
     let body = json!({
         "name": name, "tunnel_type": "minecraft-java", "port_type": "tcp", "port_count": 1,
         "origin": { "type": "agent", "data": { "agent_id": agent_id, "local_ip": "127.0.0.1", "local_port": port } },
         "enabled": true, "alloc": null, "firewall_id": null, "proxy_protocol": null
     });
-    api(secret, "/tunnels/create", body).await.map(|_| ())
+    api(secret, "/tunnels/create", body).await.map(|_| false)
 }
 
 // ---- 연결(claim) ----
@@ -241,6 +310,7 @@ pub async fn link(app: &AppHandle) -> Value {
 
 async fn start_claim(app: &AppHandle, cancel: &CancellationToken) -> Result<(), String> {
     ensure_tools(cancel, &|_| {}).await?;
+    let held = hold_tool(&CLI)?;
     let out = cli_command().args(["claim", "generate"]).output().await.map_err(|e| format!("playit을 실행하지 못했어요. ({e})"))?;
     let code = String::from_utf8_lossy(&out.stdout).trim().to_string();
     if !claim_code_ok(&code) {
@@ -253,6 +323,7 @@ async fn start_claim(app: &AppHandle, cancel: &CancellationToken) -> Result<(), 
     }
     let (app, cancel) = (app.clone(), cancel.clone());
     tauri::async_runtime::spawn(async move {
+        let _held = held; // 승인을 기다리는 프로그램이 끝날 때까지 쥔다
         let r = tokio::select! {
             _ = cancel.cancelled() => Err(control::CANCELLED.to_string()),
             o = cli_command().args(["claim", "exchange", &code, "--wait", &CLAIM_WAIT_SECS.to_string()]).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).output() => match o {
@@ -328,6 +399,7 @@ async fn ensure_daemon(app: &AppHandle, secret: &str) -> Result<(), String> {
     }
     ensure_tools(&CancellationToken::new(), &|_| {}).await?;
     std::fs::create_dir_all(data_dir()).map_err(|e| e.to_string())?;
+    let _held = hold_tool(&DAEMON)?; // 뜬 뒤에는 윈도우가 실행 중인 파일을 잠근다
     let mut child = tokio::process::Command::new(tool_path(&DAEMON))
         .arg("--secret")
         .arg(secret)
@@ -383,8 +455,12 @@ pub fn open(app: &AppHandle, id: &str, port: u16) {
         let still = || OPEN.lock().unwrap().get(&id) == Some(&port);
         let r: Result<String, String> = async {
             let secret = load_secret().ok_or("playit이 연결되어 있지 않아요. 서버 설정에서 [playit 연결하기]를 눌러 주세요.")?;
+            // playitd를 켜기 전에: 꺼 둔 서버의 옛 터널이 같이 열리지 않게 한다. 안 되어도 이 서버는 연다.
+            if let Err(e) = disable_unused(&secret, None).await {
+                line(&format!("알림: 안 쓰는 playit 터널이 있는지 확인하지 못했어요. playit을 끈 다른 서버도 예전 주소로 들어올 수 있어요. ({e})"));
+            }
             ensure_daemon(&app, &secret).await?;
-            ensure_tunnel(&secret, port).await?;
+            let turned_on = ensure_tunnel(&secret, port).await?;
             let until = tokio::time::Instant::now() + ADDRESS_WAIT;
             loop {
                 if !still() {
@@ -392,7 +468,8 @@ pub fn open(app: &AppHandle, id: &str, port: u16) {
                 }
                 let rd = api(&secret, "/v1/agents/rundata", json!({})).await?;
                 match find_tunnel(&rd, port) {
-                    Some((_, Some(why))) => return Err(format!("playit 터널이 막혀 있어요. ({why})")),
+                    // 방금 켠 터널은 "꺼짐"이 풀릴 때까지 조금 기다린다
+                    Some((_, Some(why))) if !turned_on || tokio::time::Instant::now() > until => return Err(format!("playit 터널이 막혀 있어요. ({why})")),
                     Some((Some(addr), None)) => return Ok(addr),
                     _ => {}
                 }
@@ -420,15 +497,27 @@ pub fn open(app: &AppHandle, id: &str, port: u16) {
     });
 }
 
-// 서버가 꺼질 때·설정에서 끌 때. playit을 쓰는 서버가 더 없으면 playitd도 끈다.
+// 서버가 꺼질 때·설정에서 끌 때. playit을 쓰는 서버가 더 없으면 playitd도 끄고, 있으면 이 서버의 터널만 뒤에서 끈다.
 pub async fn close(app: &AppHandle, id: &str) {
-    let removed = OPEN.lock().unwrap().remove(id).is_some();
+    let removed = OPEN.lock().unwrap().remove(id);
     if status_of(id).is_some() {
         set_status(app, id, None);
     }
-    if removed && OPEN.lock().unwrap().is_empty() {
+    let Some(port) = removed else { return };
+    if OPEN.lock().unwrap().is_empty() {
         stop_daemon().await;
+        return;
     }
+    let (app, id) = (app.clone(), id.to_string());
+    tauri::async_runtime::spawn(async move {
+        let r = match load_secret() {
+            Some(secret) => disable_unused(&secret, Some(port)).await,
+            None => Err("playit 열쇠를 읽지 못했어요.".into()),
+        };
+        if let Err(e) = r {
+            super::run::launcher_line(&app, &id, &format!("알림: 이 서버의 playit 터널을 끄지 못했어요. playit을 쓰는 다른 서버가 켜져 있는 동안은 예전 주소로 들어올 수 있어요. ({e})"));
+        }
+    });
 }
 
 // playit 연결이 남아 있나: 켜 둔 서버가 있거나 playitd가 돌고 있다 (런처를 끌 때 정리할 것이 있는지 보려고)
@@ -512,6 +601,23 @@ mod tests {
         println!("터널 주소: {addr:?}");
         let _ = child.kill().await;
         assert!(addr.is_some());
+    }
+
+    #[test]
+    fn unused_tunnels_are_only_ours_and_not_in_use() {
+        let t = |id: &str, name: &str, port: u16, off: Value| json!({ "id": id, "name": name, "tunnel_type": "minecraft-java", "agent_config": { "fields": [{ "name": "local_port", "value": port.to_string() }] }, "disabled_reason": off });
+        let rd = json!({ "tunnels": [
+            t("a1", "MyLauncher 25565", 25565, Value::Null), // 쓰는 중
+            t("a2", "MyLauncher 25566", 25566, Value::Null), // 안 씀
+            t("a3", "MyLauncher 25567", 25567, json!("x")),  // 이미 꺼짐
+            t("a4", "내가 만든 것", 25568, Value::Null),      // 사용자가 만든 것
+            t("../x", "MyLauncher 25569", 25569, Value::Null), // 이상한 번호
+        ] });
+        assert_eq!(unused_tunnels(&rd, &[25565], None), vec![("a2".to_string(), 25566)]);
+        assert_eq!(unused_tunnels(&rd, &[25565, 25566], Some(25568)), vec![("a4".to_string(), 25568)]); // 방금 닫은 포트
+        assert!(unused_tunnels(&rd, &[25565, 25566], Some(25566)).is_empty()); // 닫았다가 바로 다시 연 포트
+        assert!(unused_tunnels(&json!({}), &[], None).is_empty());
+        assert_eq!(tunnel_id(&rd, 25567).as_deref(), Some("a3"));
     }
 
     #[test]

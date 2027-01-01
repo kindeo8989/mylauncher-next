@@ -236,7 +236,7 @@ pub async fn inst_merge_create(a: String, b: String, picks: Vec<Pick>, name: Str
             let id = made.id.clone();
             let (found, _, _) = tauri::async_runtime::spawn_blocking(move || crate::mods::malware::check_instance(&id)).await.unwrap_or_default();
             crate::mods::malware::notify(&made.id, &found);
-            json!({ "ok": true, "id": made.id, "name": made.name, "mods": n - found.len(), "clash": clash })
+            json!({ "ok": true, "id": made.id, "name": made.name, "mods": n - found.iter().filter(|f| f.2 != crate::mods::malware::Fate::Left).count(), "clash": clash })
         }
         Ok(Err(e)) => fail(e),
         Err(_) => fail("만들지 못했어요."),
