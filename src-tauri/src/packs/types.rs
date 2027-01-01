@@ -57,7 +57,10 @@ pub fn safe_rel(p: &str) -> Option<PathBuf> {
         let bad_char = part.chars().any(|c| c.is_control() || "<>\"|?*".contains(c));
         let stem = part.split('.').next().unwrap_or("").to_uppercase();
         let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || (stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.as_bytes()[3].is_ascii_digit());
-        if part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') || looks_short_name(part) {
+        // 런처가 파일을 바꾸는 동안만 쓰는 끝 이름: 런처를 켤 때 "x.jar.mlswap"을 x.jar로 되돌리므로 밖에서 온 이름으로는 받지 않는다
+        let low = part.to_lowercase();
+        let launcher_temp = [".mlswap", ".mllink", ".mlbreak", ".mlrestore"].iter().any(|s| low.ends_with(s));
+        if launcher_temp || part.is_empty() || part == "." || part == ".." || bad_char || reserved || part.ends_with('.') || part.ends_with(' ') || looks_short_name(part) {
             return None;
         }
         out.push(part);
@@ -483,6 +486,9 @@ mod tests {
             "mylauncher-log4j2-17.xml",
             ".mylauncher-pins.json",
             ".MyLauncher-bisect.json",
+            "mods/x.jar.mlswap",
+            "mods\\x.jar.MLSWAP",
+            "resourcepacks/a.zip.mllink",
         ] {
             assert!(safe_rel(bad).is_none(), "{bad}");
         }

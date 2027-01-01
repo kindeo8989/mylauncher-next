@@ -239,28 +239,40 @@ pub fn add_files(mods: &Path, sources: &[PathBuf]) -> (Vec<String>, Vec<String>)
         }
     }
     if sources.len() > MAX_ADD {
-        skipped.push(format!("한 번에 {MAX_ADD}개까지만 넣을 수 있어요."));
+        skipped.push(too_many());
     }
     (added, skipped)
+}
+
+fn too_many() -> String {
+    format!("한 번에 {MAX_ADD}개까지만 넣을 수 있어요.")
+}
+
+type Added = (Vec<String>, Vec<String>, Vec<crate::mods::malware::Hit>); // (넣은 것, 건너뛴 까닭, 악성코드 흔적이 있는 것)
+
+fn check_then_add(d: &Path, sources: &[PathBuf]) -> Added {
+    // 넣기 전에 악성코드 흔적 검사 (T): 흔적이 있는 jar는 넣지 않는다 (고른 원본 파일은 건드리지 않는다)
+    // 먼저 자른다: 검사한 목록과 넣는 목록이 같아야 한다 (흔적이 있는 것을 뺀 자리에 검사 안 한 뒤쪽 파일이 들어오지 않게)
+    let over = sources.len() > MAX_ADD;
+    let sources = &sources[..sources.len().min(MAX_ADD)];
+    let jars: Vec<PathBuf> = sources.iter().filter(|p| p.is_file()).cloned().collect();
+    let (found, _) = crate::mods::malware::check_many(&jars);
+    let bad: Vec<&PathBuf> = found.iter().map(|f| &f.0).collect();
+    let ok: Vec<PathBuf> = sources.iter().filter(|p| !bad.contains(p)).cloned().collect();
+    let (added, mut skipped) = add_files(d, &ok);
+    if over {
+        skipped.push(too_many());
+    }
+    let found: Vec<crate::mods::malware::Hit> =
+        found.into_iter().map(|(p, why)| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), why, crate::mods::malware::Fate::NotAdded)).collect();
+    skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 넣지 않았어요.", f.0)));
+    (added, skipped, found)
 }
 
 async fn add_and_view(id: String, dir: PathBuf, sources: Vec<PathBuf>) -> Value {
     crate::game::timemachine::auto(&id, "모드 넣기 전").await;
     let d = dir.clone();
-    let (added, skipped, found) = tauri::async_runtime::spawn_blocking(move || {
-        // 넣기 전에 악성코드 흔적 검사 (T): 흔적이 있는 jar는 넣지 않는다 (고른 원본 파일은 건드리지 않는다)
-        let jars: Vec<PathBuf> = sources.iter().take(MAX_ADD).filter(|p| p.is_file()).cloned().collect();
-        let (found, _) = crate::mods::malware::check_many(&jars);
-        let bad: Vec<&PathBuf> = found.iter().map(|f| &f.0).collect();
-        let ok: Vec<PathBuf> = sources.iter().filter(|p| !bad.contains(p)).cloned().collect();
-        let (added, mut skipped) = add_files(&d, &ok);
-        let found: Vec<crate::mods::malware::Hit> =
-            found.into_iter().map(|(p, why)| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), why, crate::mods::malware::Fate::NotAdded)).collect();
-        skipped.extend(found.iter().map(|f| format!("{}: 악성코드 흔적이 있어서 넣지 않았어요.", f.0)));
-        (added, skipped, found)
-    })
-    .await
-    .unwrap_or_default();
+    let (added, skipped, found) = tauri::async_runtime::spawn_blocking(move || check_then_add(&d, &sources)).await.unwrap_or_default();
     crate::mods::malware::notify(&id, &found);
     let mut v = view_async(id, dir).await;
     v["added"] = json!(added);
@@ -385,6 +397,25 @@ pub fn inst_mods_open_folder(app: AppHandle, id: String) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 201번째부터는 검사하지 않으므로, 앞에서 흔적이 있는 것을 빼도 그 자리에 들어오면 안 된다
+    #[test]
+    fn files_past_the_limit_never_slip_in_unchecked() {
+        let tmp = std::env::temp_dir().join(format!("mlw-add-limit-{}", std::process::id()));
+        let (src, mods) = (tmp.join("src"), tmp.join("mods"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&mods).unwrap();
+        let evil = crate::mods::malware::tests::infected_jar();
+        let files: Vec<PathBuf> = (0..=MAX_ADD).map(|i| src.join(format!("m{i:03}.jar"))).collect();
+        for (i, f) in files.iter().enumerate() {
+            std::fs::write(f, if i == 0 || i == MAX_ADD { evil.clone() } else { format!("mod {i}").into_bytes() }).unwrap();
+        }
+        let (added, skipped, found) = check_then_add(&mods, &files);
+        assert_eq!((added.len(), found.len()), (MAX_ADD - 1, 1));
+        assert!(!mods.join("m000.jar").exists() && !mods.join(format!("m{MAX_ADD}.jar")).exists());
+        assert!(skipped.contains(&too_many()));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn warns_only_about_mods_left_without_their_library() {
