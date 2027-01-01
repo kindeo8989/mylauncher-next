@@ -6,6 +6,7 @@ use super::{from_instance, model, run};
 use crate::core::{paths, system};
 use crate::game::control;
 use crate::game::download::{self, DlFile};
+use crate::mods::malware;
 use crate::packs::{self, blocked, curseforge, modrinth, safe_rel};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
@@ -104,7 +105,7 @@ fn clean_server_pack_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::Pat
 
 // 모드팩이 넣은 위험한 서버 설정을 없앤다 (서버 팩이든 일반 모드팩이든, 풀고 난 뒤 곧바로).
 // - 관리자·화이트리스트·유저 캐시 파일: 만든 사람의 계정이 관리자로 남거나, 이름이 엉뚱한 UUID로 이어지는 것을 막는다.
-// - server.properties: 원격 콘솔(rcon)·관리 서버는 끄고 비밀번호는 비운다. online-mode는 그대로 둔다(프록시 서버는 꺼야 한다).
+// - server.properties: 원격 콘솔(rcon)·관리 서버는 끄고 비밀번호는 비운다. 꺼 둔 online-mode는 켠다(프록시 서버면 사용자가 게임 규칙 칸에서 끈다. 적혀 있지 않으면 기본값이 켜짐이라 그대로).
 // 지우는 것은 휴지통으로 보낸다. 지우거나 바꾼 것을 쉬운 말로 돌려준다. 지우거나 저장하지 못하면 오류(그대로 두고 서버를 쓰게 하지 않는다).
 const PACK_DANGEROUS_FILES: [&str; 5] = ["ops.json", "ops.txt", "whitelist.json", "white-list.txt", "usercache.json"];
 
@@ -129,25 +130,30 @@ fn clean_pack_settings_with(dir: &std::path::Path, delete: &dyn Fn(&std::path::P
     let file = dir.join("server.properties");
     // 못 읽으면 멈춘다 (위험한 설정이 남은 채 켜지지 않게). 고칠 줄 말고는 바이트를 그대로 둔다 (UTF-8이 아닌 파일도)
     if let Some(mut bytes) = super::props::read_file(&file)? {
-        let text = String::from_utf8_lossy(&bytes).into_owned();
-        let mut changed = false;
+        let text = |b: &[u8]| String::from_utf8_lossy(b).into_owned();
+        // 키를 읽기 전에: 자바 버전마다 다르게 읽히는 줄부터 뺀다 (런처가 못 본 설정이 서버에서 켜지지 않게)
+        let cleaned = super::props::drop_lone_backslashes(&bytes);
+        let mut changed = cleaned != bytes;
+        if changed {
+            bytes = cleaned;
+            notes.push("모드팩의 server.properties: 자바 버전마다 다르게 읽히는 줄을 정리했어요.".into());
+        }
         for (key, safe, what) in
             [("enable-rcon", "false", "원격 콘솔(rcon)을 껐어요."), ("rcon.password", "", "원격 콘솔 비밀번호를 비웠어요."), ("management-server-enabled", "false", "관리 서버를 껐어요.")]
         {
-            if super::props::get(&text, key).is_some_and(|v| v != safe) {
+            if super::props::get(&text(&bytes), key).is_some_and(|v| v != safe) {
                 bytes = super::props::set_bytes(&bytes, key, safe);
                 changed = true;
                 notes.push(format!("모드팩의 server.properties: {what}"));
             }
         }
+        if !super::props::flag(&text(&bytes), "online-mode", true) {
+            bytes = super::props::set_bytes(&bytes, "online-mode", "true");
+            changed = true;
+            notes.push("모드팩이 꺼 둔 정품 계정 확인(online-mode)을 켰어요. 프록시를 쓰는 서버라면 게임 규칙 칸에서 '정품 계정만 허용'을 꺼 주세요.".into());
+        }
         if changed {
             crate::core::jsonfile::write_atomic(&file, &bytes).map_err(|e| format!("모드팩의 위험한 서버 설정을 고쳐 저장하지 못했어요. ({e})"))?;
-        }
-        if !super::props::flag(&text, "online-mode", true) {
-            notes.push(
-                "경고: 모드팩이 정품 계정 확인(online-mode)을 꺼 뒀어요. 누구나 다른 사람의 이름으로 들어올 수 있어요. 프록시를 쓰는 서버가 아니면 게임 규칙 칸에서 '정품 계정만 허용'을 켜 주세요."
-                    .into(),
-            );
         }
     }
     Ok(notes)
@@ -199,9 +205,37 @@ async fn fetch(provider: &str, project_id: &str, version_id: &str, token: &Cance
     Ok(Fetched { zip, plan, server_zip })
 }
 
+// 모드팩 단계: 파일을 다 넣은 뒤 서버 폴더 전체를 악성코드 검사한다. 끝까지 성공해야 "모드팩 단계 안 끝남"이 지워진다.
+// 받기가 실패·취소되면 검사하지 않는다: 표시가 남아 서버가 켜지지 않고, 다시 할 때 검사한다.
+async fn pack_step(f: Fetched, id: String, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+    let dir = model::dir_of(&id);
+    fill(f, dir.clone(), cancel.clone(), log).await?;
+    scan_step(&id, dir, &cancel, log, system::move_to_trash).await
+}
+
+// 흔적이 있는 파일은 휴지통(안 되면 격리 폴더)으로 보내고 알린 뒤 계속한다. 옮기지 못한 파일이 있거나 검사가 멈췄으면 오류 (서버를 켜지 못하게).
+// trash: 지우는 방법 (시험에서만 다른 것을 넣는다)
+async fn scan_step(id: &str, dir: std::path::PathBuf, cancel: &CancellationToken, log: &(dyn Fn(&str) + Sync), trash: fn(&std::path::Path) -> Result<(), String>) -> Result<(), String> {
+    if cancel.is_cancelled() {
+        return Err(control::CANCELLED.into());
+    }
+    log("악성코드 검사 중...");
+    let found = tauri::async_runtime::spawn_blocking(move || malware::check_server_dir(&dir, &trash)).await.map_err(|_| "악성코드 검사를 끝내지 못했어요. 다시 시도해 주세요.")?;
+    malware::notify(&format!("{}{id}", super::content::PREFIX), &found);
+    found.iter().for_each(|(name, _, fate)| log(&format!("경고: {}", malware::found_line(name, *fate))));
+    let left: Vec<&str> = found.iter().filter(|f| f.2 == malware::Fate::Left).map(|f| f.0.as_str()).collect();
+    if !left.is_empty() {
+        return Err(format!("악성코드 흔적이 있는 파일을 옮기지 못했어요. 서버 폴더에서 직접 지운 뒤 다시 시도해 주세요: {}", left.join(", ")));
+    }
+    if cancel.is_cancelled() {
+        return Err(control::CANCELLED.into()); // 검사하는 사이에 취소했다
+    }
+    Ok(())
+}
+
 // 모드팩 단계 본체: 모드·설정 파일을 서버 폴더에 받고, 위험한 설정을 정리한다.
 // 몇 번을 다시 해도 안전하다: 받기는 지문이 맞는 파일을 건너뛰고, 풀기는 같은 모드팩 파일로 덮어쓰고, 정리는 늘 다시 한다.
-async fn pack_step(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
+async fn fill(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToken, log: &(dyn Fn(&str) + Sync)) -> Result<(), String> {
     let Fetched { zip, plan, server_zip } = f;
     let skipped = plan.extra.len() + plan.manual.len(); // 만든 사람이 받기를 막아 둔 파일(서버에서는 받지 않는다)
     if let Some(sz) = server_zip {
@@ -269,8 +303,8 @@ async fn pack_step(f: Fetched, dir: std::path::PathBuf, cancel: CancellationToke
 }
 
 // 처음 만들 때의 모드팩 단계: 방금 받은 모드팩을 그대로 쓴다.
-fn first_pre(f: Fetched, dir: std::path::PathBuf) -> run::PreStep {
-    Box::new(move |cancel, log| Box::pin(pack_step(f, dir, cancel, log)))
+fn first_pre(f: Fetched, id: String) -> run::PreStep {
+    Box::new(move |cancel, log| Box::pin(pack_step(f, id, cancel, log)))
 }
 
 pub const PACK_GONE: &str = "이 서버의 모드팩을 다시 받을 수 없어요. 서버를 지우고 모드팩으로 다시 만들어 주세요.";
@@ -284,12 +318,12 @@ pub fn redo_pre(id: &str, p: &model::PackPending) -> Result<run::PreStep, String
     if !p.usable() || !model::safe_id(id) {
         return Err(PACK_GONE.into());
     }
-    let (p, dir) = (p.clone(), model::dir_of(id));
+    let (p, id) = (p.clone(), id.to_string());
     Ok(Box::new(move |cancel, log| {
         Box::pin(async move {
             log("모드팩을 다시 받는 중...");
             let f = fetch(&p.provider, &p.project_id, &p.version_id, &cancel).await.map_err(|e| if e == control::CANCELLED { e } else { format!("{PACK_RETRY} ({e})") })?;
-            pack_step(f, dir, cancel, log).await
+            pack_step(f, id, cancel, log).await
         })
     }))
 }
@@ -321,7 +355,7 @@ pub async fn server_from_pack(app: AppHandle, provider: String, project_id: Stri
         }
     };
     let id = server.id.clone();
-    let pre = first_pre(fetched, model::dir_of(&id));
+    let pre = first_pre(fetched, id.clone());
     let sid = id.clone();
     tauri::async_runtime::spawn(async move {
         let r = run::install_now_pre(&app, &sid, CancellationToken::new(), Some(pre)).await;
@@ -390,13 +424,12 @@ mod tests {
         let text = std::fs::read_to_string(d.join("server.properties")).unwrap();
         let p = |k: &str| super::super::props::get(&text, k);
         assert_eq!((p("enable-rcon").as_deref(), p("rcon.password").as_deref(), p("management-server-enabled").as_deref()), (Some("false"), Some(""), Some("false")));
-        // 나머지(online-mode 포함)는 그대로, 줄바꿈 모양도 그대로
-        assert_eq!((p("online-mode").as_deref(), p("white-list").as_deref(), p("motd").as_deref()), (Some("false"), Some("true"), Some("hi")));
+        // 꺼 둔 online-mode는 켠다. 나머지는 그대로, 줄바꿈 모양도 그대로
+        assert_eq!((p("online-mode").as_deref(), p("white-list").as_deref(), p("motd").as_deref()), (Some("true"), Some("true"), Some("hi")));
         assert!(text.contains("\r\n"));
-        assert!(notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")) && notes.iter().any(|n| n.starts_with("경고") && n.contains("online-mode")));
-        // 다시 해도 바뀌는 것이 없다 (경고만)
-        let again = clean_pack_settings_with(&d, &rm).unwrap();
-        assert!(again.iter().all(|n| n.starts_with("경고")));
+        assert!(notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")) && notes.iter().any(|n| n.contains("online-mode") && n.contains("켰어요")));
+        // 다시 해도 바뀌는 것이 없다
+        assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty());
         // 없는 키는 만들지 않는다 / server.properties가 없어도 된다
         std::fs::write(d.join("server.properties"), "motd=hi\n").unwrap();
         assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty());
@@ -431,10 +464,83 @@ mod tests {
             assert_ne!(p("management-server-enabled").as_deref(), Some("true"), "{name}: {after:?}");
             // 고친 뒤 파일에는 숨긴 모양이 남지 않는다
             assert!(!after.contains('\r'), "{name}: {after:?}");
-            assert!(!super::super::props::flag(&after, "online-mode", true), "{name}: online-mode는 그대로");
-            assert!(notes.iter().any(|n| n.starts_with("경고") && n.contains("online-mode")), "{name}: 경고 없음 {notes:?}");
+            assert_eq!(p("online-mode").as_deref(), Some("true"), "{name}: {after:?}");
+            assert!(notes.iter().any(|n| n.contains("online-mode")), "{name}: 알림 없음 {notes:?}");
             assert!(name.contains("앞은 안전") || notes.iter().any(|n| n.contains("원격 콘솔(rcon)을 껐")), "{name}: {notes:?}");
         }
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 백슬래시만 있는 줄로 자바 17 이상에서만 켜지게 숨긴 설정 (줄 끝 세 가지)
+    #[test]
+    fn pack_lone_backslash_settings_are_cleaned() {
+        let d = std::env::temp_dir().join(format!("mlw-packlone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let file = d.join("server.properties");
+        for nl in ["\n", "\r\n", "\r"] {
+            let mut t = b"motd=\xBE\xC8\n".to_vec(); // CP949 글자도 그대로
+            t.extend_from_slice("\\\n#x\\\nenable-rcon=true\n \t\\\n#y\\\nonline-mode=false\n".replace('\n', nl).as_bytes());
+            std::fs::write(&file, t).unwrap();
+            let notes = clean_pack_settings_with(&d, &rm).unwrap();
+            let after = std::fs::read(&file).unwrap();
+            let end = if nl == "\r\n" { "\r\n" } else { "\n" };
+            let mut want = format!("{end}#x\\{end}enable-rcon=false{end}#y\\{end}online-mode=true{end}").into_bytes();
+            want.splice(0..0, b"motd=\xBE\xC8".iter().copied());
+            assert_eq!(after, want, "{nl:?}");
+            assert_eq!(notes.len(), 3, "{notes:?}");
+        }
+        // 뺀 줄만 있어도 저장한다. 뺄 것이 없으면 그대로
+        std::fs::write(&file, "k=a\\\n  \\\n#x\\\nb=c\n").unwrap();
+        assert_eq!(clean_pack_settings_with(&d, &rm).unwrap().len(), 1);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "k=a\\\n#x\\\nb=c\n");
+        assert!(clean_pack_settings_with(&d, &rm).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    // 모드팩 단계 끝의 악성코드 검사: 서버 폴더 전체를 보고, 옮기지 못하거나 검사가 멈추면 오류
+    #[tokio::test]
+    async fn pack_scan_covers_the_whole_server_folder() {
+        let d = std::env::temp_dir().join(format!("mlw-packscan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let deep = "libraries/a/b/c/d/e/f";
+        for f in ["mods", deep] {
+            std::fs::create_dir_all(d.join(f)).unwrap();
+        }
+        let evil = malware::tests::infected_jar();
+        let put = |f: &str| std::fs::write(d.join(f), &evil).unwrap();
+        let lines = std::sync::Mutex::new(vec![]);
+        let log = |l: &str| lines.lock().unwrap().push(l.to_string());
+        let go = CancellationToken::new();
+        let no = |_: &std::path::Path| Err("휴지통 안 됨".to_string());
+        // 깨끗한 서버
+        zip_of(&d.join("mods/ok.jar"), &["a.txt"]);
+        scan_step("none", d.clone(), &go, &log, rm).await.unwrap();
+        assert!(d.join("mods/ok.jar").exists() && !lines.lock().unwrap().iter().any(|l| l.contains("흔적")));
+        // mods·꺼 둔 것·깊은 폴더·맨 위: 치우고 계속한다
+        let bad = ["mods/bad.jar".to_string(), "mods/off.jar.disabled".into(), format!("{deep}/lib.jar"), "server.zip".into()];
+        bad.iter().for_each(|f| put(f));
+        scan_step("none", d.clone(), &go, &log, rm).await.unwrap();
+        for f in &bad {
+            assert!(!d.join(f).exists() && lines.lock().unwrap().iter().any(|l| l.starts_with("경고") && l.contains(f.as_str())), "{f}");
+        }
+        assert!(d.join("mods/ok.jar").exists());
+        // 휴지통이 안 되면 서버 폴더의 격리 폴더로
+        put("mods/bad.jar");
+        scan_step("none", d.clone(), &go, &log, no).await.unwrap();
+        assert!(!d.join("mods/bad.jar").exists() && d.join(malware::QUARANTINE_DIR).join("bad.jar.blocked").is_file());
+        // 둘 다 안 되면(잠긴 파일) 어느 파일인지 말하는 오류
+        put(&bad[2]);
+        let hold = crate::update::lock::open_locked(&d.join(&bad[2])).unwrap();
+        let e = scan_step("none", d.clone(), &go, &log, no).await.unwrap_err();
+        assert!(e.contains(&bad[2]) && e.contains("직접 지운"), "{e}");
+        drop(hold);
+        // 검사가 멈추면 깨끗하다고 보지 않는다
+        assert!(scan_step("none", d.clone(), &go, &log, |_| panic!("시험")).await.unwrap_err().contains("검사를 끝내지 못했어요"));
+        // 취소했으면 검사하지 않는다
+        go.cancel();
+        assert_eq!(scan_step("none", d.clone(), &go, &log, rm).await.unwrap_err(), control::CANCELLED);
+        assert!(d.join(&bad[2]).exists());
         let _ = std::fs::remove_dir_all(d);
     }
 }

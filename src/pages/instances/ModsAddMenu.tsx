@@ -76,7 +76,7 @@ export default function ModsAddMenu({ inst, locked, askUser, onFile }: { inst: I
                 <small>둘의 모드를 합친 새 인스턴스를 만들어요</small>
               </span>
             </button>
-            <button type="button" role="menuitem" title="알려진 악성코드(2023 fractureiser 등) 흔적이 있는지 이 인스턴스의 모드를 살펴봐요" onClick={go(() => void scanMalware(inst.id, inst.name))}>
+            <button type="button" role="menuitem" title="알려진 악성코드(2023 fractureiser 등) 흔적이 있는지 들어 있는 모드를 살펴봐요" onClick={go(() => void scanMalware(inst.id, inst.name))}>
               <Ico g={''} />
               <span className="play2-label">
                 악성코드 검사

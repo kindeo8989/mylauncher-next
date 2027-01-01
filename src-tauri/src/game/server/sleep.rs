@@ -186,7 +186,13 @@ pub async fn arm(app: &AppHandle, id: &str) {
         Ok(l) => l,
         Err(_) => {
             let msg = format!("포트 {}을(를) 다른 프로그램이 쓰고 있어서 친구가 켤 수 없어요.", info.port);
-            SLEEPING.lock().unwrap().insert(id.to_string(), Sleeper { port: info.port, stop: CancellationToken::new(), done: None, error: Some(msg) });
+            {
+                let mut map = SLEEPING.lock().unwrap();
+                if map.get(id).is_some_and(|s| s.port == info.port && s.error.is_none()) {
+                    return; // 거의 같이 부른 다른 arm이 이미 지킨다: 그 지킴이를 오류로 덮으면 포트를 놓을 길이 없어진다
+                }
+                map.insert(id.to_string(), Sleeper { port: info.port, stop: CancellationToken::new(), done: None, error: Some(msg) });
+            }
             emit(app, id);
             return;
         }
@@ -194,6 +200,12 @@ pub async fn arm(app: &AppHandle, id: &str) {
     let stop = CancellationToken::new();
     let (tx, rx) = tokio::sync::oneshot::channel();
     SLEEPING.lock().unwrap().insert(id.to_string(), Sleeper { port: info.port, stop: stop.clone(), done: Some(rx), error: None });
+    // 포트를 잡는 사이에 서버를 켜기 시작했으면 바로 놓는다 (start는 자리를 잡은 뒤 disarm을 부르므로 둘 중 하나는 꼭 서로를 본다)
+    if run::state_of(id).is_some() {
+        drop(listener);
+        SLEEPING.lock().unwrap().remove(id);
+        return;
+    }
     if info.upnp {
         super::upnp::open(app, id, info.port);
     }
@@ -361,8 +373,15 @@ async fn do_wake(app: &AppHandle, id: &str) {
     if is_closing() {
         return; // 줄에 이미 들어 있던 요청도 끄는 중에는 켜지 않는다
     }
-    if run::world_op_active(id) {
-        run::launcher_line(app, id, "친구가 서버를 켜려 했지만 월드를 다루는 중이라 켜지 않았어요.");
+    let busy = if run::world_op_active(id) {
+        Some("월드를 다루는 중")
+    } else if run::editing(id) {
+        Some("모드나 파일을 바꾸는 중")
+    } else {
+        None
+    };
+    if let Some(why) = busy {
+        run::launcher_line(app, id, &format!("친구가 서버를 켜려 했지만 {why}이라 켜지 않았어요."));
         arm(app, id).await; // 친구의 연결을 받고 멈춘 지킴이를 다시 세운다
         return;
     }

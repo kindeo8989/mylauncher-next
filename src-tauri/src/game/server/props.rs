@@ -112,6 +112,28 @@ fn logical_lines(data: &[u8]) -> Vec<Logical<'_>> {
     out
 }
 
+fn trailing_backslashes(line: &[u8]) -> usize {
+    line.iter().rev().take_while(|b| **b == b'\\').count()
+}
+
+// 백슬래시 하나만 있는 줄(앞 공백은 있어도 됨)을 뺀다. 자바 8과 17 이상이 이런 줄 다음을 서로 다르게 읽어서
+// (예: "\" 다음 "#x\" 다음 "enable-rcon=true"는 17 이상에서만 켜짐) 모드팩이 위험한 설정을 숨길 수 있다.
+// 이런 줄은 논리 줄의 처음이나 이어진 줄일 뿐 주석이 될 수 없고, 빼도 이어붙은 값은 그대로다 (진짜 자바로 확인). 나머지 바이트와 줄 끝은 그대로 둔다.
+pub fn drop_lone_backslashes(data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut rest = data;
+    while !rest.is_empty() {
+        let len = rest.iter().position(|b| matches!(b, b'\n' | b'\r')).unwrap_or(rest.len());
+        let end = if rest[len..].starts_with(b"\r\n") { len + 2 } else { rest.len().min(len + 1) };
+        let lead = rest[..len].iter().take_while(|b| matches!(b, b' ' | b'\t' | 0x0c)).count();
+        if &rest[lead..len] != b"\\" {
+            out.extend_from_slice(&rest[..end]);
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
 // 값을 쓸 때: 줄바꿈은 없애고, 백슬래시와 앞쪽 공백만 막는다
 fn escape_value(v: &str) -> String {
     let clean: String = v.chars().filter(|c| *c != '\n' && *c != '\r').collect();
@@ -167,6 +189,11 @@ pub fn set_bytes(data: &[u8], key: &str, value: &str) -> Vec<u8> {
         }
     }
     if found.is_none() {
+        // 마지막 줄이 이어붙이기 백슬래시로 끝나면 덧붙인 줄이 그 값에 붙어 버린다(motd=hi\ → motd=hiserver-port=…): 그 백슬래시 하나만 뺀다. 주석은 이어붙지 않으니 그대로
+        let comment = |p: &[u8]| matches!(p.iter().find(|b| !matches!(b, b' ' | b'\t' | 0x0c)), Some(b'#' | b'!'));
+        if lines.last().is_some_and(|l| !comment(l.phys[0]) && l.phys.last().is_some_and(|p| trailing_backslashes(p) % 2 == 1)) {
+            out.remove(out.len() - nl.len() - 1);
+        }
         out.extend_from_slice(&new_line);
         out.extend_from_slice(nl);
     }
@@ -507,6 +534,40 @@ mod tests {
         // set은 이어붙은 줄 전체를 평범한 한 줄로 바꾼다
         assert_eq!(set("a=1\nenable-\\\n  rcon=true\nb=2\n", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
         assert_eq!(set("a=1\r\\u0065nable-rcon=true\rb=2\r", "enable-rcon", "false"), "a=1\nenable-rcon=false\nb=2\n");
+    }
+
+    #[test]
+    fn lone_backslash_lines_are_dropped() {
+        let t = |a: &str, b: &str| assert_eq!(String::from_utf8(drop_lone_backslashes(a.as_bytes())).unwrap(), b, "{a:?}");
+        // 줄 끝 \n·\r\n·\r, 앞 공백·탭·폼피드, 여러 줄, 파일 끝
+        t("\\\n#x\\\nenable-rcon=true\n", "#x\\\nenable-rcon=true\n");
+        t("a=1\r\n \t\x0c\\\r\n#x\\\r\nb=2\r\n", "a=1\r\n#x\\\r\nb=2\r\n");
+        t("a=1\r\\\r\\\r#x\\\rb=2\r", "a=1\r#x\\\rb=2\r");
+        t("a=1\n\\", "a=1\n");
+        // 값 가운데: 이어붙은 값은 그대로
+        t("k=a\\\n  \\\n#x\\\nb=c\n", "k=a\\\n#x\\\nb=c\n");
+        assert_eq!(get("k=a\\\n#x\\\nb=c\n", "k").as_deref(), Some("a#xb=c"));
+        // 다른 모양은 그대로: 짝수 백슬래시, 뒤 공백, 주석, 빈 줄, 줄 끝이 섞인 파일
+        for same in ["\\\\\n", "\\ \n", "#\\\n", "a\\\n\nb=1\r\nc=2\rd=3", "", "\n\r\n\r"] {
+            t(same, same);
+        }
+        // UTF-8이 아닌 바이트(CP949)도 그대로
+        assert_eq!(drop_lone_backslashes(b"motd=\xBE\xC8\r\n\\\r\na=1"), b"motd=\xBE\xC8\r\na=1");
+    }
+
+    #[test]
+    fn appended_line_is_not_glued_to_a_dangling_backslash() {
+        assert_eq!(set("motd=hi\\\n", "server-port", "1"), "motd=hi\nserver-port=1\n");
+        assert_eq!(set("motd=hi\\", "server-port", "1"), "motd=hi\nserver-port=1\n");
+        assert_eq!(set("motd=hi\\\r\n", "server-port", "1"), "motd=hi\r\nserver-port=1\r\n");
+        // 하나만 뺀다 / 이어진 줄이 #으로 시작해도 주석이 아니다
+        assert_eq!(set("motd=hi\\\\\\\n", "server-port", "1"), "motd=hi\\\\\nserver-port=1\n");
+        assert_eq!(set("motd=hi\\\n #x\\\n", "server-port", "1"), "motd=hi\\\n #x\nserver-port=1\n");
+        // 그대로 두는 것: 짝수 개, 주석, 빈 줄로 이미 끝난 줄, 키를 찾은 때
+        assert_eq!(set("motd=hi\\\\\n", "server-port", "1"), "motd=hi\\\\\nserver-port=1\n");
+        assert_eq!(set("#hi\\\n", "server-port", "1"), "#hi\\\nserver-port=1\n");
+        assert_eq!(set("motd=hi\\\n\n", "server-port", "1"), "motd=hi\\\n\nserver-port=1\n");
+        assert_eq!(set("server-port=2\nmotd=hi\\\n", "server-port", "1"), "server-port=1\nmotd=hi\\\n");
     }
 
     // 거의 같이 온 두 저장이 서로의 값을 지우지 않는다

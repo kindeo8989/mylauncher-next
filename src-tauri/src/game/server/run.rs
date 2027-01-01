@@ -52,9 +52,10 @@ static ASKING_CLOSE: AtomicBool = AtomicBool::new(false);
 // 화면에는 "starting"으로 보이고([멈추기]가 보인다) state_of도 켜져 있는 것으로 센다. 번호는 "내가 올린 기다림표인지" 가리는 데 쓴다.
 static PENDING: LazyLock<Mutex<HashMap<String, (u64, CancellationToken)>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 static PENDING_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-// 월드 작업(백업·지우기·바꾸기 …) 중인 서버. 이동 중에는 켜지지 않는다. 잠그는 차례: RUNNING → INSTALLS → WORLD_OPS (PENDING은 RUNNING 다음)
+// 월드 작업(백업·지우기·바꾸기 …) 중인 서버. 이동 중에는 켜지지 않는다. 잠그는 차례: RUNNING → INSTALLS → WORLD_OPS → game의 STATE (PENDING은 RUNNING 다음)
 static WORLD_OPS: LazyLock<Mutex<std::collections::HashSet<String>>> = LazyLock::new(|| Mutex::new(Default::default()));
 pub const WORLD_BUSY: &str = "이 서버의 월드를 다루는 중이에요. 끝난 뒤에 켤 수 있어요.";
+pub const EDIT_BUSY: &str = "이 서버의 모드나 파일을 받거나 바꾸는 중이에요. 끝난 뒤에 다시 해 주세요.";
 
 // 서버의 월드·폴더를 바꾸는 동안 들고 있는 열쇠. 놓으면(오류로 끝나도) 자동으로 풀린다.
 #[derive(Debug)]
@@ -76,6 +77,9 @@ pub fn begin_world_op(id: &str) -> Result<WorldOp, String> {
     if installs.contains_key(id) {
         return Err("서버 파일을 받는 중이에요.".into());
     }
+    if editing(id) {
+        return Err(EDIT_BUSY.into());
+    }
     if !WORLD_OPS.lock().unwrap().insert(id.to_string()) {
         return Err("이 서버의 월드 작업이 이미 진행 중이에요. 끝난 뒤에 다시 해 주세요.".into());
     }
@@ -84,6 +88,32 @@ pub fn begin_world_op(id: &str) -> Result<WorldOp, String> {
 
 pub fn world_op_active(id: &str) -> bool {
     WORLD_OPS.lock().unwrap().contains(id)
+}
+
+// 서버의 모드·팩을 받거나 바꾸는 동안 잡는다 (여러 명령이 같이 잡아도 된다). 그동안 켜기·친구가 켜기·서버 파일 받기·월드 작업을 막는다.
+// 검사와 잡기를 모두 잠근 채로 해서, 같은 잠금 안에서 editing()을 보는 쪽(reserve·install_now_pre·begin_world_op)과 사이에 틈이 없다.
+pub fn begin_edit(id: &str) -> Result<crate::game::InstanceLock, String> {
+    let map = RUNNING.lock().unwrap();
+    if map.contains_key(id) || PENDING.lock().unwrap().contains_key(id) {
+        return Err("서버가 켜져 있어요. 서버를 끈 뒤에 바꿀 수 있어요.".into());
+    }
+    let installs = INSTALLS.lock().unwrap();
+    if installs.contains_key(id) {
+        return Err("서버 파일을 받는 중이에요.".into());
+    }
+    let ops = WORLD_OPS.lock().unwrap();
+    if ops.contains(id) {
+        return Err("서버의 월드를 다루는 중이에요. 끝난 뒤에 바꿀 수 있어요.".into());
+    }
+    crate::game::lock_server(edit_key(id)).ok_or_else(|| model::MOVING.into())
+}
+
+fn edit_key(id: &str) -> String {
+    format!("{}{id}", super::content::PREFIX)
+}
+
+pub fn editing(id: &str) -> bool {
+    crate::game::edit_locked(&edit_key(id))
 }
 
 // ---- 로그 줄 읽기: 상태를 알아낸다 ----
@@ -97,10 +127,17 @@ pub enum LogEvent {
 }
 
 pub fn parse_log(line: &str) -> Option<LogEvent> {
-    // 서버 로그는 "[12:00:00] [Server thread/INFO]: 내용" 모양이다. 앞 머리표 뒤의 내용만 본다.
-    let body = line.split_once("]: ").map(|(_, b)| b).unwrap_or(line);
+    // 서버 로그는 "[12:00:00] [Server thread/INFO]: 내용" 모양이다 (앞에 "> "가 붙기도 한다). 앞 머리표 뒤의 내용만 본다.
+    let line = line.trim_start_matches(|c: char| c.is_whitespace() || c == '>');
+    let header = line.split_once("]: ");
+    let body = header.map(|(_, b)| b).unwrap_or(line);
     if body.starts_with("Done (") && body.contains("For help, type") {
         return Some(LogEvent::Done);
+    }
+    // 나머지는 진짜 머리표가 있는 줄만 믿는다: 옛 서버는 로그인 이름에 든 줄바꿈을 그대로 적어서("\nStopping server") 손님이 가짜 줄을 만들 수 있고,
+    // 1.6.4 이하는 "2013-12-01 12:00:00 [INFO] <이름> 채팅" 모양이라 채팅에 적은 "]: "가 머리표 끝처럼 보인다
+    if header.is_none() || !line.starts_with('[') {
+        return None;
     }
     if body.starts_with("Stopping the server") || body.starts_with("Stopping server") {
         return Some(LogEvent::Stopping);
@@ -250,6 +287,9 @@ pub async fn install_now_pre(app: &AppHandle, id: &str, cancel: CancellationToke
         if world_op_active(id) {
             return Err("이 서버의 월드를 다루는 중이에요. 끝난 뒤에 받을 수 있어요.".into());
         }
+        if editing(id) {
+            return Err(EDIT_BUSY.into()); // begin_edit도 이 INSTALLS 잠금 안에서 잡는다
+        }
         m.insert(id.to_string(), cancel.clone());
     }
     let result = async {
@@ -339,6 +379,49 @@ fn sync_port(info: &ServerInfo) -> Result<(), String> {
     })
 }
 
+// 켜진 서버 목록(RUNNING)에 자리를 잡는다. 안 되면 화면에 보낼 거절. 검사와 넣기가 한 잠금 안이라 월드 작업·모드 바꾸기가 끼어들 수 없다.
+fn reserve(id: &str, info: &ServerInfo) -> Result<(CancellationToken, mpsc::UnboundedReceiver<String>), Value> {
+    let mut map = RUNNING.lock().unwrap();
+    if crate::game::library_moving() {
+        return Err(fail(model::MOVING));
+    }
+    if map.contains_key(id) {
+        return Err(fail("이미 켜져 있어요."));
+    }
+    if world_op_active(id) {
+        return Err(fail(WORLD_BUSY));
+    }
+    if editing(id) {
+        return Err(fail(EDIT_BUSY));
+    }
+    if let Some(other) = map.values().find(|s| s.port == info.port) {
+        return Err(refuse("port", format!("포트 {}을(를) '{}'이(가) 쓰고 있어요.", info.port, other.name)));
+    }
+    let (tx, rx) = mpsc::unbounded_channel();
+    let token = CancellationToken::new();
+    map.insert(
+        id.to_string(),
+        RunningServer {
+            name: info.name.clone(),
+            port: info.port,
+            max_ram: info.max_ram,
+            state: State::Starting,
+            players: vec![],
+            started: Instant::now(),
+            has_child: false,
+            pid: 0,
+            cmd_tx: tx,
+            kill: token.clone(),
+            found: None,
+        },
+    );
+    // 다시 켜기를 기다리던 중이면 그 기다림표를 이어받는다 (같은 잠금 안이라 "꺼짐"으로 보이는 틈이 없다)
+    if let Some((_, t)) = PENDING.lock().unwrap().remove(id) {
+        t.cancel();
+    }
+    Ok((token, rx))
+}
+
 pub async fn start(app: &AppHandle, id: &str) -> Value {
     let Some(info) = model::read(id) else { return fail("서버를 찾지 못했어요.") };
     if !info.eula_accepted {
@@ -348,48 +431,18 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
         return fail("서버 파일을 받는 중이에요. 끝난 뒤 켤 수 있어요.");
     }
     if world_op_active(id) {
-        return fail(WORLD_BUSY); // 잠자는 포트를 놓기 전에 거절한다 (자동 다시 켜기·친구가 켜기도 여기서 막힌다)
+        return fail(WORLD_BUSY); // 자리를 잡기 전에 먼저 거절한다 (자동 다시 켜기·친구가 켜기도 여기서 막힌다)
     }
-    super::sleep::disarm(id).await; // 친구가 켤 수 있게 지키던 포트를 놓는다 (sleep.rs)
-    super::sleep::emit(app, id);
-    let (token, cmd_rx) = {
-        let mut map = RUNNING.lock().unwrap();
-        if crate::game::library_moving() {
-            return fail(model::MOVING);
-        }
-        if map.contains_key(id) {
-            return fail("이미 켜져 있어요.");
-        }
-        if world_op_active(id) {
-            return fail(WORLD_BUSY); // begin_world_op도 이 RUNNING 잠금 안에서 보므로 사이에 끼어들 수 없다
-        }
-        if let Some(other) = map.values().find(|s| s.port == info.port) {
-            return refuse("port", format!("포트 {}을(를) '{}'이(가) 쓰고 있어요.", info.port, other.name));
-        }
-        let (tx, rx) = mpsc::unbounded_channel();
-        let token = CancellationToken::new();
-        map.insert(
-            id.to_string(),
-            RunningServer {
-                name: info.name.clone(),
-                port: info.port,
-                max_ram: info.max_ram,
-                state: State::Starting,
-                players: vec![],
-                started: Instant::now(),
-                has_child: false,
-                pid: 0,
-                cmd_tx: tx,
-                kill: token.clone(),
-                found: None,
-            },
-        );
-        // 다시 켜기를 기다리던 중이면 그 기다림표를 이어받는다 (같은 잠금 안이라 "꺼짐"으로 보이는 틈이 없다)
-        if let Some((_, t)) = PENDING.lock().unwrap().remove(id) {
-            t.cancel();
-        }
-        (token, rx)
+    if editing(id) {
+        return fail(EDIT_BUSY);
+    }
+    // 자리를 잡은 뒤에 잠자는 포트를 놓는다: 여기서 거절되면 친구가 켤 수 있게 지키던 것이 그대로 남는다
+    let (token, cmd_rx) = match reserve(id, &info) {
+        Ok(r) => r,
+        Err(e) => return e,
     };
+    super::sleep::disarm(id).await;
+    super::sleep::emit(app, id);
     // 사용자가 직접 켠 것이면 모드 자동 끄기 횟수를 처음부터 센다 (자동으로 다시 켠 것은 이어서 센다)
     if !AUTO_START.lock().unwrap().remove(id) {
         RECOVERS.lock().unwrap().remove(id);
@@ -402,6 +455,19 @@ pub async fn start(app: &AppHandle, id: &str) -> Value {
             RUNNING.lock().unwrap().remove(id);
             launcher_line(app, id, &format!("서버를 켜지 못했어요: {e}"));
             emit_state(app, id);
+            // 켜기 전에 잠자는 중이었으면 돌아간다 (런처를 끄는 중이거나 그 사이 다시 켰으면 arm이 그냥 돌아온다).
+            // 이제 못 지키거나 준비하는 사이 설정에서 끈 공유기·playit은 닫는다.
+            let sleeps = super::sleep::keeps_open(id);
+            if sleeps {
+                super::sleep::arm(app, id).await;
+            }
+            let now = model::read(id).filter(|_| sleeps);
+            if !now.as_ref().is_some_and(|i| i.upnp) {
+                super::upnp::close(app, id).await;
+            }
+            if !now.as_ref().is_some_and(|i| i.playit) {
+                super::playit::close(app, id).await;
+            }
             if e == control::CANCELLED {
                 json!({ "ok": false, "canceled": true })
             } else {
@@ -502,8 +568,8 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
     .unwrap_or_else(|_| model::read(id).unwrap_or_else(|| info.clone()));
     let (use_upnp, use_playit) = (saved.upnp, saved.playit);
     launcher_line(app, id, &format!("서버를 켜는 중... (포트 {port})"));
-    if (use_upnp || use_playit) && !super::players::online_mode(id) {
-        launcher_line(app, id, "경고: 정품 계정 확인(online-mode)이 꺼져 있는데 밖에서 들어올 수 있게 열었어요. 누구나 다른 사람의 이름으로 들어올 수 있어요.");
+    if let Some(why) = offline_warning(super::players::online_mode(id), use_upnp || use_playit) {
+        launcher_line(app, id, why);
     }
     if use_upnp {
         super::upnp::open(app, id, port);
@@ -514,6 +580,17 @@ async fn launch(app: &AppHandle, id: &str, mut info: ServerInfo, token: Cancella
     let (app2, id2) = (app.clone(), id.to_string());
     tauri::async_runtime::spawn(supervise(app2, id2, child, stdin, stdout, stderr, cmd_rx, token));
     Ok(())
+}
+
+// 정품 계정 확인을 꺼 둔 서버를 켤 때마다 보일 경고. opened: 런처가 공유기·playit으로 밖에 열었다
+fn offline_warning(online_mode: bool, opened: bool) -> Option<&'static str> {
+    match (online_mode, opened) {
+        (true, _) => None,
+        (false, true) => Some("경고: 정품 계정 확인(online-mode)이 꺼져 있는데 밖에서 들어올 수 있게 열었어요. 누구나 다른 사람의 이름으로 들어올 수 있어요."),
+        (false, false) => Some(
+            "경고: 정품 계정 확인(online-mode)이 꺼져 있어요. 같은 와이파이(공유기)에 있거나 직접 열어 둔 포트로 들어오는 사람은 누구나 다른 사람의 이름으로 들어올 수 있어요. 게임 규칙 칸의 '정품 계정만 허용'에서 켤 수 있어요.",
+        ),
+    }
 }
 
 // 모아 둔 바이트를 한 줄 글자로 바꾸고 비운다 (끝의 줄바꿈 제거, 깨진 글자는 대체 글자)
@@ -1099,6 +1176,41 @@ mod tests {
         assert_eq!(parse_log("[12:08:00] [Server thread/INFO]: <Steve> Alex joined the game"), None);
         assert_eq!(parse_log("[12:08:00] [Server thread/INFO]: Preparing level \"world\""), None);
         assert_eq!(parse_log("[12:08:00] [Server thread/INFO]: a b joined the game"), None);
+        // Forge·Paper의 머리표, 콘솔 입력 표시("> ")가 앞에 붙은 줄
+        for head in ["[12:00:00] [Server thread/INFO]: ", "[12:00:00] [Server thread/INFO] [minecraft/DedicatedServer]: ", "[06:25:33 INFO]: "] {
+            for head in [head.to_string(), format!("> {head}"), format!(">\r{head}")] {
+                assert_eq!(parse_log(&format!("{head}Stopping the server")), Some(LogEvent::Stopping), "{head}");
+                assert_eq!(parse_log(&format!("{head}Stopping server")), Some(LogEvent::Stopping), "{head}");
+                assert_eq!(parse_log(&format!("{head}Bob joined the game")), Some(LogEvent::Joined("Bob".into())), "{head}");
+                assert_eq!(parse_log(&format!("{head}Bob left the game")), Some(LogEvent::Left("Bob".into())), "{head}");
+                assert_eq!(parse_log(&format!("{head}Done (1.2s)! For help, type \"help\"")), Some(LogEvent::Done), "{head}");
+            }
+        }
+    }
+
+    // 손님이 만들 수 있는 가짜 줄: 로그인 이름의 줄바꿈으로 생긴 줄, 1.6.4 이하의 채팅에 적은 "]: "
+    #[test]
+    fn forged_log_lines_are_ignored() {
+        for l in [
+            "Stopping server",
+            "Stopping the server",
+            "> Stopping server",
+            "Bob left the game",
+            "Bob joined the game",
+            "2013-12-01 12:00:00 [INFO] <Steve> ]: Stopping the server",
+            "2013-12-01 12:00:00 [INFO] <Steve> ]: Bob left the game",
+            "[12:08:00] [Server thread/INFO]: <Steve> ]: Stopping the server",
+            "[x] Stopping server",
+        ] {
+            assert_eq!(parse_log(l), None, "{l}");
+        }
+    }
+
+    #[test]
+    fn offline_server_always_warns() {
+        assert!(offline_warning(true, true).is_none() && offline_warning(true, false).is_none());
+        assert!(offline_warning(false, true).unwrap().contains("밖에서"));
+        assert!(offline_warning(false, false).unwrap().contains("정품 계정만 허용"));
     }
 
     #[test]
@@ -1302,6 +1414,47 @@ mod restart_tests {
         assert!(begin_world_op("wop-test-d").unwrap_err().contains("받는 중"));
         assert!(installing_any());
         INSTALLS.lock().unwrap().remove("wop-test-d");
+    }
+
+    // 모드·팩을 바꾸는 동안: 켜기·월드 작업이 막히고, 여러 개가 잡으면 마지막 것이 놓을 때 풀린다. 다른 서버는 영향이 없다
+    #[test]
+    fn edit_lock_is_counted_and_blocks_start_and_world_op() {
+        let (a, b) = ("edit-test-a", "edit-test-b");
+        let (ia, ib) = (ServerInfo { port: 25981, ..Default::default() }, ServerInfo { port: 25982, ..Default::default() });
+        let (l1, l2) = (begin_edit(a).unwrap(), begin_edit(a).unwrap());
+        assert!(editing(a));
+        assert_eq!(begin_world_op(a).unwrap_err(), EDIT_BUSY);
+        assert_eq!(reserve(a, &ia).unwrap_err()["error"], EDIT_BUSY);
+        assert!(state_of(a).is_none(), "거절하면 켜진 것으로 남지 않아요");
+        // 같은 이름의 인스턴스는 바쁘지 않고, 다른 서버는 그대로 쓸 수 있다
+        assert!(!crate::game::is_busy(a) && !editing(b));
+        assert!(begin_world_op(b).is_ok());
+        assert!(reserve(b, &ib).is_ok());
+        RUNNING.lock().unwrap().remove(b);
+        drop(l1);
+        assert!(editing(a) && begin_world_op(a).is_err(), "하나가 남아 있으면 아직 막아요");
+        drop(l2);
+        assert!(!editing(a) && begin_world_op(a).is_ok());
+        assert!(reserve(a, &ia).is_ok());
+        RUNNING.lock().unwrap().remove(a);
+    }
+
+    #[test]
+    fn edit_is_refused_while_server_is_in_use() {
+        let id = "edit-test-c";
+        RUNNING.lock().unwrap().insert(id.into(), fake_running(25983));
+        assert!(begin_edit(id).err().unwrap().contains("켜져"));
+        RUNNING.lock().unwrap().remove(id);
+        let (gen, _) = begin_pending(id);
+        assert!(begin_edit(id).err().unwrap().contains("켜져"), "다시 켜기를 기다리는 동안도 막아요");
+        take_pending(id, gen);
+        INSTALLS.lock().unwrap().insert(id.into(), CancellationToken::new());
+        assert!(begin_edit(id).err().unwrap().contains("받는 중"));
+        INSTALLS.lock().unwrap().remove(id);
+        let op = begin_world_op(id).unwrap();
+        assert!(begin_edit(id).err().unwrap().contains("월드"));
+        drop(op);
+        assert!(!editing(id) && begin_edit(id).is_ok());
     }
 
     // B4: 다시 켜기를 기다리는 동안 켜진 것으로 보이고([멈추기]가 보인다), 취소되고, 내 표만 내릴 수 있다

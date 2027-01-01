@@ -129,6 +129,13 @@ pub fn server_reinstall(app: AppHandle, id: String) -> Value {
     if run::state_of(&id).is_some() {
         return fail("서버가 켜져 있어요. 끈 뒤에 다시 받을 수 있어요.");
     }
+    // 받기가 거절될 때면 "설치 안 됨"으로 바꾸기 전에 멈춘다
+    if run::is_installing(&id) {
+        return fail("이미 받는 중이에요.");
+    }
+    if run::world_op_active(&id) || run::editing(&id) {
+        return fail("이 서버의 월드나 모드를 바꾸는 중이에요. 끝난 뒤에 다시 받을 수 있어요.");
+    }
     let reset = model::update(&id, |s| {
         s.installed = false;
         s.launch = None;

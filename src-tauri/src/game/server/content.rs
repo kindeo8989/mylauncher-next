@@ -61,13 +61,14 @@ pub fn blocked(id: &str) -> Option<String> {
 }
 
 // blocked 검사 + 그 인스턴스 잡기. 받기·타임머신 기록처럼 오래 걸리는 파일 바꾸기 명령은 처음에 이것을 받아 끝까지 들고 있는다
-// (그 사이 [플레이]·인스턴스 지우기 같은 것이 끼어들지 못하게). 서버(srv.)는 서버 쪽 검사만 한다.
+// (그 사이 [플레이]·인스턴스 지우기 같은 것이 끼어들지 못하게). 서버(srv.)는 run::begin_edit로 잡아 서버 켜기·친구가 켜기·받기·월드 작업을 막는다.
+// blocked()에는 "바꾸는 중" 검사를 넣지 않는다: 잡은 채로 blocked()를 다시 부르는 명령(install_mod 등)이 스스로 막힌다.
 pub fn lock_for_edit(id: &str) -> Result<Option<crate::game::InstanceLock>, String> {
     if let Some(why) = blocked(id) {
         return Err(why);
     }
-    if server_id(id).is_some() {
-        return Ok(None);
+    if let Some(sid) = server_id(id) {
+        return run::begin_edit(sid).map(Some);
     }
     let lock = crate::game::lock_instance(id)?;
     crate::packs::manual::note_present(&crate::game::instance::dir_of(id)); // 직접 받아 넣은 모드를 지우거나 바꾸면 다시 받을 파일로 보이지 않게
@@ -87,5 +88,19 @@ mod tests {
         // 진짜 인스턴스 id로는 만들 수 없는 모양
         assert!(!crate::game::instance::safe_id("srv.my-server"));
         assert!(read("srv.no-such-server").is_none());
+    }
+
+    // 서버도 잡는다: 잡은 동안 켜기·월드 작업은 막히지만, 잡은 명령이 다시 보는 blocked()와 다른 바꾸기 명령은 막히지 않는다
+    #[test]
+    fn server_edit_is_locked_but_not_blocked() {
+        let id = "srv.edit-content-a";
+        let lock = lock_for_edit(id).unwrap();
+        assert!(lock.is_some() && run::editing("edit-content-a"));
+        assert_eq!(blocked(id), None);
+        let second = lock_for_edit(id).unwrap();
+        drop(lock);
+        assert!(run::editing("edit-content-a"));
+        drop(second);
+        assert!(!run::editing("edit-content-a"));
     }
 }

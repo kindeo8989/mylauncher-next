@@ -80,6 +80,23 @@ pub fn lock_instance(id: &str) -> Result<InstanceLock, String> {
     })
 }
 
+// 서버(key = "srv.<서버 id>")의 파일을 바꾸는 명령이 잡는 표시. 게임 쪽 검사(busy_in)는 하지 않는다: 게임이 켜져 있거나 모드팩을 받는 중에도 서버는 바꿀 수 있다.
+// 게임 폴더를 옮기는 중이면 None. 서버 쪽 검사(켜짐·받는 중 …)와 함께 server/run.rs begin_edit에서만 부른다.
+pub fn lock_server(key: String) -> Option<InstanceLock> {
+    with_state(|s| {
+        if library_moving() {
+            return None; // 옮기기는 표시를 세운 뒤 is_running(locks도 센다)을 보므로 이 잠금 안에서 보면 틈이 없다
+        }
+        *s.locks.entry(key.clone()).or_insert(0) += 1;
+        Some(InstanceLock(key))
+    })
+}
+
+// 그 이름(인스턴스 id 또는 "srv.<서버 id>")을 파일을 바꾸는 명령이 잡고 있다
+pub fn edit_locked(key: &str) -> bool {
+    with_state(|s| s.locks.contains_key(key))
+}
+
 // Flags.library_moving의 거울: AppHandle 없이 is_busy가 볼 수 있게 한다 (move_library가 맞춰 둔다)
 static LIBRARY_MOVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
