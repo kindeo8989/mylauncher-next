@@ -504,6 +504,13 @@
   font-size: 12px;
 }
 .sp-tag.scope {
+  /* 이름이 아주 길면 옆 글자를 밀지 않고 …으로 줄인다 */
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: var(--hover-strong);
   color: var(--text);
 }
@@ -1057,6 +1064,7 @@ textarea.sp-field {
 }
 .sp-facts .sub-head .sp-link {
   margin-left: auto;
+  flex: none;
 }
 
 /* 찾기 결과 없음 */

@@ -121,7 +121,7 @@ export function Fold({ title, sum, k, tags, children, onOpen, foldRef }: { title
 }
 
 // 꼬리표: 고른 인스턴스에만 쓰는 줄
-export const ScopeTag = ({ inst }: { inst: ActiveInst | null }) => (inst ? <span className="sp-tag scope">고른 인스턴스: {inst.name}</span> : null);
+export const ScopeTag = ({ inst }: { inst: ActiveInst | null }) => (inst ? <span className="sp-tag scope" title={inst.name}>고른 인스턴스: {inst.name}</span> : null);
 
 // 꼬리표: 고른 인스턴스가 이 값을 따로 정함 · [열기]
 export function OwnTag({ inst, keys, what, tab }: { inst: ActiveInst | null; keys: string[]; what: string; tab: string }) {
