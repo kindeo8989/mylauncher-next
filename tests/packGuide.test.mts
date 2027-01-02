@@ -76,3 +76,9 @@ test('나머지 게임 파일을 마저 받으면 "취소했어요"가 남지 �
   assert.equal(packDoneNow(s, line, [{ id: 'b', installed: true }]), line);
   assert.equal(packDoneNow(s, line, [{ id: 'a', installed: true }]).text, "'팩' 게임 파일까지 다 받았어요.");
 });
+
+// 가져온 모드에서 악성코드 흔적을 찾았다: 원래 런처에도 남아 있어서 사용자가 할 일이 있다 (글은 Rust import_local의 origin_note)
+test('원래 런처에 남은 악성 모드는 할 일로 보인다', () => {
+  const note = "악성코드 흔적이 있던 모드가 원래 런처의 '팩' 폴더에는 그대로 남아 있어요. 거기서도 지워 주세요.";
+  assert.deepEqual(packResultLine(done(null, note), '팩', false), { text: `'팩' 설치를 마쳤어요. ${note}`, bad: true });
+});

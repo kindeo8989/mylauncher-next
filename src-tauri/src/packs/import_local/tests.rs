@@ -286,3 +286,11 @@ fn done_words_name_each_thing_once() {
     assert_eq!(done_words(2, "가", 1, &[e("나", "가져오지 못했어요.")]), ("인스턴스 1개".into(), Some("나: 가져오지 못했어요.".into())));
     assert_eq!(done_words(2, "가", 2, &[e("가", "x"), e("나", "y")]), ("인스턴스 2개".into(), Some("가: x / 나: y".into())));
 }
+
+// 원본은 건드리지 않으므로, 흔적을 찾았을 때만 원래 런처에서도 지우라고 알린다. 화면(packResult.ts)은 "지워 주세요"를 보고 할 일로 보인다
+#[test]
+fn origin_note_only_when_something_was_found() {
+    assert_eq!(origin_note(&[]), None);
+    assert!(origin_note(&["가".into()]).is_some_and(|n| n.contains("'가'") && n.ends_with("지워 주세요.")));
+    assert!(origin_note(&["가".into(), "나".into()]).is_some_and(|n| n.contains("'가', '나'")));
+}

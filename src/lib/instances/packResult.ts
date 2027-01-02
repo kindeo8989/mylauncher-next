@@ -1,8 +1,8 @@
 // 모드팩 설치·업데이트가 끝났을 때의 글과, 받는 동안 다른 인스턴스의 플레이를 왜 못 켜는지 (순수 함수, 시험이 본다)
 import type { PackState } from '../../pages/instances/types';
 
-// 알림이 사용자가 할 일(치우지 못한 파일)을 담고 있는가. 직접 넣은 모드를 남겼거나 바꿨다는 글은 잘못된 것이 아니다. 글은 Rust packs/run.rs
-const needsCare = (note: string | null | undefined) => /못했어요/.test(note ?? '');
+// 알림이 사용자가 할 일(치우지 못한 파일, 원래 런처에 남은 악성 모드)을 담고 있는가. 직접 넣은 모드를 남겼거나 바꿨다는 글은 잘못된 것이 아니다. 글은 Rust packs/run.rs·import_local
+const needsCare = (note: string | null | undefined) => /못했어요|지워 주세요/.test(note ?? '');
 
 // ↓ 창과 인스턴스 화면이 같은 글을 쓴다. 게임 파일만 못 받았으면(gameNote) "마쳤어요"라고 하지 않고 그 까닭을 적는다.
 export function packResultLine(s: PackState, name: string, update: boolean): { text: string; bad: boolean } {

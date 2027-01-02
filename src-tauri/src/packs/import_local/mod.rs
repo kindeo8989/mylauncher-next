@@ -214,8 +214,8 @@ fn size_text(b: u64) -> String {
     }
 }
 
-fn emit_state(app: &AppHandle, id: &str, name: &str, percent: Option<u8>, detail: &str) {
-    let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": TOGETHER_STAGE, "percent": percent, "detail": detail }));
+fn emit_state(app: &AppHandle, id: &str, name: &str, text: &str, percent: Option<u8>, detail: &str) {
+    let _ = app.emit("packs:state", json!({ "state": "running", "instanceId": id, "name": name, "text": text, "percent": percent, "detail": detail }));
 }
 
 // 모드팩 로고 주소 (Modrinth·CurseForge). 화면이 그림을 그릴 수 있는 서버(CSP에 있는 곳)의 https 주소만. 못 찾으면 None.
@@ -279,14 +279,14 @@ async fn import_one(app: &AppHandle, c: &Candidate, with_saves: bool, control: &
     let id = inst.id.clone();
     logbus::log(app, format!("'{name}' 복사를 시작해요. (원본: {})", c.origin));
     logbus::log(app, format!("단계: {TOGETHER_STAGE}"));
-    emit_state(app, &id, &name, Some(0), "");
+    emit_state(app, &id, &name, TOGETHER_STAGE, Some(0), "");
     // 복사는 받기보다 훨씬 빨라서 합친 진행률에서는 가볍게 센다
     let mux = Arc::new(super::together::Mux::labeled(TOGETHER_STAGE, "복사", bytes / 8, super::GAME_WEIGHT));
     let show = {
         let (app, id, name) = (app.clone(), id.clone(), name.clone());
         move |line: &str| {
             if let Some((_, p)) = super::together::parse_percent(line) {
-                emit_state(&app, &id, &name, Some(p), line.split_once(" · ").map_or("", |s| s.1));
+                emit_state(&app, &id, &name, TOGETHER_STAGE, Some(p), line.split_once(" · ").map_or("", |s| s.1));
             }
         }
     };
@@ -374,6 +374,12 @@ fn done_words(picked: usize, first: &str, made: usize, errors: &[(String, String
     (format!("인스턴스 {made}개"), (!note.is_empty()).then_some(note))
 }
 
+// 가져온 모드에서 악성코드 흔적을 찾았을 때의 안내. 우리 것은 복사본만 치웠고 원본은 건드리지 않으므로, 원래 런처에서 켜면 그대로 실행된다.
+fn origin_note(infected: &[String]) -> Option<String> {
+    let names = infected.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+    (!infected.is_empty()).then(|| format!("악성코드 흔적이 있던 모드가 원래 런처의 {names} 폴더에는 그대로 남아 있어요. 거기서도 지워 주세요."))
+}
+
 #[tauri::command]
 pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value {
     let picked: Vec<Candidate> = {
@@ -398,6 +404,7 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
     let app2 = app.clone();
     let task = tauri::async_runtime::spawn(async move {
         let (mut made, mut errors): (Vec<instance::Instance>, Vec<(String, String)>) = (vec![], vec![]);
+        let mut infected: Vec<String> = vec![]; // 악성코드 흔적을 찾은 것의 원래 이름
         for c in &picked {
             if control.cancelled() {
                 break;
@@ -405,6 +412,17 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
             match super::received::watched(&app, import_one(&app, c, with_saves, &control)).await {
                 Ok((i, note)) => {
                     errors.extend(note.map(|n| (i.name.clone(), n)));
+                    // 가져온 모드 악성코드 흔적 검사 (T). 끝나기 전에 게임을 켤 수 없게 end_task 전에 기다린다.
+                    // 게임 받기를 취소해도 인스턴스는 남는다: 그때는 취소로 더 건너뛸 수 없으니 짧게만 기다린다
+                    let log = |t: &str| {
+                        logbus::log(&app, t);
+                        if let Some(stage) = t.strip_prefix("단계: ") {
+                            emit_state(&app, &i.id, &i.name, stage, None, "");
+                        }
+                    };
+                    if !crate::mods::malware::check_before_done(i.id.clone(), !control.cancelled(), &control, &log).await.is_empty() {
+                        infected.push(c.name.clone());
+                    }
                     made.push(i);
                 }
                 Err(e) => {
@@ -425,7 +443,11 @@ pub fn import_run(app: AppHandle, keys: Vec<String>, with_saves: bool) -> Value 
             let _ = app.emit("packs:state", json!({ "state": "error", "error": msg }));
         } else {
             let (name, note) = done_words(picked.len(), &made[0].name, made.len(), &errors);
-            let _ = app.emit("packs:state", json!({ "state": "done", "result": { "instanceId": made[0].id, "name": name, "manual": [], "gameNote": note } }));
+            let origin = origin_note(&infected);
+            if let Some(n) = &origin {
+                logbus::log(&app, format!("경고: {n}"));
+            }
+            let _ = app.emit("packs:state", json!({ "state": "done", "result": { "instanceId": made[0].id, "name": name, "manual": [], "gameNote": note, "note": origin } }));
         }
     });
     tauri::async_runtime::spawn(async move {
