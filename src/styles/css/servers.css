@@ -215,6 +215,7 @@
 }
 .sv-send .text-input {
   flex: 1;
+  height: var(--btn-h-lg); /* 옆 [보내기]와 같게 */
   font-family: var(--font-mono);
 }
 .sv-side {

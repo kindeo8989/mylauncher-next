@@ -610,7 +610,7 @@ export default function ContentView({ inst, kind, busy, askUser, onMarket }: { i
           <span className="icon" aria-hidden="true">
             {'\uE721'}
           </span>
-          <input type="search" value={query} placeholder="이름으로 찾기" aria-label={`${w.noun} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" value={query} placeholder="찾기" aria-label={`${w.noun} 이름으로 찾기`} onChange={(e) => setQuery(e.target.value)} />
         </label>
         {isMods && (
           <>

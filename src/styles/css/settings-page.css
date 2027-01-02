@@ -656,9 +656,6 @@ textarea.sp-field {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.sp-num > .sp-m {
-  min-width: 64px;
-}
 .sp-num > .sp-m.err {
   color: var(--danger);
 }
@@ -673,6 +670,9 @@ textarea.sp-field {
 }
 .sp-wh .sp-num {
   justify-content: flex-start;
+}
+.sp-wh .sp-num > .sp-m {
+  min-width: 64px;
 }
 .sp-wh .sp-num > .sp-m:empty {
   display: none;
@@ -1113,6 +1113,20 @@ textarea.sp-field {
   }
   .sp-side a {
     white-space: nowrap;
+  }
+  /* "정보"는 다른 목차 항목과 같은 모양 (버전 글자는 숨긴다) */
+  .sp-side a.sp-ver {
+    font-size: 14px;
+  }
+  .sp-side a.sp-ver > span:first-child {
+    display: none;
+  }
+  .sp-side a.sp-ver > .sp-m {
+    font-size: inherit;
+    color: inherit;
+  }
+  .sp-side a.sp-ver.on {
+    background: var(--nav-active);
   }
   .sp-body {
     padding-left: 24px;

@@ -201,7 +201,7 @@ export default function ServerSettings({ server, onChanged, onReinstall, onRemov
         </details>
       </Sec>
 
-      <Sec id="sv-friends" icon={''} title="친구가 들어오려면" desc="친구가 어디에 있는지에 따라 방법이 달라요. 같은 집이면 아래 주소만, 밖에 있으면 playit을 추천해요.">
+      <Sec id="sv-friends" icon={'\uE716'} title="친구가 들어오려면" desc="친구가 어디에 있는지에 따라 방법이 달라요. 같은 집이면 아래 주소만, 밖에 있으면 playit을 추천해요.">
         <div className="is-row">
           <h3>같은 집 (같은 공유기)</h3>
           <div className="sv-friends">

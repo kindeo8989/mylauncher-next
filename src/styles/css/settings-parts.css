@@ -76,6 +76,12 @@
   margin-top: var(--space-5);
 }
 
+/* 색 6개를 같은 너비로 3개씩 두 줄 */
+.palette-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .palette-tile {
   height: 64px;
   flex-direction: row;
@@ -254,6 +260,11 @@ textarea.ex-notes {
     display: none;
   }
 }
+@container (max-width: 420px) {
+  .ram-ticks span.near {
+    display: none;
+  }
+}
 
 .ram-ticks span.edge-first {
   transform: none;
@@ -302,6 +313,7 @@ textarea.ex-notes {
 /* 오른쪽 화살표: 펼쳐지면 뒤집힌다 */
 .dd-button::after {
   content: '';
+  flex: none; /* 글자가 길어도 화살표는 눌리지 않게 */
   width: 8px;
   height: 8px;
   margin-top: -4px;

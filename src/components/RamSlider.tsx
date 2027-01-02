@@ -35,7 +35,7 @@ export default function RamSlider({ range: r, value, onInput, onCommit, label, i
   const percent = (mb: number) => (r && r.ceiling > r.floor ? ((mb - r.floor) / (r.ceiling - r.floor)) * 100 : 0);
 
   // 눈금 글자(2, 4, 16 · 절반, 28). 너무 가까운 눈금은 앞의 것만 남긴다.
-  const ticks: { mb: number; label: string; edge?: string; tight?: boolean }[] = [];
+  const ticks: { mb: number; label: string; edge?: string; tight?: boolean; near?: boolean }[] = [];
   if (r) {
     const all = [
       { mb: r.floor, label: formatRam(r.floor), edge: 'edge-first' },
@@ -50,7 +50,10 @@ export default function RamSlider({ range: r, value, onInput, onCommit, label, i
         if (tick.edge === 'edge-last' && !last.edge) ticks.pop();
         else continue;
       }
-      ticks.push({ ...tick, tight: Boolean(last) && percent(tick.mb) - percent(last.mb) < 10 && !tick.edge }); // 좁은 칸에서는 뺀다 (CSS)
+      // 아주 좁은 칸에서는 더 먼 눈금도 뺀다. 이미 빠지는 눈금은 건너뛰고 재고, 오른쪽 끝 글자는 왼쪽으로 뻗어서 더 넉넉히 본다
+      const shown = ticks.filter((t) => !t.near).at(-1);
+      const near = !tick.edge && Boolean(shown) && (percent(tick.mb) - percent(shown!.mb) < 18 || percent(r.ceiling) - percent(tick.mb) < 25);
+      ticks.push({ ...tick, tight: Boolean(last) && percent(tick.mb) - percent(last.mb) < 10 && !tick.edge, near }); // 좁은 칸에서는 뺀다 (CSS)
     }
   }
   const start = r ? Math.max(r.floor, r.recommendedRam) : 0;
@@ -82,7 +85,7 @@ export default function RamSlider({ range: r, value, onInput, onCommit, label, i
       </div>
       <div className="ram-ticks" aria-hidden="true">
         {ticks.map((t) => (
-          <span key={t.mb} className={t.edge ?? (t.tight ? 'tight' : '')} style={{ left: `${percent(t.mb)}%` }}>
+          <span key={t.mb} className={t.edge ?? [t.tight && 'tight', t.near && 'near'].filter(Boolean).join(' ')} style={{ left: `${percent(t.mb)}%` }}>
             {t.label}
           </span>
         ))}

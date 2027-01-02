@@ -178,6 +178,8 @@
   cursor: pointer;
 }
 .is-v-name {
+  padding-block: 16px; /* 긴 이름이 여러 줄이 돼도 벌어지지 않게 (한 줄이면 칸 높이 56과 같다) */
+  line-height: 24px;
   font-size: 16px;
   font-weight: 600;
   color: var(--text-title);
