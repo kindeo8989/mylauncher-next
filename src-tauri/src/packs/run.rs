@@ -689,23 +689,26 @@ pub(super) fn start(app: AppHandle, req: Request) -> Value {
             }
         };
         let r = received::watched(&app, run(req, &control, &log, &announce)).await;
+        // 여기서 적어 둔다: 아래에서 검사를 기다리는 중에 누른 취소는 검사만 건너뛰고, 설치 결과나 오류 글을 바꾸지 않는다
+        let cancelled = control.cancelled();
         // 실패(취소 아님)면 같은 것을 다시 시도할 수 있게 기억한다. 일이 끝났다고 알리기 전에 해야 그 사이 시작된 새 일의 기억을 덮지 않는다.
         let after = match &r {
-            Err(e) if !control.cancelled() => retry::remember(again, who.lock().unwrap().0.clone(), e),
+            Err(e) if !cancelled => retry::remember(again, who.lock().unwrap().0.clone(), e),
             _ => None,
         };
-        crate::game::end_task(&app);
-        // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T, 뒤에서). 실패·취소해도 남은 모드가 있을 수 있다.
-        if let Some(id) = who.lock().unwrap().0.clone() {
-            crate::mods::malware::check_instance_later(id);
+        // 설치·업데이트한 인스턴스 모드 악성코드 흔적 검사 (T). 끝나기 전에 게임을 켤 수 없게 end_task 전에 기다린다. 실패·취소해도 남은 모드가 있을 수 있다.
+        let id = who.lock().unwrap().0.clone(); // 잠금을 먼저 푼다 (log가 같은 잠금을 쓴다)
+        if let Some(id) = id {
+            crate::mods::malware::check_before_done(id, r.is_ok(), &control, &log).await;
         }
+        crate::game::end_task(&app);
         match r {
             Ok(v) => {
                 let _ = app.emit("packs:state", json!({ "state": "done", "result": v }));
             }
             Err(e) => {
                 // 취소해도 "되돌리지 못했어요"는 화면에 남긴다 (사용자가 '되돌리기'로 직접 고쳐야 한다). 되돌리지 못한 파일 이름도 남긴다
-                let msg = if control.cancelled() && !e.contains(ROLLBACK_FAILED) {
+                let msg = if cancelled && !e.contains(ROLLBACK_FAILED) {
                     let note = e.find(KEPT_NOTE).map(|at| format!(" {}", &e[at..])).unwrap_or_default();
                     format!("받기를 취소했어요.{note}")
                 } else {
