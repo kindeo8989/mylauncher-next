@@ -35,13 +35,15 @@ export function packCardState(list: PackInst[], t: PackTarget): PackCardState {
 export const PIN_LABEL = '같이 하는 모드팩';
 
 // 고정한 인스턴스(pinnedId)는 정렬과 상관없이 맨 위 묶음에 한 번만 나오고, 원래 묶음에서는 빠진다. 나머지 순서는 받은 그대로 둔다.
-export function instanceGroups<T extends Pick<PackInst, 'id' | 'managed' | 'source'>>(sorted: T[], pinnedId: string | null): { label: string; list: T[] }[] {
+// source는 모드팩 설치가 거의 끝날 때 적힌다(Rust packs/unfinished.rs가 다 깔렸는지 이것으로 안다). 그래서 설치 중인 모드팩(installingPackId)은 source가 없어도 '모드팩'에 둔다.
+export function instanceGroups<T extends Pick<PackInst, 'id' | 'managed' | 'source'>>(sorted: T[], pinnedId: string | null, installingPackId: string | null = null): { label: string; list: T[] }[] {
   const rest = sorted.filter((i) => i.id !== pinnedId);
+  const isPack = (i: T) => Boolean(i.source) || i.id === installingPackId;
   return [
     { label: PIN_LABEL, list: sorted.filter((i) => i.id === pinnedId) },
     { label: '서버', list: rest.filter((i) => i.managed) },
-    { label: '모드팩', list: rest.filter((i) => !i.managed && i.source) },
-    { label: '내가 만든 것', list: rest.filter((i) => !i.managed && !i.source) },
+    { label: '모드팩', list: rest.filter((i) => !i.managed && isPack(i)) },
+    { label: '내가 만든 것', list: rest.filter((i) => !i.managed && !isPack(i)) },
   ].filter((g) => g.list.length);
 }
 

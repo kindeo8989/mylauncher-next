@@ -57,6 +57,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   const [creating, setCreating] = useState(false);
   const [installing, setInstalling] = useState<Installing | null>(null); // 지금 설치 중인 모드팩 (목록 줄에 진행 막대를 그린다)
   const installingId = useRef<string | null>(null);
+  const [packId, setPackId] = useState<string | null>(null); // 마지막으로 설치한 모드팩: 목록의 '모드팩' 묶음에 둔다 (끝나도 지우지 않는다. 목록을 다시 읽기 전에 다른 묶음으로 튀지 않게)
   const installingWhat = useRef({ name: '모드팩', update: false }); // 끝났을 때의 글에 쓴다 (↓ 창과 같은 글)
   const knownIds = useRef<Set<string>>(new Set()); // 목록에 이미 있던 인스턴스 (새로 생긴 줄만 떠오르게)
   const [follow, setFollow] = useState(false); // 오른쪽에 설치하는 모습을 보이는 중
@@ -164,6 +165,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
         // 인스턴스가 방금 만들어졌으면 목록을 다시 읽는다
         if (id && installingId.current !== id) reload();
         installingId.current = id;
+        if (id && s.update !== undefined) setPackId(id); // 다른 런처에서 가져오기는 update를 보내지 않는다
         installingWhat.current = { name: s.name ?? '모드팩', update: installingWhat.current.update || Boolean(getPackTask()?.update) };
         setInstalling({ id, name: s.name ?? '모드팩', text: s.text ?? '받는 중', percent: s.percent ?? null, detail: s.detail ?? '' });
         setNote('');
@@ -416,7 +418,7 @@ export default function InstancesPage({ active }: { active: boolean }) {
   // 주인이 공지에 올린 모드팩: 있으면 그 인스턴스를 맨 위에 고정하고, 없으면 맨 위에 [받기] 줄을 보인다 (홈 카드를 닫아도 그대로)
   const featured = useFeaturedPack(active);
   const packTask = useSyncExternalStore(subscribePackTask, getPackTask);
-  const groups = instanceGroups(shown, featured && featured.state.kind !== 'get' ? featured.state.id : null);
+  const groups = instanceGroups(shown, featured && featured.state.kind !== 'get' ? featured.state.id : null, packId);
   const toGet = loaded && featured?.state.kind === 'get' ? featured : null;
   const inst = list.find((i) => i.id === (viewId || current)) ?? list.find((i) => i.id === current) ?? null;
   const multi = useMultiPick(shown.filter(canPick).map((i) => i.id)); // 선택 모드 (askRemoveMany가 쓴다)

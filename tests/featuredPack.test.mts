@@ -45,6 +45,14 @@ test('인스턴스 목록: 고정한 것은 맨 위에 한 번만, 나머지 순
   assert.deepEqual(instanceGroups([], null), []);
 });
 
+test('인스턴스 목록: 설치 중인 모드팩은 source가 아직 없어도 모드팩 묶음에 있다', () => {
+  const list = [{ id: 'new', managed: null, source: null }, { id: 'mine', managed: null, source: null }, inst('p1', 'modrinth', 'BBB', '1')];
+  const ids = (installing: string | null, pinned: string | null = null) => instanceGroups(list, pinned, installing).map((g) => [g.label, ...g.list.map((i) => i.id)]);
+  assert.deepEqual(ids('new'), [['모드팩', 'new', 'p1'], ['내가 만든 것', 'mine']]);
+  assert.deepEqual(ids(null), [['모드팩', 'p1'], ['내가 만든 것', 'new', 'mine']]);
+  assert.deepEqual(ids('new', 'new'), [[PIN_LABEL, 'new'], ['모드팩', 'p1'], ['내가 만든 것', 'mine']]);
+});
+
 test('모드팩 코드 확인: 코드마다 한 번만 묻고, 늦게 온 옛 응답은 버리고, 실패하면 지난 결과를 두고 다시 묻는다', async () => {
   const asked: { code: string; ok: (d: DecodedPack) => void; fail: () => void }[] = [];
   let changes = 0;
